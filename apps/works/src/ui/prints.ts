@@ -99,6 +99,7 @@ import {
   RECIPE,
   recipesFor,
   redwoodAt,
+  refundAt,
   RIGHT,
   routeAt,
   RULES,
@@ -554,7 +555,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clears: clearsAt(i),
     factory: k === BOX ? factoryPrint(w, i) : null,
     ...(isFactory(k) || k === HATCH ? { mill: millPrint(w, i, S.hover) } : {}),
-    refund: worthAt(w, i),
+    refund: refundAt(w, i),
     free: w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).
     ways: sets(k, "way") ? waysPrint(i) : null,

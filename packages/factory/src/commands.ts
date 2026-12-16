@@ -80,7 +80,7 @@ import {
   writeHandOver,
   writeItem,
 } from "./fields.ts";
-import { shellPrice } from "./floors.ts";
+import { dismantleIds, shellPrice } from "./floors.ts";
 import { isId, reverse } from "./history.ts";
 import { type Hop, isHopReach, isPickup } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
@@ -167,8 +167,8 @@ interface Carries
   placeBlueprint: At & { readonly slot: number; readonly turns: Dir };
   move: At & { readonly tiles: readonly number[]; readonly turns: Dir };
   copy: At & { readonly tiles: readonly number[]; readonly turns: Dir; readonly price?: number };
-  remove: At;
-  clear: { readonly tiles: readonly number[] };
+  remove: At & Removal;
+  clear: Removal & { readonly tiles: readonly number[] };
   /** Any tile of a belt line: every item riding on the line goes (`clearline.ts`). */
   clearLine: At;
   /**
@@ -296,6 +296,23 @@ function historyCommand<D extends "undo" | "redo">(direction: D): Spec<D> {
 
 /** The highest site or town a command may name: as many as the plan's ids can be. */
 const SITE_MOST = 0xffffffff;
+
+interface Removal {
+  /** The occupied floors the player agreed to dismantle. Empty machines need no confirmation. */
+  readonly dismantle?: readonly number[];
+}
+function readRemoval(value: unknown, most: number): Removal | null {
+  if (value === undefined) return {};
+  const ids = listOf(value, most, (v) => (whole(v, SITE_MOST) && v > 0 ? v : null));
+  return ids?.length ? { dismantle: ids } : null;
+}
+
+function confirmed(y: Yard, tiles: readonly number[], ids: readonly number[]): boolean {
+  const now = dismantleIds(y, tiles);
+  return now.length === ids.length && now.every((id, i) => ids[i] === id);
+}
+
+const changedRemoval = "The machines changed. Check them before removing them.";
 
 /** Does `f` to the plot of the yard's land a command names by its id: refused where the land has none. */
 function onPlot(y: Yard, id: string, no: (why: string) => Turned, f: (p: Plot) => Did): Did {
@@ -484,16 +501,28 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   },
   remove: {
     refused: "nothing_to_take_away",
-    read: (_v, f) => f.spot && { do: "remove", ...f.spot },
-    write: spot,
-    act: (y, a, _coins, no) => refunded(y, remove(y, a.x, a.y), no),
+    read: (v, f) => {
+      const consent = readRemoval(v.dismantle, 1);
+      return f.spot && consent && { do: "remove", ...f.spot, ...consent };
+    },
+    write: (a) => ({ ...spot(a), ...(a.dismantle && { dismantle: a.dismantle }) }),
+    act: (y, a, _coins, no) => {
+      if (a.dismantle && !confirmed(y, [at(y, a.x, a.y)], a.dismantle)) return no(changedRemoval);
+      return refunded(y, remove(y, a.x, a.y, !!a.dismantle), no);
+    },
   },
   clear: {
     refused: "nothing_to_clear",
     lock: needs({ use: "select" }),
-    read: (_v, f) => f.tiles && { do: "clear", tiles: f.tiles },
-    write: (a) => ({ tiles: tilesOnWire(a.tiles) }),
-    act: (y, a, _coins, no) => refunded(y, clear(y, a.tiles), no),
+    read: (v, f) => {
+      const consent = readRemoval(v.dismantle, f.tiles?.length ?? 0);
+      return f.tiles && consent && { do: "clear", tiles: f.tiles, ...consent };
+    },
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), ...(a.dismantle && { dismantle: a.dismantle }) }),
+    act: (y, a, _coins, no) => {
+      if (a.dismantle && !confirmed(y, a.tiles, a.dismantle)) return no(changedRemoval);
+      return refunded(y, clear(y, a.tiles, !!a.dismantle), no);
+    },
   },
   clearLine: CLEAR_LINE,
   upgrade: {

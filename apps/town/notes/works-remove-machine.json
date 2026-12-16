@@ -1,0 +1,10 @@
+{
+  "id": "works-remove-machine",
+  "at": "2026-12-16T17:30Z",
+  "title": "Remove a Modular Machine in one go",
+  "lines": [
+    "You can leave the belts and machines inside. Remove refunds them along with the building.",
+    "You get a warning first. Undo brings back the pieces, but any goods inside or at the walls are gone for good.",
+    "Your saved layouts stay put."
+  ]
+}

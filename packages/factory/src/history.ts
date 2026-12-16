@@ -60,7 +60,7 @@
 import type { CoinChange } from "@sequoia-leaf/core";
 
 import { boxRun } from "./boxes.ts";
-import { at, type Dir, insTo, isDir, occupied, otherMouth, tunnelExit } from "./build.ts";
+import { at, type Dir, insTo, isDir, occupied, otherMouth, takeAway, tunnelExit } from "./build.ts";
 import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, Writer } from "./bytes.ts";
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
@@ -112,7 +112,6 @@ import {
   shutTo,
   tunnelRow,
   uncover,
-  vacate,
   type Yard,
 } from "./yard.ts";
 
@@ -474,7 +473,8 @@ export function before(y: Yard, a: Act): Before | null {
   // A tunnel's mouths go together, and every tile of a piece of more than one; the depot never changes.
   const mouths = near.flatMap((i) => (i < 0 ? [] : piecesTiles(y, i).concat(otherMouth(y, i))));
   const tiles = [...new Set(mouths)].filter((i) => i >= 0 && FIXED[y.kind[i] ?? NONE] !== 1).toSorted((i, j) => i - j);
-  const was = new Map(tiles.flatMap((i) => [settingAt(y, i) ?? []].flat().map((s) => [i, s] as const)));
+  const contents = (a.do === "remove" || a.do === "clear") && !!a.dismantle;
+  const was = new Map(tiles.flatMap((i) => [settingAt(y, i, contents) ?? []].flat().map((s) => [i, s] as const)));
   const made = tiles.map((i) => y.made[i] ?? 0);
   if (a.do !== "move") return { tiles, was, made, back: null };
   const box = boxOf(piecesAt(y, a.tiles));
@@ -853,22 +853,6 @@ function fitsBack(y: Yard, u: Undoing): boolean {
       return y.kind[t] === NONE || gone.has(own) || (kept.has(own) && (t !== own || own === s.tile));
     }),
   );
-}
-
-/** Takes away the piece on a tile, as the spade takes it: what it held goes, and one of the pieces to hand goes back to hand. */
-function takeAway(y: Yard, t: number): void {
-  // What a piece is, as its own tile keeps it, whichever of its tiles is named.
-  const i = pieceOf(y, t);
-  const k = y.kind[i] ?? NONE;
-  if (y.free[i] === 1) y.spare[k] = (y.spare[k] ?? 0) + 1;
-  const f = y.factories.get(i);
-  if (f)
-    for (let t = 0; t < f.floor.kind.length; t++)
-      if (f.floor.free[t]) {
-        const kind = f.floor.kind[t] ?? NONE;
-        y.spare[kind] = (y.spare[kind] ?? 0) + 1;
-      }
-  vacate(y, i);
 }
 
 /**

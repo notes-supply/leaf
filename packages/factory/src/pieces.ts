@@ -572,14 +572,14 @@ export function copyOf(y: Yard, tiles: readonly number[], turns: number, x: numb
 }
 
 /** Takes away every piece on some tiles, and says what comes back. */
-export function clear(y: Yard, tiles: readonly number[]): Refund {
+export function clear(y: Yard, tiles: readonly number[], dismantle = false): Refund {
   const pieces = piecesAt(y, tiles);
   if (pieces.length === 0) return { ok: false, why: "There is nothing here to remove" };
-  if (pieces.some((p) => filledFactory(y, at(y, p.x, p.y))))
-    return { ok: false, why: "Empty the Modular Machine before taking it up" };
+  if (!dismantle && pieces.some((p) => filledFactory(y, at(y, p.x, p.y))))
+    return { ok: false, why: "Confirm removal of the Modular Machine and its contents" };
   let refund = 0;
   for (const p of pieces) {
-    const did = remove(y, p.x, p.y);
+    const did = remove(y, p.x, p.y, dismantle);
     if (did.ok) refund += did.refund;
   }
   return { ok: true, refund };

@@ -54,11 +54,13 @@ import {
   otherMouth,
   pickupForHop,
   type Piece,
+  pieceOf,
   piecesAt,
   placed,
   priceAt,
   priceOf,
   reachForHop,
+  refundAt,
   refusal,
   refusals,
   removedByUndo,
@@ -72,7 +74,6 @@ import {
   turnable,
   upgradePrice,
   within,
-  worthAt,
   yardAt,
 } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
@@ -386,14 +387,16 @@ export function raiseAt(tx: number, ty: number): boolean {
 
 /** Takes away whatever stands on a tile, and gives back what it cost. */
 export function takeAway(x: number, y: number, quiet = false): boolean {
-  if (askBeforeRemoving([at(S.world, x, y)], () => removeOne(x, y, quiet))) return false;
+  const w = S.world;
+  const i = at(w, x, y);
+  if (askBeforeRemoving([i], (ids) => removeOne(x, y, quiet, ids), w, refundAt(w, i))) return false;
   return removeOne(x, y, quiet);
 }
 
-function removeOne(x: number, y: number, quiet: boolean): boolean {
+function removeOne(x: number, y: number, quiet: boolean, dismantle?: readonly number[]): boolean {
   const w = S.world;
-  const i = at(w, x, y);
-  const did = doNow({ do: "remove", x, y });
+  const i = pieceOf(w, at(w, x, y));
+  const did = doNow({ do: "remove", x, y, ...(dismantle && { dismantle }) });
   if ("refused" in did) {
     if (!quiet) go({ do: "aim", aim: aimed(x, y, did.why, 0) });
     // Said where the player is looking, a card's Remove too; a sweep of the right button says only reach.
@@ -843,7 +846,7 @@ function markTiles(box: Pick<Mark, "x0" | "y0" | "x1" | "y1">, tiles: readonly n
   const w = S.world;
   const pieces = piecesAt(w, tiles);
   // What they cost: what taking them away gives back.
-  const cost = pieces.reduce((sum, p) => sum + worthAt(w, at(w, p.x, p.y)), 0);
+  const cost = pieces.reduce((sum, p) => sum + refundAt(w, at(w, p.x, p.y)), 0);
   const stood = tiles.filter((i) => w.kind[i] !== NONE);
   return { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, tiles: stood, pieces, cost };
 }
@@ -979,12 +982,12 @@ function landWave(pieces: readonly Piece[], aim: Tile): void {
 export function clearMark(): boolean {
   const m = remarked();
   if (!m || groupOf(S.hand)) return false;
-  if (askBeforeRemoving(m.tiles, () => removeMarked(m))) return false;
+  if (askBeforeRemoving(m.tiles, (ids) => removeMarked(m, ids), S.world, m.cost)) return false;
   return removeMarked(m);
 }
 
-function removeMarked(m: Mark): boolean {
-  const did = doNow({ do: "clear", tiles: m.tiles });
+function removeMarked(m: Mark, dismantle?: readonly number[]): boolean {
+  const did = doNow({ do: "clear", tiles: m.tiles, ...(dismantle && { dismantle }) });
   if (refused(did)) return false;
   for (const p of m.pieces) puff(p.x * TILE + 8, (p.y + 1) * TILE - 4, 3, DUST, 9);
   const refund = coinsOf(did);

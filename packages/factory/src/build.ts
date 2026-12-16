@@ -123,6 +123,20 @@ export function worthAt(y: Yard, t: number): number {
   return price(k, y.grade[i] ?? 0, y.span[i] ?? 0) - (y.free[i] === 1 ? price(k, gradeOf(k)) : 0);
 }
 
+/** The building's own receipt plus what the spade would return for its contents.
+ * Count a large piece at its anchor and a tunnel at its entrance only. */
+export function refundAt(y: Yard, tile: number): number {
+  let total = worthAt(y, tile);
+  const floor = y.factories.get(pieceOf(y, tile))?.floor;
+  if (floor)
+    for (let i = 0; i < floor.kind.length; i++) {
+      const k = floor.kind[i] ?? NONE;
+      if (k === NONE || FIXED[k] === 1 || (floor.span[i] ?? 0) < 0 || pieceOf(floor, i) !== i) continue;
+      total += worthAt(floor, i);
+    }
+  return total;
+}
+
 /** Whether a kind may be set down in the place of what stands: one its kind says it goes over (a splitter on a belt). */
 export const replaces = (k: number, there: number): boolean => there !== k && (OVER[k] ?? []).includes(there);
 
@@ -383,24 +397,38 @@ export function turn(y: Yard, x: number, z: number, d: Dir): boolean {
   return true;
 }
 
+/** Takes away the piece on a tile, as the spade takes it: what it held goes, and one of the pieces to hand goes back to hand. */
+export function takeAway(y: Yard, t: number): void {
+  // What a piece is, as its own tile keeps it, whichever of its tiles is named.
+  const i = pieceOf(y, t);
+  const k = y.kind[i] ?? NONE;
+  if (y.free[i] === 1) y.spare[k] = (y.spare[k] ?? 0) + 1;
+  const f = y.factories.get(i);
+  if (f)
+    for (let t = 0; t < f.floor.kind.length; t++)
+      if (f.floor.free[t]) {
+        const kind = f.floor.kind[t] ?? NONE;
+        y.spare[kind] = (y.spare[kind] ?? 0) + 1;
+      }
+  vacate(y, i);
+}
+
 /** Takes something away and says what comes back. Whatever it was holding is lost. The depot stays. */
-export function remove(y: Yard, x: number, z: number): Refund {
+export function remove(y: Yard, x: number, z: number, dismantle = false): Refund {
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
   if (there === NONE) return { ok: false, why: "There is nothing here" };
   if (FIXED[there] === 1) return { ok: false, why: `The ${lower(there)} cannot be removed` };
-  if (isFactory(there) && filledFactory(y, i))
-    return { ok: false, why: "Empty the Modular Machine before taking it up" };
-  const refund = worthAt(y, i);
-  const free = y.free[i] === 1;
+  if (!dismantle && filledFactory(y, i))
+    return { ok: false, why: "Confirm removal of the Modular Machine and its contents" };
+  const refund = refundAt(y, i);
   // Both mouths of a tunnel go together.
   const mouth = KIT.otherMouth(y, i);
-  vacate(y, i);
+  takeAway(y, i);
   if (mouth >= 0) vacate(y, mouth);
   changed(y);
   if (REACHES[there] === 1) y.powered = false;
-  if (free) y.spare[there] = (y.spare[there] ?? 0) + 1;
   return { ok: true, refund };
 }
 

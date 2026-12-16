@@ -77,9 +77,27 @@ export function factoryWhy(y: Yard, kind: number, extra = 0, walls = true): stri
   return cells > FACTORY_TILES ? "There is no more room for another Modular Machine floor" : null;
 }
 
+export const factoryId = (factory: Factory): number => -(factory.floor.site ?? 0);
+
+function hasContents(f: Factory): boolean {
+  return f.ports.some((p) => p.count > 0) || f.floor.kind.some((k) => k !== NONE && FIXED[k] !== 1);
+}
+
 export function filledFactory(y: Yard, tile: number): boolean {
   const f = roomAtTile(y, tile);
-  return !!f && (f.ports.some((p) => p.count > 0) || f.floor.kind.some((k) => k !== NONE && FIXED[k] !== 1));
+  return !!f && hasContents(f);
+}
+
+/** Name the occupied floors in this removal once, even when the selection covers several faces.
+ * A new machine at the old coordinates must never inherit the old one's confirmation. */
+export function dismantleIds(y: Yard, tiles: readonly number[]): number[] {
+  if (!y.factories.size) return [];
+  const selected = new Set<Factory>();
+  for (const tile of tiles) {
+    const f = roomAtTile(y, tile);
+    if (f) selected.add(f);
+  }
+  return [...selected].filter(hasContents).map(factoryId);
 }
 
 /** The wall openings run in the same order as the shell's local ports, even around a corner. */

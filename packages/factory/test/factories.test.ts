@@ -120,6 +120,95 @@ function saved(y: F.Yard) {
   return plan;
 }
 
+describe("Taking up a Modular Machine", () => {
+  test("a clear floor goes in one press, but cargo at a wall still needs a warning", () => {
+    const y = designYard();
+    put(y, "factory", 38, 15, 0);
+    const remove = { do: "remove", x: 38, y: 15 };
+    const old = F.factoryId(inside(y));
+    ok(y, remove);
+    expect(y.factories.size).toBe(0);
+    put(y, "factory", 38, 15, 0);
+    const f = inside(y);
+    const port = f.ports[0];
+    if (!port) throw Error("No port");
+    port.cargo[0] = ore;
+    port.count = 1;
+    expect(ask(y, remove)).toHaveProperty("refused");
+    expect(ask(y, { ...remove, dismantle: [old] })).toHaveProperty("refused");
+    expect(inside(y).ports[0]?.count).toBe(1);
+    const id = F.factoryId(f);
+    expect(ok(y, { ...remove, dismantle: [id] }).coins?.at(-1)?.amount).toBe(f.paid);
+    ok(y, { do: "undo", entry: y.history.at(-1)?.id });
+    expect(inside(y).ports.every((p) => !p.count)).toBeTrue();
+  });
+  test("one confirmation refunds the building, graded pieces and a tunnel once. Undo restores the layout without goods", () => {
+    const y = designYard();
+    put(y, "factory2", 38, 15, 0);
+    const f = inside(y),
+      floor = f.floor;
+    const edge = F.piecesTiles(y, f.tile).find((i) => i !== f.tile);
+    if (edge === undefined) throw Error("No other tile");
+    const remove = { do: "remove", x: edge % y.land.w, y: Math.floor(edge / y.land.w) };
+    const spares = y.spare[F.BELT] ?? 0;
+    put(floor, "belt", 2, 3, 0, 2);
+    put(floor, "bench", 3, 5, 0);
+    F.setClocks(floor, [F.at(floor, 3, 5)], { n: 1, d: 2 });
+    ok(y, { do: "stand", site: floor.site, pieces: [{ kind: "tunnel", x: 4, y: 7, dir: 0, span: 3, grade: 2 }] });
+    const plan = saved(y);
+    F.put(floor.holders, row(floor, 3, 5), ore);
+    expect(ask(y, remove)).toHaveProperty("refused");
+    expect(F.held(floor.holders, row(floor, 3, 5), ore)).toBe(1);
+    expect(y.spare[F.BELT]).toBe(spares - 1);
+    const refund = f.paid + F.price(F.BELT, 2) - F.price(F.BELT, 1) + F.price(F.BENCH, 1) + F.price(F.TUNNEL, 2, 3);
+    expect(F.refundAt(y, edge)).toBe(refund);
+    const dismantle = F.dismantleIds(y, [edge]);
+    expect(dismantle).toEqual([F.factoryId(f)]);
+    expect(ok(y, { ...remove, dismantle }).coins?.at(-1)?.amount).toBe(refund);
+    expect(y.factories.size).toBe(0);
+    expect(y.spare[F.BELT]).toBe(spares);
+    expect(F.savedFactory(y, plan.id)).toEqual(plan);
+    expect(ask(y, { ...remove, dismantle })).toHaveProperty("refused");
+    const back = F.decode(F.encode(y), y.land);
+    if (!back) throw Error("Missing yard");
+    expect(ok(back, { do: "undo", entry: back.history.at(-1)?.id }).coins?.at(-1)?.amount).toBe(-refund);
+    const restored = inside(back);
+    expect(restored.plan).toBe(plan.id);
+    expect(restored.floor.site).toBe(floor.site);
+    expect(restored.floor.kind).toEqual(floor.kind);
+    expect(restored.floor.span).toEqual(floor.span);
+    expect(back.spare[F.BELT]).toBe(spares - 1);
+    expect(F.clockAt(restored.floor.holders, row(restored.floor, 3, 5))).toEqual({ n: 1, d: 2 });
+    expect(F.held(restored.floor.holders, row(restored.floor, 3, 5), ore)).toBe(0);
+    expect(ok(back, { do: "redo", entry: back.redo.at(-1)?.id }).coins?.at(-1)?.amount).toBe(refund);
+    expect(back.spare[F.BELT]).toBe(spares);
+  });
+  test("a selection only comes up together, once per building and with every occupied floor confirmed", () => {
+    const y = designYard();
+    put(y, "factory2", 38, 15, 0);
+    put(y, "factory", 31, 13, 0);
+    put(y, "belt", 32, 13, 0);
+    const first = inside(y),
+      second = inside(y, 31, 13);
+    for (const f of [first, second]) put(f.floor, "crate", 3, 3, 0);
+    const tiles = [F.at(y, 32, 13), ...F.piecesTiles(y, first.tile), second.tile];
+    const clear = { do: "clear", tiles };
+    const ids = F.dismantleIds(y, tiles);
+    expect(ids).toEqual([F.factoryId(first), F.factoryId(second)]);
+    for (const command of [clear, { ...clear, dismantle: ids.slice(0, 1) }]) {
+      expect(ask(y, command)).toHaveProperty("refused");
+      expect(y.kind[tiles[0] ?? -1]).toBe(F.BELT);
+      expect(y.factories.size).toBe(2);
+    }
+    const refund = first.paid + second.paid + F.price(F.CRATE, 1) * 2;
+    expect(ok(y, { ...clear, dismantle: ids }).coins?.at(-1)?.amount).toBe(refund);
+    expect(y.factories.size).toBe(0);
+    ok(y, { do: "undo", entry: y.history.at(-1)?.id });
+    expect(inside(y).floor.kind).toEqual(first.floor.kind);
+    expect(inside(y, 31, 13).floor.kind).toEqual(second.floor.kind);
+  });
+});
+
 test("ten copies each keep their own cargo. A new edition reaches only the floors picked", () => {
   const y = across(40);
   run(y, 130);
