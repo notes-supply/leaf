@@ -1766,8 +1766,23 @@ async function copyFactory(j: Journey): Promise<void> {
     "the original kept its line",
     'win.worksPieces("Belt").length === 17 && !win.worksPieces("Bench").length',
   );
-  await j.input("size", 390, 664);
-  await j.until("Outside on the phone", centre(outside));
+  for (const [width, height] of [
+    [360, 640],
+    [390, 664],
+  ] as const) {
+    await j.input("size", width, height);
+    for (const action of ["Outside", "Fit", "Rates", "Save layout"])
+      await j.until(action + " reachable on the phone", centre(button(action, ".mill-bar button")));
+    await j.press("Fit", button("Fit", ".mill-bar button"));
+    await steadyCamera(j, "phone floor");
+    await j.until(
+      "both wall openings clear of the books",
+      `[0,18].every(x => {
+      const p = win.worksYardAt(x,7);
+      return document.elementFromPoint(p.x,p.y)?.tagName === "CANVAS";
+    })`,
+    );
+  }
   await j.picture("factory-phone");
   await j.press("Outside", outside);
   await j.until("returned to the yard on a phone", 'win.worksPieces("Factory").length === 2');

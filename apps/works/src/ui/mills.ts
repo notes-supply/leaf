@@ -98,6 +98,7 @@ export function millBar(art: Art, fitFloor: () => void): () => void {
       bar.classList.toggle("mill-outside", !inside);
       back.dataset.toggle = "factory-" + last;
       words.textContent = inside ? "Outside" : "Inside";
+      back.setAttribute("aria-label", words.textContent);
       here.hidden = inside;
       name.textContent = floorName(f);
       place.textContent = positionOf(f);
