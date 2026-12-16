@@ -1,11 +1,15 @@
 # Shipping from a Leaf checkout
 
 1. Run `./leaf check` and judge your pictures or other evidence. Use `./leaf gate HEAD` for rule, save or server memory changes. Open the PR. Use `./leaf read NUMBER` for the head and findings.
-2. Run `./leaf ship NUMBER FULL_HEAD_SHA` once. Green PRs from worktrees of the same clone line up in arrival order. Only the first can update or merge. If main moves, ship merges it into the remote PR branch and keeps your place through fresh checks. Your local branch, files and index stay put. A failing check, conflict or someone else's push stops the ship and frees the place.
-3. Ship checks the head, reviews and CI under the release lock. The green CI job must name the exact Git tree proposed against current main, including every Works journey the change needs. If ship stops on findings, judge them and fix anything players would hit. To continue, use the command it prints with the latest head.
-4. Ship squash-merges at the checked head, waits for Release and verifies the signed revision, running images and recent errors. After an interruption use the latest head from `./leaf read NUMBER` to resume. A later release may include this commit. For a merge that changed no runtime inputs, ship verifies the existing pod.
+2. Run `./leaf ship NUMBER FULL_HEAD_SHA` once. Green PRs from worktrees of the same clone queue in arrival order. Only live callers take part. The first takes all waiting green heads when the previous release clears. A lone PR ships as before. If its tested tree is stale, ship updates the remote branch with main and waits for fresh checks.
+3. For a group, ship makes one squash per PR and checks the combined tree against main in one Ship run. A conflict drops the later PR. If CI fails, one more run checks each possible single omission in parallel. Ship takes the first green result, preferring earlier PRs. The omitted builder gets the failed run link. If the shared machinery fails, the callers say why and ship individually.
+4. Ship checks heads, reviews, CI and main again before publishing. A changed head or unread finding leaves the group. Judge findings, fix anything players would hit and use the latest head from `./leaf read NUMBER` to resume. A moving main needs a fresh proof.
+5. One atomic push advances main and points each participating remote PR branch at its own squash, so GitHub marks each PR merged. Every ref must still match its checked SHA. The original heads stay in the shared clone under `refs/leaf-ship/original/NUMBER/SHA`. Local branches, files and indexes stay put.
+6. Each caller gets its own commit and the shared Release result. Ship checks the signed revision, running images and recent errors once. A later release may include this commit. With no runtime changes it verifies the retained release. After an interruption use the latest head from `./leaf read NUMBER` to resume.
 
-Allow 15 minutes for each round of CI plus time in line. `--wait SECONDS` sets a single wait budget instead. `--wait 0` ships only if ready immediately. A rollback remains pinned to the main it gated. Fork authors must update their own branches.
+Allow 15 minutes per CI run plus queue time. `--wait SECONDS` sets a single wait budget instead. `--wait 0` ships only if ready immediately. Rollbacks always ship alone on the main they gated. Fork authors must update their own branches.
+
+Use `./leaf ship --stats` from any worktree for the last 24 hours of verified PRs in this clone, including the median and worst times. The numbers are seconds spent before merge outside CI (queued), waiting on checks including retries (ci), and from merge to verified rollout (rollout). Rechecking a release does not count it twice.
 
 Shipping needs Python 3, Git, an authenticated GitHub CLI with access to run Actions, and access to thasus. The commands read and merge only in notes-supply/leaf.
 

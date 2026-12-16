@@ -1,0 +1,29 @@
+name: Ship
+
+# A normal queue has one candidate. After a red run, check the candidates
+# missing one PR each side by side. Each gets the same CI as a PR and its
+# own tree stamp. Nothing in this workflow can publish a commit to main.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: The main commit every candidate starts from
+        required: true
+      candidates:
+        description: JSON array of commits to check against that base
+        required: true
+
+permissions:
+  contents: read
+  statuses: write # inherited by CI's final job, which skips PR reporting here
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        commit: ${{ fromJSON(inputs.candidates) }}
+    uses: ./.github/workflows/ci.yml
+    with:
+      base: ${{ inputs.base }}
+      merge: ${{ matrix.commit }}

@@ -1,23 +1,28 @@
 #!/usr/bin/env python3
 """Queue green PRs across worktrees and ship the exact merge tree CI checked."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager, ExitStack
+from dataclasses import dataclass
 import fcntl
 import json
+import os
 import re
 import runpy
+from statistics import median
 import subprocess
 import sys
 import time
 from pathlib import Path
+from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO = "notes-supply/leaf"
 notice = runpy.run_path(str(Path(__file__).with_name("leaf-train.py")))["notice"]
 
 
-def run(*cmd):
-    return subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=30).strip()
+def run(*cmd, **options):
+    return subprocess.check_output(cmd, cwd=ROOT, text=True, timeout=30, **options).strip()
 
 
 def api(path, *args):
@@ -53,12 +58,13 @@ def read(number, *, reviews=True):
         query=query($number:Int!, $reviews:Boolean!) {
           repository(owner:"notes-supply",name:"leaf") {
             pullRequest(number:$number) {
-              headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
+              title headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
               headRefName baseRefOid isCrossRepository mergeable @include(if:$reviews)
               baseRef @include(if:$reviews) {target {oid}}
               potentialMergeCommit @include(if:$reviews) {
                 oid tree {oid} parents(first:2) {nodes {oid}}
               }
+              first:commits(first:1) @include(if:$reviews) {nodes {commit {author {name email}}}}
               commits(last:1) {nodes {commit {oid statusCheckRollup {
                 state contexts(first:100) {pageInfo {hasNextPage} nodes {
                   ... on CheckRun {
@@ -104,6 +110,7 @@ def rollout(sha):
             run_id = runs[0]["id"]
             if runs[0]["conclusion"] != "success":
                 sys.exit(f"Merged {sha}, release {run_id} {runs[0]['conclusion']}")
+            print(f"Release https://github.com/{REPO}/actions/runs/{run_id} for {sha}", flush=True)
             jobs = api(f"actions/runs/{run_id}/jobs")["jobs"]
             steps = {s["name"]: s["conclusion"] for job in jobs for s in job.get("steps", [])}
             if steps.get("Release held") == "success":
@@ -128,9 +135,10 @@ def rollout(sha):
     run("git", "fetch", "--quiet", "origin", "main")
     status = subprocess.run([ROOT / "leaf", "status", *([sha] if sha else []), "--wait", "180"],
                             cwd=ROOT, stdout=subprocess.PIPE, text=True)
-    print(status.stdout, end="")
+    print(status.stdout, end="", flush=True)
     if status.returncode or not re.search(r"^current, .*errors=0 ", status.stdout, re.M):
         sys.exit("Merge complete. Check the rollout or the current boot's errors above.")
+    return f"Release https://github.com/{REPO}/actions/runs/{run_id} verified {sha}"
 
 
 def remaining(data, fallback):
@@ -163,7 +171,7 @@ def acquire(lock):
 
 
 @contextmanager
-def ticket(common, number):
+def ticket(common, number, entry=None):
     """Only green heads join. The file lock dies with the ship, even on SIGKILL."""
     line = common / "leaf-ship-queue"
     line.mkdir(exist_ok=True)
@@ -174,11 +182,15 @@ def ticket(common, number):
         path = line / f"{time.monotonic_ns():020d}-{number}"
         live = path.open("x")
         fcntl.flock(live, fcntl.LOCK_EX)
+        if entry:
+            json.dump(entry, live)
+            live.flush()
     with live:
         try:
             yield path
         finally:
             path.unlink(missing_ok=True)
+            reply(path).unlink(missing_ok=True)
 
 
 def ahead(mine):
@@ -228,6 +240,19 @@ def proposed(data, main):
         return merge
 
 
+def jobs_for(run_id, attempt):
+    page = 1
+    while True:
+        jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        yield from jobs["jobs"]
+        if page * 100 >= jobs["total_count"]:
+            break
+        page += 1
+
+
+STAMP = "Check all jobs including journeys on "
+
+
 def dispatched(run_id, head, stamp) -> bool | None:
     """Verify the linked CI attempt. Its status can arrive before the job finishes."""
     workflow = api(f"actions/runs/{run_id}")
@@ -238,21 +263,15 @@ def dispatched(run_id, head, stamp) -> bool | None:
         return None  # Don't cancel the run by dispatching another copy.
     if workflow["conclusion"] != "success":
         return False
-    attempt = workflow["run_attempt"]
-    page = 1
-    while True:
-        jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
-        for job in jobs["jobs"]:
-            if job["name"] == "ci" and job["head_sha"] == head and job["conclusion"] == "success":
-                return any(s["name"] == stamp and s["conclusion"] == "success" for s in job["steps"])
-        if page * 100 >= jobs["total_count"]:
-            return False
-        page += 1
+    for job in jobs_for(run_id, workflow["run_attempt"]):
+        if job["name"] == "ci" and job["head_sha"] == head and job["conclusion"] == "success":
+            return any(s["name"] == stamp and s["conclusion"] == "success" for s in job["steps"])
+    return False
 
 
 def tested(data, merge) -> bool | None:
     jobs = data["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-    stamp = "Check all jobs including journeys on " + merge["tree"]["oid"]
+    stamp = STAMP + merge["tree"]["oid"]
     if any(step["name"] == stamp for j in jobs if j.get("name") == "ci" and j["conclusion"] == "SUCCESS"
            for step in j["steps"]["nodes"]):
         return True
@@ -270,23 +289,406 @@ def live_main():
     return run("git", "ls-remote", "--refs", "origin", "refs/heads/main").split()[0]
 
 
-def attempt(number, expected, base, waited, requested, deadline):
-    """Under the release lock, ship now or return what to wait for and the head to follow."""
-    runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
-    busy = next((r for r in runs if r["status"] != "completed"), None)
-    if busy:
-        return f"release {busy['id']}", expected
-    data, checks = read(number)
+def reply(path):
+    return path.with_name("reply-" + path.name)
+
+
+def write_json(path, value):
+    tmp = path.with_name("." + path.name + "-" + uuid4().hex)
+    tmp.write_text(json.dumps(value))
+    tmp.replace(path)
+
+
+def common_dir():
+    return Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
+
+
+def history(common, number):
+    return common / "leaf-ship-history" / f"{number}.json"
+
+
+def stats():
+    cutoff = time.time() - 86400
+    rows = []
+    for path in (common_dir() / "leaf-ship-history").glob("*.json"):
+        row = json.loads(path.read_text())
+        if row.get("verified", 0) >= cutoff:
+            rows.append(row)
+    print(f"Last 24h, {len(rows)} verified PRs in this clone (seconds)")
+    if rows:
+        def line(label, values):
+            print(f"{label:>8} " + " ".join(f"{key}={value:g}" for key, value in values))
+
+        fields = ("queued", "ci", "rollout")
+        for row in sorted(rows, key=lambda x: x["verified"]):
+            line(f'#{row["number"]}', [(k, row[k]) for k in fields])
+        for name, fn in [("median", median), ("worst", max)]:
+            line(name, [(k, fn(r[k] for r in rows)) for k in fields])
+
+
+@dataclass
+class Rider:
+    path: Path
+    number: int
+    head: str
+    started: float
+    ci: float
+    until: float | None
+    branch: str = ""
+    title: str = ""
+    author: dict | None = None
+
+    def live(self):
+        try:
+            with self.path.open() as owner:
+                return not acquire(owner) and (self.until is None or time.monotonic() < self.until)
+        except FileNotFoundError:
+            return False
+
+    def tell(self, **result):
+        if self.path.exists():
+            write_json(reply(self.path), result)
+
+    def reject(self, reason):
+        message = f"#{self.number} left the group. {reason} Check ./leaf read {self.number}."
+        print(message, flush=True)
+        self.tell(error=message)
+
+
+def waiting(mine):
+    # A rollback, immediate-only request or pre-batching ship is a FIFO barrier.
+    riders = []
+    with (mine.parent / "order").open("a") as order:
+        fcntl.flock(order, fcntl.LOCK_EX)
+        for path in sorted(mine.parent.glob("[0-9]*-*")):
+            if path < mine:
+                continue
+            try:
+                with path.open() as owner:
+                    if acquire(owner):
+                        continue
+                    entry = owner.read()
+            except FileNotFoundError:
+                continue
+            if not entry or reply(path).exists():
+                break
+            rider = Rider(path, **json.loads(entry))
+            if any(other.number == rider.number for other in riders):
+                break
+            riders.append(rider)
+    return riders
+
+
+def save(common, row):
+    try:
+        path = history(common, row["number"])
+        path.parent.mkdir(exist_ok=True)
+        write_json(path, row)
+    except OSError as error:
+        print(f"Could not record ship times ({error})", flush=True)
+
+
+def finish(common, rows, tip):
+    # Record the mapping before waiting. A second ship of an intermediate
+    # commit must follow the one push that actually started Release.
+    merged, now = time.time(), time.monotonic()
+    records = []
+    for rider, sha in rows:
+        row = dict(number=rider.number, head=rider.head, commit=sha, tip=tip, merged=merged,
+                   queued=round(max(0, now - rider.started - rider.ci)), ci=round(rider.ci))
+        save(common, row)
+        records.append(row)
+        print(f"Merged #{rider.number} {sha} in {tip}", flush=True)
+    release = rollout(tip)
+    verified = time.time()
+    for row in records:
+        row.update(verified=verified, rollout=round(verified - merged))
+        save(common, row)
+    return release
+
+
+def resume(common, number, expected, data):
+    path = history(common, number)
+    row = json.loads(path.read_text()) if path.exists() else None
+    sha = data["mergeCommit"]["oid"]
+    if row and sha in (row["commit"], row["tip"]) and expected in (row["head"], row["commit"]):
+        rollout(row["tip"])
+        if "verified" not in row:
+            now = time.time()
+            row.update(verified=now, rollout=round(now - row["merged"]))
+            save(common, row)
+        return
     validate(data, expected)
+    rollout(sha)
+
+
+def has_findings(data):
+    threads = data["reviewThreads"]
+    return threads["pageInfo"]["hasNextPage"] or any(
+        not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
+    )
+
+
+def ready(riders):
+    keep = []
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        snapshots = list(pool.map(read, (r.number for r in riders)))
+    for rider, (data, checks) in zip(riders, snapshots):
+        if not rider.live():
+            rider.reject("The caller left or ran out of time.")
+            continue
+        try:
+            validate(data, rider.head)
+        except SystemExit as error:
+            rider.reject(error)
+            continue
+        if data["state"] != "OPEN" or checks != "SUCCESS":
+            rider.reject(f'{data["state"]}, checks={checks}.')
+        elif rider.branch and rider.branch != data["headRefName"]:
+            rider.reject("The PR changed branches.")
+        elif has_findings(data):
+            rider.reject(f"Read the findings before ./leaf ship {rider.number} {rider.head}.")
+        elif data["isCrossRepository"] or data["headRefName"] in ("main", "leaf-release-hold"):
+            raise RuntimeError("Cannot group a fork or release branch")
+        else:
+            rider.branch = data["headRefName"]
+            rider.title = data["title"]
+            rider.author = data["first"]["nodes"][0]["commit"]["author"]
+            keep.append(rider)
+    return keep
+
+
+@dataclass
+class Candidate:
+    rows: list[tuple[Rider, str]]
+    tree: str
+
+    @property
+    def tip(self):
+        return self.rows[-1][1]
+
+
+def compose(main, riders, *, retry=False):
+    """Make one linear squash per PR. No checkout, index or remote writes."""
+    parent = main
+    rows = []
+    for rider in riders:
+        try:
+            tree = run("git", "merge-tree", "--write-tree", parent, rider.head)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise
+            if retry:
+                return None
+            earlier = "".join(f" #{r.number}" for r, _ in rows)
+            rider.reject(f"Conflict applying this head after main {main[:9]}{earlier}. Resolve it first.")
+            continue
+        author = rider.author or {}
+        identity = {}
+        if author.get("name") and author.get("email"):
+            identity = dict(GIT_AUTHOR_NAME=author["name"], GIT_AUTHOR_EMAIL=author["email"])
+        title = " ".join(rider.title.split())
+        parent = run("git", "commit-tree", tree, "-p", parent, "-m", f"{title} (#{rider.number})",
+                     env={**os.environ, **identity})
+        rows.append((rider, parent))
+    return Candidate(rows, tree) if rows else None
+
+
+def publish(main, candidate):
+    # GitHub recognises an indirect merge when the PR tip becomes reachable
+    # from main. Advance main and put each PR at its own squash in ONE ref
+    # transaction. A push to *any* branch aborts the whole operation.
+    leases = ["--force-with-lease=refs/heads/main:" + main]
+    refs = [candidate.tip + ":refs/heads/main"]
+    if (run("git", "rev-parse", candidate.tip + "^{tree}") != candidate.tree
+            or run("git", "rev-parse", f"{candidate.tip}~{len(candidate.rows)}") != main):
+        raise RuntimeError("The proposed push differs from the checked tree or base")
+    for rider, sha in candidate.rows:
+        ref = "refs/heads/" + rider.branch
+        run("git", "update-ref", f"refs/leaf-ship/original/{rider.number}/{rider.head}", rider.head)
+        leases.append(f"--force-with-lease={ref}:{rider.head}")
+        refs.append(f"{sha}:{ref}")
+    try:
+        run("git", "push", "--quiet", "--atomic", *leases, "origin", *refs)
+    except subprocess.SubprocessError:
+        # A lost response is not a failed push.
+        if live_main() != candidate.tip:
+            raise
+
+
+@contextmanager
+def unlocked(lock):
+    fcntl.flock(lock, fcntl.LOCK_UN)
+    try:
+        yield
+    finally:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+
+
+def checked_trees(run_id, head, deadline):
+    while True:
+        job = api(f"actions/runs/{run_id}")
+        if (job["head_sha"] != head or job["event"] != "workflow_dispatch"
+                or job["path"] != ".github/workflows/ship.yml"):
+            raise RuntimeError("Unexpected shared CI run")
+        if job["status"] == "completed":
+            break
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("Shared CI timed out")
+        time.sleep(min(left, 10))
+    if job["conclusion"] not in ("success", "failure"):
+        raise RuntimeError("Shared CI " + str(job["conclusion"]))
+    results = {}
+    for check in jobs_for(run_id, job["run_attempt"]):
+        if check["head_sha"] != head or not check["name"].endswith(" / ci"):
+            continue
+        for step in check["steps"]:
+            if step["name"].startswith(STAMP) and step["conclusion"] == check["conclusion"] in ("success", "failure"):
+                results[step["name"][len(STAMP):]] = step["conclusion"]
+    if job["conclusion"] == "failure" and "failure" not in results.values():
+        raise RuntimeError("Shared run failed outside the candidates' CI jobs")
+    return results
+
+
+def shared_ci(main, candidates, riders, lock):
+    # Project each candidate onto a single parent. CI compares HEAD^1 to
+    # HEAD, so passing the last squash would only check the last PR's diff.
+    commits = [run("git", "commit-tree", c.tree, "-p", main, "-m", "Check " + c.tip) for c in candidates]
+    head = commits[0]
+    if len(commits) > 1:
+        parents = [arg for sha in commits for arg in ("-p", sha)]
+        head = run("git", "commit-tree", main + "^{tree}", *parents, "-m", "Check independent omissions")
+    branch = "leaf-ship/" + uuid4().hex
+    ref = "refs/heads/" + branch
+    run("git", "push", "--quiet", "--force-with-lease=" + ref + ":", "origin", head + ":" + ref)
+    try:
+        with unlocked(lock):
+            start = time.monotonic()
+            try:
+                result = api("actions/workflows/ship.yml/dispatches", "-H", "X-GitHub-Api-Version: 2026-03-10",
+                             "-f", "ref=" + branch, "-f", "inputs[base]=" + main,
+                             "-f", "inputs[candidates]=" + json.dumps(commits))
+                run_id = result["workflow_run_id"]
+                url = f"https://github.com/{REPO}/actions/runs/{run_id}"
+                print("Shared CI", url, "for", *(f"#{r.number}" for r in riders), flush=True)
+                results = checked_trees(run_id, head, min(start + 900, riders[0].until or start + 900))
+            finally:
+                elapsed = time.monotonic() - start
+                for rider in riders:
+                    rider.ci += elapsed
+        if set(results) != {c.tree for c in candidates}:
+            raise RuntimeError(f"No complete CI proof at {url}")
+        return next((c for c in candidates if results[c.tree] == "success"), None), url
+    finally:
+        try:
+            run("git", "push", "--quiet", f"--force-with-lease={ref}:{head}", "origin", ":" + ref)
+        except (OSError, subprocess.SubprocessError):
+            print(f"Could not remove temporary branch {branch}", flush=True)
+
+
+def busy_release():
+    runs = api("actions/workflows/release.yml/runs?branch=main&per_page=10")["workflow_runs"]
+    return next((f"release {r['id']}" for r in runs if r["status"] != "completed"), None)
+
+
+def before_merge():
+    reason = notice()
+    if reason:
+        print(reason, flush=True)
+    subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+
+
+def combine(riders, lock):
+    while riders:
+        main = live_main()
+        riders = ready(riders)
+        if not riders:
+            return
+        run("git", "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin",
+            main, *(r.head for r in riders))
+        full = compose(main, riders)
+        if not full:
+            return
+        riders = [r for r, _ in full.rows]
+        winner, first = shared_ci(main, [full], riders, lock)
+        if not winner:
+            # No search through a series of red builds. Try all single
+            # omissions at once. On an interaction prefer the older PRs.
+            current = ready(riders)
+            if current != riders or live_main() != main:
+                riders = current
+                continue
+            if len(riders) == 1:
+                riders[0].reject(f"CI failed on main {main[:9]} at {first}.")
+                return
+            alternatives = [c for omit in reversed(riders)
+                            if (c := compose(main, [r for r in riders if r != omit], retry=True))]
+            if not alternatives:
+                raise RuntimeError(f"No clean subset after {first}")
+            winner, second = shared_ci(main, alternatives, riders, lock)
+            if not winner:
+                raise RuntimeError(f"No green subset after {first} and {second}")
+
+        before_merge()
+        current = ready(riders)
+        if current != riders or live_main() != main:
+            print("Queue or main moved. Rechecking the remaining group.", flush=True)
+            riders = current
+            continue
+        if busy_release():
+            raise RuntimeError("Another release started during shared CI")
+        if not all(r.live() for r in riders):
+            continue
+        publish(main, winner)
+        return winner, riders, first
+
+
+def batch(common, mine, lock):
+    riders = []
+    try:
+        riders = waiting(mine)
+        if len(riders) < 2:
+            return False
+        result = combine(riders, lock)
+    except Exception as error:
+        # Everything before the atomic push is disposable. Opt this entire
+        # group out so the next ticket won't retry the same broken batch.
+        reason = f"Shared ship failed ({error}). Falling back to one PR at a time."
+        print(reason, flush=True)
+        for rider in riders:
+            if not reply(rider.path).exists():
+                rider.tell(fallback=reason, ci=rider.ci)
+        return False
+
+    if result:
+        winner, checked, first = result
+        for rider in checked:
+            if all(other != rider for other, _ in winner.rows):
+                rider.reject(f"Shared CI failed at {first} and passed without #{rider.number}.")
+        # Never try another merge on a rollout error.
+        try:
+            release = finish(common, winner.rows, winner.tip)
+        except (Exception, SystemExit) as error:
+            for rider, sha in winner.rows:
+                rider.tell(error=f"#{rider.number} merged {sha} in {winner.tip}. Rollout unverified. {error}")
+        else:
+            for rider, sha in winner.rows:
+                rider.tell(done=f"#{rider.number} merged {sha} in {winner.tip}. {release}")
+    return True
+
+
+def attempt(common, rider, base, waited, requested, deadline):
+    """Under the release lock, ship now or return what to wait for and the head to follow."""
+    number, expected = rider.number, rider.head
+    data, checks = read(number)
     if data["state"] == "MERGED":
-        rollout(data["mergeCommit"]["oid"])
+        resume(common, number, expected, data)
         return None, expected
+    validate(data, expected)
     if checks != "SUCCESS":
         return pending(number, data, checks), expected
-    threads = data["reviewThreads"]
-    if (waited or base) and (threads["pageInfo"]["hasNextPage"] or any(
-        not t["isResolved"] and not t["isOutdated"] for t in threads["nodes"]
-    )):
+    if (waited or base) and has_findings(data):
         sys.exit(f"Read the findings above before ./leaf ship {number} {expected}.")
 
     main = live_main()
@@ -318,17 +720,13 @@ def attempt(number, expected, base, waited, requested, deadline):
             requested.add(tree)
         return reason, expected
 
-    reason = notice()
-    if reason:
-        print(reason, flush=True)
-    subprocess.run([ROOT / "leaf", "status"], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
+    before_merge()
     if live_main() != main:
         return "the new main after the final check", expected
     result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
     if not result.get("merged"):
         sys.exit("The merge did not complete.")
-    print(f'Merged {result["sha"]}', flush=True)
-    rollout(result["sha"])
+    finish(common, [(rider, result["sha"])], result["sha"])
     return None, expected
 
 
@@ -339,23 +737,51 @@ def pending(number, data, checks):
 
 
 def ship(number, expected, *, base=None, wait=None):
-    common = Path(run("git", "rev-parse", "--path-format=absolute", "--git-common-dir"))
-    deadline = time.monotonic() + (900 if wait is None else wait)
+    common = common_dir()
+    started = time.monotonic()
+    deadline = started + (900 if wait is None else wait)
     previous = mine = old = None
     requested = set()
+    solo = bool(base) or wait == 0
+    ci = 0
 
-    def pause(reason):
-        nonlocal previous
+    def pause(reason, *, checking=False):
+        nonlocal previous, ci
         if reason != previous:
             print(f"#{number} waiting for {reason}", flush=True)
             previous = reason
-        left = deadline - time.monotonic()
+        now = time.monotonic()
+        left = deadline - now
         if left <= 0:
             sys.exit(f"Still waiting for {reason}. No merge requested.")
         time.sleep(min(left, 10))
+        if checking:
+            ci += time.monotonic() - now
 
     with ExitStack() as turn, (common / "leaf-ship.lock").open("a") as lock:
         while True:
+            if mine:
+                first = ahead(mine)
+                if reply(mine).exists():
+                    message = json.loads(reply(mine).read_text())
+                    if "done" in message:
+                        print(message["done"], flush=True)
+                        return
+                    if "error" in message:
+                        sys.exit(message["error"])
+                    print(message["fallback"], flush=True)
+                    solo, ci = True, message["ci"]
+                    reply(mine).unlink()
+                    if wait is None:
+                        deadline = time.monotonic() + 900
+                if first:
+                    if wait is None or history(common, number).exists():
+                        deadline = time.monotonic() + 900
+                    pause(f"ship #{first} ahead in the queue")
+                    continue
+                if wait is not None and time.monotonic() >= deadline:
+                    sys.exit(f"#{number} ran out of time before merging. Check ./leaf read {number}.")
+
             data, checks = read(number, reviews=False)
             # Ignore a cached read of our previous head until the push is visible.
             if old and data["state"] == "OPEN" and (
@@ -363,29 +789,38 @@ def ship(number, expected, *, base=None, wait=None):
                     data["headRefOid"] == expected and data["commits"]["nodes"][0]["commit"]["oid"] == old
                 )
             ):
-                pause("GitHub to show " + expected[:9])
+                pause("GitHub to show " + expected[:9], checking=True)
                 continue
             old = None
-            validate(data, expected)
-            if data["state"] != "MERGED" and checks != "SUCCESS":
-                pause(pending(number, data, checks))
-                continue
+            if data["state"] != "MERGED":
+                validate(data, expected)
+                if checks != "SUCCESS":
+                    pause(pending(number, data, checks), checking=True)
+                    continue
 
             if mine is None:
-                mine = turn.enter_context(ticket(common, number))
-            first = ahead(mine)
-            if first:
-                if wait is None:
-                    deadline = time.monotonic() + 900
-                pause(f"ship #{first} ahead in the queue")
-                continue
+                solo = solo or data["state"] == "MERGED" or data["isCrossRepository"]
+                entry = dict(number=number, head=expected, started=started, ci=ci,
+                             until=deadline if wait is not None else None)
+                mine = turn.enter_context(ticket(common, number, None if solo else entry))
+                if ahead(mine):
+                    continue
             if not acquire(lock):
                 pause("another local ship")
                 continue
             try:
                 if data["state"] == "MERGED":
-                    return rollout(data["mergeCommit"]["oid"])
-                reason, updated = attempt(number, expected, base, previous, requested, deadline)
+                    return resume(common, number, expected, data)
+                reason = busy_release()
+                updated = expected
+                if not reason:
+                    if not solo and batch(common, mine, lock):
+                        continue
+                    if reply(mine).exists():
+                        continue
+                    solo = True
+                    rider = Rider(mine, number, expected, started, ci, None)
+                    reason, updated = attempt(common, rider, base, previous, requested, deadline)
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
             if not reason:
@@ -394,18 +829,23 @@ def ship(number, expected, *, base=None, wait=None):
                 old, expected = expected, updated
                 if wait is None:
                     deadline = time.monotonic() + 900
-            pause(reason)
+            pause(reason, checking=not reason.startswith("release "))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("number", type=int)
+    parser.add_argument("number", nargs="?", type=int)
     parser.add_argument("sha", nargs="?")
     parser.add_argument("--read", action="store_true")
+    parser.add_argument("--stats", action="store_true", help="show the last 24 hours of verified ships in this clone")
     parser.add_argument("--wait", type=int, help="total seconds to wait (default 900 per check run, plus queue time)")
     args = parser.parse_args()
     try:
-        if args.read:
+        if args.stats:
+            stats()
+        elif not args.number:
+            parser.error("pass the PR number")
+        elif args.read:
             read(args.number)
         elif args.sha and re.fullmatch("[a-f0-9]{40}", args.sha):
             ship(args.number, args.sha, wait=args.wait)

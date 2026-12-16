@@ -12,6 +12,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_call:
+    inputs:
+      base:
+        type: string
+        required: true
+      merge:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       merge:
@@ -22,7 +30,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || inputs.base && inputs.merge || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -60,8 +68,13 @@ jobs:
         run: python3 apps/api/scripts/check-images.py
       - name: Decide what to check
         id: changed
+        env:
+          SHIP_BASE: ${{ inputs.base }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$(git rev-parse HEAD^2)" != "$GITHUB_SHA" ]; then
+          if [ -n "$SHIP_BASE" ]; then
+            # A queue candidate has one parent so the diff covers every rider.
+            test "$(git rev-parse HEAD^1)" = "$SHIP_BASE"
+          elif [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$(git rev-parse HEAD^2)" != "$GITHUB_SHA" ]; then
             echo 'The branch moved before CI started. This merge belongs to a different head.'
             exit 1
           fi
@@ -413,7 +426,7 @@ jobs:
       # GitHub ties a run started by hand to no pull request, so its checks show on the commit but not
       # on the pull request. The result goes on the commit as the status `ci` too, which does show.
       - name: Report to the pull request
-        if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && !inputs.base }}
         env:
           GH_TOKEN: ${{ github.token }}
           STATE: ${{ steps.all.outcome == 'success' && 'success' || 'failure' }}
