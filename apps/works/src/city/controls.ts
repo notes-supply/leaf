@@ -219,10 +219,10 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
           : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
-    const action = walk.prompt;
+    const action = walk.map || walk.body.going ? null : walk.prompt;
     const text = action?.label ?? "";
     if (prompt.textContent !== text) prompt.textContent = text;
-    const hide = walk.map || !text || walk.body.going;
+    const hide = !text;
     if (prompt.hidden !== hide) prompt.hidden = hide;
     const line = walk.conversation;
     if (meet.hidden !== !line) meet.hidden = !line;

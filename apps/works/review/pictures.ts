@@ -1939,7 +1939,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             ? [
                 tapElement('document.querySelector(".city-action")'),
                 until(
-                  'document.querySelector(".city-action")?.innerText.includes("Nell")',
+                  'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
                   "Did not reach the counter",
                 ),
                 tapElement('document.querySelector(".city-action")'),
