@@ -122,6 +122,7 @@ import {
   wayIn,
   wayTo,
 } from "./tiles.ts";
+import { crossed } from "./traffic.ts";
 import {
   carrierRoom,
   compileTransport,
@@ -1079,6 +1080,7 @@ export const KIT: Kit = {
   roomBeside: roomAt,
   wireOf,
   // What reaches the depot and the research; power.
+  crossed,
   deliver,
   giveClearing,
   giveGoal,

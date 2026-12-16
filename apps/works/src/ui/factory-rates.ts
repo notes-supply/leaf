@@ -61,14 +61,16 @@ function ratesTable(art: Art, f: Factory, at: FactoryRates): HTMLTableElement {
     );
     for (const { item, actual, plan } of lines) {
       const paths = at.lines.filter((l) => l.item === item && l.inward === inward);
-      const lane = paths.length === 1 ? lanes[paths[0]?.port ?? -1] : undefined;
+      const port = paths.length === 1 ? paths[0]?.port : undefined;
+      const lane = typeof port === "number" ? lanes[port] : undefined;
+      const via = port === "depot" ? "Cart stop" : lane && connection(f, lane);
       const name = el(
         "span",
         "k-row",
         {},
         pic(art.item(item)),
         ITEM_INFO[item]?.name,
-        lane ? el("span", "k-s k-dim", { text: connection(f, lane) }) : null,
+        via ? el("span", "k-s k-dim", { text: via }) : null,
       );
       row(name, at.seconds ? num(actual) : "—", plan ? exact(plan) : "—");
     }
@@ -100,6 +102,18 @@ function openings(f: Factory, at: FactoryRates): HTMLElement[] {
       ),
     );
   }
+  for (const r of at.lines) {
+    if (r.port !== "depot") continue;
+    rows.push(
+      el(
+        "div",
+        "mill-lane",
+        {},
+        el("span", "k-dim", { text: "Cart stop" }),
+        num(r.perHour) + " " + ITEM_INFO[r.item]?.many + "/h to the depot",
+      ),
+    );
+  }
   for (const r of at.internal)
     rows.push(
       el(
@@ -123,7 +137,8 @@ export function showFactoryRates(art: Art, id: number): void {
     const live = el("div", "say k-s k-dim");
     const table = el("div");
     const detail = el("div", "k-col k-tight k-s");
-    const ports = el("details", "mill-openings", {}, el("summary", "k-s", { text: "Wall openings" }), detail);
+    const summary = el("summary", "k-s");
+    const ports = el("details", "mill-openings", {}, summary, detail);
     const goal = el("input", "k-field", {
       type: "number",
       inputmode: "decimal",
@@ -158,6 +173,7 @@ export function showFactoryRates(art: Art, id: number): void {
       live.textContent = issues.join(" · ");
       table.replaceChildren(ratesTable(art, f, at));
       const rows = openings(f, at);
+      summary.textContent = at.lines.some((l) => l.port === "depot") ? "Wall openings and Cart stops" : "Wall openings";
       ports.hidden = !rows.length;
       detail.replaceChildren(...rows);
       aim();

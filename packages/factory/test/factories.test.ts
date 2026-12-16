@@ -406,6 +406,137 @@ test("mixed inlets and outlets keep their edge and their order on every side aft
     }
 });
 
+function stop(y: F.Yard, x: number, z = 4) {
+  return { do: "build", kind: "stop", x, y: z, dir: 0, ...(y.site === null ? {} : { site: y.site }) };
+}
+
+describe("Cart stops in Modular Machines", () => {
+  test("a breaker sells through the home depot once, without an outside belt, and slag still needs a way out", () => {
+    const y = designYard();
+    put(y, "factory", 38, 15, 0);
+    const { floor } = inside(y);
+    F.followTraffic(inside(y));
+    put(floor, "breaker", 3, 6, 0);
+    ok(y, stop(floor, 5, 6));
+    expect(F.wants(floor, F.at(floor, 5, 6), F.item("slag"))).toBeFalse();
+    F.put(floor.holders, row(floor, 3, 6), F.item("salvage"));
+    const copper = F.item("copper");
+    const reference = designYard();
+    F.deliver(reference, copper, 1);
+    run(y, 150);
+    expect(y.depot[copper]).toBe(1);
+    expect(y.sold).toBe(reference.sold);
+    const rates = F.factoryRates(inside(y));
+    expect(rates.lines).toEqual([{ port: "depot", item: copper, inward: false, count: 1, perHour: 240 }]);
+    expect(rates.output.find((r) => r.item === copper)?.actual).toBe(240);
+    expect(inside(y).ports.every((p) => !p.count)).toBeTrue();
+    const back = F.decode(F.encode(y), y.land);
+    if (!back) throw Error("Missing floor");
+    expect(F.stops(inside(back).floor)).toBe(1);
+    run(back, 150);
+    expect(back.depot[copper]).toBe(1);
+    expect(back.sold).toBe(reference.sold);
+  });
+
+  test("the yard and every floor share one limit through moves, removal, Undo and saved layouts", () => {
+    const y = designYard();
+    const limit = y.open.stops;
+    put(y, "factory", 38, 15, 0);
+    put(y, "factory", 36, 15, 0);
+    const a = inside(y),
+      b = inside(y, 36);
+    ok(y, stop(a.floor, 1));
+    const plan = saved(y);
+    for (let n = 0; n < limit - 2; n++) ok(y, stop(y, 4 + n));
+    ok(y, stop(b.floor, 2));
+    expect([F.stops(y), F.stops(a.floor), F.stops(b.floor)]).toEqual([limit, limit, limit]);
+    for (const w of [y, a.floor, b.floor]) expect(ask(y, stop(w, 12))).toHaveProperty("refused");
+    ok(y, { do: "move", tiles: [b.tile], x: 33, y: 15, turns: 0 });
+    expect(F.stops(y)).toBe(limit);
+    const build = { do: "build", kind: "factory", design: plan.id, version: plan.version, x: 31, y: 15, dir: 0 };
+    expect(ask(y, { ...build, price: F.factoryPrice(y, plan) })).toHaveProperty("refused");
+    expect(y.factories.size).toBe(2);
+    ok(y, { do: "remove", site: a.floor.site, x: 1, y: 4 });
+    expect(F.stops(y)).toBe(limit - 1);
+    ok(y, { do: "undo", entry: y.history.at(-1)?.id });
+    expect(F.stops(y)).toBe(limit);
+    ok(y, { do: "redo", entry: y.redo.at(-1)?.id });
+    ok(y, { ...build, price: F.factoryPrice(y, plan) });
+    expect(F.stops(inside(y, 31).floor)).toBe(limit);
+  });
+
+  test("a group copy counts all the new stops before placing any of the machines", () => {
+    const y = designYard();
+    const tiles = [31, 32].map((x) => {
+      put(y, "factory", x, 15, 0);
+      const f = inside(y, x);
+      put(f.floor, "stop", 3, 4, 0);
+      return f.tile;
+    });
+    for (let n = 0; n < y.open.stops - 3; n++) put(y, "stop", n + 1, 2, 0);
+    const parts = F.copyOf(y, tiles, 0, 31, 11);
+    if (!parts) throw Error("Nothing copied");
+    const copy = { do: "copy", tiles, turns: 0, x: 31, y: 11, price: F.priceOf(y, parts) };
+    expect(ask(y, copy)).toMatchObject({ why: expect.stringContaining("cart stops") });
+    expect(y.factories.size).toBe(2);
+    ok(y, { do: "remove", x: 1, y: 2 });
+    ok(y, copy);
+    expect(F.stops(y)).toBe(y.open.stops);
+    expect(y.factories.size).toBe(4);
+  });
+
+  test("updating multiple copies reserves stops across the edit and can reuse slots another copy frees", () => {
+    const y = designYard();
+    put(y, "factory", 38, 15, 0);
+    const original = inside(y);
+    put(original.floor, "belt", 2, 4, 0);
+    const plan = saved(y);
+    const copies = [31, 32].map((x) => {
+      ok(y, {
+        do: "build",
+        kind: "factory",
+        design: plan.id,
+        price: F.factoryPrice(y, plan),
+        version: 1,
+        x,
+        y: 15,
+        dir: 0,
+      });
+      return inside(y, x);
+    });
+    ok(y, stop(original.floor, 3));
+    for (let n = 0; n < y.open.stops - 2; n++) ok(y, stop(y, n + 1, 2));
+    const save = {
+      do: "saveFactory",
+      site: original.floor.site,
+      name: "With a stop",
+      price: 2 * F.price(F.STOP, 1),
+      version: 1,
+      update: copies.map(F.factoryId),
+    };
+    expect(ask(y, save)).toMatchObject({ why: expect.stringContaining("cart stops") });
+    expect(F.savedFactory(y, plan.id)?.version).toBe(1);
+    expect(copies.every((f) => !f.floor.kind.includes(F.STOP))).toBeTrue();
+    ok(y, { do: "remove", x: 1, y: 2 });
+    const second = inside(y, 32);
+    ok(y, stop(second.floor, 3));
+    ok(y, stop(second.floor, 4));
+    expect(F.stops(y)).toBe(y.open.stops);
+    ok(y, { ...save, price: 0 });
+    expect(copies.map((f) => F.localStops(f.floor))).toEqual([1, 1]);
+    expect(F.stops(y)).toBe(y.open.stops);
+    expect(F.savedFactory(y, plan.id)?.version).toBe(2);
+  });
+
+  test("an outpost cannot put a depot inside a Modular Machine", () => {
+    const y = designYard();
+    const out = F.addOutpost(y, y.land, 5001);
+    put(out, "factory", 38, 15, 0);
+    expect(ask(y, stop(inside(out).floor, 3))).toMatchObject({ why: expect.stringContaining("outpost") });
+    expect(F.stops(y)).toBe(0);
+  });
+});
+
 test("a waiting line starts flowing when its empty floor gains a receiving piece", () => {
   const y = designYard();
   put(y, "factory", 38, 15, 0);

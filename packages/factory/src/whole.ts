@@ -80,6 +80,7 @@ export function yardPlan(
   print: Print,
   plan: readonly Piece[] = piecesOf(print.pieces, print.clocks),
   spare = Uint8Array.from(y.spare),
+  stopDelta = 0,
 ): YardPlan {
   const now = piecesAt(y, everyTile(y));
   const standing = new Map(now.map((p) => [at(y, p.x, p.y), p]));
@@ -116,7 +117,15 @@ export function yardPlan(
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }
   const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
-  return { up, tiles, stays: [...stays], clocks, stood, why: refusals(y, stood, tiles, true), price };
+  return {
+    up,
+    tiles,
+    stays: [...stays],
+    clocks,
+    stood,
+    why: refusals(y, stood, tiles, true, { added: stopDelta }),
+    price,
+  };
 }
 
 /** Whether any carrier standing in the yard holds an item. */

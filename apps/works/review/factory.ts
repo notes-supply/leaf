@@ -73,7 +73,7 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
-    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return" | "rates", touch: boolean) {
+    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return" | "rates", touch: boolean, toDepot = false) {
       closeCard();
       setTool(null);
       if (S.world.inside) await leaveMill();
@@ -82,6 +82,10 @@ Object.assign(window, {
       if (!mill) {
         mill = gearMill(y);
         F.followTraffic(mill);
+        if (toDepot) {
+          F.remove(mill.floor, 10, 7);
+          put(mill.floor, "stop", 10, 7, 0);
+        }
         put(y, "factory2", 34, 18, 0);
         put(y, "factory3", 30, 17, 1);
         y.rev++;

@@ -367,7 +367,7 @@ export function houseAt(w: Yard, i: number, status: string) {
 }
 
 export function cartStopAt(w: Yard, i: number, what: string) {
-  const depot = placed(w, at(w, ...w.land.depot)) ?? machineMention(DEPOT);
+  const depot = w.inside ? machineMention(DEPOT) : (placed(w, at(w, ...w.land.depot)) ?? machineMention(DEPOT));
   const inlets = inletsAt(w, i);
   return {
     purpose: { what, next: "", mentions: [depot] },

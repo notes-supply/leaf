@@ -463,6 +463,10 @@ const scenes: Record<string, Scene> = {
     visible: canvas,
   },
   "factory-rates": factoryRoom("rates"),
+  "factory-stop": {
+    ...factoryRoom("rates"),
+    open: (phone) => `await factory.mill("rates",${phone},true);`,
+  },
   "factory-floor": factoryRoom("floor"),
   "factory-shell": factoryRoom("shell"),
   "factory-remove": {
