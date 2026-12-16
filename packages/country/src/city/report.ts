@@ -2,6 +2,7 @@ import type { Dir } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import type { Store } from "@sequoia-leaf/world/city";
 
+import type { Motor, Parking, Wheels } from "./buggy.ts";
 import type { Pause } from "./errands.ts";
 import type { Hat, Line } from "./neighbours.ts";
 import type { Walk } from "./walk.ts";
@@ -12,6 +13,7 @@ export interface Visitor extends Point {
   seed: number;
   way: Dir;
   pose: number;
+  driving?: Wheels;
   hat: Hat | null;
 }
 
@@ -30,6 +32,9 @@ export interface StreetState extends Point {
   stopped: boolean;
   goal: Point | null;
   seat: Point | null;
+  car?: Motor;
+  movingAt?: number;
+  parked?: readonly Parking[];
   stage: number;
   hat: Hat | null;
   tune: boolean;
@@ -39,14 +44,24 @@ export interface StreetState extends Point {
   pauses?: readonly Pause[] | undefined;
   others: readonly Visitor[];
 }
-export function report(w: Walk, seq: number, hall: boolean, others: readonly Visitor[], since = 0): StreetState {
+export function report(
+  w: Walk,
+  seq: number,
+  hall: boolean,
+  others: readonly Visitor[],
+  since = 0,
+  now = 0,
+): StreetState {
   const { body, visit } = w;
   return {
     seq,
     x: body.x,
     y: body.y,
     way: body.way,
-    stopped: body.standing,
+    stopped: w.car?.driving ? w.car.speed === 0 : body.standing,
+    ...(w.car ? { car: w.car } : {}),
+    ...(w.car?.speed ? { movingAt: now } : {}),
+    ...(w.parked.length ? { parked: w.parked } : {}),
     goal: body.goingTo,
     seat: w.seat ? { x: w.seat.x, y: w.seat.y } : null,
     room: w.room?.use ?? null,

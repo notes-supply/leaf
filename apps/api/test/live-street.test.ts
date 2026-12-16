@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
+import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
+import type { StreetState } from "@sequoia-leaf/country/city/report.ts";
+import { create, FACTORY } from "@sequoia-leaf/factory";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { LiveClient } from "./live-client.ts";
@@ -14,7 +17,7 @@ const x = WEST_GATE.x * 16,
 
 const last = (who: LiveClient) => who.texts.findLast((m) => m.t === "street")?.state;
 
-test("two Works links meet on the street and on the same inn floor, with private conversations", async () => {
+async function pair() {
   const { fetcher } = fakeBackend({
     first: () => Response.json(sessionOf(first, "Pine")),
     second: () => Response.json(sessionOf(second, "Juniper")),
@@ -36,6 +39,17 @@ test("two Works links meet on the street and on the same inn floor, with private
     await leaf.adjust(ms);
     await settle();
   };
+  const close = async () => {
+    one.close();
+    two.close();
+    await server.close();
+    await leaf.dispose();
+  };
+  return { one, two, leaf, press, pass, close };
+}
+
+test("two Works links meet on the street and on the same inn floor, with private conversations", async () => {
+  const { one, two, pass, press, close } = await pair();
   try {
     await one.join(visitRoom("works", second));
     press(one, { kind: "begin" });
@@ -100,9 +114,71 @@ test("two Works links meet on the street and on the same inn floor, with private
     await pass(200);
     expect(last(two)).toMatchObject({ seat: null });
   } finally {
-    one.close();
-    two.close();
-    await server.close();
-    await leaf.dispose();
+    await close();
+  }
+}, 20000);
+
+test("a completed ridge, one personal buggy and another member seeing it move and park", async () => {
+  const { one, two, leaf, pass, press, close } = await pair();
+  const home = FACTORY.encode(create({ tier: 8, seed: 5 }));
+  const waiting = FACTORY.encode(create({ tier: 7, seed: 6 }));
+  const workshop = { kind: "tap", x: BAY.x, y: BAY.y - 20 } as const;
+  const say = { kind: "reply", index: 0 } as const;
+  const wheel = { kind: "wheel", x: 0, y: -1 } as const;
+  const key = apron("Cherry");
+  try {
+    await leaf.query(
+      (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at) VALUES
+      (${first},'works',1,${home},0),(${second},'works',1,${waiting},0)`,
+    );
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) {
+      press(user, { kind: "begin" });
+      press(user, wheel);
+      press(user, say);
+      press(user, workshop);
+    }
+    await pass(4200);
+    expect(last(two)).toMatchObject({ line: { who: "Winnie", text: expect.stringContaining("Tier 7") } });
+    expect(last(one)).toMatchObject({ line: { who: "Winnie", replies: expect.arrayContaining(["Fit the engine"]) } });
+    for (const user of [one, two]) press(user, say);
+    await pass(160);
+    for (const user of [one, two]) press(user, { kind: "reply", index: 2 });
+    await pass(260);
+    expect(last(two)).not.toHaveProperty("car");
+    expect(last(one)).toMatchObject({ car: { ...key, driving: false } });
+    press(one, { kind: "close" });
+    press(one, { kind: "tap", x: key.x, y: key.y });
+    await pass(900);
+    expect(last(one)).toMatchObject({ car: { driving: true } });
+    press(one, wheel);
+    await pass(400);
+    const driving = last(one) as StreetState;
+    expect(driving.x).toBeGreaterThan(key.x + 20);
+    expect(last(two)).toMatchObject({ others: [{ player: first, driving: { paint: "Cherry" } }] });
+    press(one, { kind: "use" });
+    await pass(600);
+    const out = last(one) as StreetState;
+    expect(out.car).toMatchObject({ speed: 0, driving: false, paint: "Cherry" });
+    expect(last(two)).toMatchObject({ parked: [{ x: out.car?.x, y: out.car?.y, paint: "Cherry" }] });
+    press(two, { kind: "close" });
+    press(two, { kind: "tap", x: out.car?.x ?? 0, y: out.car?.y ?? 0 });
+    await pass(1800);
+    expect(last(two)).not.toHaveProperty("car");
+    press(one, { kind: "use" });
+    await pass(800);
+    expect(last(one)).toMatchObject({ car: { driving: true } });
+    press(one, { kind: "end" });
+    await pass(100);
+    press(one, { kind: "begin" });
+    await pass(300);
+    expect(last(one)).toMatchObject({ car: { ...key, driving: false }, x, y });
+    const rows = await leaf.query((sql) => sql`SELECT player_id AS owner,paint FROM works_buggies`);
+    expect(rows).toEqual([{ owner: first, paint: "Cherry" }]);
+    const old = await leaf.query((sql) => sql`SELECT state FROM play_state WHERE game='works' AND player_id=${first}`);
+    expect(old).toEqual([{ state: home }]);
+  } finally {
+    await close();
   }
 }, 20000);

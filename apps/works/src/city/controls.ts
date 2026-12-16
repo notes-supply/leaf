@@ -1,8 +1,11 @@
+import { BAY, finish, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
+
+import { sample } from "./buggy.ts";
 
 interface Actions {
   home?: string;
@@ -80,7 +83,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         dy += d[1];
       }
     }
-    if (!walk.map) walk.input({ kind: "steer", x: dx, y: dy });
+    if (!walk.map) walk.input({ kind: walk.car?.driving ? "wheel" : "steer", x: dx, y: dy });
     else if (dt && (dx || dy)) {
       const by = (dt * -520) / Math.hypot(dx, dy);
       actions.pan(dx * by, dy * by);
@@ -206,7 +209,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       dy = e.clientY - press.y;
     const moved = Math.hypot(dx, dy) >= 8;
     if (!press.drag && !moved) return;
-    if (!walk.room && !walk.map && actions.far()) toggleMap(true);
+    if (!walk.car?.driving && !walk.room && !walk.map && actions.far()) toggleMap(true);
     if (walk.map) actions.pan(press.drag ? mx : dx, press.drag ? my : dy);
     else walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
     press.drag = true;
@@ -246,17 +249,21 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         ? "Drag to explore"
         : walk.destination || walk.district;
     const floor = walk.floor;
-    const district = walk.destination
-      ? "Walking to"
-      : walk.room
-        ? floor === 0
-          ? "Ground floor"
-          : floor === 1
-            ? PLACES[walk.room.use].upstairs
-            : "The rafters"
-        : at === "Open country" || walk.roadside
-          ? "The Works"
-          : "Guild City";
+    const district = walk.car?.driving
+      ? walk.car.speed < 0
+        ? "Buggy · Reverse"
+        : "Buggy"
+      : walk.destination
+        ? "Walking to"
+        : walk.room
+          ? floor === 0
+            ? "Ground floor"
+            : floor === 1
+              ? PLACES[walk.room.use].upstairs
+              : "The rafters"
+          : at === "Open country" || walk.roadside
+            ? "The Works"
+            : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
@@ -267,7 +274,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (action) {
       // Keep the action on the object while walking outside. In a room the stair, counter and
       // exit are a few steps apart, so leave a clear view of the floor.
-      const pin = !hand && !walk.room ? actions.project(above(action)) : null;
+      const pin = !hand && !walk.room && action.action !== "park" ? actions.project(above(action)) : null;
       const anchored =
         pin &&
         pin.y > 112 &&
@@ -301,6 +308,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const lot = walk.streets.shops.find((s) => s.use === store);
       if (lot) route(PLACES[store].name, threshold(lot), () => walk.input({ kind: "route", index }));
     }
+    if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
+    if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
     const counter = line.counter;
     if (counter !== undefined && walk.streets.counter)
       replies.append(button("Leave walk and open on map", () => walk.streets.counter?.(counter)));
@@ -312,12 +321,14 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
           walk.input({ kind: "route", index: 0 }),
         ),
       );
-    for (const [index, [answer]] of (line.replies ?? []).entries())
-      replies.append(
-        button(answer, () => {
-          walk.input({ kind: "reply", index });
-        }),
-      );
+    for (const [index, [answer]] of (line.replies ?? []).entries()) {
+      const choice = button(answer, () => walk.input({ kind: "reply", index }));
+      if (line.paints && finish(answer)) {
+        choice.classList.add("city-paint");
+        choice.prepend(sample(answer));
+      }
+      replies.append(choice);
+    }
     replies.append(
       button(line.replies && !line.routes && !line.object ? "See you" : "Close", () => {
         walk.input({ kind: "close" });

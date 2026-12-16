@@ -127,12 +127,24 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   max-width: 180px;
   width: max-content;
 }
-.city-talk canvas {
+.city-talk > canvas {
   float: left;
   width: 48px;
   height: 56px;
   image-rendering: pixelated;
   margin: 0 var(--k-group-gap) var(--k-row-gap) 0;
+}
+.city-paint canvas {
+  display: block;
+  image-rendering: pixelated;
+  margin: 0 auto;
+  width: 84px;
+  max-width: 100%;
+}
+.city-replies .city-paint {
+  flex: 1;
+  min-width: 0;
+  padding-inline: var(--k-label-gap);
 }
 .city-talk strong {
   font: var(--f-name);

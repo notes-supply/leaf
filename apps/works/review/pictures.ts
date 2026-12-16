@@ -604,6 +604,8 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
     visible: canvas,
   },
+  buggy: { page: "works", stage: "mid", open: () => "", visible: canvas },
+  "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
@@ -675,7 +677,10 @@ if (name === "--list") {
 }
 const cityMarket = name === "city-market";
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
-const cityVisit = cityMarket || name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
+const buggy = name === "buggy" || name === "buggy-kit";
+const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
+const cityVisit =
+  buggy || cityMarket || name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
@@ -819,13 +824,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const gateTier = name === "callers" ? 8 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
-  const studyTier = scene?.commission
-    ? (F.GOALS[scene.commission.goal]?.tier ?? null)
-    : name === "research-end" || name === "research-glass" || name === "research-clock"
-      ? 10
-      : name === "clerk" || name === "research-line" || route || name === "projects" || name.startsWith("plot-")
-        ? 8
-        : null;
+  const studyTier = buggy
+    ? 8
+    : scene?.commission
+      ? (F.GOALS[scene.commission.goal]?.tier ?? null)
+      : name === "research-end" || name === "research-glass" || name === "research-clock"
+        ? 10
+        : name === "clerk" || name === "research-line" || route || name === "projects" || name.startsWith("plot-")
+          ? 8
+          : null;
   const yard =
     scene === project || scene === platform || name === "research-keel"
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
@@ -1172,6 +1179,10 @@ const tapElement = (target: string): Step => [
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
 ];
+const streetPress = (label: string): Step[] => {
+  const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
+  return [until(target, "No " + label), tapElement(target)];
+};
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -1994,11 +2005,41 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
-          ...((name === "city-sign" || cityMarket) && i === 0
+          ...((name === "city-sign" || cityMarket || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
                 until('document.querySelector(".city-talk")?.offsetWidth', "Sign did not open"),
               ]
+            : []),
+          ...(buggy && i === 0
+            ? hasBuggy
+              ? [
+                  ...streetPress("West Gate Garage"),
+                  ...streetPress("Fit the engine"),
+                  ...(name === "buggy"
+                    ? [
+                        ...streetPress("Marigold"),
+                        ...streetPress("Drive buggy"),
+                        until(
+                          'document.querySelector(".city-action")?.innerText.includes("Park")',
+                          "Did not sit in the buggy",
+                        ),
+                      ]
+                    : []),
+                ]
+              : [
+                  [
+                    "eval",
+                    '(Array.from({length:7},()=>document.querySelector(".city-zoom button:last-child").click()), true)',
+                  ],
+                  ["wait", 250],
+                  ["tapAt", "worksScreenAt(1976,1828.625)"],
+                  ["wait", 3100],
+                  [
+                    "eval",
+                    '(Array.from({length:7},()=>document.querySelector(".city-zoom button:first-child").click()), true)',
+                  ],
+                ]
             : []),
           ...(cityMarket && i === 0
             ? [

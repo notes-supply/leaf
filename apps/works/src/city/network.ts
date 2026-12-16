@@ -1,4 +1,5 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
+import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import { HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -18,6 +19,9 @@ function said(v: unknown): v is Spoken {
     typeof v.who === "string" &&
     typeof v.text === "string" &&
     (v.hall === undefined || typeof v.hall === "boolean") &&
+    (v.garage === undefined || typeof v.garage === "boolean") &&
+    (v.ride === undefined || typeof v.ride === "boolean") &&
+    (v.paints === undefined || typeof v.paints === "boolean") &&
     (v.echo === undefined || typeof v.echo === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
     (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
@@ -26,6 +30,7 @@ function said(v: unknown): v is Spoken {
     (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))
   );
 }
+const wheels = (v: unknown) => isRecord(v) && finish(v.paint) && number(v.angle);
 function visitor(v: unknown): v is Visitor {
   return (
     isRecord(v) &&
@@ -34,6 +39,7 @@ function visitor(v: unknown): v is Visitor {
     number(v.seed) &&
     dir(v.way) &&
     number(v.pose) &&
+    (v.driving === undefined || (wheels(v.driving) && isRecord(v.driving) && number(v.driving.speed))) &&
     hat(v.hat)
   );
 }
@@ -46,6 +52,16 @@ export function state(v: unknown): v is StreetState {
     typeof v.stopped === "boolean" &&
     (v.goal === null || point(v.goal)) &&
     (v.seat === null || point(v.seat)) &&
+    (v.car === undefined ||
+      (isRecord(v.car) &&
+        point(v.car) &&
+        wheels(v.car) &&
+        number(v.car.speed) &&
+        number(v.car.turn) &&
+        typeof v.car.driving === "boolean")) &&
+    (v.movingAt === undefined || number(v.movingAt)) &&
+    (v.parked === undefined ||
+      (Array.isArray(v.parked) && v.parked.length <= NEAREST && v.parked.every((c) => point(c) && wheels(c)))) &&
     (v.room === null || store(v.room)) &&
     number(v.floor) &&
     v.floor >= 0 &&
@@ -110,6 +126,8 @@ export class StreetLink {
     this.#steering = false;
     this.#seen.clear();
     w.others = [];
+    w.parked = [];
+    w.car = null;
     w.streets.pauses.by.clear();
     this.#line = "";
     w.conversation = null;
@@ -176,12 +194,21 @@ export class StreetLink {
       w.connecting = false;
       w.streets.stage = s.stage;
       const diff = Math.hypot(w.body.x - s.x, w.body.y - s.y);
-      if (joining || s.floor !== w.floor || diff > 28 || (s.stopped && (diff > 0.25 || !w.body.standing))) {
-        if (s.stopped) w.stop();
-        w.place(s, s.floor);
-        if (!s.stopped && s.goal) w.body.goTo(w.solid, s.goal.x, s.goal.y);
+      if (s.car?.driving) {
+        const lag = s.movingAt
+          ? Math.min(0.18, Math.max(0, ((this.#room?.serverNow() ?? s.movingAt) - s.movingAt) / 1000))
+          : 0;
+        w.confirm({ ...s.car }, lag);
+      } else {
+        const gotOut = !!w.car?.driving;
+        w.car = s.car ? { ...s.car } : null;
+        if (joining || gotOut || s.floor !== w.floor || diff > 28 || (s.stopped && (diff > 0.25 || !w.body.standing))) {
+          if (s.stopped) w.stop();
+          w.place(s, s.floor);
+          if (!s.stopped && s.goal) w.body.goTo(w.solid, s.goal.x, s.goal.y);
+        }
+        if (s.stopped) w.body.way = s.way;
       }
-      if (s.stopped) w.body.way = s.way;
       w.seat = s.seat;
       w.visit.hat = s.hat;
       w.visit.supper = s.supper;
@@ -203,6 +230,7 @@ export class StreetLink {
         w.streets.hall();
       }
     }
+    w.parked = s.parked ?? [];
     if ((w.room?.use ?? null) !== s.room || w.floor !== s.floor) {
       this.#seen.clear();
       w.others = [];
@@ -213,7 +241,7 @@ export class StreetLink {
     w.others = s.others.map((to) => {
       const was = this.#seen.get(to.player)?.now;
       const from = was && Math.hypot(was.x - to.x, was.y - to.y) < 48 ? was : to;
-      const now = { player: to.player, seed: to.seed, way: to.way, pose: to.pose, hat: to.hat, x: from.x, y: from.y };
+      const now = { ...to, x: from.x, y: from.y };
       this.#seen.set(to.player, { now, from, to, elapsed: 0 });
       return now;
     });

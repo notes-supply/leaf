@@ -175,10 +175,17 @@ function dusk(w: number, h: number, k: number) {
   mask.globalAlpha = shade;
   mask.fillRect(0, 0, w, h);
   mask.globalCompositeOperation = "destination-out";
-  paint.lights(left, top, w / k, h / k, (x, y, r, power) => {
-    mask.globalAlpha = power;
-    mask.drawImage(hole.c, (x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k);
-  });
+  paint.lights(
+    left,
+    top,
+    w / k,
+    h / k,
+    (x, y, r, power) => {
+      mask.globalAlpha = power;
+      mask.drawImage(hole.c, (x - r) * k, (y - r) * k, 2 * r * k, 2 * r * k);
+    },
+    walk,
+  );
   g.drawImage(c, 0, 0);
 }
 const scales = [1 / 24, 1 / 16, 1 / 10, 1 / 8, 1 / 4, 1 / 2, 1, 1.5, 2, 3, 4, 5, 6];

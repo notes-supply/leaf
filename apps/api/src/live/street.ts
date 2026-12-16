@@ -1,7 +1,9 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
 import { NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
+import { apron, type Motor, type Parking } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
+import { collect } from "@sequoia-leaf/country/city/garage.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
@@ -13,6 +15,7 @@ import { Effect } from "effect";
 
 import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
+import { garageBook } from "./garage.ts";
 import type { Player } from "./player.ts";
 
 /** A private drawing copy is needed only during the survey. WorldRegions keeps its immutable ground. */
@@ -70,7 +73,9 @@ export class Street {
   readonly streets: Streets;
   readonly refresh: Effect.Effect<void>;
   #turn = 0;
-  constructor(streets: Streets, refresh: Effect.Effect<void>) {
+  readonly #garage: Effect.Success<typeof garageBook>;
+  constructor(streets: Streets, refresh: Effect.Effect<void>, book: Effect.Success<typeof garageBook>) {
+    this.#garage = book;
     this.streets = streets;
     this.refresh = refresh;
   }
@@ -118,6 +123,7 @@ export class Street {
       trip.walk.enterHall = () => {
         trip.hall = true;
       };
+      if (!old) collect(trip.walk, this.#garage(p.identity.playerId));
       this.#here.set(p, trip);
       place.room.abroad(place.occupant.member.id, true);
       return;
@@ -127,7 +133,7 @@ export class Street {
     old.seq = seq;
     // The target may be a distant shop. A direction is only a unit vector, and neither can set a position.
     if (input.kind === "tap" && (Math.abs(input.x) > 65536 * 16 || Math.abs(input.y) > 65536 * 16)) return;
-    if (input.kind === "steer" && (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)) return;
+    if ((input.kind === "steer" || input.kind === "wheel") && (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)) return;
     old.presses.push({ input, at: now });
   }
 
@@ -144,6 +150,7 @@ export class Street {
       this.streets.filled(order.filled);
     sliceBegins(2);
     const cells = new Map<number, { trip: Trip; actor: Visitor }[]>();
+    const parking = new Map<number, Motor[]>();
     for (let i = 0; i < all.length; i++) {
       const pair = all[(this.#turn + i) % all.length];
       if (!pair) continue;
@@ -159,6 +166,17 @@ export class Street {
       if (!player.pipe) continue;
       const { x, y } = walk.seat ?? walk.body;
       const { way, pose } = walk.body;
+      const car = walk.car;
+      if (car && !car.driving) {
+        // A spare key at the garage doesn't draw every customer's buggy on the same spot.
+        const bay = apron(car.paint);
+        if (car.x !== bay.x || car.y !== bay.y) {
+          const k = block(car.x, car.y);
+          const row = parking.get(k) ?? [];
+          row.push(car);
+          parking.set(k, row);
+        }
+      }
       const id = block(x, y);
       const group = cells.get(id) ?? [];
       group.push({
@@ -170,6 +188,7 @@ export class Street {
           y,
           way,
           pose: walk.seat ? SIT : pose,
+          ...(car?.driving ? { driving: { paint: car.paint, angle: car.angle, speed: car.speed } } : {}),
           hat: walk.visit.hat,
         },
       });
@@ -183,11 +202,18 @@ export class Street {
       const { x, y } = walk.body;
       const id = block(x, y);
       const others: Visitor[] = [];
-      const d = (a: Visitor) => (x - a.x) ** 2 + (y - a.y) ** 2;
+      const parked: Parking[] = [];
+      const d = (a: { x: number; y: number }) => (x - a.x) ** 2 + (y - a.y) ** 2;
       if (all.length > 1)
         for (let j = -1; j <= 1; j++)
           for (let i = -1; i <= 1; i++) {
-            const neighbours = cells.get(id + i + j * 65536);
+            const k = id + i + j * 65536;
+            if (!walk.room && parking.size) {
+              for (const car of parking.get(k) ?? [])
+                if (car !== walk.car && d(car) <= HEAR * HEAR)
+                  parked.push({ x: car.x, y: car.y, angle: car.angle, paint: car.paint });
+            }
+            const neighbours = cells.get(k);
             if (!neighbours) continue;
             for (const { trip: another, actor } of neighbours) {
               if (
@@ -200,9 +226,13 @@ export class Street {
               others.push(actor);
             }
           }
+      walk.parked = parked.length > NEAREST ? parked.sort((a, b) => d(a) - d(b)).slice(0, NEAREST) : parked;
       others.sort((a, b) => d(a) - d(b));
       if (others.length > NEAREST) others.length = NEAREST;
-      const frame = JSON.stringify({ t: "street", state: report(walk, trip.seq, trip.hall, others, trip.revision) });
+      const frame = JSON.stringify({
+        t: "street",
+        state: report(walk, trip.seq, trip.hall, others, trip.revision, now),
+      });
       if (frame === trip.last && now - trip.sent < alive) continue;
       if (p.send(frame)) {
         trip.last = frame;
@@ -227,5 +257,5 @@ export const sharedStreet = Effect.gen(function* () {
     if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
-  return new Street(streets, refresh);
+  return new Street(streets, refresh, yield* garageBook);
 });
