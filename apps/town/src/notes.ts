@@ -8,7 +8,7 @@ export interface Note {
   title: string;
   lines: readonly string[];
   more?: readonly Part[];
-  /** Posted to Discord alone as soon as it is out, outside a group. Rare: a break, a gift, something every player must act on. */
+  /** Announce a launch, major change or urgent notice on Discord as soon as it is live. */
   post?: "now";
 }
 

@@ -1,6 +1,6 @@
 # Patch notes
 
-Each file here (`<id>.json`) is one entry in the in-game News tab. Discord groups nearby releases into a short post. With `"post": "now"`, a note goes alone as soon as it is out (`.github/workflows/news.yml`). Never delete an old note.
+Each file here (`<id>.json`) is one entry in the in-game News tab. For new features, major changes, gifts and urgent notices, include `"post": "now"` so Discord gets the full note as soon as the release is live. This includes opening a feature that was previously hidden. Leave it out for small fixes so Discord can group them. Never delete an old note.
 
 Notes follow the game's own rules for words too (`docs/game-text.md`).
 
