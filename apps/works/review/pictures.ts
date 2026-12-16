@@ -29,6 +29,7 @@ import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.t
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
 import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
+import { banks } from "./stalls.ts";
 import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
@@ -78,6 +79,15 @@ interface Scene {
 
 const card = ".k-info.pinned";
 const canvas = "body > canvas:not(#words)";
+const yardAt = (tile: number): string => `
+  works.close(); works.pick(null);
+  works.hold(true, 0, 359.25);
+  const step = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - ${tile}) < 0.001);
+  if (step < 0) throw Error("No ${tile}-pixel yard step");
+  works.zoom(-100);
+  works.zoom(step);
+  works.look(...works.state().land.depot);
+`;
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
   page: "factory",
   open: (phone) =>
@@ -584,20 +594,8 @@ const scenes: Record<string, Scene> = {
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "map-plan": {
-    page: "tour",
-    stage: "study",
-    open: () => `
-      works.close(); works.pick(null);
-      works.hold(true, 0, 359.25);
-      const six = worksRests().findIndex(n => Math.abs(n * devicePixelRatio - 6) < 0.001);
-      if (six < 0) throw Error("No six-pixel map step");
-      works.zoom(-100);
-      works.zoom(six);
-      works.look(...works.state().land.depot);
-    `,
-    visible: canvas,
-  },
+  "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
+  "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
   "map-home": {
     page: "works",
     stage: "free",
@@ -824,7 +822,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
         : fixture === "depot"
           ? depotYard()
           : fixture === "banks" || scene === phonePlot
-            ? smelterBanks()
+            ? name === "yard-zoom"
+              ? banks(true)
+              : smelterBanks()
             : fixture === "routing"
               ? routesYard()
               : fixture === "charge"
@@ -992,7 +992,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   }
   // Give the plan fixed belt colours. The first loads can reach different tiles
   // before the view is held, even with both pictures stopped at the same hour.
-  if (name === "map-plan") {
+  if (name === "map-plan" || name === "yard-zoom") {
     for (let i = 0; i < yard.kind.length; i++) if (F.carries(yard.kind[i] ?? F.NONE)) yard.tint[i] = 2;
   }
   if (name === "buyer") {

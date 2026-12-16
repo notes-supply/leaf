@@ -80,7 +80,7 @@ import { drawPlan, drawPlanMarks, farStillGone, preparePlan } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
 import { heldBox, heldMarks } from "./held.ts";
-import { DRAWN_BACK, layNeighbours } from "./kept-yards.ts";
+import { HALF_YARD, layNeighbours } from "./kept-yards.ts";
 import { straight, turnTile } from "./kinds/carrier.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
@@ -407,7 +407,7 @@ function piece(
   onTile.ghost = ghost;
   // A neighbour's yard that stands lets nothing go; one that runs puffs at its own place, as yours does.
   onTile.still = stillNow.of?.d.runs === false;
-  onTile.half = S.view.z < 1 && !y.inside;
+  onTile.half = S.view.z <= HALF_YARD && !y.inside;
   onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
@@ -730,7 +730,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("map top");
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
-    // plain wash: its layer is let go of, unless the yards drawn back at the 8 step have light to cut out of it.
+    // plain wash: its layer is let go of, unless the yards drawn back from 8 to 15 pixels per tile have light to cut out of it.
     let duskLaid = false;
     showStills([]);
     // The country under it, its frame a screen pixel to a pixel out here; over the map, past 2 screen
@@ -742,8 +742,8 @@ export function drawYard(art: Art, now: Moment): boolean {
       // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
-      // At the 8 step, the country round them, the yards are their ground and what stands on it, drawn back from
-      // pictures kept at that scale, your own as a neighbour's (`kept-yards.ts`); further out, each its plan.
+      // From eight pixels per tile, the yards are their ground and what stands on it, drawn back from
+      // kept pictures, your own as a neighbour's (`kept-yards.ts`); further out, each its plan.
       const back =
         TILE * z >= YARD_ART_FROM && countryShown()
           ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
@@ -753,8 +753,8 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("neighbours");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
-      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). At the 8
-      // step each yard's light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
+      // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
+      // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
       const laid = back ? keptLaid(back.f, back.stills, z, seen) : [];
       if (back) keptSmoke(back.stills, seen, S.t);
       lap(back ? "dusk" : "plan");
@@ -847,6 +847,8 @@ function floorLayer(
       if (!alive.has(d)) bakeStill(f, d, part);
     },
     letStillGo,
+    1,
+    f.w,
   );
   drawCountryNames(g, view);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
@@ -1376,8 +1378,8 @@ function ownStill(w: Yard, art: Art): StillDrawn {
 }
 
 /**
- * The yards at the 8 step, the country round them (`seen`, the page's pixels in view): your own, a still of
- * itself, and the neighbours', each laid from pictures made at that scale (`DRAWN_BACK`). Gives the corner of
+ * The yards from 8 to 15 pixels per tile, the country round them (`seen`, the page's pixels in view): your own, a still of
+ * itself, and the neighbours', each laid from kept pictures. Gives the corner of
  * your land on the frame, for the marks, as `drawPlan` does.
  */
 function yardsDrawnBack(o: {
@@ -1413,10 +1415,8 @@ function yardsDrawnBack(o: {
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
   lap("neighbours");
-  // Reuse the same eight-pixel parts at every intermediate stop. A
-  // whole number of pixels per tile keeps adjacent parts flush.
   const k = S.view.z;
-  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, { scale: DRAWN_BACK.scale, k });
+  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, k);
   return { at: [-Math.round(seen.x * k), -Math.round(seen.y * k)], f, stills };
 }
 

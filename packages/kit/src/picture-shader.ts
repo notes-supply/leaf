@@ -37,6 +37,16 @@ void main() {
   colour = texelFetch(uPic, ivec2(vCut), 0);
 }`;
 
+/** Only for shrinking a complete layer. Sample between its pixels without crossing a sprite edge. */
+export const reducedFragment = `#version 300 es
+precision highp float;
+uniform highp sampler2D uPic;
+in vec2 vCut;
+out vec4 colour;
+void main() {
+  colour = texture(uPic, vCut / vec2(textureSize(uPic, 0)));
+}`;
+
 export const washFragment = `#version 300 es
 precision highp float;
 in vec4 vTint;

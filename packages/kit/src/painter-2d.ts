@@ -202,6 +202,15 @@ export class CanvasPainter {
     if (c?.width && c.height) this.#box(1).drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), dw, dh);
   }
 
+  shrink(layer: Layer, x: number, y: number, w: number, h: number): void {
+    const c = this.#layers.get(layer);
+    if (!c?.width || !c.height) return;
+    const g = this.#box(1);
+    g.imageSmoothingEnabled = w < c.width && h < c.height;
+    g.drawImage(c, this.#pixel(x), this.#pixel(y), w, h);
+    g.imageSmoothingEnabled = false;
+  }
+
   layer(): Layer {
     const { c, g } = makeCanvas(1, 1, true);
     const layer: Layer = {

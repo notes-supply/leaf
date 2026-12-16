@@ -244,6 +244,12 @@ export class Painter {
     if (current) this.#brush.from(current, sx, sy, w, h, x, y, a);
   }
 
+  /** Fit an entire layer onto the screen, filtering only when shrinking it. */
+  shrink(layer: Layer, x: number, y: number, w: number, h: number): void {
+    const current = this.#layers.get(layer);
+    if (current) this.#brush.shrink(current, x, y, w, h);
+  }
+
   stretchFrom(
     src: Sheet | Layer,
     sx: number,
