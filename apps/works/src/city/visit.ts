@@ -1,12 +1,20 @@
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 
-import { frameAt, furthestStep, inset, keepView, look, restAt, zoomSteps } from "../camera.ts";
+import { frameAt, framedPoint, frameZoom, furthestStep, inset, keepView, look, restAt, zoomSteps } from "../camera.ts";
 import { S, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
 import { Walk } from "./walk.ts";
+
+const fit = (want: number) => {
+  let n = restAt(0).closest;
+  const far = furthestStep();
+  while (n > far && restAt(n).scale > want && restAt(n - 1).scale >= 16) n--;
+  return n;
+};
 
 /** The frame still opens on time on a slow connection. Home always works, even while the country loads. */
 export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leave: () => void) {
@@ -31,40 +39,44 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     document.body.append(waiting);
   }
   life.hold(cancel);
-  function open() {
+  function open(returnHome?: () => void) {
     if (!city.streets || city.walk || S.world.inside) return;
     const visit = life.child();
-    const walk = (city.walk = new Walk(city.streets));
+    const walk = (city.walk = new Walk(city.streets, {
+      step: () => sfx.step(),
+      pullUp() {},
+      bump: () => sfx.knock(),
+      aside() {},
+    }));
+    let talking = walk.conversation;
+    let heardChime = false;
     const back = keepView();
     document.body.classList.add("walking");
     const street = () => {
       const k = S.view.dpr / S.view.z;
-      const t = walk.open * walk.open * (3 - 2 * walk.open);
+      const at = walk.focus(S.view.w, S.view.h);
       return {
-        x: walk.body.drawX - place.x * 16 + ((inset.left - inset.right) * k) / 2,
-        y:
-          walk.body.drawY -
-          place.y * 16 +
-          ((inset.top - inset.bottom) * k) / 2 -
-          (1 - t) * Math.min(49, S.view.h * 0.18) -
-          t * 18,
+        x: at.x - place.x * 16 + ((inset.left - inset.right) * k) / 2,
+        y: at.y - place.y * 16 + ((inset.top - inset.bottom) * k) / 2,
       };
     };
-    const closest = restAt(0).closest;
-    let n = closest;
-    const want = Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36));
-    while (n > -40 && restAt(n).scale > want && restAt(n - 1).scale >= 16) n--;
-    frameAt(n, street());
+    let streetZoom = fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
+    frameAt(streetZoom, street());
     let zoomBy = 0;
     const refresh = controls(visit, document.body, walk, {
       home,
-      goHome: () => visit.close(),
+      goHome: () => {
+        visit.close();
+        if (!choosing) returnHome?.();
+      },
       out: () => {
         visit.close();
         leave();
       },
+      tap: (x, y) => city.paint?.tap(walk, x, y),
       at: (u, v) => {
-        const p = toYard(u * innerWidth, v * innerHeight);
+        const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
+        const p = toYard(x, y);
         return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
       },
       zoom: (by) => {
@@ -77,7 +89,28 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         if (target !== zoomSteps()) frameAt(target, street());
         zoomBy = 0;
       }
+      const room = walk.room;
       walk.step(dt);
+      if (talking !== walk.conversation) {
+        talking = walk.conversation;
+        if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
+      }
+      if (walk.visit.tune && !heardChime) {
+        heardChime = true;
+        if (heard("kit.notes"))
+          for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
+      }
+      if (walk.room !== room) {
+        const b = walk.room;
+        if (b) {
+          sfx.ding();
+          streetZoom = zoomSteps();
+          const indoor = fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
+          if (restAt(streetZoom).scale < 10) frameAt(indoor, street());
+          else frameZoom(indoor, 0.28);
+        } else if (restAt(streetZoom).scale < 10) frameAt(streetZoom, street());
+        else frameZoom(streetZoom, 0.27);
+      }
       const p = street();
       look(p.x, p.y, true);
       refresh();

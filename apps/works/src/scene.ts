@@ -762,16 +762,17 @@ export function drawYard(art: Art, now: Moment): boolean {
         preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), around.length > 0);
         lap("plan ahead");
       }
+      const dusk = city.walk ? STREET_DUSK : DUSK;
       if (inDaylight() && laid.length > 0) {
         const s = duskAt(TILE * z);
-        on.dusk.begin(W, H, [(DUSK[0] ?? 0) * s, (DUSK[1] ?? 0) * s, (DUSK[2] ?? 0) * s, (DUSK[3] ?? 0) * s]);
+        on.dusk.begin(W, H, [dusk[0] * s, dusk[1] * s, dusk[2] * s, dusk[3] * s]);
         g.blend("cut");
         for (const m of laid) g.stretchFrom(m.layer, m.sx, m.sy, m.w, m.h, m.x, m.y, m.dw, m.dh);
         g.blend("over");
         on.dusk.end();
         g.from(on.dusk, 0, 0, W, H, 0, 0);
         duskLaid = true;
-      } else if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, (DUSK[3] ?? 0) * duskAt(TILE * z));
+      } else if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, dusk[3] * duskAt(TILE * z));
       if (back)
         for (const b of bits) {
           if (b.glow) continue;

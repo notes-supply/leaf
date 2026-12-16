@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
+import { Errand } from "./errands.ts";
 import { hostAt, stairs, Streets, threshold, Walk } from "./walk.ts";
 
 const inn: Shop = {
@@ -132,3 +133,36 @@ for (const use of STORES) {
     expect(walk.room).toBeNull();
   });
 }
+
+test("a passer-by waits for you to come over, offers directions and goes on again", () => {
+  const walk = new Walk(street());
+  const from = { x: walk.body.x + 70, y: walk.body.y };
+  const path = new Errand([from, { x: from.x + 16, y: from.y }], 0);
+  const a = path.pose(0.1, true);
+  expect(path.pose(10.1, true)).toEqual(a);
+  walk.hail(path, a.x, a.y);
+  expect(walk.conversation).toBeNull();
+  play(walk);
+  expect(walk.conversation?.place).toBe("inn");
+  expect(walk.caller?.resident).toBe(path);
+  walk.follow();
+  expect(walk.caller).toBeNull();
+  expect(path.pose(10.1, false).x).toBeCloseTo(a.x, 3);
+  expect(path.pose(10.2, false).x).toBeGreaterThan(a.x);
+  play(walk, 3);
+  expect(walk.room).toBe(inn);
+});
+
+test("a bank and a member's plot both stop a walk out of town", () => {
+  for (const kind of [4, 7, 8, 10, "plot"]) {
+    const streets = new Streets([], {
+      ground: (x) => (typeof kind === "number" && x > WEST_GATE.x + 1 ? kind : 0),
+      site: (x) => (kind === "plot" && x > WEST_GATE.x + 1 ? 1 : 0),
+      stands: [],
+    });
+    const w = new Walk(streets);
+    w.steer(1, 0);
+    play(w, 1);
+    expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
+  }
+});

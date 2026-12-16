@@ -1,13 +1,27 @@
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
 import { type Point, type Stand } from "@sequoia-leaf/world";
-import { type Building, cityStage, door, type Shop, shop, wardAt, WARDS, WEST_GATE } from "@sequoia-leaf/world/city";
+import {
+  type Building,
+  cityStage,
+  door,
+  PAVEMENT,
+  REDWOOD,
+  SETTS,
+  type Shop,
+  shop,
+  VERGE,
+  wardAt,
+  WARDS,
+  WEST_GATE,
+} from "@sequoia-leaf/world/city";
 
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
+import type { Errand } from "./errands.ts";
 import { underfoot } from "./green.ts";
-import { type Line, meet, PLACES, type Visit } from "./neighbours.ts";
+import { type Line, meet, passing, PLACES, type Visit } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
 
 export interface Land {
@@ -59,6 +73,17 @@ export class Streets {
   at(x: number, y: number): Building | undefined {
     return this.#blocks.get(block(x, y))?.find((l) => l.stage <= this.stage && inside(l, x, y));
   }
+  /** The narrow alleys between rows stay open even after the last foundations are built. */
+  lane(x: number, y: number): boolean {
+    const g = this.#land.ground(x, y);
+    if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
+    return (
+      !this.#stands.has(x + y * 65536) &&
+      this.#land.site(x, y) === 0 &&
+      !this.#blocks.get(block(x, y))?.some((l) => inside(l, x, y)) &&
+      !underfoot(x * T + 8, y * T + 8)
+    );
+  }
   filled(orders: number, at?: Point): void {
     const next = cityStage(orders);
     if (next <= this.stage) return;
@@ -68,7 +93,7 @@ export class Streets {
   ground(x: number, y: number): string | null {
     const g = this.#land.ground(x, y);
     if (g === undefined || this.#land.site(x, y) !== 0) return "estate";
-    if ((g & 15) === 4 || (g & 15) === 7 || (g & 15) === 10) return "bank";
+    if ((g & 15) === 4 || (g & 15) === 7 || (g & 15) === 8 || (g & 15) === 10) return "bank";
     return this.#stands.has(x + y * 65536) ? "wall" : null;
   }
 }
@@ -98,6 +123,7 @@ export class Walk {
   fromFloor = 0;
   landing = 1;
   conversation: Line | null = null;
+  caller: (Point & { resident: Errand; spoke: boolean }) | null = null;
   #intent: Prompt | null = null;
   #revision = 0;
   #stairLock = false;
@@ -117,11 +143,30 @@ export class Walk {
       },
     };
   }
+  /** Keep a room steady while there is space to show it. When deliberately zoomed closer,
+   * follow only as far as the nearest wall, so the walker is never lost behind a cut edge. */
+  focus(w: number, h: number): Point {
+    const { drawX: x, drawY: y } = this.body;
+    const street = y - Math.min(49, h * 0.18);
+    const b = this.reveal;
+    if (!b) return { x, y: street };
+    const t = this.open * this.open * (3 - 2 * this.open);
+    const mid = (b.x + b.w / 2) * T,
+      centre = (b.y + b.h / 2) * T - 5;
+    const dx = Math.max(0, (b.w * T + 24 - w) / 2),
+      dy = Math.max(0, (b.h * T + 40 - h) / 2);
+    return {
+      x: x + (clamp(x, mid - dx, mid + dx) - x) * t,
+      y: street + (clamp(y - 11, centre - dy, centre + dy) - street) * t,
+    };
+  }
   get district(): string {
     const { x, y } = this.body.tile;
     const ward = wardAt(x, y);
     const w = WARDS[ward];
-    return this.room ? PLACES[this.room.use].name : (w?.name ?? "Guild City");
+    if (this.room) return PLACES[this.room.use].name;
+    if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
+    return w.name;
   }
   get nearby(): Shop | null {
     const { x, y } = this.body;
@@ -154,19 +199,31 @@ export class Walk {
   }
   steer(dx: number, dy: number): void {
     if (dx || dy) {
+      this.caller = null;
       this.#intent = null;
       this.conversation = null;
     }
     this.body.steer(dx, dy);
   }
   stop(): void {
+    this.caller = null;
     this.#intent = null;
     this.body.halt();
   }
   go(p: Point): void {
+    this.caller = null;
     this.#intent = null;
     this.conversation = null;
     this.body.goTo(this.solid, p.x, p.y);
+  }
+  hail(resident: Errand, x: number, y: number): void {
+    this.go({ x, y });
+    this.caller = { resident, x, y, spoke: false };
+  }
+  follow(): void {
+    const place = this.conversation?.place;
+    const lot = this.streets.shops.find((s) => s.use === place);
+    if (lot) this.act({ action: "enter", lot, label: "" });
   }
   /** A tap on a shop, a person or the stairs walks the rest of the way first. */
   tap(x: number, y: number): void {
@@ -224,6 +281,16 @@ export class Walk {
     const b = this.body;
     sliceBegins();
     b.step(dt, this.solid);
+    const caller = this.caller;
+    if (caller && !caller.spoke && !this.conversation) {
+      if (distance(b.x - caller.x, b.y - caller.y) < 21) {
+        caller.spoke = true;
+        b.halt();
+        b.way = Math.abs(b.x - caller.x) > Math.abs(b.y - caller.y) ? (b.x > caller.x ? 1 : 2) : b.y > caller.y ? 3 : 0;
+        this.conversation = passing(caller.resident.who, this.visit);
+      } else if (!b.going) this.caller = null;
+    }
+    if (caller?.spoke && !this.conversation) this.caller = null;
     const l = this.streets.at(b.x / T, b.y / T);
     this.room = l && shop(l) ? l : null;
     if (this.room) this.reveal = this.room;

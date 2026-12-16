@@ -1,18 +1,21 @@
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, WALK } from "@sequoia-leaf/kit/skin.ts";
-import { write } from "@sequoia-leaf/kit/text.ts";
+import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
+import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { type Building, shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, type Shop, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
 import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
-import { tree } from "../art/woods.ts";
+import { birch, giant, tree } from "../art/woods.ts";
+import { ageOf, laterFront } from "./ages.ts";
+import { type Errand, errands, neighbours } from "./errands.ts";
 import { front } from "./front.ts";
 import { benches, lamps, trees, well as water } from "./green.ts";
 import { type Hat, PLACES } from "./neighbours.ts";
 import { room } from "./rooms.ts";
+import { bed, flagstones, verge } from "./verge.ts";
 import { hostAt, type Streets, threshold, type Walk } from "./walk.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
 
@@ -98,8 +101,11 @@ export class CityPaint {
   readonly #sprites = new Map<string, Sprite>();
   readonly #bodies = new Map<string, Body>();
   readonly #streets: Streets;
-  readonly #nearest = new WeakMap<Building, Sprite>();
+  readonly #nearest = Array.from({ length: 4 }, () => new WeakMap<Building, Sprite>());
   readonly #distant = new WeakMap<Building, Sprite>();
+  readonly #routes = new Map<Building, Errand>();
+  readonly #people: { resident: Errand; x: number; y: number }[] = [];
+  readonly #labels: { lot: Shop; x: number; y: number; rx: number; ry: number }[] = [];
   #onScreen: readonly Building[] = [];
   #bounds = { left: 0, top: 0, right: 0, bottom: 0 };
   constructor(streets: Streets) {
@@ -119,13 +125,14 @@ export class CityPaint {
     this.#bodies.set(id, made);
     return made;
   }
-  #house(l: Building, far: boolean): Sprite {
-    const books = far ? this.#distant : this.#nearest;
-    const old = books.get(l);
+  #house(l: Building, far: boolean, stage = this.#streets.stage): Sprite {
+    const age = far ? 0 : ageOf(l, stage);
+    const books = far ? this.#distant : this.#nearest[age];
+    const old = books?.get(l);
     if (old) return old;
-    const id = `${far ? "mini" : "front"}/${l.use}/${l.w}/${l.floors}/${l.use === "cottage" ? l.look % 6 : roofOf(l)[2]}`;
-    const sprite = this.#keep(id, () => (far ? small(l) : front(l)));
-    books.set(l, sprite);
+    const id = `${far ? "mini" : "front" + age}/${l.use}/${l.w}/${l.floors}/${l.use === "cottage" ? l.look % 6 : roofOf(l)[2]}`;
+    const sprite = this.#keep(id, () => (far ? small(l) : age ? laterFront(l, age) : front(l)));
+    books?.set(l, sprite);
     return sprite;
   }
   *prepare(): Generator<void> {
@@ -133,15 +140,28 @@ export class CityPaint {
       this.#house(l, false);
       yield;
     }
-    for (const id of ["traveller", "porter", "student", "cook", "inn0"]) {
+    for (const id of ["traveller", ...neighbours, "inn0"]) {
       this.face(id);
       yield;
     }
+    yield* errands(this.#streets, this.#routes);
     for (const l of this.#streets.lots) {
       this.#house(l, true);
-      this.#house(l, false);
-      yield;
+      for (let stage = l.stage; stage <= 3; stage++) {
+        this.#house(l, false, stage);
+        yield;
+      }
     }
+  }
+  /** Hit the same sign or neighbour that was painted, even during a camera change. */
+  tap(walk: Walk, x: number, y: number): void {
+    if (!walk.room && !walk.conversation) {
+      const tag = this.#labels.find((a) => Math.abs(x - a.x) < a.rx && Math.abs(y - a.y) < a.ry);
+      if (tag) return walk.act({ action: "enter", lot: tag.lot, label: "" });
+      const who = this.#people.find((a) => Math.abs(x - a.x) < 11 && Math.abs(y - a.y + 10) < 14);
+      if (who) return walk.hail(who.resident, who.x, who.y);
+    }
+    walk.tap(x, y);
   }
   // Keep the depth order across blocks. Refill only when the camera leaves the spare strip.
   #nearby(left: number, top: number, right: number, bottom: number): readonly Building[] {
@@ -184,8 +204,8 @@ export class CityPaint {
       const x = (l.x + l.w / 2) * 16 - left,
         y = (l.y + l.h) * 16 - top;
       if (shop(l)) {
-        glow(x - 19, y - 20, 35, 0.82);
-        glow(x + 19, y - 20, 35, 0.82);
+        glow(x - 19, y - 20, 35, 0.74);
+        glow(x + 19, y - 20, 35, 0.74);
         if (l.use !== "inn") glow(x - 8 * l.w + 6, y - 5, 44, 0.9);
       } else if (l.use === "cottage") {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
@@ -268,7 +288,11 @@ export class CityPaint {
         put(this.#house(l, true), x, y, 1, 8);
         continue;
       }
-      const near = body && Math.abs(x - body.x) < 8 * l.w + 8 && body.y < y - l.h * 16 && body.y > y - 190;
+      const near =
+        body &&
+        Math.abs(x - body.x) < 8 * l.w + 8 &&
+        body.y < y - l.h * 16 &&
+        body.y > y - this.#house(l, false).ay - 8;
       const facade = () => {
         put(this.#house(l, false), x, y, near ? 0.34 : 1);
         if (!close || !shop(l) || light === l) return;
@@ -277,12 +301,8 @@ export class CityPaint {
           p.rect(Math.round((x - 11 - left) * k), Math.round((y - 25 - top) * k), 22 * k, 25 * k, WOOD[0]);
           p.rect(Math.round((x - 10 - left) * k), Math.round((y - 5 - top) * k), 20 * k, 5 * k, GOLD[0]);
         }
-        const chimney =
-          x -
-          8 * l.w +
-          (l.use === "tailor" || l.use === "loft" ? 22 : 0) +
-          Math.floor(l.w * 16 * (l.use === "inn" ? 0.14 : 0.18)) +
-          4;
+        if (ageOf(l, this.#streets.stage) > 0 || (l.use !== "inn" && l.use !== "kitchen" && l.use !== "bakery")) return;
+        const chimney = x - 8 * l.w + Math.floor(l.w * 16 * (l.use === "inn" ? 0.14 : 0.18)) + 4;
         for (let i = 0; i < 4; i++) {
           const a = (t * 0.32 + i / 4) % 1;
           const size = 2 + Math.floor(a * 7);
@@ -307,6 +327,12 @@ export class CityPaint {
           x + 3,
           y - 1,
         );
+      if (close)
+        put(
+          this.#keep("verge/" + (shop(l) ? l.use : l.w) + "/" + (l.look % 4), () => verge(l)),
+          x,
+          y,
+        );
       if (l !== light) actors.push({ y, draw: facade });
       if (!close) continue;
       if (shop(l)) {
@@ -318,33 +344,41 @@ export class CityPaint {
       b = WEST_GATE.y * 16;
     if (close && seen(a, b, 600)) {
       for (const [i, [dx, dy, size]] of trees.entries()) {
-        object("tree" + i, () => tree(size, 319 + i), a + dx, b + dy);
+        if (seen(a + dx, b + dy, 64))
+          put(
+            this.#keep("bed/" + (i % 5), () => bed(i % 5)),
+            a + dx,
+            b + dy,
+          );
+        object(
+          "tree" + i,
+          () => (i % 4 === 0 ? giant(size + 6, 319 + i) : i % 4 === 1 ? birch(size + 4, 319 + i) : tree(size, 319 + i)),
+          a + dx,
+          b + dy,
+        );
         object("bush" + (i % 4), () => bush(17 + (i % 4) * 3, 11 + (i % 4), 385 + (i % 4)), a + dx - 12, b + dy + 4);
         object("fern" + (i % 3), () => fern(10 + (i % 3) * 2, 53 + (i % 3)), a + dx + 14, b + dy + 6);
       }
       for (const [dx, dy] of lamps) object("lamp", lamp, a + dx, b + dy);
       for (const [dx, dy] of benches) object("bench", bench, a + dx, b + dy);
+      put(this.#keep("flagstones", flagstones), a + water[0], b + water[1]);
       object("well", well, a + water[0], b + water[1]);
       object("sign", sign, a - 44, b + 14);
-      const visits = [
-        [-208, 54],
-        [-145, 58],
-        [-89, 13],
-        [-29, -11],
-        [0, 0],
-        [79, 59],
-        [177, 65],
-        [256, 57],
-      ];
-      for (const [i, name] of ["porter", "student", "cook"].entries()) {
-        const f = (t / (i === 1 ? 32 : 22) + 0.13 + i * 0.37) % 1;
-        const u = (1 - Math.abs(2 * f - 1)) * (visits.length - 1);
-        const j = Math.min(visits.length - 2, Math.floor(u));
-        const between = (d: number) => (visits[j]?.[d] ?? 0) * (1 - u + j) + (visits[j + 1]?.[d] ?? 0) * (u - j);
-        const x = a + between(0),
-          y = b + between(1) + i * 4 - 7;
-        if (seen(x, y, 32))
-          actors.push({ y, draw: () => person(name, x, y, f < 0.5 ? 2 : 1, WALK[Math.floor(t * 8) % 4] ?? 0) });
+    }
+    this.#people.length = 0;
+    this.#labels.length = 0;
+    if (close && !light) {
+      for (const [home, resident] of this.#routes) {
+        if (
+          home.stage > this.#streets.stage ||
+          !seen((home.x + home.w / 2) * 16, (home.y + home.h) * 16, resident.steps.length * 16 + 32)
+        )
+          continue;
+        const waiting = walk?.caller?.resident === resident && (!walk.caller.spoke || !!walk.conversation);
+        const { x, y, dir, pose } = resident.pose(t, waiting);
+        if (!seen(x, y, 32)) continue;
+        if (walk) this.#people.push({ resident, x, y });
+        actors.push({ y, draw: () => person(resident.who, x, y, dir, pose) });
       }
     }
     if (body && walk && !light && !far) {
@@ -381,14 +415,23 @@ export class CityPaint {
         const x = (d.x - win.left) * win.k,
           y = (d.y - win.top) * win.k;
         if (x < -65 || y < 0 || x > win.w + 65 || y > win.h + 40) continue;
-        if (win.k >= 0.12 || (l.use !== "tailor" && l.use !== "kitchen" && win.k >= 0.045)) {
-          const label = this.#keep("name/" + l.use, () => {
-            const { c, g } = makeCanvas(100, 16);
-            write(g, PLACES[l.use].name, 50, 2, { align: "center", edge: INK, colour: CREAM });
-            return { c, ax: 50, ay: 16 };
-          });
-          put(label, d.x, d.y - 45, 1, 1 / win.k);
-        }
+        if (win.k < 0.04) continue;
+        const label = this.#keep("name/" + l.use, () => {
+          const title = PLACES[l.use].name;
+          const w = widthOf(makeCanvas(1, 1).g, title) + 10;
+          const { c, g } = makeCanvas(w, 16);
+          R(g, 2, 1, w - 4, 14, "#170d24c4");
+          R(g, 0, 3, w, 10, "#170d246b");
+          write(g, title, w / 2, 3, { align: "center", edge: INK, colour: CREAM });
+          return { c, ax: w / 2, ay: 8 };
+        });
+        const cx = d.x,
+          cy = d.y - 36 - 10 / win.k;
+        const rx = (label.c.width / 2 + 3) / win.k,
+          ry = 11 / win.k;
+        if (this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx && Math.abs(a.y - cy) < a.ry + ry)) continue;
+        this.#labels.push({ lot: l, x: cx, y: cy, rx, ry });
+        put(label, cx, cy, 1, 1 / win.k);
       }
       if (win.k < 0.24) {
         const pin = this.#keep("pin", () =>
@@ -411,7 +454,8 @@ export class CityPaint {
       const supper = light.use === "kitchen" && walk.visit.supper;
       const drawRoom = (floor: number, fade: number, slide: number) => {
         if (fade <= 0) return;
-        const s = this.#keep(`${light.use}/${floor}/${supper}`, () => room(light, floor, supper));
+        const age = ageOf(light, this.#streets.stage);
+        const s = this.#keep(`${light.use}/${age}/${floor}/${supper}`, () => room(light, floor, supper, age));
         put(s, d.x, d.y + Math.round(slide), fade * openness);
         const host = hostAt(light, floor);
         person(

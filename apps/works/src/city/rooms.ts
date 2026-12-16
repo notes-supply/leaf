@@ -4,7 +4,8 @@ import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Shop } from "@sequoia-leaf/world/city";
 
-import { CLAY, IRON, type Sprite, STEEL } from "../art/pal.ts";
+import { CLAY, HULL, IRON, type Sprite, STEEL, TEAL } from "../art/pal.ts";
+import type { Age } from "./ages.ts";
 import { fitting, loaf, pigeon } from "./fittings.ts";
 import { type Plan, plan } from "./plan.ts";
 import {
@@ -179,7 +180,7 @@ function rear(g: Ctx, b: Shop, floor: number, p: Plan) {
   lamp(g, end - 5, 10);
   lamp(g, 12, 11);
 }
-export function room(b: Shop, floor: number, supper: boolean): Sprite {
+export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite {
   const p = plan(b, floor);
   const { w, h } = p,
     mid = w / 2,
@@ -238,6 +239,32 @@ export function room(b: Shop, floor: number, supper: boolean): Sprite {
   }
   for (const item of p.fittings) fitting(g, b, item, supper);
   stair(g, p, floor + 1 < b.floors, floor > 0, r);
+  if (age > 0) {
+    // Retrofit the stair and mullions, keeping the useful old furniture and the view.
+    const trim = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
+    const glow = age === 3 ? TEAL : GOLD[1];
+    const end = w - 44;
+    for (const x of [1, p.stairs - 17, p.stairs + 13, w - 6]) {
+      const outside = x < 8 || x > w - 10;
+      R(g, x, -6, 4, outside ? h : 79, trim[1]);
+      R(g, x, -6, 2, outside ? h : 79, trim[2]);
+      R(g, x + 1, 1, 1, outside ? h - 3 : 71, age === 1 ? GOLD[0] : trim[3]);
+    }
+    R(g, 0, -13, w, 7, trim[1]);
+    R(g, 1, -12, w - 2, 2, trim[3]);
+    R(g, 9, -7, end - 10, 1, glow);
+    if (age >= 2) {
+      for (const u of [16, end - 30]) {
+        R(g, u, -6, 18, 3, trim[0]);
+        R(g, u + 2, -5, 14, 2, glow);
+        pool(g, u + 8, -2, 18);
+      }
+    }
+    if (age === 3) {
+      for (let j = 0; j < 10; j++) R(g, p.stairs - 12, 4 + j * 7, 24, 1, TEAL);
+      if (floor === 2) planter(g, 10, h - 20, 31);
+    }
+  }
   if (!floor) {
     for (const d of [-1, 1]) {
       const x = d === -1 ? 1 : mid + 13;

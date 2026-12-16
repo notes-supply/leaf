@@ -14,7 +14,7 @@ interface Capital {
   streets: Streets | null;
   paint: CityPaint | null;
   walk: Walk | null;
-  start: () => void;
+  start: (home?: () => void) => void;
   tick: (dt: number) => void;
   waiting: boolean;
 }

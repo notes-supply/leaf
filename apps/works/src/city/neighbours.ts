@@ -1,5 +1,7 @@
 import { type Store } from "@sequoia-leaf/world/city";
 
+import type { Neighbour } from "./errands.ts";
+
 export const PLACES: Record<Store, { name: string; host: string; upstairs: string; guest: string }> = {
   inn: { name: "The Nightjar", host: "Nell", upstairs: "Guest rooms", guest: "Otto" },
   tailor: { name: "Thimble", host: "Ida", upstairs: "Cutting room", guest: "Rye" },
@@ -21,6 +23,7 @@ export interface Visit {
 export interface Line {
   readonly who: string;
   readonly text: string;
+  readonly place?: Store;
   readonly replies?: readonly [string, () => Line][];
 }
 
@@ -159,4 +162,29 @@ export function meet(visit: Visit, store: Store, floor: number, stage: number): 
     case "loft":
       return say("Those specks above the High Common are ours. By dusk they'll be back on the sill.");
   }
+}
+
+/** A passer-by will point out one street they know. Taking their directions still means walking there. */
+const callers: Record<Neighbour, [string, Store, string]> = {
+  porter: ["Porter", "inn", "I can carry three trunks up to Nell’s in one go. Four if you count the one on my head."],
+  student: ["Student", "books", "Ellis lets me read till closing time. I’ve been on the last page since Tuesday."],
+  cook: ["Cook", "kitchen", "If Pip asks, you haven’t seen me. It’s my turn to peel the onions."],
+  baker: ["Baker", "bakery", "Follow your nose to Kiln Bank. Fern’s got a loaf in the oven the length of my arm."],
+  gardener: ["Gardener", "garden", "I’m taking these cuttings up to the Glasshouse. Rue’s saving me a sunny window."],
+  weaver: ["Weaver", "tailor", "Ida’s got a new pine hood in the window. I did the lining."],
+  painter: ["Sign painter", "loft", "I painted a pigeon on the roof of the Roost. Come sundown it had company."],
+  potter: ["Potter", "clock", "Every time Bram tests the bell, all my cups sing back."],
+};
+export function passing(who: Neighbour, visit: Visit): Line {
+  const [name, place, text] = callers[who];
+  return {
+    who: name,
+    text:
+      who === "weaver" && visit.hat === "pine"
+        ? "You’re wearing it! Turn the brim up a bit. There’s my stitch."
+        : who === "potter" && visit.tune
+          ? "Four notes, all in tune. Even my chipped cup."
+          : text,
+    place,
+  };
 }

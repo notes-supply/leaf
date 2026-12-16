@@ -182,6 +182,7 @@ let zoom = 7,
   left = 0,
   top = 0,
   k = 1;
+let streetZoom = 7;
 let life = new Scope();
 let walk = new Walk(streets);
 let refresh = () => {};
@@ -192,7 +193,8 @@ function enter(store?: Store, level = 0) {
   const b = streets.shops.find((l) => l.use === store);
   const d = b ? threshold(b) : null;
   walk = new Walk(streets, undefined, d ? { x: d.x / 16, y: d.y / 16 + 1 } : undefined);
-  zoom = b ? 9 : parent.clientWidth >= 580 ? 7 : 6;
+  streetZoom = parent.clientWidth >= 580 ? 7 : 6;
+  zoom = b ? 9 : streetZoom;
   if (b) {
     walk.act();
     for (let i = 0; i < 100; i++) walk.step(1 / 60);
@@ -210,6 +212,7 @@ function enter(store?: Store, level = 0) {
       zoom = Math.min(scales.length - 1, Math.max(0, zoom + by));
       changed = true;
     },
+    tap: (x, y) => paint.tap(walk, x, y),
     at: (u, v) => ({ x: left + (u * canvas.width) / k, y: top + (v * canvas.height) / k }),
   });
 }
@@ -226,11 +229,9 @@ function frame(t: number) {
   }
   const w = canvas.width,
     h = canvas.height;
-  const x = walk.body.drawX,
-    y = walk.body.drawY;
-  const f = walk.open * walk.open * (3 - 2 * walk.open);
-  left = Math.round(x - w / (2 * k));
-  top = Math.round(y - h / (2 * k) - (1 - f) * Math.min(49, h * 0.18) - f * 18);
+  const at = walk.focus(w / k, h / k);
+  left = Math.round(at.x - w / (2 * k));
+  top = Math.round(at.y - h / (2 * k));
   if (k < 0.4) {
     g.fillStyle = "#223626";
     g.fillRect(0, 0, w, h);
@@ -261,6 +262,13 @@ for (const [use, floor] of [
   ["clock", 1],
 ] as const)
   main.on(must(document.querySelector("#" + use)), "click", () => enter(use, floor));
+const age = must(document.querySelector<HTMLSelectElement>("#age"));
+age.value = String(streets.stage);
+main.on(age, "change", () => {
+  streets.stage = Number(age.value);
+  parent.querySelector<HTMLElement>(".city-walk")?.focus();
+  changed = true;
+});
 enter(survey.start, survey.floor);
 void fontsReady().then(() => {
   let last = 0,
@@ -268,7 +276,13 @@ void fontsReady().then(() => {
   let previous = walk.conversation;
   function tick(now: number) {
     const moving = !walk.body.standing || walk.landing < 1 || (walk.room ? walk.open < 1 : walk.open > 0);
+    const room = walk.room;
     if (moving) walk.step(Math.min(0.06, (now - last) / 1000));
+    if (walk.room !== room) {
+      if (walk.room) streetZoom = zoom;
+      zoom = walk.room ? (parent.clientWidth >= 550 ? 9 : 8) : streetZoom;
+      changed = true;
+    }
     if (changed || moving || previous !== walk.conversation || now - drawn > (walk.room ? 350 : 60)) {
       frame(now / 1000);
       refresh();

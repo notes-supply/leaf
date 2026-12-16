@@ -20,7 +20,7 @@ test("walking streets join the inn to every door without crossing a property, bl
         .map((l) => l.use)
         .toSorted(),
     ).toEqual([...STORES].toSorted());
-    expect(rows.length).toBeGreaterThan(200);
+    expect(rows.length).toBeGreaterThan(700);
     const open = new Set<number>();
     for (let y = 1380; y < 2330; y++)
       for (let x = 1396; x < 2346; x++) {
@@ -44,7 +44,7 @@ test("walking streets join the inn to every door without crossing a property, bl
 });
 test("the first shops already open onto a large city and every stage adds to it", () => {
   const lots = unpackCity(buildCity(bytes("ground"), bytes("sites")));
-  expect(lots.filter((l) => l.stage === cityStage(0)).length).toBeGreaterThan(150);
+  expect(lots.filter((l) => l.stage === cityStage(0)).length).toBeGreaterThan(500);
   expect(lots.filter(shop).every((l) => l.stage === 0)).toBe(true);
   for (const n of [3, 12, 36]) expect(lots.filter((l) => l.stage === cityStage(n)).length).toBeGreaterThan(0);
 });

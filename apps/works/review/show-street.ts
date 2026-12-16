@@ -59,7 +59,7 @@ ${style}
 main{position:relative;overflow:hidden;border-radius:var(--radius);height:584px}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
 footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;font-size:13px;gap:12px;padding-top:10px;color:var(--muted-foreground);line-height:1.55}
-footer nav{display:flex;gap:6px;flex-wrap:wrap}footer button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:var(--radius);padding:5px 9px;white-space:nowrap;cursor:pointer}
-</style><main><canvas></canvas></main><footer><span>Walk with WASD or a tap. Press E to interact.</span><nav><button id="return">West Gate</button><button id="inn">Guest room</button><button id="garden">Glasshouse</button><button id="clock">Clockworks</button></nav></footer>
+footer nav{display:flex;gap:6px;flex-wrap:wrap}footer select,footer button{font:inherit;color:var(--foreground);background:var(--secondary);border:1px solid var(--border);border-radius:var(--radius);padding:5px 9px;white-space:nowrap;cursor:pointer}
+</style><main><canvas></canvas></main><footer><span>WASD or tap to walk. E to interact.</span><nav><select aria-label="Building era" id="age"><option value="0">Timber</option><option value="1">Brick</option><option value="2">Electric</option><option value="3">Star</option></select><button id="return">West Gate</button><button id="inn">Guest room</button><button id="garden">Glasshouse</button><button id="clock">Clockworks</button></nav></footer>
 <script>const survey=${JSON.stringify(survey)};${await built.outputs[0].text()}</script>`,
 );

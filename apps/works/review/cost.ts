@@ -350,18 +350,23 @@ function steps(visit: string, country: boolean): unknown[][] {
       ev(`(async () => {
         const w=${room};
         if(w.document.querySelector(".city-where span").textContent!=="Guild City") throw Error("Never exited");
-        const steps=w.worksRests().length;
+        const stops=w.worksRests().toReversed().map(px=>px*w.devicePixelRatio);
+        const steps=stops.length;
+        if(steps>80) throw Error("City measurement has too few steps");
         for(let i=0;i<steps;i++) w.document.querySelector(".city-zoom button:first-child").click();
         await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
-        window.cityStops=steps;
+        window.cityStops=stops;
         return true;
       })()`);
-      for (let i = 0; i < 40; i++) {
-        ev(`(() => {
-          if(${i} >= window.cityStops) return null;
+      for (let i = 0; i < 80; i++) {
+        ev(`(async () => {
+          if(${i} >= window.cityStops.length) return null;
           const w=${room};
           if(${i}) w.document.querySelector(".city-zoom button:last-child").click();
-          return w.cost.measure("zoom",${ms});
+          const sample=await w.cost.measure("zoom",${ms});
+          const px=w.works.view().z*16;
+          if(Math.abs(window.cityStops[${i}]-px)>0.01)throw Error("Skipped city zoom "+window.cityStops[${i}]+" at "+px);
+          return {...sample,px};
         })()`);
       }
       shot("country");
@@ -374,12 +379,12 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     if (scene === "door-zoom") zooms(frame);
     else if (scene === "door-floor") {
-      const steps = countryRests([], natural(width * Number(values.dpr), height * Number(values.dpr))).length - 1;
-      if (steps < 1) throw Error("The view already opens at 16 px");
+      const floorSteps = countryRests([], natural(width * Number(values.dpr), height * Number(values.dpr))).length - 1;
+      if (floorSteps < 1) throw Error("The view already opens at 16 px");
       // Change rung and begin recording in one turn, before the first frame paints the exposed land.
       ev(`(() => {
         const w = document.querySelector('.door-frame').contentWindow;
-        w.works.zoom(-${steps});
+        w.works.zoom(-${floorSteps});
         if (w.works.view().z !== 1) throw Error('The yard did not reach 16 px');
         return w.cost.measure("door-floor",${ms});
       })()`);

@@ -11,6 +11,7 @@ interface Actions {
   out?: () => void;
   zoom: (by: number) => void;
   at: (u: number, v: number) => Point;
+  tap: (x: number, y: number) => void;
 }
 
 const button = (text: string, go: () => void, cls = "") => el("button", cls, { type: "button", text, onclick: go });
@@ -63,7 +64,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     walk.steer(dx, dy);
   };
   const keydown = (e: KeyboardEvent) => {
-    if (e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab") return;
+    if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab") return;
     const k = e.key.toLowerCase();
     if (
       (k === " " || k === "enter") &&
@@ -176,7 +177,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     else {
       const box = root.getBoundingClientRect();
       const p = actions.at((e.clientX - box.x) / box.width, (e.clientY - box.y) / box.height);
-      walk.tap(p.x, p.y);
+      actions.tap(p.x, p.y);
     }
     press = null;
   });
@@ -190,7 +191,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         : floor === 1
           ? PLACES[walk.room.use].upstairs
           : "The rafters"
-      : "Guild City";
+      : at === "Open country"
+        ? "The Works"
+        : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.prompt;
@@ -205,6 +208,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", "city-replies");
+    if (line.place) replies.append(button("Walk to " + PLACES[line.place].name, () => walk.follow()));
     for (const [answer, reply] of line.replies ?? [])
       replies.append(
         button(answer, () => {

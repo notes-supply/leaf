@@ -1,3 +1,6 @@
+// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
+// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
+// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
@@ -47,9 +50,6 @@ import {
   restsShown,
   takeTo,
 } from "../camera.ts";
-// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
-// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
-// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { city } from "../city/capital.ts";
 import {
   countryBaked,
@@ -1081,6 +1081,7 @@ export async function openWorldUi(
   });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };
+  joined.orders = (town) => on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0;
   joined.heldIn = (town) => {
     if (held.for !== on.claims) {
       held.for = on.claims;
@@ -1091,10 +1092,7 @@ export async function openWorldUi(
       }
     }
     // Each order a town has filled makes it livelier, as a home held there does.
-    return (
-      (held.by.get(town) ?? 0) +
-      (on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0)
-    );
+    return (held.by.get(town) ?? 0) + joined.orders(town);
   };
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
@@ -1177,7 +1175,7 @@ export async function openWorldUi(
         const next = townKite(t, marks, on.boards[i], received);
         const kite = old?.n === next?.n && old?.tail === next?.tail ? old : next;
         if (kite !== old) kiteVersion++;
-        return [t.id, { received, marks, kite, filled: on.boards[i]?.filled ?? 0, ...landing }];
+        return [t.id, { received, marks, kite, filled: joined.orders(t.id), ...landing }];
       }),
     );
   }
@@ -1293,7 +1291,7 @@ export async function openWorldUi(
     hall: on.toHall,
     walk: () => {
       pickCard(null);
-      city.start();
+      city.start(toYard);
     },
     send: pickSend,
     back: closePick,
