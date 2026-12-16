@@ -142,6 +142,7 @@ import {
   changed,
   counts,
   enough,
+  type Factory,
   held,
   hold,
   holderOf,
@@ -887,15 +888,32 @@ export interface Power {
   readonly speed: number;
 }
 
+/** An underclocked floor runs on a share of the ticks. Show its average draw,
+ * so the power meter doesn't flash on and off as the shell earns a tick. */
+export function floorPace(f: Factory): number {
+  const { yard, tile } = f;
+  if (!litBig(yard, yard.lit, tile)) return 0;
+  const r = holderOf(yard, tile);
+  return yard.holders.den[r] ? (yard.holders.num[r] ?? 0) / (yard.holders.den[r] ?? 1) : 1;
+}
+
 export function power(y: Yard): Power {
   if (y.inside) return power(y.inside.yard);
-  if (!y.wire) rewire(y);
-  const short = y.demand > y.supply;
+  const wire = wireOf(y);
+  let { demand, supply } = y;
+  for (const f of wire.factories) {
+    const pace = floorPace(f);
+    if (!pace) continue;
+    const floor = wireOf(f.floor);
+    demand += floor.demand * pace;
+    supply += f.floor.supply * pace;
+  }
+  const short = demand > supply;
   return {
-    supply: y.supply / POWER,
-    demand: y.demand / POWER,
-    pace: short ? y.supply / y.demand : 1,
-    speed: short ? Math.floor((y.supply * 100) / y.demand) : 100,
+    supply: supply / POWER,
+    demand: demand / POWER,
+    pace: short ? supply / demand : 1,
+    speed: short ? Math.floor((supply * 100) / demand) : 100,
   };
 }
 

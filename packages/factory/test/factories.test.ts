@@ -205,7 +205,17 @@ test("the three sizes share their parent's power and slot allowance. A shell nev
   }
   F.step(y);
   expect(F.power(y).supply).toBe(y.open.depot);
-  expect(y.demand).toBe(3 * F.drawAt(4 * F.POWER, { n: 3, d: 2 }));
+  const drawn = (3 * F.drawAt(4 * F.POWER, { n: 3, d: 2 })) / F.POWER;
+  expect(F.power(y).demand).toBe(drawn);
+  const f = inside(y, 38, 12);
+  expect(F.powerSummary(f.floor)).toEqual(F.powerSummary(y));
+  expect(F.powerSummary(y).draws.find((d) => d.kind === F.BENCH)?.lit).toBe(3);
+  F.setClocks(y, [f.tile], { n: 1, d: 2 });
+  for (let k = 0; k < 4; k++) {
+    F.step(y);
+    expect(F.power(y).demand).toBeCloseTo((drawn * 5) / 6);
+    expect(F.powerSummary(f.floor).draws.find((d) => d.kind === F.BENCH)?.drawn).toBeCloseTo((drawn * 5) / 6);
+  }
 });
 
 test("a bench takes bricks and ingots through separate walls and delivers real gears to the yard", () => {
@@ -219,4 +229,127 @@ test("a bench takes bricks and ingots through separate walls and delivers real g
   run(other, 100);
   run(y, 100);
   expect(F.check(other)).toBe(F.check(y));
+});
+
+test("Another and a rotated selection take the local edits and pay for them, leaving all the cargo behind", () => {
+  const y = across();
+  const f = inside(y);
+  const old = saved(y);
+  put(f.floor, "bench", 3, 5, 0);
+  run(y, 128);
+  const plan = F.anotherFactory(f);
+  if (!plan) throw new Error("Missing current line");
+  const price = F.factoryPrice(y, plan);
+  expect(price).toBe(F.factoryPrice(y, old) + F.price(F.BENCH, 1));
+  const attempt = { do: "copy", tiles: [f.tile], turns: 2, x: 32, y: 12 };
+  const b = { do: "build", kind: "factory", design: plan.id, version: plan.version, x: 31, y: 12, dir: 0 };
+  for (const cmd of [attempt, b]) {
+    const before = F.encode(y);
+    expect(ask(y, cmd, price - 1)).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(before);
+    expect(ok(y, cmd).coins?.at(-1)?.amount).toBe(-price);
+    const copy = inside(y, cmd.x, cmd.y);
+    expect(copy.floor.kind).toEqual(f.floor.kind);
+    expect(copy.floor.item.every((n) => n === F.NONE)).toBeTrue();
+    expect(copy.ports.every((p) => p.count === 0)).toBeTrue();
+    expect(copy.plan).toBe(old.id);
+    expect(copy.version).toBe(1);
+    expect(total(y)).toBe(40);
+  }
+  expect(F.saveBlueprint(y, 0, [f.tile])).not.toBeNull();
+  expect(F.saveYard(y, 0)).not.toBeNull();
+  expect(y.dir[F.at(y, 32, 12)]).toBe(2);
+  expect(F.decode(F.encode(y), y.land)?.factories.size).toBe(3);
+});
+
+test("mixed inlets and outlets keep their edge and their order on every side after each quarter turn", () => {
+  for (const size of F.FACTORY_SIZES)
+    for (let d = 0; d < 4; d++) {
+      const y = designYard();
+      put(y, size.kind, 37, 15, d);
+      const f = inside(y, 37);
+      const receivers: [F.Yard, number, number][] = [];
+      for (const [j, p] of f.ports.entries()) {
+        const side = (p.side + d) & 3;
+        const outside = F.outerTile(f, j) + ([1, y.land.w, -1, -y.land.w][side] ?? 0);
+        const inward = (j & 1) === 0;
+        const sender = inward ? y : f.floor;
+        const receiver = inward ? f.floor : y;
+        const from = inward ? outside : p.inner;
+        const to = inward ? p.inner : outside;
+        put(y, "crate", outside % y.land.w, Math.floor(outside / y.land.w), (side + (inward ? 2 : 0)) & 3);
+        put(
+          f.floor,
+          "crate",
+          p.inner % f.floor.land.w,
+          Math.floor(p.inner / f.floor.land.w),
+          (p.side + (inward ? 2 : 0)) & 3,
+        );
+        for (let n = 0; n <= j; n++) F.put(sender.holders, F.holderOf(sender, from), ore);
+        receivers.push([receiver, to, j + 1]);
+      }
+      run(y, 150);
+      for (const [w, i, count] of receivers) {
+        const r = F.holderOf(w, i);
+        expect(
+          F.held(w.holders, r, ore) + Number(w.holders.out[r] === ore),
+          size.kind + " turn " + d + " lane " + count,
+        ).toBe(count);
+      }
+    }
+});
+
+test("a waiting line starts flowing when its empty floor gains a receiving piece", () => {
+  const y = designYard();
+  put(y, "factory", 38, 15, 0);
+  put(y, "crate", 37, 15, 0);
+  F.put(y.holders, row(y, 37, 15), ore);
+  run(y, 30);
+  const { floor } = inside(y);
+  ok(y, { site: floor.site, do: "build", kind: "crate", x: 1, y: 7, dir: 0 });
+  run(y, 20);
+  expect(take(y, 37)).toBe(0);
+  const r = row(floor, 1, 7);
+  expect(F.held(floor.holders, r, ore) + Number(floor.holders.out[r] === ore)).toBe(1);
+});
+
+test("Undo can lift an empty copy, then Redo after a reload restores its machines and clock on the same floor", () => {
+  const y = across(0);
+  const a = inside(y);
+  put(a.floor, "bench", 3, 5, 0);
+  F.setClocks(a.floor, [F.at(a.floor, 3, 5)], { n: 1, d: 2 });
+  const plan = saved(y);
+  const price = F.factoryPrice(y, plan);
+  ok(y, { do: "build", kind: "factory", design: plan.id, version: 1, x: 32, y: 12, dir: 0 });
+  const f = inside(y, 32, 12);
+  expect(ok(y, { do: "undo", entry: y.history.at(-1)?.id }).coins?.at(-1)?.amount).toBe(price);
+  expect(F.yardAt(y, f.floor.site)).toBeNull();
+  const back = F.decode(F.encode(y), y.land);
+  if (!back) throw new Error("Missing yard");
+  expect(ok(back, { do: "redo", entry: back.redo.at(-1)?.id }).coins?.at(-1)?.amount).toBe(-price);
+  const b = inside(back, 32, 12);
+  expect(b.floor.site).toBe(f.floor.site);
+  expect(b.plan).toBe(plan.id);
+  expect(b.floor.kind).toEqual(a.floor.kind);
+  expect(F.clockAt(b.floor.holders, row(b.floor, 3, 5))).toEqual({ n: 1, d: 2 });
+  F.put(b.floor.holders, row(b.floor, 3, 5), ore);
+  expect(ask(back, { do: "undo", entry: back.history.at(-1)?.id })).toHaveProperty("refused");
+  expect(F.held(b.floor.holders, row(b.floor, 3, 5), ore)).toBe(1);
+});
+
+test("putting a shell back after a reload keeps earlier edits on its floor reachable", () => {
+  const y = designYard();
+  put(y, "factory2", 38, 15, 0);
+  const site = inside(y).floor.site;
+  ok(y, { do: "build", kind: "belt", x: 5, y: 5, dir: 2, site });
+  ok(y, { do: "remove", x: 5, y: 5, site });
+  ok(y, { do: "remove", x: 38, y: 15 });
+  const back = F.decode(F.encode(y), y.land);
+  if (!back) throw new Error("Missing yard");
+  expect(back.history.length).toBe(3);
+  ok(back, { do: "undo", entry: back.history.at(-1)?.id });
+  const f = inside(back);
+  expect(f.floor.site).toBe(site);
+  ok(back, { do: "undo", entry: back.history.at(-1)?.id });
+  expect(f.floor.kind[F.at(f.floor, 5, 5)]).toBe(F.BELT);
 });

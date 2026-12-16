@@ -45,11 +45,16 @@ export function roomAtTile(y: Yard, t: number): Factory | undefined {
   return y.factories.get(pieceOf(y, t));
 }
 
-export function factoryWhy(y: Yard, kind: number): string | null {
+export function floorArea(kind: number): number {
+  const size = factorySize(kind);
+  return size ? size.w * size.h : 0;
+}
+
+export function factoryWhy(y: Yard, kind: number, extra = 0): string | null {
   if (y.inside && (isFactory(kind) || kind === BOX)) return "A Factory cannot go inside another Factory";
   const size = factorySize(kind);
   if (!size) return null;
-  let cells = size.w * size.h;
+  let cells = size.w * size.h + extra;
   for (const yard of yardsOf(y))
     for (const f of yard.factories.values()) cells += (f.floor.land.w - 2) * (f.floor.land.h - 2);
   return cells > FACTORY_TILES ? "There is no more room for another Factory floor" : null;

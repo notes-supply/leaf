@@ -118,6 +118,7 @@ export function step(y: Yard): void {
 /** One yard's part of a tick, at the tick its clock now says. */
 function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
   let supply = generate(y, wire, waiting);
+  y.supply = supply;
   let demand = wire.demand;
   const floors = wire.factories;
   for (let j = 0; j < floors.length; j++) {
@@ -128,11 +129,10 @@ function run(y: Yard, wire: Wire, waiting: Uint8Array): void {
     f.running = lit(y, y.lit, i) === 1 && (!y.holders.den[r] || earn(y.holders, r, 1) > 0);
     if (!f.running) continue;
     const room = wireOf(f.floor);
-    supply += generate(f.floor, room, waitingOf(f.floor, room));
+    f.floor.supply = generate(f.floor, room, waitingOf(f.floor, room));
+    supply += f.floor.supply;
     demand += room.demand;
   }
-  y.supply = supply;
-  y.demand = demand;
   const store = y.charge + supply;
   const works = store >= demand;
   y.charge = supply >= demand ? 0 : works ? store - demand : store;

@@ -17,7 +17,17 @@ import { whole as said } from "@sequoia-leaf/core";
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
 import { filledFactory } from "./floors.ts";
-import { type Piece, pieceRefusal, piecesAt, piecesOf, printOf, refusals, stand, tilesOf } from "./pieces.ts";
+import {
+  type Piece,
+  pieceRefusal,
+  piecesAt,
+  piecesOf,
+  printOf,
+  refusals,
+  saveFloorFirst,
+  stand,
+  tilesOf,
+} from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
 import { locked, NONE, SPAN_MOST } from "./tables.ts";
 import { holderOf, type Print, type Yard } from "./yard.ts";
@@ -142,6 +152,7 @@ export function saveYard(y: Yard, slot: number): string | null {
     locked(y.open, { use: "whole" }) ??
     locked(y.open, { blueprint: slot }) ??
     (pieces.length === 0 ? "There is nothing here to save" : null) ??
+    (pieces.some((p) => p.interior?.pieces.length) ? saveFloorFirst : null) ??
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).

@@ -334,7 +334,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       if (
         modular &&
         v.design !== undefined &&
-        (!whole(v.design, 0xffffffff) || !v.design || !whole(v.version, 0xffffffff) || !v.version)
+        (!whole(v.design, 0xffffffff) || !v.design || !whole(v.version, 0xffffffff))
       )
         return null;
       const design =

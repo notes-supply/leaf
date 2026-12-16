@@ -180,7 +180,7 @@ export function refusal(
   if (bad !== null) return bad;
   if (FIXED[k] === 1) return `There is only one ${lower(k)}`;
   const g = gradeOf(k, lay.grade);
-  const lock = locked(y.open, { build: k, grade: g }) ?? factoryWhy(y, k);
+  const lock = locked(y.open, { build: k, grade: g }) ?? (lay.kept && !y.inside ? null : factoryWhy(y, k));
   if (lock !== null) return lock;
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
@@ -393,6 +393,15 @@ export function remove(y: Yard, x: number, z: number): Refund {
   if (REACHES[there] === 1) y.powered = false;
   if (free) y.spare[there] = (y.spare[there] ?? 0) + 1;
   return { ok: true, refund };
+}
+
+/** Removing a changed piece would normally tip out its stock. A layout swap has no
+ * permission to do that. Keep every unchanged piece, even in the middle of a recipe. */
+export function occupied(y: Yard, i: number): boolean {
+  if (carrying(y, i)) return true;
+  const h = y.holders,
+    r = holderOf(y, i);
+  return r >= 0 && (!!h.count[r] || !!h.work[r] || !!h.fuel[r] || h.out[r] !== NONE || h.also[r] !== NONE);
 }
 
 /** The recipes whose parts the machine on a tile keeps by it: the one it is told to make, or each it may make. */

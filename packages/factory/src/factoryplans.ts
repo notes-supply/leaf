@@ -1,19 +1,19 @@
 /** A plan is just the pieces and their settings, kept by the same codec as a whole-yard
  * blueprint. Revising it never changes a placed floor unless that floor was selected. */
-import { at, build, carrying, type Dir, remove, type Spent } from "./build.ts";
+import { at, build, type Dir, occupied, remove, type Spent } from "./build.ts";
 import { placeClocks } from "./clocks.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { done, priced } from "./did.ts";
 import { listOf, whole } from "./fields.ts";
 import { makeFactory } from "./floors.ts";
-import { yardsOf } from "./outposts.ts";
-import { piecesAt, piecesOf, printOf, stand } from "./pieces.ts";
+import { yardAt, yardsOf } from "./outposts.ts";
+import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
 import { REASON } from "./reasons.ts";
 import { isFactory, isKind, type Kind, NONE } from "./tables.ts";
 import { everyTile, type YardPlan, yardPlan } from "./whole.ts";
-import { type Factory, type FactoryPlan, holderOf, type Yard } from "./yard.ts";
+import { type Factory, type FactoryPlan, type Yard } from "./yard.ts";
 
 const positive = (v: unknown): v is number => whole(v, 0xffffffff) && v > 0;
 export const factoryId = (factory: Factory): number => -(factory.floor.site ?? 0);
@@ -37,13 +37,11 @@ export function floorPlan(f: Factory, name: string, revision: boolean): FactoryP
   };
 }
 
-/** Removing a changed piece would normally tip out its stock. A layout swap has no
- * permission to do that. Keep every unchanged piece, even in the middle of a recipe. */
-function occupied(y: Yard, i: number): boolean {
-  if (carrying(y, i)) return true;
-  const h = y.holders,
-    r = holderOf(y, i);
-  return r >= 0 && (!!h.count[r] || !!h.work[r] || !!h.fuel[r] || h.out[r] !== NONE || h.also[r] !== NONE);
+/** Another picks up the line as it stands. Version zero addresses a placed machine, not a saved revision. */
+export function anotherFactory(f: Factory): FactoryPlan | null {
+  const name = savedFactory(f.yard, f.plan)?.name || "Factory";
+  const plan = floorPlan(f, name, false);
+  return plan && { ...plan, id: factoryId(f), version: 0 };
 }
 
 interface Swap {
@@ -97,8 +95,7 @@ function apply(swaps: readonly Swap[], plan: FactoryPlan): void {
 /** A dry quote for a new copy. No serial, goods or spare pieces change hands. */
 export function factoryPrice(y: Yard, plan: FactoryPlan): number {
   if (y.inside) return 0;
-  const trial = makeFactory(y, 0, plan.kind, 0);
-  return yardPlan(trial.floor, plan.print).price;
+  return priceOf(y, piecesOf(plan.print.pieces, plan.print.clocks), true);
 }
 
 export function buildFactory(
@@ -111,7 +108,8 @@ export function buildFactory(
   coins: number,
   version?: number,
 ): Spent {
-  const plan = savedFactory(y, id);
+  const source = version === 0 ? yardAt(y.home ?? y, -id)?.inside : null;
+  const plan = source && source.yard === y ? anotherFactory(source) : savedFactory(y, id);
   if (!plan || plan.kind !== kind || (version !== undefined && plan.version !== version))
     return { ok: false, why: "Choose the current layout for this Factory" };
   if (y.inside) return { ok: false, why: "A Factory cannot go inside another Factory" };
@@ -125,6 +123,10 @@ export function buildFactory(
   const f = y.factories.get(at(y, x, z));
   if (!f) throw new Error("Missing floor for a new Factory");
   apply([{ f, changes }], plan);
+  if (source) {
+    f.plan = source.plan;
+    f.version = source.version;
+  }
   return { ok: true, cost: shell.cost + changes.price };
 }
 
