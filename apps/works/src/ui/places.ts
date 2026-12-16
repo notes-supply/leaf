@@ -6,7 +6,7 @@
  * an ellipsis past them, and the whole name in its tip. Each is drawn from what the line's print says
  * (`dock.ts`), and a press that asks again draws the line again (`toolHooks.changed`).
  */
-import { boxOf, piecesOf, priceOf } from "@sequoia-leaf/factory";
+import { blueprintPieces, boxOf, piecesOf, priceOf } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
 import { whole } from "@sequoia-leaf/kit/say.ts";
@@ -60,7 +60,7 @@ function places(key: (slot: number) => Spend): Place[] {
   return Array.from({ length: S.world.open.blueprints }, (_, slot): Place => {
     const kept = S.world.blueprints[slot];
     if (!kept) return { slot, kept: false };
-    const pieces = piecesOf(kept.pieces);
+    const pieces = blueprintPieces(kept);
     const box = boxOf(pieces);
     return {
       slot,

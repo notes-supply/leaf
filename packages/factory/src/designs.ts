@@ -33,6 +33,7 @@ import { toward } from "./land.ts";
 import { CHARGED } from "./launch.ts";
 import { EVERYTHING, FILL, handsTo, lift } from "./lift.ts";
 import {
+  blueprintPieces,
   boxOf,
   clocksOf,
   keptOf,
@@ -40,7 +41,6 @@ import {
   type Piece,
   pieceRefusal,
   piecesAt,
-  piecesOf,
   placed,
   tilesOf,
 } from "./pieces.ts";
@@ -661,7 +661,7 @@ export function printedBoxes(y: Yard, pieces: readonly Piece[]): PrintBox[] | un
  */
 export function printPieces(y: Yard, print: Print): Piece[] | string {
   const designs = (y.home ?? y).designs;
-  const pieces = piecesOf(print.pieces, print.clocks);
+  const pieces = blueprintPieces(print);
   for (const [k, p] of pieces.entries()) {
     if (p.kind !== BOX) continue;
     const b = print.boxes?.find((o) => o.x === p.x && o.y === p.y);

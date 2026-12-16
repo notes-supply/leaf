@@ -53,7 +53,7 @@ import {
 } from "./tables.ts";
 import { farShutToBits, farWay, packWays, unpackWays } from "./tiles.ts";
 import { KIT } from "./wire.ts";
-import { changed, cover, holderOf, PIECE_PARTS, tunnelOf, type Yard } from "./yard.ts";
+import { changed, cover, holderOf, PIECE_PARTS, type Print, tunnelOf, type Yard } from "./yard.ts";
 
 export { packWays, unpackWays } from "./tiles.ts";
 
@@ -81,15 +81,17 @@ export interface Kept {
   readonly design?: number;
 }
 
+/** Copy and blueprints take the current layout, including unsaved edits. Never copy stock or work. */
+export interface Interior {
+  readonly walls: boolean;
+  readonly pieces: readonly Piece[];
+  readonly plan: number;
+  readonly version: number;
+}
+
 /** A piece as it is asked for: what, on which tile, which way, and what it keeps. */
 export interface Piece extends Kept {
-  /** A direct copy takes the current layout, including unsaved edits. Never copy stock or work. */
-  readonly interior?: {
-    readonly walls: boolean;
-    readonly pieces: readonly Piece[];
-    readonly plan: number;
-    readonly version: number;
-  };
+  readonly interior?: Interior;
   readonly kind: Kind;
   readonly x: number;
   readonly y: number;
@@ -288,9 +290,9 @@ export function priceOf(
   pieces: readonly Pick<Piece, "kind" | "x" | "y" | "grade" | "span" | "design" | "interior">[],
   bare = false,
   spare = Uint8Array.from(y.spare),
+  shells?: Map<Kind, number>,
 ): number {
   let cost = 0;
-  let shells: Map<Kind, number> | undefined;
   for (const p of pieces) {
     if (isFactory(p.kind)) {
       shells ??= new Map();
@@ -364,7 +366,7 @@ export function refusals(
       const room = factoryWhy(y, p.kind, extra, p.interior?.walls);
       if (room) return room;
       extra += floorArea(p.kind, p.interior?.walls);
-      if (!moving && p.interior?.pieces.length) {
+      if ((!moving || paste) && p.interior?.pieces.length) {
         const empty = makeFactory(y, 0, p.kind, 0, p.interior.walls);
         // Copied floors spend the same slots as the rest of the selection.
         const reason = refusals(empty.floor, p.interior.pieces, null, true, stops).find((r) => r !== null);
@@ -471,8 +473,15 @@ export function stand(
     const did = stand(f.floor, p.interior.pieces, Infinity);
     if (!did.ok) throw new Error(did.why);
     cost += did.cost;
-    f.plan = p.interior.plan;
-    f.version = p.interior.version;
+    // A blueprint can outlive the saved layout it started from.
+    const { plan, version } = p.interior;
+    if (
+      plan &&
+      y.factoryPlans.some((b) => b.id === plan && b.kind === p.kind && b.walls === f.walls && b.version >= version)
+    ) {
+      f.plan = plan;
+      f.version = version;
+    }
   }
   return { ok: true, cost };
 }
@@ -585,13 +594,10 @@ export function clear(y: Yard, tiles: readonly number[], dismantle = false): Ref
 
 // ---------- blueprints ----------
 
-export const saveFloorFirst = "Use Copy to include a Modular Machine, or step inside and save its layout.";
-
 /** Why a set of pieces cannot be kept as a yard's blueprint in a place, or nothing if it can: each one, how many, and its box. */
 export function blueprintRefusal(open: Open, slot: number, pieces: readonly Piece[]): string | null {
   if (pieces.length === 0) return "There is nothing here to save";
   const { w, h } = boxOf(pieces);
-  if (pieces.some((p) => p.interior?.pieces.length)) return saveFloorFirst;
   for (const p of pieces) {
     const why = pieceRefusal(open, p);
     if (why !== null) return why;
@@ -605,13 +611,30 @@ export function clocksOf(pieces: readonly Piece[]): Uint32Array | undefined {
   return Uint32Array.from(pieces.flatMap((p) => [p.clock?.n ?? 0, p.clock?.d ?? 0]));
 }
 
-/** A blueprint as its pieces: their numbers (`packPieces`), and their clocks where any has one. */
-export function printOf(
-  pieces: readonly Piece[],
-  whole: boolean,
-): { pieces: Uint16Array; whole: boolean; clocks?: Uint32Array } {
+/** The index of a shell stays the same when the yard shifts or the blueprint turns. */
+export function printOf(pieces: readonly Piece[], whole: boolean): Print {
   const clocks = clocksOf(pieces);
-  return { pieces: packPieces(pieces), whole, ...(clocks ? { clocks } : {}) };
+  const interiors: [number, Interior][] = [];
+  for (const [i, p] of pieces.entries()) {
+    const f = p.interior;
+    if (f && (f.pieces.length || f.plan || !f.walls)) interiors.push([i, f]);
+  }
+  return {
+    pieces: packPieces(pieces),
+    whole,
+    ...(clocks ? { clocks } : {}),
+    ...(interiors.length ? { interiors } : {}),
+  };
+}
+
+/** Give each shell its own floor before aiming, pricing or standing a blueprint. */
+export function blueprintPieces(print: Print): Piece[] {
+  const pieces = piecesOf(print.pieces, print.clocks);
+  for (const [i, interior] of print.interiors ?? []) {
+    const p = pieces[i];
+    if (p) pieces[i] = { ...p, interior };
+  }
+  return pieces;
 }
 
 /** A blueprint's pieces as numbers, `PIECE_PARTS` a piece. */
@@ -696,7 +719,7 @@ export function saveBlueprint(y: Yard, slot: number, tiles: readonly number[]): 
 export function blueprintAt(y: Yard, slot: number, turns: number, x: number, z: number): Piece[] | null {
   const print = y.blueprints[slot];
   if (!print) return null;
-  const pieces = piecesOf(print.pieces, print.clocks);
+  const pieces = blueprintPieces(print);
   return print.whole ? pieces : placed(pieces, turns, x, z);
 }
 

@@ -133,7 +133,7 @@ import {
 } from "./tables.ts";
 import { townPickup } from "./towns.ts";
 import { type Buyer, dispatch } from "./trade.ts";
-import { placeYard } from "./whole.ts";
+import { placeYard, yardPlan } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
@@ -164,7 +164,7 @@ interface Carries
     };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
   stand: { readonly pieces: readonly Piece[]; readonly price?: number };
-  placeBlueprint: At & { readonly slot: number; readonly turns: Dir };
+  placeBlueprint: At & { readonly slot: number; readonly turns: Dir; readonly price?: number };
   move: At & { readonly tiles: readonly number[]; readonly turns: Dir };
   copy: At & { readonly tiles: readonly number[]; readonly turns: Dir; readonly price?: number };
   remove: At & Removal;
@@ -457,9 +457,9 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     lock: needs({ use: "select" }),
     read: (v, f) =>
       f.spot && f.slot !== null && isDir(v.turns)
-        ? { do: "placeBlueprint", slot: f.slot, turns: v.turns, ...f.spot }
+        ? { do: "placeBlueprint", slot: f.slot, turns: v.turns, ...f.spot, ...shownPrice(v.price) }
         : null,
-    write: (a) => ({ slot: a.slot, turns: a.turns, ...spot(a) }),
+    write: (a) => ({ slot: a.slot, turns: a.turns, ...spot(a), ...shownPrice(a.price) }),
     act: (y, a, coins, no) => {
       const print = y.blueprints[a.slot];
       // A plan of the whole yard goes back where it was taken, however it is aimed, and makes the yard its layout.
@@ -469,10 +469,14 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       if (typeof kept === "string") return no(kept);
       if (print.whole) {
         if ((print.site ?? null) !== y.site) return no("That plan is of another of your yards");
-        const did = placeYard(y, print, coins, kept);
+        const plan = yardPlan(y, print, kept);
+        if (print.interiors && a.price !== plan.price) return no(changedPrice);
+        const did = placeYard(y, print, coins, plan);
         return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
       }
-      const did = stand(y, placed(kept, a.turns, a.x, a.y), coins);
+      const pieces = placed(kept, a.turns, a.x, a.y);
+      if (print.interiors && stalePrice(y, pieces, a.price)) return no(changedPrice);
+      const did = stand(y, pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
   },

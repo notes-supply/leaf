@@ -33,7 +33,8 @@ import { DESIGNS_MOST } from "./content/machines.ts";
 import { NODES } from "./content/nodes.ts";
 import { PROJECTS_OPEN } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
-import { designsRead, isSpanned, keptDesign, keptLanding, landingRead } from "./designs.ts";
+import { designsRead, isSpanned, keptDesign, keptLanding, landingRead, packedLayout, readLayout } from "./designs.ts";
+import { floorSize } from "./floors.ts";
 import { historyOf, keptEntry } from "./history.ts";
 import { readSky } from "./islands.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
@@ -84,7 +85,7 @@ import {
 } from "./named.ts";
 import { emptyYard } from "./newyard.ts";
 import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
-import { boxOf, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
+import { boxOf, type Interior, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
 import { cleanName, keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
 import { newBook, readProjects } from "./projects.ts";
@@ -96,6 +97,7 @@ import {
   ALL_GOALS,
   BLUEPRINTS_BEFORE,
   BLUEPRINTS_MOST,
+  BOX,
   FIXED,
   type Goal,
   goalNamed,
@@ -549,16 +551,31 @@ const toTown = (y: Yard): boolean => y.routes.some((r) => r.town !== null);
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
   (Array.isArray(raw.blueprints) ? raw.blueprints : []).map(keptBlueprint);
 
+// Printed floors are immutable. Reuse the same compact layout as designs, including clocks and splitter shares.
+const layouts = new WeakMap<Interior, ReturnType<typeof packedLayout>>();
+function keptFloor([index, f]: readonly [number, Interior]) {
+  const layout = layouts.get(f) ?? packedLayout(f.pieces);
+  layouts.set(f, layout);
+  return { index, walls: f.walls, plan: f.plan, version: f.version, ...layout };
+}
+
 // A single place can hold a plan of a whole factory. Do not have a
 // neighbour's first picture repack every plan on one turn.
-function* printSteps(y: Yard): Steps<{ blueprints?: unknown[] }> {
+function* printSteps(y: Yard, owner: boolean): Steps<{ blueprints?: unknown[] }> {
   const end = y.blueprints.findLastIndex((b) => b !== null) + 1;
   if (!end) return {};
   // Keep the four original places even when the last ones are empty.
   const blueprints = [];
   for (const print of y.blueprints.slice(0, Math.max(BLUEPRINTS_BEFORE, end))) {
     if (print) yield;
-    blueprints.push(print && keptPrint(print));
+    const outer = print && keptPrint(print);
+    // Keep the old shell readable on rollback. A visit never gets private floor snapshots.
+    if (owner && print?.interiors)
+      blueprints.push({
+        ...(typeof outer === "string" ? { print: outer } : outer),
+        interiors: print.interiors.map(keptFloor),
+      });
+    else blueprints.push(outer);
   }
   return { blueprints };
 }
@@ -600,7 +617,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     sold: y.sold,
     paid: y.paid,
     cells: toBase64(pieces ? packKept(pieces) : yield* packCellSteps(y)),
-    ...(yield* printSteps(y)),
+    ...(yield* printSteps(y, keep.names !== false)),
     ...(keep.names === false ? {} : keptPrintNames(y)),
     ...(y.designsMade > 0 ? { designs: y.designs.map(keptDesign), designsMade: y.designsMade } : {}),
     ...(y.landing.length > 0 ? { landing: y.landing.map(keptLanding) } : {}),
@@ -909,6 +926,23 @@ function blueprint(
     });
   }
   if (pieces.length === 0) return null;
+  if (print.interiors !== undefined) {
+    if (!Array.isArray(print.interiors)) return null;
+    for (const f of print.interiors) {
+      if (!isRec(f) || typeof f.walls !== "boolean") return null;
+      const i = whole(f.index, pieces.length - 1);
+      const plan = whole(f.plan, 0xffffffff);
+      const version = whole(f.version, 0xffffffff);
+      if (i === null || plan === null || version === null || !!plan !== !!version) return null;
+      const shell = pieces[i];
+      if (!shell || shell.interior || !isFactory(shell.kind)) return null;
+      const size = floorSize(shell.kind, f.walls);
+      if (!size) return null;
+      const floor = f.pieces === "" ? [] : readLayout(f, size.w + 1, size.h + 1);
+      if (!floor || floor.some((p) => isFactory(p.kind) || p.kind === BOX || !p.x || !p.y)) return null;
+      pieces[i] = { ...shell, interior: { walls: f.walls, plan, version, pieces: floor } };
+    }
+  }
   const all = print.whole;
   // Its boxes on the tiles its pieces are kept on: a plan's shifted as they are, a blueprint's from the corner of its box.
   const corner = all ? { x: 0, y: 0 } : boxOf(pieces);
@@ -1076,7 +1110,7 @@ function* vouchSteps(
       )
         return null;
       const print = blueprint(keptBlueprint(p.print), false, false, [0, 0]);
-      if (!print?.whole || print.boxes || print.site !== undefined) return null;
+      if (!print?.whole || print.boxes || print.interiors || print.site !== undefined) return null;
       if (p.walls !== undefined && (!purchased || p.walls !== true)) return null;
       y.factoryPlans.push({
         id,
