@@ -1,12 +1,14 @@
 /** A readback of the game canvas immediately after a deterministic frame, before the browser presents it. */
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
+import { makeGround } from "../src/art/ground.ts";
 import { look } from "../src/camera.ts";
 import type { Box } from "../src/ground-source.ts";
-import { floorRects, partsIn } from "../src/made-ground.ts";
-import { picture } from "../src/picture.ts";
+import { floorRects, type GroundOnCard, handsOf, letFloorGo, madeFor, partsIn } from "../src/made-ground.ts";
+import { picture, stage } from "../src/picture.ts";
 import { S, toPage } from "../src/state.ts";
 import { YardFloor } from "../src/view/yard-ground.ts";
 import { aisle, row, start } from "./aisle.ts";
@@ -35,6 +37,45 @@ function checkFloor(): void {
     const after = read(floorRects(fresh));
     if (before.some((v, i) => v !== after[i])) throw Error("Joining parts changed the floor");
   }
+}
+
+/** A new yard has transparent land where the previous one had forest. No old pixels may show through. */
+function checkRepaint(gl: WebGL2RenderingContext): void {
+  const { p } = must(stage.on);
+  const w = Math.min(256, gl.drawingBufferWidth);
+  const h = Math.min(256, gl.drawingBufferHeight);
+  const view = { x: 0, y: 0, w, h };
+  const read = (floor: GroundOnCard, owned: boolean) => {
+    p.origin(0, 0);
+    p.begin(null);
+    const hands = handsOf(1, () => owned);
+    floor.prepare?.(view, hands);
+    floor.lay(view, hands);
+    p.end();
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, gl.drawingBufferHeight - h, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    if (floor.memory.cpuFloor || gl.getError() !== gl.NO_ERROR) throw Error("No card floor to compare");
+    return pixels;
+  };
+  const forest = makeGround(bareLand(32, 32, [], [16, 16]));
+  const site = makeGround(bareLand(24, 24, [], [12, 12]), true);
+  // Compare just the floor. Trees can finish on a later frame.
+  forest.drawThings = site.drawThings = () => true;
+  const next = madeFor(site, p);
+  const before = read(madeFor(forest, p), true);
+  letFloorGo(forest, next);
+  const moved = read(next, false);
+  const cleared = read(next, true);
+  if (!before.some((v, i) => v !== moved[i]) || !moved.some((v, i) => v !== cleared[i])) throw Error("No floor change");
+  for (const [owned, reused] of [
+    [false, moved],
+    [true, cleared],
+  ] as const) {
+    next.drop();
+    const fresh = read(next, owned);
+    if (fresh.some((v, i) => v !== reused[i])) throw Error("Reused floor differs from fresh floor");
+  }
+  next.drop();
 }
 
 async function check(): Promise<string> {
@@ -97,7 +138,10 @@ async function check(): Promise<string> {
     }
     if (card && (card.isContextLost() || card.getError() !== card.NO_ERROR))
       throw new Error("WebGL failed during drawing");
-    if (card) checkFloor();
+    if (card) {
+      checkFloor();
+      checkRepaint(card);
+    }
     return "ok";
   } finally {
     sc.close();
