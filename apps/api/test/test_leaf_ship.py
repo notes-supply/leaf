@@ -618,6 +618,14 @@ class Group(unittest.TestCase):
         self.ops["stats"]()
         self.assertIn("3 verified PRs", self.output.getvalue())
 
+    def test_callers_turning_green_during_final_status_join_before_a_solo_merge(self):
+        def join():
+            self.api("actions/workflows/release.yml/runs")
+
+        with patch.dict(self.ops, busy_release=lambda: None, before_merge=join):
+            self.shipped(1, 2, 3)
+        self.assertEqual(len(self.runs), 1)
+
     def test_red_middle_rider_costs_one_more_run_and_stays_open(self):
         self.bad = 2
         self.shipped(1, 3)

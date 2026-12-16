@@ -671,7 +671,7 @@ def batch(common, mine, lock):
         for rider in riders:
             if not reply(rider.path).exists():
                 rider.tell(fallback=reason, ci=rider.ci)
-        return False
+        return bool(riders)
 
     if result:
         winner, checked, first = result
@@ -690,7 +690,7 @@ def batch(common, mine, lock):
     return True
 
 
-def attempt(common, rider, base, waited, requested, deadline):
+def attempt(common, rider, base, waited, requested, deadline, group_lock):
     """Under the release lock, ship now or return what to wait for and the head to follow."""
     number, expected = rider.number, rider.head
     data, checks = read(number)
@@ -710,6 +710,14 @@ def attempt(common, rider, base, waited, requested, deadline):
     proof = tested(data, merge) if merge else False
     if proof is None:
         return "the dispatched ci job to finish", expected
+    if proof:
+        before_merge()
+        if live_main() != main:
+            return "the new main after the final check", expected
+    # Another caller can turn green while we check GitHub and thasus. Take
+    # one last snapshot before updating a lone branch or publishing a squash.
+    if group_lock is not None and batch(common, rider.path, group_lock):
+        return None, expected
     if not proof:
         # GitHub sometimes keeps proposing an old base even for a clean PR.
         # A fresh head starts normal PR checks and invalidates every old green.
@@ -732,9 +740,6 @@ def attempt(common, rider, base, waited, requested, deadline):
             requested.add(tree)
         return reason, expected
 
-    before_merge()
-    if live_main() != main:
-        return "the new main after the final check", expected
     result = api(f"pulls/{number}/merge", "--method", "PUT", "-f", "merge_method=squash", "-f", "sha=" + expected)
     if not result.get("merged"):
         sys.exit("The merge did not complete.")
@@ -828,11 +833,12 @@ def ship(number, expected, *, base=None, wait=None):
                 if not reason:
                     if not solo and batch(common, mine, lock):
                         continue
+                    rider = Rider(mine, number, expected, started, ci, None)
+                    reason, updated = attempt(common, rider, base, previous, requested, deadline,
+                                              None if solo else lock)
                     if reply(mine).exists():
                         continue
                     solo = True
-                    rider = Rider(mine, number, expected, started, ci, None)
-                    reason, updated = attempt(common, rider, base, previous, requested, deadline)
             finally:
                 fcntl.flock(lock, fcntl.LOCK_UN)
             if not reason:
