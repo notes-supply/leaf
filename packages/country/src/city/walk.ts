@@ -19,7 +19,7 @@ import {
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
-import type { Errand } from "./errands.ts";
+import { type Errand, Pauses } from "./errands.ts";
 import { board, signOffset, underfoot, well } from "./green.ts";
 import {
   cityBoard,
@@ -58,6 +58,7 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 
 /** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
 export class Streets {
+  readonly pauses = new Pauses();
   readonly residents = new Map<number, { home: Building; resident: Errand }>();
   readonly lots: readonly Building[];
   readonly shops: readonly Shop[];
@@ -285,7 +286,7 @@ export class Walk {
     };
   }
   /** The wire contains presses and destinations. Both ends resolve them against the same street. */
-  input(input: StreetInput, now = this.clock?.() ?? 0): void {
+  input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
     const line = this.conversation;
     switch (input.kind) {
@@ -293,7 +294,7 @@ export class Walk {
       case "end":
         return;
       case "steer":
-        return this.steer(input.x, input.y);
+        return this.steer(input.x, input.y, ago);
       case "tap":
         return this.tap(input.x, input.y);
       case "use":
@@ -322,7 +323,10 @@ export class Walk {
       case "hail": {
         const path = this.streets.residents.get(input.index);
         if (!path || this.room || path.home.stage > this.streets.stage) return;
-        const p = path.resident.pose(now, false);
+        const { pauses } = this.streets;
+        const p = path.resident.pose(now, pauses.by.get(input.index));
+        if (distance(p.x - this.body.x, p.y - this.body.y) > 128 * T) return;
+        if (!this.send) pauses.hold(input.index, now);
         this.hail(path.resident, p.x, p.y);
         return;
       }
@@ -343,13 +347,13 @@ export class Walk {
     this.#intent = null;
     this.body.put(at.x, at.y);
   }
-  steer(dx: number, dy: number): void {
+  steer(dx: number, dy: number, ago = 0): void {
     if (dx || dy) {
       this.caller = null;
       this.#intent = null;
       this.conversation = null;
     }
-    this.body.steer(dx, dy);
+    this.body.steer(dx, dy, ago);
   }
   stop(): void {
     this.caller = null;
@@ -460,7 +464,9 @@ export class Walk {
     }
     if (caller?.spoke && !this.conversation) this.caller = null;
     const l = this.streets.at(b.x / T, b.y / T);
-    this.room = l && shop(l) ? l : null;
+    const room = l && shop(l) ? l : null;
+    if (this.room !== room) this.others = [];
+    this.room = room;
     if (this.room) this.reveal = this.room;
     this.open = clamp(this.open + (this.room ? 1 : -1) * dt * 5, 0, 1);
     if (!this.open) this.reveal = null;
@@ -479,9 +485,11 @@ export class Walk {
           b.way = 3;
           switch (intent.action) {
             case "hall":
-              if (this.enterHall) this.enterHall();
-              else if (this.streets.hall) this.streets.hall();
-              else this.conversation = cityBoard(this.streets.order, true);
+              if (this.streets.hall) this.streets.hall();
+              else {
+                this.conversation = cityBoard(this.streets.order, true);
+                this.enterHall?.();
+              }
               break;
             case "board":
               this.conversation = cityBoard(this.streets.order);

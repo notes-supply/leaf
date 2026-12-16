@@ -2,6 +2,7 @@ import type { Dir } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import type { Store } from "@sequoia-leaf/world/city";
 
+import type { Pause } from "./errands.ts";
 import type { Hat, Line } from "./neighbours.ts";
 import type { Walk } from "./walk.ts";
 
@@ -34,9 +35,10 @@ export interface StreetState extends Point {
   supper: boolean;
   hall: boolean;
   line: Spoken | null;
+  pauses?: readonly Pause[] | undefined;
   others: readonly Visitor[];
 }
-export function report(w: Walk, seq: number, hall: boolean, others: readonly Visitor[]): StreetState {
+export function report(w: Walk, seq: number, hall: boolean, others: readonly Visitor[], since = 0): StreetState {
   const { body, visit } = w;
   return {
     seq,
@@ -53,6 +55,7 @@ export function report(w: Walk, seq: number, hall: boolean, others: readonly Vis
     supper: visit.supper,
     hall,
     line: spoken(w.conversation),
+    pauses: w.streets.pauses.changes(since),
     others,
   };
 }

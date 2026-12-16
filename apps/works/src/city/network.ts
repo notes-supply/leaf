@@ -17,6 +17,8 @@ function said(v: unknown): v is Spoken {
     isRecord(v) &&
     typeof v.who === "string" &&
     typeof v.text === "string" &&
+    (v.hall === undefined || typeof v.hall === "boolean") &&
+    (v.object === undefined || typeof v.object === "boolean") &&
     (v.place === undefined || store(v.place)) &&
     (v.routes === undefined || (Array.isArray(v.routes) && v.routes.every(store))) &&
     (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))
@@ -51,6 +53,9 @@ export function state(v: unknown): v is StreetState {
     typeof v.supper === "boolean" &&
     typeof v.hall === "boolean" &&
     (v.line === null || said(v.line)) &&
+    (v.pauses === undefined ||
+      (Array.isArray(v.pauses) &&
+        v.pauses.every((p) => isRecord(p) && number(p.id) && number(p.delay) && number(p.since)))) &&
     Array.isArray(v.others) &&
     v.others.length <= NEAREST &&
     v.others.every(visitor)
@@ -100,6 +105,7 @@ export class StreetLink {
     this.#steering = false;
     this.#seen.clear();
     w.others = [];
+    w.streets.pauses.by.clear();
     this.#line = "";
     w.conversation = null;
     w.stop();
@@ -159,6 +165,7 @@ export class StreetLink {
     const w = this.#walk;
     if (!w || !state(value) || value.seq < this.#since) return;
     const s = value;
+    if (s.pauses) for (const pause of s.pauses) w.streets.pauses.by.set(pause.id, pause);
     if (s.seq >= this.#seq && !this.#pending) {
       const joining = w.connecting;
       w.connecting = false;
@@ -184,7 +191,11 @@ export class StreetLink {
           w.conversation = line;
         }
       }
-      if (s.hall) w.streets.hall?.();
+      if (s.hall && w.streets.hall) {
+        this.#send({ kind: "close" });
+        w.conversation = null;
+        w.streets.hall();
+      }
     }
     if ((w.room?.use ?? null) !== s.room || w.floor !== s.floor) {
       this.#seen.clear();

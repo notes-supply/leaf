@@ -13,14 +13,46 @@ const tile = (n: number) => ({ x: (n % SIDE) * 16 + 8, y: Math.floor(n / SIDE) *
 export const neighbours = ["porter", "student", "cook", "baker", "gardener", "weaver", "painter", "potter"] as const;
 export type Neighbour = (typeof neighbours)[number];
 
+export interface Pause {
+  id: number;
+  since: number;
+  delay: number;
+}
+
+/** One street clock. A neighbour stays until the last person talking to them has gone.
+ * Tell new arrivals about past stops once. Afterwards only changed clocks go on the wire. */
+export class Pauses {
+  readonly by = new Map<number, Pause>();
+  readonly #changed = new Map<number, number>();
+  readonly #held = new Set<number>();
+  revision = 0;
+  hold(id: number, now: number): void {
+    if (this.#held.has(id)) return;
+    this.#held.add(id);
+    this.by.set(id, { id, since: now, delay: this.by.get(id)?.delay ?? 0 });
+    this.#changed.set(id, ++this.revision);
+  }
+  release(now: number, busy: (id: number) => boolean): void {
+    for (const id of this.#held) {
+      if (busy(id)) continue;
+      const { since, delay } = must(this.by.get(id));
+      this.#held.delete(id);
+      this.by.set(id, { id, since: 0, delay: delay + Math.max(0, now - since) });
+      this.#changed.set(id, ++this.revision);
+    }
+  }
+  changes(since: number): Pause[] | undefined {
+    if (since === this.revision) return;
+    return [...this.by.values()].filter((p) => (this.#changed.get(p.id) ?? 0) > since);
+  }
+}
+
 export class Errand {
   readonly who: Neighbour;
   readonly steps: readonly Point[];
   readonly pace: number;
   readonly offset: number;
   readonly id: number;
-  #waiting = 0;
-  #delay = 0;
   constructor(steps: readonly Point[], seed: number, id = seed) {
     this.id = id;
     this.who = neighbours[seed % neighbours.length] ?? "porter";
@@ -29,14 +61,10 @@ export class Errand {
     this.offset = seed % 521;
   }
   /** Stop when hailed, then set off again from the same paving stone. */
-  pose(time: number, waiting: boolean) {
-    if (waiting && !this.#waiting) this.#waiting = time;
-    if (!waiting && this.#waiting) {
-      this.#delay += time - this.#waiting;
-      this.#waiting = 0;
-    }
+  pose(time: number, pause?: Pause) {
+    const waiting = pause?.since ?? 0;
     const length = this.steps.length - 1;
-    const t = (this.#waiting || time) - this.#delay + this.offset;
+    const t = (waiting || time) - (pause?.delay ?? 0) + this.offset;
     const lap = length + 8;
     const u = (t * this.pace) % (2 * lap);
     const back = u >= lap;
@@ -53,7 +81,7 @@ export class Errand {
 }
 
 /** Collect neighbouring doors along the pavement. Don't send a resident to a house that isn't built yet. */
-export function* errands(streets: Streets, routes: Map<Building, Errand>): Generator<void> {
+export function* errands(streets: Streets): Generator<void> {
   const doors = new Map(streets.lots.map((l) => [address(l), l]));
   const dirs = [1, SIDE, -1, -SIDE];
   for (const home of streets.lots) {
@@ -86,7 +114,6 @@ export function* errands(streets: Streets, routes: Map<Building, Errand>): Gener
     const steps: Point[] = [];
     for (let n = end; n >= 0; n = prev.get(n) ?? -1) steps.push(tile(n));
     const resident = new Errand(steps.toReversed(), seed, start);
-    routes.set(home, resident);
     streets.residents.set(start, { home, resident });
   }
 }

@@ -97,7 +97,6 @@ export class CityPaint {
   readonly #streets: Streets;
   readonly #nearest = Array.from({ length: 4 }, () => new WeakMap<Building, Sprite>());
   readonly #distant = new WeakMap<Building, Sprite>();
-  readonly #routes = new Map<Building, Errand>();
   readonly #people: { resident: Errand; x: number; y: number }[] = [];
   readonly #labels: { lot: Shop; label: Sprite; x: number; y: number; rx: number; ry: number }[] = [];
   #onScreen: readonly Building[] = [];
@@ -140,7 +139,7 @@ export class CityPaint {
       this.face(id);
       yield;
     }
-    yield* errands(this.#streets, this.#routes);
+    yield* errands(this.#streets);
     for (const l of this.#streets.lots) {
       this.#house(l, true);
       for (let stage = l.stage; stage <= 3; stage++) {
@@ -388,17 +387,14 @@ export class CityPaint {
     this.#people.length = 0;
     this.#labels.length = 0;
     if (close && !light) {
-      for (const [home, resident] of this.#routes) {
+      const time = walk?.clock?.() ?? t;
+      for (const { home, resident } of this.#streets.residents.values()) {
         if (
           home.stage > this.#streets.stage ||
           !seen((home.x + home.w / 2) * 16, (home.y + home.h) * 16, resident.steps.length * 16 + 32)
         )
           continue;
-        const waiting = walk?.caller?.resident === resident && (!walk.caller.spoke || !!walk.conversation);
-        const visit = waiting ? walk?.caller : null;
-        const { x, y, dir, pose } = visit
-          ? { x: visit.x, y: visit.y, dir: 0 as const, pose: 0 }
-          : resident.pose(walk?.clock?.() ?? t, false);
+        const { x, y, dir, pose } = resident.pose(time, this.#streets.pauses.by.get(resident.id));
         if (!seen(x, y, 32)) continue;
         if (walk) this.#people.push({ resident, x, y });
         actors.push({ y, draw: () => person(resident.who, x, y, dir, pose) });

@@ -1,5 +1,5 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
-import { NEAREST, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
+import { NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf } from "@sequoia-leaf/core/poses.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
@@ -37,7 +37,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     stands: townStands(country.world),
   });
   // One route survey for the whole population. A passing resident is addressed by their own front door.
-  for (const _ of errands(streets, new Map())) {
+  for (const _ of errands(streets)) {
     /* consume the page's sliced survey at startup */
   }
   streetsGround = first.ground;
@@ -52,6 +52,8 @@ interface Trip {
   sent: number;
   hall: boolean;
   last: string;
+  revision: number;
+  presses: { input: StreetInput; at: number }[];
 }
 
 const HEAR = 128 * 16;
@@ -78,7 +80,10 @@ export class Street {
     if (p.place.at === "room") p.place.room.abroad(p.place.occupant.member.id, false);
   }
   pause(p: Player): void {
-    this.#here.get(p)?.walk.stop();
+    const trip = this.#here.get(p);
+    if (!trip) return;
+    trip.presses.length = 0;
+    trip.walk.stop();
   }
   take(p: Player, m: StreetRequest, now: number): void {
     const place = p.place;
@@ -94,9 +99,13 @@ export class Street {
         sent: 0,
         hall: false,
         last: "",
+        presses: [],
+        revision: 0,
       };
       trip.seq = seq;
       trip.last = "";
+      trip.revision = 0;
+      trip.presses.length = 0;
       trip.at = now;
       trip.walk.enterHall = () => {
         trip.hall = true;
@@ -111,11 +120,15 @@ export class Street {
     // The target may be a distant shop. A direction is only a unit vector, and neither can set a position.
     if (input.kind === "tap" && (Math.abs(input.x) > 65536 * 16 || Math.abs(input.y) > 65536 * 16)) return;
     if (input.kind === "steer" && (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)) return;
-    old.walk.input(input, now / 1000);
+    old.presses.push({ input, at: now });
   }
 
   tick(now: number): void {
-    if (!this.#here.size) return;
+    const { pauses } = this.streets;
+    if (!this.#here.size) {
+      pauses.release(now / 1000, () => false);
+      return;
+    }
     // All simultaneous route searches share one slice. Rotate first place so a long search cannot starve the next.
     const all = [...this.#here];
     const order = this.streets.order;
@@ -129,7 +142,12 @@ export class Street {
       const [player, trip] = pair;
       const { walk, at } = trip;
       trip.at = now;
-      walk.step(Math.max(0, Math.min(0.1, (now - at) / 1000)), true);
+      const dt = Math.max(0, Math.min(0.1, (now - at) / 1000));
+      // A quick key tap can start and finish between two ticks. Keep both edges on Leaf's clock.
+      for (const press of trip.presses)
+        walk.input(press.input, press.at / 1000, Math.max(0, Math.min(dt, (now - press.at) / 1000)));
+      trip.presses.length = 0;
+      walk.step(dt, true);
       if (!player.pipe) continue;
       const { x, y, way, pose } = walk.body;
       const id = block(x, y);
@@ -141,6 +159,7 @@ export class Street {
       cells.set(id, group);
     }
     this.#turn = (this.#turn + 1) % all.length;
+    pauses.release(now / 1000, (id) => all.some(([, t]) => t.walk.caller?.resident.id === id));
     for (const [p, trip] of all) {
       if (!p.pipe || (trip.last && now - trip.sent < pulse - 3)) continue;
       const { walk } = trip;
@@ -166,10 +185,11 @@ export class Street {
           }
       others.sort((a, b) => d(a) - d(b));
       if (others.length > NEAREST) others.length = NEAREST;
-      const frame = JSON.stringify({ t: "street", state: report(walk, trip.seq, trip.hall, others) });
+      const frame = JSON.stringify({ t: "street", state: report(walk, trip.seq, trip.hall, others, trip.revision) });
       if (frame === trip.last && now - trip.sent < alive) continue;
       if (p.send(frame)) {
         trip.last = frame;
+        trip.revision = pauses.revision;
         trip.sent = now;
         trip.hall = false;
       }

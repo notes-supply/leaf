@@ -1,9 +1,18 @@
-// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]
+// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n> [--inn]] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
+import {
+  CLIENT_HZ,
+  Flag,
+  leaf as leafOf,
+  type PlayerId,
+  playerId,
+  TALK_DEFAULT,
+  utcDay,
+  visitRoom,
+} from "@sequoia-leaf/core";
 import { exampleOffice } from "@sequoia-leaf/core/review/office.ts";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { go, seconds } from "@sequoia-leaf/world/ride";
@@ -52,11 +61,11 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n>] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n> [--inn]] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
-const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log", "--still", "--talk"]);
+const known = new Set(["--guest", "--down", "--busy", "--admin", "--spending", "--log", "--still", "--talk", "--inn"]);
 const crowdAt = given.indexOf("--crowd");
 const crowdSize = crowdAt < 0 ? 0 : Number(given[crowdAt + 1]);
 const diceAt = given.indexOf("--dice");
@@ -1112,6 +1121,24 @@ const WANDER = Object.keys(SPOTS).filter((name) => !name.startsWith("log"));
 // With --talk, the crowd's first member says hello once and answers every line said by someone else.
 const ANSWERS = ["hey! welcome to town", "the grove was kind to me today", "anyone up for the fire later?", "nice hat"];
 
+// A second Works connection at the inn, using exactly the same doors as the visiting player.
+async function visitInn(member: Member) {
+  const client = await LiveClient.open(local, { bearer: sessionFor(member) });
+  await client.welcome();
+  await client.join(visitRoom("works", member.id));
+  client.onSnapshot = () => {
+    client.snapshots.length = 0;
+  };
+  client.send({ t: "street", seq: 1, input: { kind: "begin" } });
+  await client.next("street");
+  client.send({ t: "street", seq: 2, input: { kind: "use" } });
+  await client.next(
+    "street",
+    ({ state }) => typeof state === "object" && !!state && "room" in state && state.room === "inn",
+  );
+  client.send({ t: "street", seq: 3, input: { kind: "tap", x: 1967 * 16, y: 1809 * 16 } });
+}
+
 async function wander(member: Member, phone: boolean, talks = false) {
   const client = await LiveClient.open(local, { bearer: sessionFor(member), device: phone ? "phone" : "desktop" });
   await client.welcome();
@@ -1213,7 +1240,9 @@ if (talk) {
   });
   console.log(`Talk is open (${opened.status}): a line with "unkind" in it is held.`);
 }
-await Promise.all(crowd.map((member, n) => wander(member, n % 3 === 0, talk && n === 0)));
+await Promise.all(
+  crowd.map((member, n) => (flags.includes("--inn") ? visitInn(member) : wander(member, n % 3 === 0, talk && n === 0))),
+);
 if (ridersSize > 0) await ride(crowd.slice(0, ridersSize));
 
 const state = `${guest ? " (Tester is a guest)" : down ? " (the backend is down)" : ""}${spending ? " (Leaf's spending is on)" : ""}`;
