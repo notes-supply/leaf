@@ -10,9 +10,19 @@
 }
 @media (max-width: 659px) and (min-height: 501px) {
   /* Leave Undo and Redo their column, including on the smallest phones. */
+  .mill-bar {
+    width: 100%;
+    container: mill / inline-size;
+    pointer-events: none;
+  }
   .mill-bar > .k-btn {
-    padding-inline: var(--k-row-gap);
+    pointer-events: auto;
     font: var(--f-read);
+  }
+  @container mill (width < 240px) {
+    .mill-detail {
+      display: none;
+    }
   }
   .mill-bar > .k-btn > :is(canvas, .k-i) {
     display: none;

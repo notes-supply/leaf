@@ -48,7 +48,9 @@ export function millName(): string | null {
 
 export function millBar(): () => void {
   const back = button("wood sm", [icon("back"), "Outside"], () => void leaveMill());
-  const save = button("sm", [yardIcon("projects"), "Save layout"], saveLayout);
+  const label = el("span", "", {}, "Save", el("span", "mill-detail", { text: " layout" }));
+  const save = button("sm", [yardIcon("projects"), label], saveLayout);
+  save.setAttribute("aria-label", "Save layout");
   tip(back, "Outside", () => "Return to the yard. Changes to this Factory are already saved.");
   tip(save, "Save layout", () => "Use your line in another Factory.");
   const bar = el("div", "mill-bar", {}, back, save);
