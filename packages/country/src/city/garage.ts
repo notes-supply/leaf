@@ -52,7 +52,7 @@ function kit(w: Walk): Line {
       "Fit the engine",
       () => ({
         ...says(
-          "All four wheels turn. Pick a colour and I’ll hand you the keys.",
+          "Engine’s in. Pick your paint.",
           FINISHES.map((paint) => [paint, () => ask(w, paint)]),
         ),
         paints: true,

@@ -161,6 +161,24 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   gap: var(--k-row-gap);
   flex-wrap: wrap;
 }
+.city-replies.city-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  justify-items: stretch;
+}
+.city-swatches button:last-child {
+  grid-column: 1/-1;
+  justify-self: end;
+}
+@media (max-width: 368px) {
+  .city-replies.city-swatches {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .city-swatches button:last-child {
+    grid-column: 2;
+    justify-self: stretch;
+  }
+}
 .city-replies button {
   padding: var(--k-row-gap) var(--k-group-gap);
   background: #503341;

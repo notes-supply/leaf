@@ -296,7 +296,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     before = line;
     meet.replaceChildren();
     if (!line) return;
-    const replies = el("div", "city-replies");
+    const replies = el("div", line.paints ? "city-replies city-swatches" : "city-replies");
     meet.classList.toggle("city-directions", !!line.routes);
     const route = (name: string, target: Point, go: () => void) => {
       const item = button(name, go, "city-route");
