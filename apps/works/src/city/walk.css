@@ -174,10 +174,6 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   .city-replies.city-swatches {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .city-swatches button:last-child {
-    grid-column: 2;
-    justify-self: stretch;
-  }
 }
 .city-replies button {
   padding: var(--k-row-gap) var(--k-group-gap);

@@ -58,7 +58,6 @@ function kit(w: Walk): Line {
         paints: true,
       }),
     ],
-    ["How do I drive?", () => says(instructions)],
   ]);
 }
 
