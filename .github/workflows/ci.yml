@@ -10,6 +10,8 @@ name: CI
 # run would, and reports on the note's commit, as the status `ci` as well as its checks.
 on:
   pull_request:
+    # Ship has already checked these squashes and their patch notes.
+    branches-ignore: ["leaf-ship/prepare-*"]
   push:
     branches: [main]
   workflow_call:

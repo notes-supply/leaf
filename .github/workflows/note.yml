@@ -20,6 +20,8 @@ name: Patch note
 # a pull request, and reports on the note's commit as the status `ci`, pending until it ends (ci.yml).
 on:
   pull_request:
+    # Ship has already checked these squashes and their patch notes.
+    branches-ignore: ["leaf-ship/prepare-*"]
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions: {}
