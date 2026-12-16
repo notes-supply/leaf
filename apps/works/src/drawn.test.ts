@@ -186,8 +186,25 @@ test("the opening country sends the first region once, but only its overlapping 
   };
   const looks = await makeLooks(p, country.world, sc, undefined, country.picturesOn([0, 0])?.pictures);
   p.custom((gl) => {
+    // On a card without parallel compile, even asking whether a link succeeded can wait
+    // on every command before it. The yard must keep drawing while the map is busy.
+    let busy = true;
+    let links = 0;
+    gl.clientWaitSync = () => (busy ? gl.TIMEOUT_EXPIRED : gl.ALREADY_SIGNALED);
+    gl.getProgramParameter = (_, key) => {
+      if (key === gl.LINK_STATUS) links++;
+      return true;
+    };
+    const fences = card.fences.size;
     const view = new CountryView(gl, country, { x: REGION, y: REGION }, looks);
     expect(view.sites?.regions).toEqual([0, 0, 0, 0]);
+    const ready = view.ready();
+    expect(links).toBe(0);
+    expect(ready).toBe(false);
+    busy = false;
+    expect(view.ready()).toBe(true);
+    expect(links).toBeGreaterThan(0);
+    expect(card.fences.size).toBe(fences);
   });
   for (const source of [ground, sites]) {
     let next = 0;

@@ -637,6 +637,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   // On its site, with the country drawn round it, the yard is its land alone, to its edge, as a neighbour's is; till then,
   // and for good where the country cannot be drawn, the forest's floor.
   const ground = yardOnCountry(w.land) ? art.sited : art.ground;
+  lap("map programs");
   // Its lane as the layout has it: the floor is made again only where it moved (`made-ground.ts`).
   art.ground.lane = L.lane;
   art.sited.lane = L.lane;

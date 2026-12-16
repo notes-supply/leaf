@@ -699,17 +699,21 @@ function quad(gl: WebGL2RenderingContext) {
   return { vao, buffer };
 }
 
-/** A link to check without ever waiting on the driver. */
-function sent(gl: WebGL2RenderingContext, look: WebGLProgram) {
+/** Check a batch of links without waiting on the driver. With no completion query,
+ * wait for a fence after the last link. Fall back to the link checks if it never signals. */
+function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = []) {
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  const compiling =
+    parallel && ((p: WebGLProgram) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) !== true);
   const fence = parallel ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  const at = performance.now();
   gl.flush();
   return {
     look,
-    pending: () =>
-      parallel
-        ? gl.getProgramParameter(look, parallel.COMPLETION_STATUS_KHR) !== true
-        : fence && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
+    pending: (fenceLimit = Infinity) =>
+      compiling
+        ? compiling(look) || rest.some(compiling)
+        : fence && performance.now() - at < fenceLimit && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
     release: () => {
       if (fence && !gl.isContextLost()) gl.deleteSync(fence);
     },
@@ -1018,7 +1022,8 @@ export class CountryView {
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
   #was: { x: number; y: number } | null = null;
   readonly #rate = new TileRate();
-  /** Whether both programs linked; null until asked. */
+  readonly #links: ReturnType<typeof sent>;
+  /** Whether the programs linked, null until asked. */
   #linked: boolean | null = null;
   /** Whether the kept tiles' program linked (`#tilesLinked`): drawn live without it. */
   #tilesOn = false;
@@ -1085,6 +1090,7 @@ export class CountryView {
     );
     took("map trees");
     this.#stands = looks.stands ?? makeStands(gl, world);
+    this.#links = sent(gl, this.#keptTiles, this.#programs());
     const q = SIZE / HEIGHT_STEP;
     took("map stands");
     const nearest = (): void => {
@@ -1390,14 +1396,8 @@ export class CountryView {
   ready(): boolean {
     const gl = this.#gl;
     if (this.#linked !== null) return this.#linked;
-    const ext = gl.getExtension("KHR_parallel_shader_compile");
-    const programs = this.#programs();
-    if (
-      ext &&
-      [...programs, this.#keptTiles].some((p) => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR) !== true)
-    )
-      return false;
-    const failed = programs.find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
+    if (this.#links.pending(3000)) return false;
+    const failed = this.#programs().find((p) => gl.getProgramParameter(p, gl.LINK_STATUS) !== true);
     this.#linked = failed === undefined;
     if (failed) report("error", `Works country: the card could not make it: ${gl.getProgramInfoLog(failed) ?? ""}`);
     this.#tilesLinked();
@@ -1873,6 +1873,7 @@ export class CountryView {
    */
   #tilesLinked(): void {
     const gl = this.#gl;
+    this.#links.release();
     this.#tilesOn = gl.getProgramParameter(this.#keptTiles, gl.LINK_STATUS) === true;
     if (!this.#tilesOn)
       report("error", `Works country: kept tiles off, drawn live: ${gl.getProgramInfoLog(this.#keptTiles) ?? ""}`);
