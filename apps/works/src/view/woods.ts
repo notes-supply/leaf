@@ -12,6 +12,7 @@ import { SIZE } from "@sequoia-leaf/world";
 import type { Sprite } from "../art/pal.ts";
 import { type WoodPictures, woodPictures } from "../art/woods.ts";
 import type { Camera } from "./camera.ts";
+import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
@@ -198,14 +199,15 @@ export class Woods {
       Math.floor(cam.y + h / 2 / cam.scale) + REACH.up,
     ];
     gl.useProgram(p);
-    gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
-    gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
-    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
-    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
-    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
-    gl.uniform1i(gl.getUniformLocation(p, "atlas"), 6);
-    gl.uniform2i(gl.getUniformLocation(p, "first"), x0, y0);
-    gl.uniform1i(gl.getUniformLocation(p, "across"), x1 - x0 + 1);
+    const loc = uniforms(gl, p);
+    gl.uniform2f(loc("centre"), cam.x, cam.y);
+    gl.uniform1f(loc("scale"), cam.scale);
+    gl.uniform2f(loc("size"), w, h);
+    gl.uniform1i(loc("ground"), 0);
+    gl.uniform1i(loc("height"), 2);
+    gl.uniform1i(loc("atlas"), 6);
+    gl.uniform2i(loc("first"), x0, y0);
+    gl.uniform1i(loc("across"), x1 - x0 + 1);
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
     gl.activeTexture(gl.TEXTURE0);

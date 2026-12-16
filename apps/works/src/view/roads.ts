@@ -12,7 +12,7 @@
 import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
 
 import type { Camera } from "./camera.ts";
-import { INPUTS } from "./program.ts";
+import { INPUTS, uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
@@ -328,11 +328,12 @@ export class Roads {
     }
     if (count === 0) return;
     gl.useProgram(p);
-    gl.uniform2f(gl.getUniformLocation(p, "centre"), cam.x, cam.y);
-    gl.uniform1f(gl.getUniformLocation(p, "scale"), cam.scale);
-    gl.uniform2f(gl.getUniformLocation(p, "size"), w, h);
-    gl.uniform1i(gl.getUniformLocation(p, "ground"), 0);
-    gl.uniform1i(gl.getUniformLocation(p, "height"), 2);
+    const loc = uniforms(gl, p);
+    gl.uniform2f(loc("centre"), cam.x, cam.y);
+    gl.uniform1f(loc("scale"), cam.scale);
+    gl.uniform2f(loc("size"), w, h);
+    gl.uniform1i(loc("ground"), 0);
+    gl.uniform1i(loc("height"), 2);
     const vao: unknown = gl.getParameter(gl.VERTEX_ARRAY_BINDING);
     // Unblended, never asking the card how it was blending (an answer waits on its whole queue): the painter sets its
     // own again after a custom draw, and what is drawn after the ways into a tile sets its own (`laidOver`).
@@ -341,7 +342,7 @@ export class Roads {
     gl.bindBuffer(gl.ARRAY_BUFFER, this.#buffer);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.#seen, 0, count * 8);
     for (const pass of [0, 1]) {
-      gl.uniform1i(gl.getUniformLocation(p, "pass"), pass);
+      gl.uniform1i(loc("pass"), pass);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
     }
     gl.bindVertexArray(vao instanceof WebGLVertexArrayObject ? vao : null);
