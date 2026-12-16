@@ -24,6 +24,7 @@ import {
 import { grey } from "../grey.ts";
 import { type Box, boxOfCells, cellKey, cellOf, cellsIn, extentOf, HAZE_CELL } from "./cells.ts";
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./colours.ts";
+import { stopsFor, wearAtStops } from "./stops.ts";
 
 /**
  * A region's pictures as the page holds them: a byte a tile (ground; sites, 0 on none, else the site's place in its
@@ -218,7 +219,7 @@ export class Country {
       wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
       close: () => [files, wilds].forEach((a) => a.close()),
     };
-    const reading = asking.files((id) => ["files", id, ...first.urls, tints]);
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints,stopsFor(first.file.towns)]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
     const read = picturesOf(await reading) ?? (await here(first.urls));
@@ -499,10 +500,11 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 }
 
 /** A region's pictures read on the page's own thread, where no worker can (some 100 ms each on a phone). */
-export async function readPictures(urls: readonly string[], tints: Uint8Array): Promise<Pictures> {
+export async function readPictures(urls: readonly string[], tints: Uint8Array, stops?: Int16Array): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
   const city = buildCity(ground, sites);
+  if(stops) wearAtStops(ground,sites,stops);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);

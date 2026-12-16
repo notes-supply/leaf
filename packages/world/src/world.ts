@@ -115,6 +115,8 @@ export const STAND_KINDS = [
   "cart",
   "bench",
   "trough",
+  "workplace",
+  "stock",
 ] as const;
 export type StandKind = (typeof STAND_KINDS)[number];
 /** Each kind's foot on the ground, in tiles, and how many tiles its picture rises north of its foot. */
@@ -132,6 +134,8 @@ export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h:
   cart: { w: 2, h: 1, reach: 1 },
   bench: { w: 2, h: 1, reach: 0 },
   trough: { w: 2, h: 1, reach: 0 },
+  workplace: { w: 7, h: 2, reach: 5 },
+  stock: { w: 3, h: 2, reach: 1 },
 };
 /** A thing standing in a town: its kind and foot (`STAND`), and which of its kind's pictures. */
 export interface Stand extends Rect {

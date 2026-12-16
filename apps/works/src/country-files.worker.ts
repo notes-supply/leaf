@@ -3,7 +3,7 @@
  * (ground, heights, sites) off the page's thread, so opening the country or a region coming into view never holds a
  * frame for a decode, and works out its colours drawn back (`colours.ts`). It hands back their bytes, not copies.
  *
- * Asked: `["files", id, ground, height, sites, tints]`, the pictures' addresses and the page's tints. Answers:
+ * Asked: `["files", id, ground, height, sites, tints, stops?]`, the pictures' addresses and the page's tints. Answers:
  * `["files", id, ground, height, sites, far, wide, blocks, city]`; or `["files", id]` where one could not be read.
  * Asked: `["far", id, ground, height, sites, tints]`. Answers: `["far", id, height, wide, blocks]`: what a region is drawn
  * from far out, its sites a block (`blockSites`) for the map's marks there.
@@ -14,16 +14,18 @@ import { HEIGHT_STEP } from "@sequoia-leaf/world";
 import { buildCity } from "@sequoia-leaf/world/city";
 
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
+import { wearAtStops } from "./country/stops.ts";
 import { grey } from "./grey.ts";
 
 /** A region's pictures read, and its colours drawn back worked out, as an answer and the bytes it hands over. */
-async function files(id: number, urls: readonly string[], tints: Uint8Array): Promise<[unknown[], Transferable[]]> {
+async function files(id: number, urls: readonly string[], tints: Uint8Array, stops?:Int16Array): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
     const city = buildCity(ground, sites);
+    if(stops) wearAtStops(ground,sites,stops);
     const far = blockColours(ground, side, tints, FAR_BLOCK);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
@@ -76,7 +78,7 @@ const answer = workerSide((said) => {
     kind === "heights" && urls.length === 1
       ? heights(id, urls[0] ?? "")
       : kind === "files" && urls.length === 3 && tints !== undefined
-        ? files(id, urls, tints)
+        ? files(id, urls, tints,rest.find(u=>u instanceof Int16Array))
         : kind === "far" && urls.length === 3 && tints !== undefined
           ? farOf(id, urls, tints)
           : null;
