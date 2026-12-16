@@ -53,7 +53,7 @@ function lanesOf(f: Factory) {
       x: p.wall % f.floor.land.w,
       y: Math.floor(p.wall / f.floor.land.w),
       flow: flowAt(f, p),
-      jam: p.count === p.cargo.length,
+      jam: !p.inward && p.count === p.cargo.length,
     };
   });
 }
@@ -151,9 +151,18 @@ const mouthName = (m: MillPrint) => {
     : "";
 };
 
+function millBadge(side: number) {
+  const pic = mill(side, "wait", 0).c;
+  const { c, g } = makeCanvas(18, 19);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(pic, 0, 4, pic.width, pic.height - 4, 0, 0, 18, 19);
+  return c;
+}
+
 function shell(side: number, dock: number): KindPage {
   return {
-    picture: () => mill(side, "wait", 0).c,
+    picture: () => millBadge(side),
+    slot: () => millBadge(side),
     draw(art, y, at) {
       const f = at.real ? y.factories.get(at.i) : undefined;
       const state = !at.powered ? "off" : at.working || f?.ports.some((p) => p.count) ? "work" : "wait";
@@ -170,7 +179,7 @@ function shell(side: number, dock: number): KindPage {
           const dx = DX[way.d] ?? 0,
             dy = DY[way.d] ?? 0;
           at.put(
-            mouth(way.d, p.lane, p.count === p.cargo.length, false),
+            mouth(way.d, p.lane, !p.inward && p.count === p.cargo.length, false),
             way.x - dx - 8,
             way.y - dy - 8,
             at.z + 0.4,
@@ -213,7 +222,7 @@ export const hatch: KindPage = {
     const f = y.inside;
     const p = f?.ports[y.set[at.i] ?? -1];
     if (!p || !f) return null;
-    at.put(mouth(at.d, p.lane, p.count === p.cargo.length, true), at.x, at.top, at.z, at.a);
+    at.put(mouth(at.d, p.lane, !p.inward && p.count === p.cargo.length, true), at.x, at.top, at.z, at.a);
     const item = p.cargo[0] ?? NONE;
     const flow = flowAt(f, p);
     const pic =

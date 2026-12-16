@@ -2,6 +2,8 @@
   display: flex;
   gap: var(--k-row-gap);
   pointer-events: auto;
+  position: relative;
+  z-index: 1;
 }
 .mill-bar[hidden] {
   display: none;
@@ -26,7 +28,7 @@
   justify-content: flex-start;
 }
 .mill-plans .k-btn[aria-pressed="true"] {
-  outline: var(--u) solid var(--gold);
+  outline: var(--u) solid var(--k-gold);
   outline-offset: calc(-1 * var(--u));
 }
 .mill-plans span:first-of-type {
@@ -51,5 +53,5 @@
   margin: 0;
   width: calc(8 * var(--u));
   height: calc(8 * var(--u));
-  accent-color: var(--gold);
+  accent-color: var(--k-gold);
 }

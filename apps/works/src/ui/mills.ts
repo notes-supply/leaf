@@ -86,7 +86,7 @@ function saveLayout(): void {
   const prior = savedFactory(w, f.plan);
   const plan = floorPlan(f, "", !!prior);
   const name = prior?.name ?? "Factory " + (w.factoryPlans.length + 1);
-  openToolBox("Save layout", (_life, close) => {
+  openToolBox("Save layout", (life, close) => {
     const cancel = button("wood sm", ["Close"], close);
     if (!plan)
       return [
@@ -99,7 +99,7 @@ function saveLayout(): void {
       value: name,
       maxlength: PRINT_NAMES.most,
     });
-    field.addEventListener("focus", () => field.select(), { once: true });
+    life.on(field, "focus", () => field.select());
     const shown = el("div", "k-row", {}, thumb(piecesOf(plan.print.pieces, plan.print.clocks)), field);
     const refusal = issue();
     const bill = el("div", "k-s k-dim", { role: "status" });

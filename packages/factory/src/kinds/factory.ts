@@ -48,7 +48,8 @@ function ready(k: Kit, y: Yard, i: number, to: number): boolean {
   return false;
 }
 
-const blocked = (f: Factory) => f.ports.find((p) => p.count === p.cargo.length);
+// Incoming lanes normally run full when the next recipe is still cooking.
+const blocked = (f: Factory) => f.ports.find((p) => !p.inward && p.count === p.cargo.length);
 function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   const f = y.factories.get(i);
   if (!lit) return as("unpowered", true);

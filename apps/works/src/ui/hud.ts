@@ -264,9 +264,10 @@ function tracker(): () => void {
     () => title,
     full,
     $("study"),
-    () => !sideways.matches,
+    () => !S.world.inside && !sideways.matches,
   );
   scope().on(sideways, "change", fold.again);
+  activeYard.use(() => fold.again());
   scope().on(fold.button, "click", () => hidePlan(firstLine(S.world)?.plan?.label ?? ""));
   $("track").append(full, fold.button, fold.tile);
   // Pointing (or a finger kept on it) shows the card of the node in hand, or of the goal waited on.

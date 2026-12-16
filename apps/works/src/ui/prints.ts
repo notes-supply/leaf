@@ -442,7 +442,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       : k === SPLITTER
         ? { what: `Splits up to ${waysOf(k)} ways.`, next: "", mentions: [] }
         : null;
-  const cause = stop && st ? causeAt(w, i, st, flow, stop, launch?.charge?.from) : null;
+  const cause = !isFactory(k) && stop && st ? causeAt(w, i, st, flow, stop, launch?.charge?.from) : null;
   const usual =
     k === BELT
       ? beltAt(w, i, lineAt(i), !!cause)

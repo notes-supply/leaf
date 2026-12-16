@@ -16,7 +16,12 @@ import {
   boxPrice,
   costOf,
   deckAt,
+  FACTORY1,
+  FACTORY2,
+  FACTORY3,
+  FACTORY_SIZES,
   factoryPrice,
+  factorySize,
   GATHERING,
   highest,
   isFactory,
@@ -24,6 +29,7 @@ import {
   item,
   ITEM_INFO,
   type Kind,
+  kind as kindNumber,
   KIND_INFO,
   LEAPFROG,
   locked,
@@ -46,6 +52,7 @@ import type { Stage } from "../hand.ts";
 import { turns, WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { flips, pageOf } from "../kinds/index.ts";
 import type { Hold } from "../kinds/kind.ts";
+import { layout } from "../layout.ts";
 import { activeYard } from "../outposts/active.ts";
 import { pointHistory } from "../pinned.ts";
 import {
@@ -111,7 +118,8 @@ import { binButton, keepAskingInView, type Place, placeButton, placesOf, yardBut
 export const TOOLS: readonly Kind[] = DRAWN;
 
 /** The tools the yard may build, in dock order. */
-export const openTools = (): Kind[] => dockOrder(S.world.done).filter((k) => k !== BOX && usable(k));
+export const openTools = (): Kind[] =>
+  dockOrder(S.world.done).filter((k) => k !== BOX && k !== FACTORY2 && k !== FACTORY3 && usable(k));
 
 /** Tools seen in the dock before, so that a new one can make an entrance. */
 let known: Set<Kind | "select" | "paint"> | null = null;
@@ -158,7 +166,8 @@ export function selectSlot(b: HTMLElement, selected: boolean) {
   b.setAttribute("aria-pressed", String(selected));
 }
 
-function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
+function slotFor(art: Art, place: Kind, fresh: boolean): HTMLElement {
+  const k = place === FACTORY1 && builds(S.tool) && isFactory(S.tool) ? S.tool : place;
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
   // A Factory costs what the design chosen for it costs: with none chosen, its slot names no price.
@@ -176,7 +185,7 @@ function slotFor(art: Art, k: Kind, fresh: boolean): HTMLElement {
     ? el("span", "k-dim", { text: `${stand} of ${may}` })
     : el("span", cost === 0 ? "k-dim" : "k-gold", { text: cost > 0 ? slotPrice(cost) : k === BOX ? "\u00a0" : "free" });
   const b = toolSlot(
-    KIND_INFO[k]?.name ?? "",
+    KIND_INFO[place]?.name ?? "",
     fitted(pageOf(k)?.slot?.() ?? art.icon(k, grade, undefined, S.tool === k ? S.dir : 0), 20, 19),
     () => {
       if (full && S.tool !== k) {
@@ -302,6 +311,11 @@ function handLine(): { text: string; bad: boolean } {
   const f = S.finger;
   if (tool === "select") return selectLine(f);
   if (tool === null) {
+    if (S.world.inside && layout(S.world).built === 0)
+      return {
+        text: "Run a belt from a wall opening to bring goods in. Point one at it to send them out.",
+        bad: false,
+      };
     if (S.picked >= 0 && S.nudge?.part === "numbers") return { text: S.nudge.text, bad: false };
     return idleLine(f);
   }
@@ -310,7 +324,7 @@ function handLine(): { text: string; bad: boolean } {
     return { text: f ? fingerLine(true, "") : "Click a piece to remove it.", bad: false };
   }
   if (tool === "paint") return { text: `${f ? "Tap" : "Click"} a belt to colour its whole line.`, bad: false };
-  const name = KIND_INFO[tool]?.name ?? "";
+  const name = S.factoryPlan?.kind === tool ? S.factoryPlan.name : (KIND_INFO[tool]?.name ?? "");
   if (S.run) {
     if (S.run.why) return { text: S.run.why, bad: true };
     const n = S.run.legs.length;
@@ -340,6 +354,11 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
   const built = f ? builtLine(tool, name) : null;
   if (built !== null) return built;
   if (page?.says) return page.says(holding(f, flipped));
+  const mill = factorySize(tool);
+  if (mill)
+    return (
+      name + " · " + mill.w + "×" + mill.h + " inside. " + (f ? fingerLine(false, "") : "Place it, then step inside.")
+    );
   const seam = seamLine(tool);
   if (f) return `${seam}${fingerLine(false, name)}`;
   return seam === "" ? `${name}: click to place it.${turns(flipped)}` : `${seam}Click to place it.${turns(flipped)}`;
@@ -394,7 +413,7 @@ interface HandPrint {
   /** Move, Copy, Remove and Save, for an area marked. */
   readonly acting: boolean;
   readonly save: boolean;
-  readonly factory: { name: string; legacy: boolean } | null;
+  readonly factory: { name: string; legacy: boolean; sizes: Kind[] } | null;
   /** Clock, for an area marked with a piece that has one, in a yard that may set clocks: its card (`card.ts`'s `openMarked`). */
   readonly clock: boolean;
   /** Upgrade, for an area marked or with nothing marked the whole yard (`all`): its price, and whether it asks to be pressed again; and Upgrade belts beside it. */
@@ -496,7 +515,13 @@ export function handPrint(): HandPrint {
     acting,
     save: acting && S.world.open.blueprints > 0,
     factory:
-      builds(tool) && isFactory(tool) ? { name: S.factoryPlan?.name ?? "", legacy: S.world.designs.length > 0 } : null,
+      builds(tool) && isFactory(tool)
+        ? {
+            name: S.factoryPlan?.name ?? "",
+            legacy: S.world.designs.length > 0,
+            sizes: FACTORY_SIZES.map((s) => kindNumber(s.kind)).filter(usable),
+          }
+        : null,
     clock: acting && markedClocks(),
     upgrade: upgradeOf(stage),
     turn: builds(tool) || turnsInHand(g),
@@ -638,6 +663,20 @@ function rowGroups(p: HandPrint): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (tints.length > 0) out.push(el("div", "tints", {}, ...tints));
   if (p.kind === LEAPFROG) out.push(el("div", "acts tools", {}, button("sm", ["Reach"], openArm)));
+  if (p.factory && p.factory.sizes.length > 1)
+    out.push(
+      el(
+        "div",
+        "acts tools",
+        {},
+        ...p.factory.sizes.map((k) => {
+          const n = factorySize(k)?.side ?? 1;
+          const b = button("sm" + (p.kind === k ? "" : " wood"), [n + "×" + n], () => setTool(k));
+          b.setAttribute("aria-pressed", String(p.kind === k));
+          return b;
+        }),
+      ),
+    );
   if (grades.length > 0) out.push(el("div", `grades${p.gradesNudged ? " nudged" : ""}`, {}, ...grades));
   if (wide.length > 0) out.push(el("div", "acts wide", {}, ...wide));
   if (marked.length > 0) out.push(el("div", "acts tight", {}, ...marked));

@@ -301,7 +301,7 @@ function sheetsRead(): {
   // you in the middle of what you see.
   const narrow = shown(trackStrip()) && track.width > window.innerWidth * 0.6;
   // Beside a small deck the power plaque may hang below the purse, clear of the grid.
-  const stacked = deckAt(S.site) && !narrow && track.right < window.innerWidth / 4;
+  const stacked = (S.world.inside || deckAt(S.site)) && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
   const bottom = shown(handEl) ? hand.top : shown(abroad) ? abroad.getBoundingClientRect().top : window.innerHeight;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot

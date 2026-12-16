@@ -166,7 +166,7 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
       ? Math.max(
           1,
           Math.round(dpr),
-          Math.floor(Math.min((cw - (inset.left + inset.right) * dpr) / ground.w, clear / ground.h)),
+          Math.round(Math.min((cw - (inset.left + inset.right) * dpr) / ground.w, clear / ground.h)),
         )
       : deck && ground
         ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))

@@ -83,12 +83,13 @@ Object.assign(window, {
         mill = gearMill(y);
         put(y, "factory2", 34, 18, 0);
         put(y, "factory3", 30, 17, 0);
+        F.changed(y);
         F.stepTo(y, y.tick + 200);
       }
       if (touch) byFinger();
       if (which === "shell") {
-        window.works?.zoom(8);
-        window.works?.look(38, 16);
+        window.works?.zoom(3);
+        window.works?.look(37, 16);
         openCard(38, 15);
       } else {
         await enterMill(F.factoryId(mill), -1);
