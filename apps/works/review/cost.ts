@@ -160,7 +160,7 @@ function checkHold(): void {
   else if (scene.startsWith("door")) waits += 600;
   if (scene === "door-city")
     views =
-      4 +
+      5 +
       countryRests(
         mapFar(width * Number(values.dpr), height * Number(values.dpr)),
         natural(width * Number(values.dpr), height * Number(values.dpr)) + 3,
@@ -336,6 +336,13 @@ function steps(visit: string, country: boolean): unknown[][] {
       })()`);
       ev(frame + `measure("city",${ms})`);
       shot("city");
+      ev(
+        `(() => {const w=${room}; w.document.querySelector(".city-atlas").click(); return w.cost.measure("streets",${ms})})()`,
+      );
+      shot("streets");
+      ev(
+        `(() => {const w=${room}; w.document.querySelector(".city-atlas").click(); return w.cost.measure("return",${ms})})()`,
+      );
       const enter = `(() => {const w=${room}; w.document.querySelector(".city-action").click(); return w.cost.measure("entry",${Math.max(ms, 1600)})})()`;
       ev(enter);
       shot("inn");
