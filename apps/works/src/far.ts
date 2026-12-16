@@ -42,7 +42,18 @@ import { type FarYard, FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { fromCountry, origin, toCountry } from "./origin.ts";
 import { hoverTiles, markedTiles, pinPulse } from "./pinned.ts";
-import { alarm, blockColour, makePlan, overPlan, paintPlan, type Plan, prepareScale } from "./plan.ts";
+import {
+  alarm,
+  blockColour,
+  makePlan,
+  overPlan,
+  paintPlan,
+  type Plan,
+  planMarks,
+  prepareScale,
+  type SheetPlan,
+  sheetPlan,
+} from "./plan.ts";
 import { plotAsked } from "./press.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge } from "./state.ts";
@@ -52,11 +63,14 @@ import { mapCovers } from "./ui/covers.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
-const shown = new Map<Plan, Shown>();
+type OwnSheet = SheetPlan & Pick<Plan, "stop" | "study">;
+const sheets = new Map<number, OwnSheet>();
+const shown = new Map<Plan | OwnSheet, Shown>();
 
 export function planBytes(): number {
   let bytes = 0;
-  for (const p of plans.values()) bytes += p.c.width * p.c.height * 4 + p.drawn.byteLength;
+  for (const group of [plans, sheets])
+    for (const p of group.values()) bytes += p.c.width * p.c.height * 4 + p.drawn.byteLength;
   return bytes;
 }
 
@@ -172,9 +186,10 @@ export function drawPlan(
       view,
     );
   lap("nearby plans");
-  const plan = planFor(P);
-  const painted = paintPlan(plan, y, L);
-  const pic = country?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
+  // Only the older country cuts the plan to a canvas mask. The card can take the pixels directly.
+  const plan = !country && g.webgl ? sheetFor(P, y) : planFor(P);
+  const pic =
+    country && "g" in plan ? country.cut(paintPlan(plan, y, L), y, L.owned, P, plan.painted) : paintPlan(plan, y, L);
   lap("plan");
   g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
   lap("plan upload");
@@ -196,10 +211,10 @@ export function preparePlan(g: Painter, y: Yard, L: Layout, until: number, neigh
   const px = Math.round(TILE * S.view.z);
   for (const next of adjacent[px] ?? []) {
     if (performance.now() >= until) return;
-    const plan = planFor(next);
-    if (plan.land !== y.land || plan.turn < 0) {
+    const plan = sheetFor(next, y);
+    if (plan.turn < 0) {
       if (px === 8) paintPlan(plan, y, L, undefined, until);
-      else prepareScale(plan, planFor(px), until);
+      else prepareScale(plan, sheetFor(px, y), until);
       return;
     }
     if (shown.get(plan)?.painted !== plan.painted) {
@@ -219,8 +234,27 @@ function planFor(P: number): Plan {
   return plan;
 }
 
+/** One sheet per scale and setting. A change of land needs blank pixels and a fresh upload
+ * even if both yards are the same size and have been painted the same number of times. */
+function sheetFor(P: number, y: Yard): OwnSheet {
+  const sited = yardOnCountry(y.land);
+  const key = P * 2 + Number(sited);
+  const had = sheets.get(key);
+  if (had?.land === y.land) return had;
+  const { stop, study } = had ?? planMarks(P);
+  const plan = { ...sheetPlan(P, y.land, sited), stop, study };
+  sheets.set(key, plan);
+  const kept = had && shown.get(had);
+  if (had && kept) {
+    shown.delete(had);
+    kept.painted = -1;
+    shown.set(plan, kept);
+  }
+  return plan;
+}
+
 /** A plan's picture (`pic`: cut to its plots in the country) on the card: put there again only when it was painted again. */
-function onCard(g: Painter, plan: Plan, pic: HTMLCanvasElement): Sheet {
+function onCard(g: Painter, plan: Plan | OwnSheet, pic: HTMLCanvasElement | ImageData): Sheet {
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
