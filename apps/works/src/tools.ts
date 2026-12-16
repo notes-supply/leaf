@@ -16,6 +16,7 @@
  */
 
 import {
+  anotherFactory,
   at,
   BELT,
   boosted,
@@ -65,7 +66,6 @@ import {
   replaces,
   RIGHT,
   route,
-  savedFactory,
   standRefusal,
   tilesOf,
   TUNNEL,
@@ -540,7 +540,10 @@ export function pickFrom(tx: number, ty: number): boolean {
   if (isGraded(k)) S.grades[k] = S.world.grade[i] ?? 1;
   // Another Factory does the design of the one it was picked from.
   if (k === BOX) S.design = boxDesignAt(S.world, i) ?? null;
-  if (isFactory(k)) S.factoryPlan = savedFactory(S.world, S.world.factories.get(i)?.plan ?? 0) ?? null;
+  if (isFactory(k)) {
+    const f = S.world.factories.get(i);
+    S.factoryPlan = f ? anotherFactory(f) : null;
+  }
   setTool(k);
   // Another stands at the clock of the piece it was picked from.
   S.clock = clockAt(S.world.holders, holderOf(S.world, i));

@@ -17,6 +17,7 @@ import {
   takes,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { el } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -91,8 +92,11 @@ export type MillPrint = NonNullable<ReturnType<typeof millPrint>>;
 
 /** A locator for the card, in floor order and yard order. It reads only the print,
  * so the two ends of the selected lane stay paired on a pinned card. */
-function locator(m: MillPrint): HTMLCanvasElement {
+function locator(m: MillPrint, follow?: (port: number) => void) {
   const { c, g } = makeCanvas(150, 64);
+  const title = m.name || "Outside and inside";
+  const note = el("span", "mill-note");
+  let pick = m.pick;
   const size = m.lanes.length / 4;
   R(g, 0, 0, c.width, c.height, IRON[0]);
   R(g, 10, 12, 40, 40, INK);
@@ -115,42 +119,87 @@ function locator(m: MillPrint): HTMLCanvasElement {
     );
   }
   for (const i of [0, 1, 2]) R(g, 57 + 4 * i, 31, 2, 2, STEEL[1]);
-  for (const [j, l] of m.lanes.entries()) {
-    const use = j === m.pick;
+  const ends = m.lanes.map((l) => {
     const x = 30 + (DX[l.side] ?? 0) * 20 + (l.side & 1 ? ((l.lane + 0.5) * 36) / size - 18 : 0);
     const y = 32 + (DY[l.side] ?? 0) * 20 + (l.side & 1 ? 0 : ((l.lane + 0.5) * 36) / size - 18);
     const tx = 76 + Math.floor((l.x - 0.5) * scale);
     const ty = 8 + Math.floor((l.y - 0.5) * scale);
-    for (const [a, b] of [
+    return [
       [x, y],
       [tx, ty],
-    ] as const) {
-      R(g, a - 3, b - 3, 7, 7, use ? PAPER[1] : INK);
-      R(
-        g,
-        a - 2,
-        b - 2,
-        5,
-        5,
-        l.jam ? CLAY[2] : use ? GOLD[1] : l.flow === "in" ? TEAL : l.flow === "out" ? GOLD[0] : IRON[4],
-      );
-      if (use) R(g, a - 1, b - 1, 3, 3, INK);
+    ] as const;
+  });
+  const button = el("button", "mill-follow", { type: "button" }, c);
+  function paint() {
+    for (const [j, l] of m.lanes.entries()) {
+      const use = j === pick;
+      const pair = ends[j];
+      if (!pair) continue;
+      for (const [a, b] of pair) {
+        R(g, a - 3, b - 3, 7, 7, use ? PAPER[1] : INK);
+        R(
+          g,
+          a - 2,
+          b - 2,
+          5,
+          5,
+          l.jam ? CLAY[2] : use ? GOLD[1] : l.flow === "in" ? TEAL : l.flow === "out" ? GOLD[0] : IRON[4],
+        );
+        if (use) R(g, a - 1, b - 1, 3, 3, INK);
+      }
     }
+    const label = mouthName(m, pick);
+    note.textContent = label || title;
+    button.setAttribute("aria-label", label ? "Follow " + label : "Follow a wall opening");
   }
-  c.setAttribute("aria-label", "Outside on the left, floor on the right");
   c.className = "mill-locator";
-  return c;
+  paint();
+  if (!follow) {
+    c.setAttribute("aria-label", "Outside on the left, floor on the right");
+    return { body: c, note };
+  }
+  // Each half is a map. The whole area closest to an opening is its target.
+  function nearest(e: MouseEvent): number {
+    const rect = c.getBoundingClientRect();
+    const x = ((e.clientX - rect.x) * c.width) / rect.width;
+    const y = ((e.clientY - rect.y) * c.height) / rect.height;
+    let best = Infinity,
+      at = m.pick;
+    for (const [j, pair] of ends.entries()) {
+      const [a, b] = pair[x < 65 ? 0 : 1];
+      const distance = (x - a) ** 2 + (y - b) ** 2;
+      if (distance < best) {
+        best = distance;
+        at = j;
+      }
+    }
+    return at;
+  }
+  const highlight = (port: number) => {
+    if (pick === port) return;
+    pick = port;
+    paint();
+  };
+  button.onpointermove = (e) => highlight(nearest(e));
+  button.onpointerleave = () => highlight(m.pick);
+  button.onkeydown = (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    highlight(pick < 0 ? 0 : (pick + (e.key === "ArrowRight" ? 1 : -1) + ends.length) % ends.length);
+  };
+  button.onclick = (e) => follow(e.detail ? nearest(e) : pick);
+  return { body: button, note };
 }
 
-const mouthName = (m: MillPrint) => {
-  const at = m.lanes[m.pick];
+function mouthName(m: MillPrint, pick: number) {
+  const at = m.lanes[pick];
   return at
     ? compass[at.side] +
         " wall" +
         (m.lanes.length > 4 ? " · " + (at.lane + 1) : "") +
         (at.jam ? " · Backed up" : at.flow === "in" ? " · In" : at.flow === "out" ? " · Out" : "")
     : "";
-};
+}
 
 function millBadge(side: number) {
   const pic = mill(side, "wait", 0).c;
@@ -203,8 +252,10 @@ function shell(side: number, dock: number): KindPage {
             ]
           : [];
       },
-      blocks: (p) =>
-        p.mill ? [{ body: locator(p.mill), note: mouthName(p.mill) || p.mill.name || "Outside and inside" }] : [],
+      blocks: (p, h) => {
+        const m = p.mill;
+        return m ? [locator(m, h && !p.visiting ? (port) => h.mill.inside(m.id, port) : undefined)] : [];
+      },
     },
     faces: true,
     map: [IRON[4], IRON[1]],
@@ -244,7 +295,7 @@ export const hatch: KindPage = {
   },
   standing: {
     actions: (_art, p, h) => (p.mill ? [{ label: "See outside", on: () => h.mill.outside(p.mill?.pick) }] : []),
-    blocks: (p) => (p.mill ? [{ body: locator(p.mill), note: mouthName(p.mill) }] : []),
+    blocks: (p, h) => (p.mill ? [locator(p.mill, h && !p.visiting ? h.mill.outside : undefined)] : []),
   },
   map: [GOLD[1], IRON[0]],
   dot: GOLD[1],

@@ -78,7 +78,7 @@ interface Scene {
 
 const card = ".k-info.pinned";
 const canvas = "body > canvas:not(#words)";
-const factoryRoom = (view: "shell" | "floor" | "wall"): Scene => ({
+const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions"): Scene => ({
   page: "factory",
   open: (phone) =>
     "if(factory.mill){await factory.mill(" +
@@ -455,6 +455,7 @@ const scenes: Record<string, Scene> = {
   "factory-floor": factoryRoom("floor"),
   "factory-shell": factoryRoom("shell"),
   "factory-wall": factoryRoom("wall"),
+  "factory-revisions": factoryRoom("revisions"),
   interior: {
     page: "factory",
     open: (phone) => `document.querySelector(".workshop .ws-head > button")?.click();

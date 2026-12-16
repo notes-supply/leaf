@@ -458,7 +458,7 @@ const coal: Ask = {
 
 /** The outpost an answer about clearing there is about: the one you build in, else one clearing a plot, else the first. */
 function outpostOf(): Yard | null {
-  if (S.world.site !== null && !deckAt(S.world.site)) return S.world;
+  if (S.world.site !== null && !S.world.inside && !deckAt(S.world.site)) return S.world;
   return S.home.outposts.find((o) => o.clearing !== null) ?? S.home.outposts.find((o) => !deckAt(o.site)) ?? null;
 }
 
