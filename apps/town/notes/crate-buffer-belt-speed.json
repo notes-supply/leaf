@@ -1,0 +1,9 @@
+{
+  "id": "crate-buffer-belt-speed",
+  "at": "2026-12-16T18:44Z",
+  "title": "Crates pass items at full belt speed between crates and machines",
+  "lines": [
+    "Two crates side by side, or a crate pointed straight at a Modular Machine, capped grade 6 to 9 lines at 600 items per minute.",
+    "Those handoffs now keep up with your fastest unlocked belt, so grade 9 reaches 2,400 per minute. Storage limits are the same."
+  ]
+}
