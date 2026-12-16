@@ -22,7 +22,7 @@
  * Which yards are yours and where is the places' one answer (`places.ts`), asked of Leaf again only
  * when the yards of the state change (an outpost taken or given up).
  */
-import { deckAt, KIND_INFO, type Land, NONE, savedFactory, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { deckAt, factoryName, type Land, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -116,8 +116,8 @@ export function nameWords(site: number | null): string {
   if (site === null) return "Home";
   if (site < 0) {
     const f = yardAt(S.home, site)?.inside;
-    if (!f) return "Factory";
-    const name = savedFactory(S.home, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Factory";
+    if (!f) return "Modular Machine";
+    const name = factoryName(f);
     return name + " · " + (f.tile % f.yard.land.w) + ", " + Math.floor(f.tile / f.yard.land.w);
   }
   return deckAt(site)?.name ?? outpostNamed(site) ?? ANOTHER;

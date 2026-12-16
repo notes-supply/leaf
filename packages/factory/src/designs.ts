@@ -165,7 +165,7 @@ export function forDesign(p: Piece): Piece {
 export function pieceWhy(open: Open, p: Piece, upTo: number): string | null {
   const name = KIND_INFO[p.kind]?.name ?? "piece";
   if (HOLDS[p.kind] !== 1) return `A design cannot hold a ${name}`;
-  if (boosted(p)) return "Machines inside a Factory run at 100% at most";
+  if (boosted(p)) return "Machines inside a Modular Machine run at 100% at most";
   const locked = pieceRefusal(open, p);
   if (locked !== null) return locked;
   const rules = RULES[p.kind];
@@ -506,7 +506,9 @@ export function forgetDesign(y: Yard, id: number): string | null {
   if (k < 0) return "There is no such design";
   const standing = boxesOf(y, id);
   if (standing > 0)
-    return `${standing === 1 ? "A Factory of it stands" : `${standing} Factories of it stand`}: take them up or swap them to another design first`;
+    return standing === 1
+      ? "One Modular Machine uses this design. Remove it or change its design first"
+      : `${standing} Modular Machines use this design. Remove them or change their designs first`;
   y.designs.splice(k, 1);
   // Its measure on its way goes with it, as a yard read back has none for a design it does not keep (`landingRead`).
   const home = y.home ?? y;
@@ -665,7 +667,7 @@ export function printPieces(y: Yard, print: Print): Piece[] | string {
     const b = print.boxes?.find((o) => o.x === p.x && o.y === p.y);
     const marked = b ? designs.filter((d) => designMark(d) === b.mark) : [];
     const d = marked.find((o) => o.id === b?.design) ?? marked[0];
-    if (!d) return `A Factory in it does a design you do not keep${b ? ` (design ${b.design})` : ""}`;
+    if (!d) return `A Modular Machine uses a design you no longer have${b ? ` (design ${b.design})` : ""}`;
     pieces[k] = { ...p, design: d.id };
   }
   return pieces;

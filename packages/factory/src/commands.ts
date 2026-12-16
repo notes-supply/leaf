@@ -321,7 +321,7 @@ const writeHop = (a: Hop) => ({
   ...(a.item === undefined ? {} : { item: a.item === null ? null : itemName(a.item) }),
 });
 
-const changedPrice = "The Factory price changed. Check the cost and place it again.";
+const changedPrice = "The Modular Machine price changed. Check the cost and place it again.";
 const shownPrice = (price: unknown) => (typeof price === "number" && Number.isSafeInteger(price) ? { price } : {});
 // Include machines inside the shells, discounts for spare parts and each price step.
 // Older pages could only place free shells. Never charge for those presses.

@@ -1499,11 +1499,11 @@ async function benchTile(j: Journey): Promise<Tile> {
 }
 /** Where a Factory goes: the middle of three clear tiles by three with nothing beside them, the nearest the depot. Or where one stands. */
 async function factoryTile(j: Journey, standing = false): Promise<Tile> {
-  const spot = await j.read(standing ? 'win.worksPieces("Factory")[0]' : "win.worksFreeTiles(1)[0]");
-  if (!isTile(spot)) throw Error(standing ? "No Factory in the yard" : "No clear ground for a Factory");
+  const spot = await j.read(standing ? 'win.worksPieces("Modular Machine")[0]' : "win.worksFreeTiles(1)[0]");
+  if (!isTile(spot)) throw Error(standing ? "No Modular Machine in the yard" : "No clear ground for a Modular Machine");
   return spot;
 }
-const SLOT = `document.querySelector('#dock [aria-label="Factory"]')`;
+const SLOT = `document.querySelector('#dock [aria-label="Modular Machine"]')`;
 const said = 'document.querySelector("#hand .say")?.innerText.trim()';
 const line = (label: string): string => button(label, "#hand button");
 const cardNamed = (name: string): string =>
@@ -1572,7 +1572,7 @@ async function fikaAsks(j: Journey): Promise<boolean> {
     await j.until("every question", `!(${more})`);
   }
   const asks = await j.read(
-    '[...document.querySelectorAll("#catsay button")].some(b => /inside a Factory/.test(b.innerText))',
+    '[...document.querySelectorAll("#catsay button")].some(b => /inside a Modular Machine/.test(b.innerText))',
   );
   await j.press("Never mind");
   await j.until("Fika put away", '!document.querySelector("#catsay button")');
@@ -1583,30 +1583,33 @@ async function fikaAsks(j: Journey): Promise<boolean> {
 async function factorySlot(j: Journey): Promise<void> {
   const close = button("Close", ".c-dock button");
   if (await j.read(`Boolean(${close})`)) await j.press("Close", close);
-  await j.until("the Factory's slot in the dock", SLOT);
+  await j.until("the Modular Machine's slot in the dock", SLOT);
   await markBlock(j);
-  if (await j.read(`Boolean(${line("Save as a design")})`)) throw Error("Factory belongs in the dock");
+  if (await j.read(`Boolean(${line("Save as a design")})`)) throw Error("Modular Machine belongs in the dock");
   await j.input("key", "Escape");
   await j.until("the mark put away", `!(${said}?.startsWith("4 pieces"))`);
   if (await j.read(`Boolean(${line("Designs")})`)) throw Error("Select offers old designs");
   await putAway(j);
-  if (!(await fikaAsks(j))) throw Error("Fika has no question about Factories");
+  if (!(await fikaAsks(j))) throw Error("Fika has no question about Modular Machines");
 }
 
 /** Place the ordinary Factory tool on open ground, exactly like a bench. */
 async function placeFactory(j: Journey): Promise<void> {
   const spot = await factoryTile(j);
   await bring(j, spot);
-  await j.press("Factory", SLOT);
-  await j.until("a Factory in hand", inHand("Factory"));
+  await j.press("Modular Machine", SLOT);
+  await j.until("a Modular Machine in hand", inHand("Modular Machine"));
   const at = await j.point(tileAt(spot));
   await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
-  await j.until("a Factory aimed on clear ground", `${inHand("Factory")} && ${said}?.startsWith("Factory")`);
+  await j.until(
+    "a Modular Machine aimed on clear ground",
+    `${inHand("Modular Machine")} && ${said}?.startsWith("Modular Machine")`,
+  );
   await j.picture("factory-ghost", 400);
   await j.input("tap", at.x, at.y);
-  await j.until("the Factory set down", button("Undo: Factory"));
+  await j.until("the Modular Machine set down", button("Undo: Modular Machine"));
   await j.input("key", "Escape");
-  await j.until("nothing in hand", `!(${inHand("Factory")})`);
+  await j.until("nothing in hand", `!(${inHand("Modular Machine")})`);
 }
 
 /** The Factory's card by a press on it, and its Clock, which goes down only, dragged to 50%. */
@@ -1614,8 +1617,8 @@ async function clockDown(j: Journey): Promise<void> {
   const at = await j.point(tileAt(await factoryTile(j, true)));
   await j.input("tap", at.x, at.y);
   await j.until(
-    "the Factory card and both ends of each connection",
-    `${cardNamed("Factory")} && document.querySelector(".k-info.pinned .mill-locator")`,
+    "the Modular Machine card and both ends of each connection",
+    `${cardNamed("Modular Machine")} && document.querySelector(".k-info.pinned .mill-locator")`,
   );
   await j.picture("factory-card");
   await j.press("Clock", 'document.querySelector(".k-info.pinned .clk-open")');
@@ -1643,11 +1646,11 @@ const enterFloor = button("Step inside", ".k-info.pinned button");
 const outside = button("Outside", ".mill-bar button");
 
 async function enterFactory(j: Journey, spot: Tile): Promise<void> {
-  if (!(await j.read(`Boolean(${enterFloor})`))) await j.tap("Factory", await j.point(tileAt(spot)));
+  if (!(await j.read(`Boolean(${enterFloor})`))) await j.tap("Modular Machine", await j.point(tileAt(spot)));
   await j.press("Step inside", enterFloor);
   await j.until("the floor and its four wall openings", `(${outside}) && win.worksPieces("Wall opening").length === 4`);
-  if (await j.read(`Boolean(${SLOT})`)) throw Error("A Factory cannot be nested");
-  await steadyCamera(j, "Factory floor");
+  if (await j.read(`Boolean(${SLOT})`)) throw Error("A Modular Machine cannot be nested");
+  await steadyCamera(j, "Modular Machine floor");
 }
 
 async function floorCamera(j: Journey): Promise<void> {
@@ -1661,7 +1664,7 @@ async function floorCamera(j: Journey): Promise<void> {
   if (here.x - fitted.x < 100) throw Error("The floor is pinned at its edge");
   await j.input("wheel", here.x, here.y, -100);
   await j.until("a closer look", `${scale} > ${fit}`);
-  await steadyCamera(j, "Factory zoom");
+  await steadyCamera(j, "Modular Machine zoom");
   const close = Number(await j.read(scale));
   const aimed = await j.point(tileAt(wall));
   if (close > fit * 1.126 || Math.hypot(aimed.x - here.x, aimed.y - here.y) > 4)
@@ -1704,7 +1707,7 @@ async function buildInside(j: Journey): Promise<void> {
   await j.press("Save", button("Save", "#code button:enabled"));
   await j.until("layout saved", 'document.querySelector("#code").hidden');
   await j.press("Outside", outside);
-  await j.until("back at the shell", `(${SLOT}) && !(${outside}) && win.worksPieces("Factory").length === 1`);
+  await j.until("back at the shell", `(${SLOT}) && !(${outside}) && win.worksPieces("Modular Machine").length === 1`);
   await steadyCamera(j, "yard");
   await j.press("Inside", button("Inside", ".mill-bar button"));
   await j.until("straight back to the same line", `(${outside}) && ${belts} === 17`);
@@ -1713,22 +1716,22 @@ async function buildInside(j: Journey): Promise<void> {
   await steadyCamera(j, "yard");
 }
 
-/** A quote for more copies leaves the belt and the yard alone. */
-async function priceLine(j: Journey): Promise<void> {
+/** Rates read the open machine. Pricing belongs only at placement. */
+async function readRates(j: Journey): Promise<void> {
   const spot = await factoryTile(j, true);
-  await j.tap("Factory", await j.point(tileAt(spot)));
+  await j.tap("Modular Machine", await j.point(tileAt(spot)));
   await j.press("Rates", button("Rates", ".k-info.pinned button"));
   await j.until(
-    "power and hourly plan for this copy",
-    'document.querySelector("#code .mill-rates")?.textContent.includes("Plan ×1")',
-  );
-  await j.press("One more copy", button("One more copy", "#code button"));
-  await j.until(
-    "a price for the second copy",
-    'document.querySelector("#code .mill-rates")?.textContent.includes("Plan ×2") && document.querySelector("#code")?.textContent.includes("1 more copy")',
+    "the machine's live and planned power with no quantity or price to change",
+    `["Live", "Plan", "Power draw"].every(label => [...document.querySelectorAll("#code .mill-rates th")].some(h => h.textContent === label))
+      && !document.querySelector('#code [aria-label="Total copies"]')
+      && !/Next shell|Coins|×[0-9]/.test(document.querySelector("#code").textContent)`,
   );
   await j.press("Close", button("Close", "#code button"));
-  await j.until("no purchase", 'document.querySelector("#code").hidden && win.worksPieces("Factory").length === 1');
+  await j.until(
+    "back to the machine",
+    'document.querySelector("#code").hidden && win.worksPieces("Modular Machine").length === 1',
+  );
 }
 
 /** A second placement must contain the actual floor. Editing it leaves the first running as it was. */
@@ -1736,14 +1739,14 @@ async function copyFactory(j: Journey): Promise<void> {
   const original = await factoryTile(j, true);
   const target = await factoryTile(j);
   await bring(j, target);
-  await j.press("Factory", SLOT);
+  await j.press("Modular Machine", SLOT);
   await j.press("Saved layouts", line("Saved layouts"));
   await j.until("the saved line", 'document.querySelector("#code .mill-plans button")');
   await j.picture("factory-plans");
   await j.press("Place", button("Place", "#code button:enabled"));
-  await j.until("copy in hand", `document.querySelector("#code").hidden && ${inHand("Factory")}`);
+  await j.until("copy in hand", `document.querySelector("#code").hidden && ${inHand("Modular Machine")}`);
   await j.tap("place a copy", await j.point(tileAt(target)));
-  await j.until("two Factories", 'win.worksPieces("Factory").length === 2');
+  await j.until("two Modular Machines", 'win.worksPieces("Modular Machine").length === 2');
   await j.input("key", "Escape");
   await enterFactory(j, target);
   await j.until("the copied belts", 'win.worksPieces("Belt").length === 17');
@@ -1759,7 +1762,7 @@ async function copyFactory(j: Journey): Promise<void> {
   await j.press("Save", button("Save", "#code button:enabled"));
   await j.until("saved the revision", 'document.querySelector("#code").hidden');
   await j.press("Outside", outside);
-  await j.until("back at both Factories", 'win.worksPieces("Factory").length === 2');
+  await j.until("back at both Modular Machines", 'win.worksPieces("Modular Machine").length === 2');
   await bring(j, original);
   await enterFactory(j, original);
   await j.until(
@@ -1785,7 +1788,7 @@ async function copyFactory(j: Journey): Promise<void> {
   }
   await j.picture("factory-phone");
   await j.press("Outside", outside);
-  await j.until("returned to the yard on a phone", 'win.worksPieces("Factory").length === 2');
+  await j.until("returned to the yard on a phone", 'win.worksPieces("Modular Machine").length === 2');
   await j.input("size", 1920, 1080);
 }
 
@@ -2930,12 +2933,12 @@ const visits = {
   reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
   factory: (j: Journey) =>
     j.rows([
-      ["Factory in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
-      ["Place a blank Factory from its slot", () => placeFactory(j)],
-      ["The Factory's clock only goes down", () => clockDown(j)],
+      ["Modular Machine in the dock at the normal Town address, Fika explains the walls", () => factorySlot(j)],
+      ["Place a blank Modular Machine from its slot", () => placeFactory(j)],
+      ["The Modular Machine's clock only goes down", () => clockDown(j)],
       ["Step inside, pull a wall close, return to it and fit the floor", () => floorCamera(j)],
       ["Run a belt across, Undo, Redo and save the line", () => buildInside(j)],
-      ["Calculate the power, rates and price for two copies", () => priceLine(j)],
+      ["Read power and hourly rates for the open machine", () => readRates(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
     ]),
 };

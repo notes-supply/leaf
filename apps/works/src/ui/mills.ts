@@ -5,6 +5,7 @@ import {
   factoriesOf,
   type Factory,
   factoryId,
+  factoryName,
   type FactoryPlan,
   factoryPrice,
   factoryQuote,
@@ -12,7 +13,6 @@ import {
   floorPlan,
   floorSize,
   isFactory,
-  KIND_INFO,
   NONE,
   piecesOf,
   PRINT_NAMES,
@@ -45,15 +45,6 @@ export async function leaveMill(port?: number): Promise<void> {
   await stepOut(port);
 }
 
-function floorName(f: Factory): string {
-  return savedFactory(f.yard, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Factory";
-}
-
-export function millName(): string | null {
-  const f = S.world.inside;
-  return f ? floorName(f) : null;
-}
-
 /** Keep the two sides of the line one press apart while building in the yard.
  * The shortcut belongs to this visit and goes away with the shell or the yard. */
 export function millBar(art: Art, fitFloor: () => void): () => void {
@@ -75,9 +66,9 @@ export function millBar(art: Art, fitFloor: () => void): () => void {
     () => words.textContent ?? "",
     () => where,
   );
-  tip(save, "Save layout", () => "Use your line in another Factory.");
+  tip(save, "Save layout", () => "Use this layout in another machine.");
   const rates = button("wood sm", ["Rates"], () => showFactoryRates(art, last));
-  tip(rates, "Factory rates", () => "See power, hourly deliveries and the cost of more copies.");
+  tip(rates, "Rates", () => "Check power use and how much goes in and out per hour.");
   const fit = button("wood sm", ["Fit"], fitFloor);
   tip(fit, "Fit the floor", () => "See all four walls. Space does the same.");
   const bar = el("div", "mill-bar", {}, back, here, fit, rates, save);
@@ -100,11 +91,11 @@ export function millBar(art: Art, fitFloor: () => void): () => void {
       words.textContent = inside ? "Outside" : "Inside";
       back.setAttribute("aria-label", words.textContent);
       here.hidden = inside;
-      name.textContent = floorName(f);
+      name.textContent = factoryName(f);
       place.textContent = positionOf(f);
       where = inside
         ? "Return to the yard. Changes here are already saved."
-        : "Back to " + floorName(f) + " · " + titleOf(f);
+        : "Back to " + factoryName(f) + " · " + titleOf(f);
     },
   );
 }
@@ -148,7 +139,7 @@ function saveLayout(): void {
   if (!f) return;
   const prior = savedFactory(w, f.plan);
   const plan = floorPlan(f, "", !!prior);
-  const name = prior?.name ?? "Factory " + (w.factoryPlans.length + 1);
+  const name = prior?.name ?? "Layout " + (w.factoryPlans.length + 1);
   openToolBox("Save layout", (life, close) => {
     const cancel = button("wood sm", ["Close"], close);
     if (!plan)
@@ -233,8 +224,8 @@ function saveLayout(): void {
       bill.textContent = n
         ? spent(price) + " · Updates " + n + (n === 1 ? " copy" : " copies") + " and clears Undo."
         : others.length
-          ? "Only this Factory changes. The other copies keep running."
-          : "Place copies from Factory → Saved layouts.";
+          ? "Only this machine changes. The other copies keep running."
+          : "Choose Modular Machine in the dock, then Saved layouts.";
     }
     update();
     return [
@@ -265,7 +256,11 @@ export function showLayouts(id?: number): void {
       return [
         el("p", "", {
           text:
-            "Place this " + size.side + "×" + size.side + " Factory, step inside and save a layout to find it here.",
+            "Place this " +
+            size.side +
+            "×" +
+            size.side +
+            " Modular Machine, step inside and save a layout to find it here.",
         }),
         el("div", "k-row end", {}, cancel),
       ];
@@ -329,8 +324,8 @@ export function showLayouts(id?: number): void {
       use.disabled = !!why;
       const shell = shellPrice(y, plan.kind);
       bill.textContent = f
-        ? spent(price) + " · Keeps the shell and belts outside. Clears Undo."
-        : spent(price) + " · " + spent(shell) + " for the shell + " + spent(price - shell) + " inside.";
+        ? spent(price) + " · Keeps the machine and outside belts. Clears Undo."
+        : spent(price) + " · " + spent(shell) + " for the machine + " + spent(price - shell) + " inside.";
       refusal.textContent = why;
     }
     for (const plan of plans) {

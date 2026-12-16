@@ -12,6 +12,7 @@
 import {
   clearingReady,
   deckAt,
+  factoryName,
   factoryPower,
   type Goal,
   GOALS,
@@ -47,7 +48,7 @@ import { abroadBar, trapWords } from "./abroad.ts";
 import { bookDrawer } from "./book-drawer.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
-import { millBar, millName } from "./mills.ts";
+import { millBar } from "./mills.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
 import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
@@ -88,7 +89,7 @@ export function plaquePrint(): {
     supply: p.supply,
     speed: p.speed,
     yard: f ? "The yard" : standingIn(),
-    ...(f ? { floor: { name: millName() ?? "Factory", draw: factoryPower(f).draw } } : {}),
+    ...(f ? { floor: { name: factoryName(f), draw: factoryPower(f).draw } } : {}),
   };
 }
 

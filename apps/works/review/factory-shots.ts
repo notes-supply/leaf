@@ -109,7 +109,7 @@ function planAt(w: number, h: number): Checked[] {
     does("factory.list()"),
     ["wait", 300],
     ...press("factory.button('Forget', 1)"),
-    says("factory.said()", "4 Factories stand: take them up first."),
+    says("factory.said()", "4 Modular Machines stand: take them up first."),
     // The refusal leaves the line.
     ["wait", 2800],
     // A piece the rules will not keep in a design: they say why on the line, and over the piece.
@@ -119,8 +119,8 @@ function planAt(w: number, h: number): Checked[] {
       "offers Save as a design",
     ),
     ...press("factory.button('Save as a design')"),
-    says("factory.said()", "A design cannot hold a Factory."),
-    says("factory.pointed()", "A design cannot hold a Factory. @ 14, 20"),
+    says("factory.said()", "A design cannot hold a Modular Machine."),
+    says("factory.pointed()", "A design cannot hold a Modular Machine. @ 14, 20"),
     ["wait", 300],
     shot("refused"),
     ["wait", 2800],

@@ -11,13 +11,16 @@ import { yardAt, yardsOf } from "./outposts.ts";
 import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
 import { REASON } from "./reasons.ts";
-import { isFactory, isKind, type Kind, NONE } from "./tables.ts";
+import { isFactory, isKind, type Kind, KIND_INFO, NONE } from "./tables.ts";
 import { everyTile, type YardPlan, yardPlan } from "./whole.ts";
 import { type Factory, type FactoryPlan, type Yard } from "./yard.ts";
 
 const positive = (v: unknown): v is number => whole(v, 0xffffffff) && v > 0;
 export const factoryId = (factory: Factory): number => -(factory.floor.site ?? 0);
 export const savedFactory = (y: Yard, id: number): FactoryPlan | undefined => y.factoryPlans.find((p) => p.id === id);
+export function factoryName(f: Factory): string {
+  return savedFactory(f.yard, f.plan)?.name || KIND_INFO[f.yard.kind[f.tile] ?? NONE]?.name || "Modular Machine";
+}
 export function factoriesOf(y: Yard): Factory[] {
   return yardsOf(y)
     .flatMap((yard) => Array.from(yard.factories.values()))
@@ -40,8 +43,7 @@ export function floorPlan(f: Factory, name: string, revision: boolean): FactoryP
 
 /** Another picks up the line as it stands. Version zero addresses a placed machine, not a saved revision. */
 export function anotherFactory(f: Factory): FactoryPlan | null {
-  const name = savedFactory(f.yard, f.plan)?.name || "Factory";
-  const plan = floorPlan(f, name, false);
+  const plan = floorPlan(f, factoryName(f), false);
   return plan && { ...plan, id: factoryId(f), version: 0 };
 }
 
@@ -64,7 +66,7 @@ export function factoryQuote(y: Yard, plan: FactoryPlan, targets: readonly Facto
   let price = 0;
   const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
   for (const f of targets) {
-    if (f.yard.kind[f.tile] !== plan.kind) return { why: "Choose a layout for this size of Factory" };
+    if (f.yard.kind[f.tile] !== plan.kind) return { why: "Choose a layout that fits this machine" };
     if (f.walls !== plan.walls) return { why: "Choose a layout with the same floor dimensions" };
     const changes = yardPlan(f.floor, plan.print, pieces, spare);
     const why = changes.why.find((v) => v !== null);
@@ -114,8 +116,8 @@ export function buildFactory(
   const source = version === 0 ? yardAt(y.home ?? y, -id)?.inside : null;
   const plan = source && source.yard === y ? anotherFactory(source) : savedFactory(y, id);
   if (!plan || plan.kind !== kind || (version !== undefined && plan.version !== version))
-    return { ok: false, why: "Choose the current layout for this Factory" };
-  if (y.inside) return { ok: false, why: "A Factory cannot go inside another Factory" };
+    return { ok: false, why: "Choose the current layout for this machine" };
+  if (y.inside) return { ok: false, why: "Modular Machines cannot go inside one another" };
   const trial = makeFactory(y, 0, kind, 0, plan.walls);
   const changes = yardPlan(trial.floor, plan.print);
   const why = changes.why.find((v) => v !== null);
@@ -125,7 +127,7 @@ export function buildFactory(
   const shell = build(y, kind, x, z, dir, coins - changes.price, { interior: plan });
   if (!shell.ok) return shell;
   const f = y.factories.get(at(y, x, z));
-  if (!f) throw new Error("Missing floor for a new Factory");
+  if (!f) throw new Error("Missing floor for a new Modular Machine");
   apply([{ f, changes }], plan);
   if (source) {
     f.plan = source.plan;
@@ -145,7 +147,7 @@ export interface FactoryCarries {
 const priceIs = (price: unknown): price is number => typeof price === "number" && Number.isSafeInteger(price);
 const priceMoved = "The cost changed. Check the layout again.";
 const noPlan = "This layout has changed. Open the list again.";
-const noFactory = "That Factory has moved or been taken up";
+const noFactory = "That Modular Machine has moved or been taken up";
 const idOf = (v: unknown) => (positive(v) ? v : null);
 
 export const FACTORY_COMMANDS: { readonly [D in keyof FactoryCarries]: Spec<D> } = {
@@ -164,7 +166,7 @@ export const FACTORY_COMMANDS: { readonly [D in keyof FactoryCarries]: Spec<D> }
     write: ({ name, version, price, update }) => ({ name, version, price, update }),
     act(y, a, coins, no) {
       const f = y.inside;
-      if (!f) return no("Step inside the Factory first");
+      if (!f) return no("Step inside the Modular Machine first");
       const prior = a.version ? savedFactory(y, f.plan) : undefined;
       if (a.version && prior?.version !== a.version) return no(noPlan);
       if (!prior && y.factoryPlans.length >= DESIGNS_MOST) return no("Your saved layouts are full. Forget one first.");

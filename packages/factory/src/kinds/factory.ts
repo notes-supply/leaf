@@ -66,7 +66,7 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
   return kind({
     name: size.kind,
     info: {
-      name: side === 1 ? "Factory" : "Factory " + side + "×" + side,
+      name: side === 1 ? "Modular Machine" : "Modular Machine " + side + "×" + side,
       cost: size.price,
       draw: 0,
       gives: 0,
@@ -75,7 +75,7 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
         w +
         "×" +
         h +
-        " floor. Belts meet at the walls, which carry power from the yard. Each shell of this size doubles the next price.",
+        " floor. Belts meet at the walls, which carry power from the yard. Each one you build doubles the price of the next one this size.",
     },
     graded: true,
     holds: true,
@@ -107,7 +107,7 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
                 : "",
         };
       },
-      over: () => "A Factory stands here",
+      over: () => "A Modular Machine stands here",
     },
   });
 }
