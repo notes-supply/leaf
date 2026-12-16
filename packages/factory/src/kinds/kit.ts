@@ -29,7 +29,10 @@ export type Slots = (k: Kit, y: Yard, to: number, s: number) => number;
 export interface Kit {
   // The tables.
   readonly NONE: typeof Tables.NONE;
+  readonly BELT: typeof Tables.BELT;
+  readonly CRATE: typeof Tables.CRATE;
   readonly HATCH: typeof Tables.HATCH;
+  readonly isFactory: typeof Tables.isFactory;
   readonly ITEM_COUNT: typeof Tables.ITEM_COUNT;
   readonly ALL_ITEMS: typeof Tables.ALL_ITEMS;
   readonly ITEM_INFO: typeof Tables.ITEM_INFO;
@@ -41,6 +44,7 @@ export interface Kit {
   readonly givenWorth: typeof Tables.givenWorth;
   readonly DEADFALL: typeof Tables.DEADFALL;
   readonly PACE: typeof Tables.PACE;
+  readonly CARRY: typeof Tables.CARRY;
   readonly ACROSS: typeof Tables.ACROSS;
   readonly POWER: typeof Tables.POWER;
   readonly TOP: typeof Tables.TOP;
