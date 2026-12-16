@@ -136,7 +136,7 @@ Object.assign(window, {
           if (!field) throw Error("No hourly target");
           field.value = "5000";
           field.dispatchEvent(new Event("input"));
-          document.querySelector("details.mill-copies")?.setAttribute("open", "");
+          document.querySelector("details.mill-openings")?.setAttribute("open", "");
         }
         if (which === "return") {
           settle();

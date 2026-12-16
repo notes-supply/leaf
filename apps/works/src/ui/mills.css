@@ -91,7 +91,8 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
   margin-left: auto;
 }
 .mill-check,
-.mill-copies summary {
+.mill-copies summary,
+.mill-openings summary {
   cursor: pointer;
   padding-block: var(--k-label-gap);
 }
@@ -144,6 +145,14 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
   font-weight: normal;
   padding-block: var(--u);
 }
+.mill-rates :is(th, td) + :is(th, td) {
+  padding-left: var(--k-label-gap);
+  white-space: nowrap;
+}
+.mill-rates .k-row {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
 .mill-rates th:first-child {
   text-align: left;
 }
@@ -152,6 +161,13 @@ body:is(.on-map, .far, .abroad, .yardless, .at-post, .at-gate, .in-hq, .hq-pendi
 }
 .mill-rates .mill-way th {
   padding-top: var(--k-label-gap);
+}
+.mill-openings {
+  flex: none;
+}
+.mill-bill {
+  color: var(--k-gold);
+  text-align: right;
 }
 .mill-lane,
 .mill-stepper,

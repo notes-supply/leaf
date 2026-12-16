@@ -77,12 +77,17 @@ export interface HourlyRate {
   readonly actual: number;
 }
 
-export function factoryRates(f: Factory) {
+/** The same share of the yard meter is shown on the HUD, card and calculator. */
+export function factoryPower(f: Factory) {
   const connected = litAt(f.yard, f.tile);
-  const grid = power(f.yard);
   const actual = floorPace(f);
-  const pace = share(f.yard, f.tile);
   const floor = wireOf(f.floor);
+  return { connected, draw: (floor.demand * actual) / POWER, gives: (f.floor.supply * actual) / POWER };
+}
+
+export function factoryRates(f: Factory) {
+  const meter = factoryPower(f);
+  const pace = share(f.yard, f.tile);
   const balance = lineBalance(f.floor);
   const { seconds, lines } = trafficOf(f);
   const input = counts(),
@@ -104,14 +109,12 @@ export function factoryRates(f: Factory) {
     input: rates(balance.needed, input),
     output: rates(balance.made, output),
     internal: rates(balance.internal, counts()),
-    connected,
+    ...meter,
     seconds,
     lines,
     clock: pace,
-    draw: (floor.demand * actual) / POWER,
-    gives: (f.floor.supply * actual) / POWER,
     plannedDraw: balance.draw * pace,
-    speed: connected ? grid.speed : 0,
+    speed: meter.connected ? power(f.yard).speed : 0,
     dark: balance.dark,
     unset: balance.unset,
   };

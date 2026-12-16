@@ -52,7 +52,9 @@ export function pylonAt(w: Yard, i: number): PylonPrint {
     via,
     line: wire
       ? `Linked to the ${via.name}${from === depot ? "" : " " + along(w, i, from)}.`
-      : `Out of reach. Connect to the ${via.name} or a powered pylon.`,
+      : w.inside?.walls && !litAt(w.inside.yard, w.inside.tile)
+        ? "The walls have no power. Connect the Factory outside."
+        : `Out of reach. Connect to the ${via.name} or a powered pylon.`,
     branches: wire?.to.map((to) => ({ ref: tileRef(to), note: along(w, i, to) })) ?? [],
     reach: Math.floor((REACH.pylon * w.open.reach) / 10_000),
     span: Math.floor((REACH.link * w.open.reach) / 10_000),

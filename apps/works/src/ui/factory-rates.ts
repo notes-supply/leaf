@@ -21,14 +21,19 @@ import { S } from "../state.ts";
 import { openToolBox } from "./code.ts";
 import { button, yardIcon } from "./parts.ts";
 
-function ratesTable(art: Art, at: FactoryRates, copies: number): HTMLTableElement {
+function connection(f: Factory, lane: ReturnType<typeof lanesOf>[number]) {
+  return compass[lane.side] + (f.ports.length > 4 ? " " + (lane.lane + 1) : "");
+}
+
+function ratesTable(art: Art, f: Factory, at: FactoryRates, copies: number): HTMLTableElement {
   const table = el("table", "mill-rates");
+  const lanes = lanesOf(f);
   const heading = el(
     "tr",
-    "k-s k-dim",
+    "k-dim",
     {},
-    el("th", "", { scope: "col", text: "Per hour" }),
-    el("th", "", { scope: "col", text: "Live" }),
+    el("th", "k-s", { scope: "col", text: at.seconds ? "Last " + at.seconds + "s" : "Counting…" }),
+    el("th", "", { scope: "col", text: "Live ×1" }),
     el("th", "k-gold", { scope: "col", text: "Plan ×" + copies }),
   );
   table.append(el("thead", "", {}, heading));
@@ -47,16 +52,32 @@ function ratesTable(art: Art, at: FactoryRates, copies: number): HTMLTableElemen
   }
   row(el("span", "k-row", {}, yardIcon("bolt"), "Power draw"), powerText(at.draw), powerText(at.plannedDraw * copies));
   if (at.gives) row(el("span", "k-row", {}, yardIcon("bolt"), "Generates"), powerText(at.gives), "—");
-  function flow(label: string, lines: HourlyRate[]) {
+  function flow(inward: boolean, lines: HourlyRate[]) {
     if (!lines.length) return;
-    body.append(el("tr", "mill-way", {}, el("th", "k-s k-dim", { colspan: 3, scope: "rowgroup", text: label })));
+    body.append(
+      el(
+        "tr",
+        "mill-way",
+        {},
+        el("th", "k-s k-dim", { colspan: 3, scope: "rowgroup", text: inward ? "In per hour" : "Out per hour" }),
+      ),
+    );
     for (const { item, actual, plan } of lines) {
-      const name = el("span", "k-row", {}, pic(art.item(item)), ITEM_INFO[item]?.name);
+      const paths = at.lines.filter((l) => l.item === item && l.inward === inward);
+      const lane = paths.length === 1 ? lanes[paths[0]?.port ?? -1] : undefined;
+      const name = el(
+        "span",
+        "k-row",
+        {},
+        pic(art.item(item)),
+        ITEM_INFO[item]?.name,
+        lane ? el("span", "k-s k-dim", { text: connection(f, lane) }) : null,
+      );
       row(name, at.seconds ? num(actual) : "—", plan ? exact(plan * copies) : "—");
     }
   }
-  flow("In", at.input);
-  flow("Out", at.output);
+  flow(true, at.input);
+  flow(false, at.output);
   table.append(body);
   return table;
 }
@@ -68,7 +89,7 @@ function openings(f: Factory, at: FactoryRates, copies: number): HTMLElement[] {
   for (const [j, lane] of lanesOf(f).entries()) {
     const lines = at.lines.filter((l) => l.port === j);
     if (!lines.length && !lane.flow) continue;
-    const name = compass[lane.side] + (f.ports.length > 4 ? " " + (lane.lane + 1) : "");
+    const name = connection(f, lane);
     const goods = lines.map((l) => (l.inward ? "In " : "Out ") + num(l.perHour) + " " + ITEM_INFO[l.item]?.many + "/h");
     if (!goods.length) goods.push(lane.flow === "in" ? "In · Idle" : "Out · Idle");
     if (lane.jam) goods.push("Backed up");
@@ -104,10 +125,10 @@ export function showFactoryRates(art: Art, id: number): void {
       at = factoryRates(f),
       budget = copyBudget(f);
     let copies = 1;
-    const live = el("div", "k-s k-dim");
+    const live = el("div", "say k-s k-dim");
     const table = el("div");
     const detail = el("div", "k-col k-tight k-s");
-    const ports = el("details", "mill-copies", {}, el("summary", "k-s", { text: "Wall openings" }), detail);
+    const ports = el("details", "mill-openings", {}, el("summary", "k-s", { text: "Wall openings" }), detail);
     const fewer = button("wood sm", ["−"], () => change(copies - 1));
     const more = button("wood sm", ["+"], () => change(copies + 1));
     fewer.setAttribute("aria-label", "One fewer copy");
@@ -130,7 +151,7 @@ export function showFactoryRates(art: Art, id: number): void {
     const product = el("select", "k-field", { "aria-label": "Target item" });
     const fixed = el("span");
     const target = el("label", "mill-target", {}, "Target", goal, fixed, product, "/h");
-    const bill = el("div", "k-s", { role: "status" });
+    const bill = el("div", "mill-bill", { role: "status" });
     const hint = el("div", "k-s k-dim");
     const error = el("div", "say bad", { role: "status" });
     const output = () => at.output.find((o) => o.item === Number(product.value));
@@ -152,8 +173,8 @@ export function showFactoryRates(art: Art, id: number): void {
       if (at.clock !== 1) issues.push("Clock at " + num(at.clock * 100) + "%");
       if (at.dark && at.connected) issues.push(at.dark + " out of reach");
       if (at.unset) issues.push(at.unset + " awaiting a recipe");
-      live.textContent = ["This Factory", at.seconds ? "last " + at.seconds + "s" : "counting…", ...issues].join(" · ");
-      table.replaceChildren(ratesTable(art, at, copies));
+      live.textContent = issues.join(" · ");
+      table.replaceChildren(ratesTable(art, f, at, copies));
       const rows = openings(f, at, copies);
       ports.hidden = !rows.length;
       detail.replaceChildren(...rows);
@@ -170,7 +191,8 @@ export function showFactoryRates(art: Art, id: number): void {
       hint.textContent =
         !at.input.length && !at.output.length
           ? "Run a belt through a wall to count deliveries. Set a recipe to plan a line."
-          : "Plan uses the current clocks, full power and clear belts. Parts made and used inside cancel out.";
+          : "Plan assumes the same clocks, enough power and clear belts." +
+            (at.internal.length ? " Parts used inside cancel out." : "");
     }
     function change(next: number, from?: HTMLInputElement) {
       if (!(Number.isSafeInteger(next) && next >= 1 && next <= budget.most)) {

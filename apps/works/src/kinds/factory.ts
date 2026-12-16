@@ -199,7 +199,7 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
   paint();
   if (!follow) {
     c.setAttribute("aria-label", "Outside on the left, floor on the right");
-    return { body: c, note };
+    return { body: c, note, together: "from-top" as const };
   }
   // Each half is a map. The whole area closest to an opening is its target.
   function nearest(e: MouseEvent): number {
@@ -223,7 +223,7 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
     pick = port;
     paint();
   };
-  return { body: button, note };
+  return { body: button, note, together: "from-top" as const };
 }
 
 function mouthName(m: MillPrint, pick: number) {
@@ -246,8 +246,11 @@ function millBadge(side: number) {
 
 function rateRows({ live, input, output }: MillPrint["rates"]): Row[] {
   const row = (label: string, lines: HourlyRate[]) => ({
-    label: label + " /h",
-    things: lines.map((r) => ({ ref: itemRef(r.item), note: live ? num(r.actual) : num(r.plan) })),
+    label: label + " per hour",
+    things: lines.map((r) => ({
+      ref: itemRef(r.item),
+      note: el("span", "k-read", { text: num(live ? r.actual : r.plan) }),
+    })),
   });
   return [
     ...(input.length ? [row(live ? "In" : "Needs", input)] : []),
@@ -289,13 +292,7 @@ function shell(side: number, dock: number): KindPage {
     },
     lamps: (_y, _i, x, foot, at, out) => out.push({ x, y: foot - 6, r: 18, power: at.bright * 0.5, reach: false }),
     standing: {
-      stats: ({ mill }) =>
-        mill
-          ? [
-              { label: "Draws", value: powerText(mill.rates.draw) },
-              ...(mill.rates.gives ? [{ label: "Gives", value: powerText(mill.rates.gives) }] : []),
-            ]
-          : [],
+      stats: ({ mill }) => (mill?.rates.gives ? [{ label: "Gives", value: powerText(mill.rates.gives) }] : []),
       rows: ({ mill }) => (mill ? rateRows(mill.rates) : []),
       actions: (_art, p, h) => {
         const m = p.mill;
