@@ -23,7 +23,7 @@ import { growerLine } from "./grower.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
-import { orbitalYard } from "./orbit.ts";
+import { olderHoist, orbitalYard } from "./orbit.ts";
 import { powerYard } from "./power.ts";
 import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
@@ -302,6 +302,7 @@ const scenes: Record<string, Scene> = {
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
+  "dock-queue": { ...lesson(-2, 0), stage: "routing" },
   "grower-line": { ...lesson(3, -2), stage: "routing" },
   "splitter-lines": { ...lesson(-3, 0), stage: "routing" },
   "sorter-lines": { ...lesson(-3, 2), stage: "routing" },
@@ -836,7 +837,9 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
               ? banks(true)
               : smelterBanks()
             : fixture === "routing"
-              ? routesYard()
+              ? name === "dock-queue"
+                ? olderHoist()
+                : routesYard()
               : fixture === "charge"
                 ? chargeYard()
                 : fixture === "heat"
@@ -871,7 +874,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 1);
     if (scene.commission.notice) oneBeltShort(yard);
   }
-  if (name === "cart-stop") cartStopLine(yard);
+  if (name === "cart-stop" || name === "dock-queue") cartStopLine(yard);
   if (name === "commission-ready") {
     const other = F.ALL_GOALS.find((g) => F.GOALS[g]?.kind === "project" && F.takeRefusal(yard, g) === null);
     if (other === undefined || !F.takeNode(yard, other)) throw Error("No other project to take");
@@ -1017,7 +1020,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   if (scene === phonePlot) await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
-  if (name === "carts") await stage(base, "town", [{ coins: 1_000_000 }]);
+  if (name === "carts" || name === "dock-queue") await stage(base, "town", [{ coins: 1_000_000 }]);
   if (fixture === "input" || name === "send-to" || name === "sale-sign") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
