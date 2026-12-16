@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
+import { prepare } from "./news-queue.ts";
 import {
   type Answer,
   type Ask,
   type Change,
   DIFF_MOST,
   promptFor,
-  type Reading,
   readReply,
   readVoice,
   type Reply,
@@ -116,9 +116,18 @@ describe("the answer", () => {
     });
   });
 
-  test("a note the writer says must post now is marked to post alone; any other waits for the digest", () => {
-    const at = (now: boolean): Reading => readReply(reply({ why: "a gift", note: note({ now }) }), NOW, free);
-    expect([at(true), at(false)].map((r) => r.kind === "note" && r.note.post)).toEqual(["now", undefined]);
+  test("a launch goes to Discord when it goes live while a nearby fix waits for the digest", async () => {
+    const landing = (id: string, now: boolean, live: number) => {
+      const read = readReply(reply({ why: id, note: note({ id, now }) }), NOW, free);
+      if (read.kind !== "note") throw new Error(read.kind);
+      return { note: read.note, live, channels: ["guild"] };
+    };
+    const launch = landing("town-chat", true, NOW + 60_000);
+    const entries = [landing("small-fix", false, NOW), launch];
+    expect((await prepare(entries, NOW)).deliveries).toEqual([]);
+    const { deliveries, wake } = await prepare(entries, launch.live);
+    expect(deliveries.map((d) => d.packet.ids)).toEqual([["town-chat"]]);
+    expect(wake).toBeGreaterThan(launch.live);
   });
 
   test("a bad id and a taken id are faults", () => {
