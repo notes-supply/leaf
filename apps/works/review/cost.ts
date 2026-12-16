@@ -3,8 +3,9 @@
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
  * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
- *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor] [--size 1920x953] [--px 3] [--dpr 1|2]
+ *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
+ * --scene door-city records a walk to the inn and every zoom from close up to the whole country.
  * --scene door --shots also captures Town and the standalone yard after recording.
  * --scene door-floor records the first jump to 16 px/tile inside Town. It seeds a slow previous
  * floor link. Firefox without parallel shader compilation then uses the CPU floor, as in play.
@@ -126,6 +127,7 @@ if (
     "door-walk",
     "door-zoom",
     "door-floor",
+    "door-city",
   ].includes(scene) ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
@@ -133,7 +135,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -156,6 +158,13 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
+  if (scene === "door-city")
+    views =
+      4 +
+      countryRests(
+        mapFar(width * Number(values.dpr), height * Number(values.dpr)),
+        natural(width * Number(values.dpr), height * Number(values.dpr)) + 3,
+      ).length;
   if (scene === "door" && values.shots) waits += 500 + 400 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
@@ -317,6 +326,52 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
+    if (scene === "door-city") {
+      const room = "document.querySelector('.door-frame').contentWindow";
+      ev(`(() => {
+        const w = ${room};
+        if(!w.document.querySelector(".city-action")?.offsetWidth) throw Error("No city at the Works door");
+        document.querySelector(".door-frame").focus();
+        return true;
+      })()`);
+      ev(frame + `measure("city",${ms})`);
+      shot("city");
+      const enter = `(() => {const w=${room}; w.document.querySelector(".city-action").click(); return w.cost.measure("entry",${Math.max(ms, 1600)})})()`;
+      ev(enter);
+      shot("inn");
+      ev(`(() => {
+        const w=${room};
+        if(w.document.querySelector(".city-where span").textContent!=="Ground floor") throw Error("Never entered");
+        return true;
+      })()`);
+      list.push(["keyDown", "s", "KeyS"]);
+      ev(frame + `measure("exit",${Math.max(ms, 800)})`);
+      list.push(["keyUp", "s", "KeyS"]);
+      ev(`(async () => {
+        const w=${room};
+        if(w.document.querySelector(".city-where span").textContent!=="Guild City") throw Error("Never exited");
+        const steps=w.worksRests().length;
+        for(let i=0;i<steps;i++) w.document.querySelector(".city-zoom button:first-child").click();
+        await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
+        window.cityStops=steps;
+        return true;
+      })()`);
+      for (let i = 0; i < 40; i++) {
+        ev(`(() => {
+          if(${i} >= window.cityStops) return null;
+          const w=${room};
+          if(${i}) w.document.querySelector(".city-zoom button:last-child").click();
+          return w.cost.measure("zoom",${ms});
+        })()`);
+      }
+      shot("country");
+      return list;
+    }
+    ev(`(() => {
+      const home=document.querySelector('.door-frame').contentDocument.querySelector(".city-walk .city-home");
+      home?.click();
+      return true;
+    })()`);
     if (scene === "door-zoom") zooms(frame);
     else if (scene === "door-floor") {
       const steps = countryRests([], natural(width * Number(values.dpr), height * Number(values.dpr))).length - 1;
