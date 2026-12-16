@@ -15,7 +15,7 @@ import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 
 import { pack } from "./art/ground.ts";
 import { layout } from "./layout.ts";
-import { makePlan, neighbourPlan, paintPlan, prepareScale } from "./plan.ts";
+import { makePlan, paintPlan, prepareScale, sheetPlan } from "./plan.ts";
 
 const away = { take: (): void => undefined };
 beforeAll(() => {
@@ -111,16 +111,18 @@ test("a plan's tile draws within its own pixels at every scale, 2 pixels a tile 
     }
 });
 
-test("a neighbour sent straight to its sheet matches a sited plan, even when the wheel overtakes the paint", () => {
+test("a sheet matches a canvas with and without the country, even when the wheel overtakes the paint", () => {
   for (const [, y] of yards()) {
     const L = layout(y);
-    const source = neighbourPlan(4, y.land);
-    paintPlan(source, y, L);
-    for (const px of [2, 3, 4, 6, 8]) {
-      const plan = neighbourPlan(px, y.land);
-      prepareScale(plan, source, 0);
-      const pic = paintPlan(plan, y, L);
-      expect(new Uint32Array(pic.data.buffer)).toEqual(picture(y, px, [], undefined, true));
+    for (const sited of [false, true]) {
+      const source = sheetPlan(4, y.land, sited);
+      paintPlan(source, y, L);
+      for (const px of [2, 3, 4, 6, 8]) {
+        const plan = sheetPlan(px, y.land, sited);
+        prepareScale(plan, source, 0);
+        const pic = paintPlan(plan, y, L);
+        expect(new Uint32Array(pic.data.buffer)).toEqual(picture(y, px, [], undefined, sited));
+      }
     }
   }
 });

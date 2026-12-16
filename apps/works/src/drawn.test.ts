@@ -776,23 +776,31 @@ describe("a plan's picture", () => {
     must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
     // The page's own state, as the tests after this one must find it.
     const was = { world: S.world, view: S.view };
-    S.world = y;
-    S.view = { w: 600, h: 400, z: 0.5, dpr: 1 };
     const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
-    /** A frame at the plan's zoom: the plan's canvas, each time it was copied to the card. */
-    const frame = (): unknown[] => {
+    /** A frame at the plan's zoom, and each upload the card needed. */
+    const frame = (yard = y): unknown[] => {
+      S.world = yard;
+      S.view = { w: 600, h: 400, z: 0.5, dpr: 1 };
       card.clear();
       p.begin(null);
-      drawPlan(p, y, layout(y), 0, 0);
+      drawPlan(p, yard, layout(yard), 0, 0);
       p.end();
-      return card.copied.filter((c) => c.w === y.land.w * 8).map((c) => c.pic);
+      return card.copied.filter((c) => c.w === yard.land.w * 8).map((c) => c.pic);
     };
-    const [canvas] = frame();
-    expect(canvas instanceof EventTarget).toBe(true);
+    const [pixels] = frame();
+    expect(pixels).toBeDefined();
     expect(frame()).toEqual([]);
-    if (canvas instanceof EventTarget) canvas.dispatchEvent(new Event("contextrestored"));
-    expect(frame()).toEqual([canvas]);
+    card.lose();
+    card.restore();
+    expect(frame()).toEqual([pixels]);
     expect(frame()).toEqual([]);
+    // Same dimensions and paint count, different tiles.
+    const other = create({ land: bareLand(18, 9, [], [9, 4]), tier: 4, seed: 1 });
+    const [changed] = frame(other);
+    expect(changed).toBeDefined();
+    expect(changed).not.toEqual(pixels);
+    expect(frame(other)).toEqual([]);
+    expect(frame()).toEqual([pixels]);
     Object.assign(S, was);
     // And the plan itself: every tile is as not painted until it is painted again.
     const plan = makePlan(4);

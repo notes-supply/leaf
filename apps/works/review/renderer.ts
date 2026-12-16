@@ -7,8 +7,10 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { makeGround } from "../src/art/ground.ts";
 import { look } from "../src/camera.ts";
 import type { Box } from "../src/ground-source.ts";
+import { layout } from "../src/layout.ts";
 import { floorRects, type GroundOnCard, handsOf, letFloorGo, madeFor, partsIn } from "../src/made-ground.ts";
 import { picture, stage } from "../src/picture.ts";
+import { makePlan, paintPlan, sheetPlan } from "../src/plan.ts";
 import { S, toPage } from "../src/state.ts";
 import { YardFloor } from "../src/view/yard-ground.ts";
 import { aisle, row, start } from "./aisle.ts";
@@ -78,6 +80,33 @@ function checkRepaint(gl: WebGL2RenderingContext): void {
   next.drop();
 }
 
+/** Compare the aisle through both texture upload paths, including transparent pixels. */
+function checkPlans(gl: WebGL2RenderingContext): void {
+  const { p } = must(stage.on);
+  const y = S.world;
+  const L = layout(y);
+  const w = gl.drawingBufferWidth;
+  const h = gl.drawingBufferHeight;
+  const read = (pic: HTMLCanvasElement | ImageData) => {
+    const sheet = p.sheet(pic.width, pic.height, () => {});
+    sheet.put(pic, 0, 0);
+    p.origin(0, 0);
+    p.begin(null);
+    p.from(sheet, 0, 0, pic.width, pic.height, Math.floor((w - pic.width) / 2), Math.floor((h - pic.height) / 2));
+    p.end();
+    const pixels = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    p.drop(sheet);
+    if (gl.getError() !== gl.NO_ERROR || !pixels.some(Boolean)) throw Error("No plan pixels");
+    return pixels;
+  };
+  for (const px of [2, 3, 4, 6, 8]) {
+    const before = read(paintPlan(makePlan(px, true), y, L));
+    const after = read(paintPlan(sheetPlan(px, y.land), y, L));
+    if (before.some((v, i) => v !== after[i])) throw Error("Plan pixels changed at " + px);
+  }
+}
+
 async function check(): Promise<string> {
   S.world = aisle();
   S.alone = true;
@@ -141,6 +170,7 @@ async function check(): Promise<string> {
     if (card) {
       checkFloor();
       checkRepaint(card);
+      checkPlans(card);
     }
     return "ok";
   } finally {

@@ -390,18 +390,21 @@ function blankPlan(px: number, sited: boolean): PlanTiles {
   };
 }
 
-/** A neighbour goes straight on a sheet. The sheet takes pixels, so there is
- * no canvas to copy through or restore, and no marks to draw over it. */
-export interface NeighbourPlan extends PlanTiles {
+/** A plan sent straight to a sheet. Keep the pixels for edits and for restoring the sheet. */
+export interface SheetPlan extends PlanTiles {
   readonly c: ImageData;
   readonly pen: TilePen;
 }
 
 const images: { g?: Ctx } = {};
 
-export function neighbourPlan(px: number, land: Land): NeighbourPlan {
+export function sheetPlan(px: number, land: Land, sited = true): SheetPlan {
   const c = (images.g ??= makeCanvas(1, 1).g).createImageData(land.w * px, land.h * px);
-  return { ...blankPlan(px, true), c, pen: pixelPen(c, 0) };
+  return { ...blankPlan(px, sited), land, c, pen: pixelPen(c, 0) };
+}
+
+export function planMarks(px: number): Pick<Plan, "stop" | "study"> {
+  return { stop: mark(px, false, GOLD[2], GOLD[0]), study: mark(px, true, CREAM, SKY[4]) };
 }
 
 /** A plan at so many pixels to a tile, with nothing drawn on it yet. */
@@ -409,8 +412,7 @@ export function makePlan(px: number, sited = false): Plan {
   const p: Plan = {
     ...blankPlan(px, sited),
     ...makeCanvas(1, 1),
-    stop: mark(px, false, GOLD[2], GOLD[0]),
-    study: mark(px, true, CREAM, SKY[4]),
+    ...planMarks(px),
   };
   // A browser may empty the picture and give it back (a phone, the page put away): nothing drawn is
   // on it then, and every tile is painted again as at first.
@@ -484,7 +486,7 @@ const midLit = (y: Yard, i: number, k: number): number =>
 
 type TilePen = Pick<Ctx, "fillRect" | "fillStyle" | "clearRect">;
 
-/** The same opaque, whole-pixel marks in a strip or a neighbour's whole picture. */
+/** The same opaque, whole-pixel marks in a strip or a whole sheet. */
 function pixelPen(image: ImageData, top: number) {
   const { width } = image;
   const pixels = new Uint32Array(image.data.buffer);
@@ -659,13 +661,7 @@ export const planShown = (p: Plan, y: Yard): boolean => p.turn === look(y).turn;
  * most, a row of tiles at a time, going on next time from the row it reached; from the top again where
  * the yard changed meanwhile (`planShown` says once it is whole).
  */
-export function paintPlan<P extends Plan | NeighbourPlan>(
-  p: P,
-  y: Yard,
-  L: Layout,
-  at?: Window,
-  until = Infinity,
-): P["c"] {
+export function paintPlan<P extends Plan | SheetPlan>(p: P, y: Yard, L: Layout, at?: Window, until = Infinity): P["c"] {
   const s = look(y);
   const { land } = y;
   const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
@@ -678,14 +674,14 @@ export function paintPlan<P extends Plan | NeighbourPlan>(
 /** The picture already on screen says exactly what is on each tile. Prepare
  * those same tiles at another scale without looking at the yard a second time.
  * A change since this pass is still checked by paintPlan before the draw. */
-export function prepareScale(p: Plan | NeighbourPlan, shown: Plan | NeighbourPlan, until: number): void {
+export function prepareScale(p: Plan | SheetPlan, shown: Plan | SheetPlan, until: number): void {
   if (!shown.land || !shown.window || shown.turn < 0 || p.sited !== shown.sited) return;
   if (p.land === shown.land && p.turn >= 0 && sameWindow(p.window, shown.window)) return;
   paintRows(p, shown.land, shown.window, shown.turn, until, (i) => shown.drawn[i] ?? CLEAR, true);
 }
 
 function paintRows(
-  p: Plan | NeighbourPlan,
+  p: Plan | SheetPlan,
   land: Land,
   win: Window,
   turn: number,
@@ -746,7 +742,7 @@ function paintRows(
  */
 export function overPlan(
   g: Pen,
-  p: Plan,
+  p: Pick<Plan, "px" | "stop" | "study">,
   y: Yard,
   dx: number,
   dy: number,
