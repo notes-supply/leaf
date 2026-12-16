@@ -46,7 +46,7 @@ function setOf(y: Yard): unknown[] {
     if (k === NONE || FIXED[k] === 1 || (y.part[i] !== 0 && y.part[i] !== OWN)) continue;
     pieces.push([i, k, y.dir[i] ?? 0, y.span[i] ?? 0, setAt(y, i)]);
     const f = y.factories.size && y.factories.get(i);
-    if (f) pieces.push([f.floor.site, f.plan, f.version, setOf(f.floor)]);
+    if (f) pieces.push([f.floor.site, f.plan, f.version, setOf(f.floor), ...(f.paid ? [f.paid, f.walls] : [])]);
   }
   // The shell fixes the floor's land. The pieces on it can change independently.
   if (y.inside) return pieces;
@@ -72,7 +72,9 @@ export function handOf(y: Yard): string {
     y.blueprints.map((b) => b && [keptPrint(b), b.name ?? null]),
     // The designs kept, by number: none is changed in place (`designs.ts`).
     y.designs.map((d) => d.id),
-    ...(y.factorySerial ? [y.factorySerial, y.factoryPlans.map((p) => [p.id, p.version])] : []),
+    ...(y.factorySerial
+      ? [y.factorySerial, y.factoryPlans.map((p) => [p.id, p.version, ...(p.walls ? [true] : [])])]
+      : []),
     y.history.map((e) => [e.id, e.site]),
     ...(y.redo.length ? [y.redo.map((e) => [e.id, e.site])] : []),
     y.boardBack,

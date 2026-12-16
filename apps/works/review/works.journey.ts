@@ -1680,19 +1680,19 @@ async function buildInside(j: Journey): Promise<void> {
   const belts = 'win.worksPieces("Belt").length';
   await j.press("Belt", button("Belt", "#dock button"));
   const start = await j.point(tileAt({ x: 1, y: 7 }));
-  const mid = await j.point(tileAt({ x: 8, y: 7 }));
-  const end = await j.point(tileAt({ x: 16, y: 7 }));
+  const mid = await j.point(tileAt({ x: 9, y: 7 }));
+  const end = await j.point(tileAt({ x: 17, y: 7 }));
   await j.input("down", start.x, start.y);
   await j.input("move", mid.x, mid.y);
   await j.input("move", end.x, end.y);
   await j.input("up", end.x, end.y);
-  await j.until("the belt reaches the opposite opening", `${belts} === 16`);
+  await j.until("the belt reaches the opposite opening", `${belts} === 17`);
   await j.input("key", "Escape");
   const history = "#yard-history button:enabled";
   await j.press("Undo", button("Undo", history));
   await j.until("the belt run undone inside", `${belts} === 0`);
   await j.press("Redo", button("Redo", history));
-  await j.until("the run restored", `${belts} === 16`);
+  await j.until("the run restored", `${belts} === 17`);
   await j.picture("factory-through");
   await j.press("Save layout", button("Save layout", ".mill-bar button"));
   await j.until("a layout name and preview", `document.querySelector('#code input[aria-label="Layout name"]')?.value`);
@@ -1703,10 +1703,28 @@ async function buildInside(j: Journey): Promise<void> {
   await j.until("back at the shell", `(${SLOT}) && !(${outside}) && win.worksPieces("Factory").length === 1`);
   await steadyCamera(j, "yard");
   await j.press("Inside", button("Inside", ".mill-bar button"));
-  await j.until("straight back to the same line", `(${outside}) && ${belts} === 16`);
+  await j.until("straight back to the same line", `(${outside}) && ${belts} === 17`);
   await j.press("Outside", outside);
   await j.until("the same yard again", `(${SLOT}) && !(${outside})`);
   await steadyCamera(j, "yard");
+}
+
+/** A quote for more copies leaves the belt and the yard alone. */
+async function priceLine(j: Journey): Promise<void> {
+  const spot = await factoryTile(j, true);
+  await j.tap("Factory", await j.point(tileAt(spot)));
+  await j.press("Rates", button("Rates", ".k-info.pinned button"));
+  await j.until(
+    "power and hourly plan for this copy",
+    'document.querySelector("#code .mill-rates")?.textContent.includes("Plan ×1")',
+  );
+  await j.press("One more copy", button("One more copy", "#code button"));
+  await j.until(
+    "a price for the second copy",
+    'document.querySelector("#code .mill-rates")?.textContent.includes("Plan ×2") && document.querySelector("#code")?.textContent.includes("1 more copy")',
+  );
+  await j.press("Close", button("Close", "#code button"));
+  await j.until("no purchase", 'document.querySelector("#code").hidden && win.worksPieces("Factory").length === 1');
 }
 
 /** A second placement must contain the actual floor. Editing it leaves the first running as it was. */
@@ -1724,7 +1742,7 @@ async function copyFactory(j: Journey): Promise<void> {
   await j.until("two Factories", 'win.worksPieces("Factory").length === 2');
   await j.input("key", "Escape");
   await enterFactory(j, target);
-  await j.until("the copied belts", 'win.worksPieces("Belt").length === 16');
+  await j.until("the copied belts", 'win.worksPieces("Belt").length === 17');
   await j.press("Bench", button("Bench", "#dock button"));
   await j.tap("a local edit", await j.point(tileAt({ x: 7, y: 5 })));
   await j.until("a new bench", 'win.worksPieces("Bench").length === 1');
@@ -1742,7 +1760,7 @@ async function copyFactory(j: Journey): Promise<void> {
   await enterFactory(j, original);
   await j.until(
     "the original kept its line",
-    'win.worksPieces("Belt").length === 16 && !win.worksPieces("Bench").length',
+    'win.worksPieces("Belt").length === 17 && !win.worksPieces("Bench").length',
   );
   await j.input("size", 390, 664);
   await j.until("Outside on the phone", centre(outside));
@@ -2899,6 +2917,7 @@ const visits = {
       ["Place a blank Factory from its slot", () => placeFactory(j)],
       ["The Factory's clock only goes down", () => clockDown(j)],
       ["Step inside, run a belt across, Undo, Redo and save the line", () => buildInside(j)],
+      ["Calculate the power, rates and price for two copies", () => priceLine(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],
     ]),
 };

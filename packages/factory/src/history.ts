@@ -169,6 +169,8 @@ interface Setting {
   /** A removed shell must regain the same floor. Earlier edits still name that site. */
   readonly interior?: {
     readonly id: number;
+    readonly walls: boolean;
+    readonly paid: number;
     readonly plan: number;
     readonly version: number;
     readonly pieces: readonly Setting[];
@@ -218,7 +220,10 @@ function settingAt(y: Yard, i: number, contents = false): Setting | null {
       const s = settingAt(f.floor, t);
       if (s) pieces.push(s);
     }
-  return { ...piece, interior: { id: -(f.floor.site ?? 0), plan: f.plan, version: f.version, pieces } };
+  return {
+    ...piece,
+    interior: { id: -(f.floor.site ?? 0), paid: f.paid, walls: f.walls, plan: f.plan, version: f.version, pieces },
+  };
 }
 
 /** A clock is put back by the Undo as a whole, once every other setting is (`restoreClocks`), never one setting at a time. */
@@ -305,6 +310,12 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
     // A box, last, the design it does (`boxes.ts`): every box has one, so it needs no part of its own.
     if (s.kind === BOX) o.varint(k.design ?? 0);
     if (s.interior) {
+      // Zero was never a site. It introduces a receipt and the floor's geometry.
+      if (s.interior.paid) {
+        o.varint(0);
+        o.varint(s.interior.paid);
+        o.byte(Number(s.interior.walls));
+      }
       o.varint(s.interior.id);
       o.varint(s.interior.plan);
       o.varint(s.interior.version);
@@ -315,6 +326,7 @@ function packSettings(o: Writer, was: readonly Setting[]): void {
 
 /** What a piece in a history names, known here or not: its kind, its span, the thing it is told to make, its grade above the first, and its packed ways byte. */
 export interface Named {
+  readonly paidFactory?: boolean;
   readonly kind: number;
   readonly span: number;
   readonly recipe: number | undefined;
@@ -351,7 +363,16 @@ function readSetting(r: Reader, tile: number, seen?: Seen, inside = false): Sett
   const design = kind === BOX ? r.varint() : undefined;
   if (r.over || (f & 64 && high === 0) || !isDir(dir)) return null;
   const spans = span === undefined ? 0 : spanOfByte(span);
-  seen?.({ kind, span: spans, recipe, grade, ways, clock: clock !== undefined });
+  const first = isFactory(kind) && !inside ? r.varint() : undefined;
+  seen?.({
+    kind,
+    span: spans,
+    recipe,
+    grade,
+    ways,
+    clock: clock !== undefined,
+    ...(first === 0 ? { paidFactory: true } : {}),
+  });
   if (!standsBack(kind, spans)) return null;
   const kept = keptOf(
     { ...unpackWays(ways ?? 0), recipe, tint, grade, open: closed === undefined ? undefined : false, clock, design },
@@ -360,13 +381,17 @@ function readSetting(r: Reader, tile: number, seen?: Seen, inside = false): Sett
   const piece = { tile, kind, dir, span: spans, free: (kd & 64) !== 0, kept };
   if (!isFactory(kind)) return piece;
   if (inside) return null;
-  const id = r.varint(),
+  const paid = first === 0 ? r.varint() : 0;
+  const wall = first === 0 ? r.byte() : 0;
+  if (wall > 1 || (first === 0 && !paid)) return null;
+  const walls = wall === 1;
+  const id = first || r.varint(),
     plan = r.varint(),
     version = r.varint();
-  const land = factoryLand(kind);
+  const land = factoryLand(kind, walls);
   const pieces = readSettings(r, land.w * land.h, seen, true);
   if (!id || !pieces || pieces.some((p) => p.kind === BOX || land.plot[p.tile] === NONE)) return null;
-  return { ...piece, interior: { id, plan, version, pieces } };
+  return { ...piece, interior: { id, paid, walls, plan, version, pieces } };
 }
 
 /** How pieces stood, read back, for a yard of so many tiles; null for bytes that are not pieces'. */
@@ -491,7 +516,7 @@ function readId(r: Reader): string | null {
 }
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
-type Asked = Pick<Named, "span" | "kind" | "grade" | "recipe" | "ways">;
+type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways">;
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const p of pieces) {
@@ -508,10 +533,12 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null)
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
   hop: hopKept(pieces),
+  ...(pieces.some((p) => p.paidFactory) ? { paidFactory: true } : {}),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
 });
 /** What an entry asks of a piece as it stood. */
 const asked = (s: Setting): Asked => ({
+  ...(s.interior?.paid ? { paidFactory: true } : {}),
   span: s.span,
   kind: s.kind,
   grade: s.kept.grade,
@@ -854,8 +881,8 @@ function takeAway(y: Yard, t: number): void {
 function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null])[]): void {
   place(y, s.tile, s.kind, s.dir, s.kept.grade ?? 1);
   if (s.interior) {
-    const { id, plan, version, pieces } = s.interior;
-    const f = makeFactory(y, s.tile, s.kind, -id, true);
+    const { id, paid, walls, plan, version, pieces } = s.interior;
+    const f = makeFactory(y, s.tile, s.kind, -id, walls, paid);
     if (y.factoryPlans.some((p) => p.id === plan)) {
       f.plan = plan;
       f.version = version;

@@ -8,7 +8,7 @@ import { coinsText } from "@sequoia-leaf/core";
 
 import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { fellPriceAt } from "./content/plots.ts";
-import { factoryWhy, filledFactory, installFactory } from "./floors.ts";
+import { factoryWhy, filledFactory, makeFactory, shellPrice } from "./floors.ts";
 import { coverRefusal } from "./footprint.ts";
 import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
@@ -86,6 +86,8 @@ export type Laid =
  * one set down over a sorter sends it as that one did).
  */
 export interface Lay extends Hop {
+  /** A copy of a layout keeps its wall openings. */
+  readonly interior?: { readonly walls: boolean };
   /** A town buyer's new dock takes over a belt, with its load going to the route in the same command. */
   readonly dispatch?: boolean;
   readonly grade?: number;
@@ -106,12 +108,17 @@ export interface Lay extends Hop {
  * the plain price of one (grade 1, as short as its kind is priced alike) while the yard has one to hand (`spare`).
  */
 export const costOf = (y: Yard, k: Kind, g = 1, spare: Uint8Array = y.spare, span = 0, design?: number): number =>
-  k === BOX ? boxPrice(y, design) : price(k, gradeOf(k, g), span) - ((spare[k] ?? 0) > 0 ? price(k, gradeOf(k)) : 0);
+  isFactory(k)
+    ? shellPrice(y, k)
+    : k === BOX
+      ? boxPrice(y, design)
+      : price(k, gradeOf(k, g), span) - ((spare[k] ?? 0) > 0 ? price(k, gradeOf(k)) : 0);
 
 /** What comes back for the piece on a tile taken away: what it cost at its grade and span, less the plain price of one for one the yard had to hand. */
 export function worthAt(y: Yard, t: number): number {
   const i = pieceOf(y, t);
   const k = y.kind[i] ?? NONE;
+  if (isFactory(k)) return y.factories.get(i)?.paid ?? 0;
   if (k === BOX) return boxPrice(y, boxDesignAt(y, i));
   return price(k, y.grade[i] ?? 0, y.span[i] ?? 0) - (y.free[i] === 1 ? price(k, gradeOf(k)) : 0);
 }
@@ -180,7 +187,8 @@ export function refusal(
   if (bad !== null) return bad;
   if (FIXED[k] === 1) return `There is only one ${lower(k)}`;
   const g = gradeOf(k, lay.grade);
-  const lock = locked(y.open, { build: k, grade: g }) ?? (lay.kept && !y.inside ? null : factoryWhy(y, k));
+  const lock =
+    locked(y.open, { build: k, grade: g }) ?? (lay.kept && !y.inside ? null : factoryWhy(y, k, 0, lay.interior?.walls));
   if (lock !== null) return lock;
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
@@ -243,7 +251,7 @@ export function setDown(y: Yard, k: Kind, x: number, z: number, d: Dir, coins: n
     there === NONE ? null : { item: y.item[i] ?? NONE, prog: y.prog[i] ?? 0, via: y.via[i] ?? 0, tint: y.tint[i] ?? 0 };
   if (there !== NONE && y.free[i] === 1) y.spare[there] = (y.spare[there] ?? 0) + 1;
   place(y, i, k, d, g);
-  if (isFactory(k)) installFactory(y, i, k);
+  if (isFactory(k)) makeFactory(y, i, k, -++y.factorySerial, lay.interior?.walls, cost);
   if (FRONT_INPUTS[k]) y.ins[i] = 1;
   RULES[k]?.laid(KIT, y, i, lay);
   if ((y.spare[k] ?? 0) > 0) {

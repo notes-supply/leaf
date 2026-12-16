@@ -8,7 +8,7 @@
  * beside yours touches none. A state of several yards (the home and its outposts) is counted in
  * every yard of it, each its own, as the rules tick each.
  */
-import { type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { followTraffic, keepLast, type Yard, yardAt, yardsOf } from "@sequoia-leaf/factory";
 
 import * as clocked from "./clock/counted.ts";
 import { keepLaunches } from "./fx.ts";
@@ -41,6 +41,7 @@ export function noteTick(y: Yard): void {
 /** A command was played on the copy: each count, in every yard of it, reads what it counts again as it now stands. */
 export function commanded(y: Yard): void {
   for (const o of yardsOf(y)) {
+    for (const f of o.factories.values()) followTraffic(f);
     grown.commanded(o);
     pads.commanded(o);
   }
@@ -48,6 +49,14 @@ export function commanded(y: Yard): void {
 
 /** Leaf's yard read afresh (`into`) in place of the page's copy (`from`): each count keeps what stands in both, yard by yard (by its site). */
 export function keepCounts(from: Yard, into: Yard): void {
+  for (const now of yardsOf(into)) {
+    const source = yardAt(from, now.site);
+    for (const f of now.factories.values()) {
+      const was = source?.factories.get(f.tile);
+      followTraffic(f, was);
+      if (was && was.floor.site === f.floor.site) keepLast(was.floor, f.floor);
+    }
+  }
   for (const was of yardsOf(from)) {
     const now = yardAt(into, was.site);
     if (now === null) continue;

@@ -14,9 +14,11 @@ import { clearingState, clearRefusal, isStart } from "./clearing.ts";
 import { type Steps } from "./steps.ts";
 export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
+import { FACTORY_TILES, SHELL_PRICE } from "./content/machines.ts";
 import { deckAt } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
 import { deckLand } from "./deck.ts";
+import { floorArea, makeFactory } from "./floors.ts";
 import {
   isLandId,
   type KeptLand,
@@ -180,7 +182,9 @@ function standOne(y: Yard, i: number, o: KeptPiece, ungraded: boolean, preTransp
       ? { span, grade }
       : k === BOX && o.design !== undefined
         ? { grade, design: o.design, kept: true }
-        : { grade };
+        : isFactory(k)
+          ? { grade, kept: true }
+          : { grade };
   // Only a piece kept as one the yard had to hand takes the place of one: the rest were paid for.
   const spare = y.spare[k] ?? 0;
   if (o.free !== true) y.spare[k] = 0;
@@ -352,6 +356,7 @@ export function* keptFloors(home: Yard): Steps<Rec[]> {
         at: tileFromCorner(y.land, f.tile),
         kind: y.kind[f.tile],
         site: f.floor.site,
+        ...(f.paid ? { paid: f.paid, walls: f.walls } : {}),
         ...(f.plan > 0 ? { plan: f.plan, version: f.version } : {}),
         cells: toBase64(yield* packCellSteps(f.floor)),
         ports: f.ports.map((p) => (p.count ? [Number(p.inward)].concat(Array.from(p.cargo.subarray(0, p.count))) : [])),
@@ -363,39 +368,52 @@ export function* keptFloors(home: Yard): Steps<Rec[]> {
 
 /** Missing or duplicate floors make the entire save unreadable. There is no fallback to an
  * empty shell when a layout, a kind or a travelling item is unknown. */
-export function* floorsOnto(home: Yard, raw: Rec, studied: Goal | undefined): Steps<boolean> {
+export function* floorsOnto(home: Yard, raw: Rec, studied: Goal | undefined, purchased: boolean): Steps<boolean> {
   if (raw.factorySerial === undefined) return !home.factorySerial && raw.floors === undefined;
   const serial = whole(raw.factorySerial, SITE_MOST);
   if (!serial || !Array.isArray(raw.floors) || raw.floors.length !== home.factorySerial) return false;
   const sites = new Set<number>();
-  let index = 0;
+  let index = 0,
+    area = 0;
   for (const y of [home, ...home.outposts]) {
-    for (const f of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
+    for (const shell of Array.from(y.factories.values()).toSorted((a, b) => a.tile - b.tile)) {
       yield;
       const o: unknown = raw.floors[index++];
+      const kind = y.kind[shell.tile];
       if (
         !isRec(o) ||
         o.yard !== y.site ||
-        o.at !== tileFromCorner(y.land, f.tile) ||
-        o.kind !== y.kind[f.tile] ||
+        o.at !== tileFromCorner(y.land, shell.tile) ||
+        kind === undefined ||
+        o.kind !== kind ||
         typeof o.site !== "number" ||
         !whole(-o.site, serial) ||
         sites.has(o.site) ||
         typeof o.cells !== "string" ||
         !Array.isArray(o.ports) ||
-        o.ports.length !== f.ports.length
+        o.ports.length !== shell.ports.length
       )
         return false;
       sites.add(o.site);
+      const paid = o.paid === undefined ? 0 : whole(o.paid, SHELL_PRICE.limit);
+      if (paid === null || (paid ? !purchased || typeof o.walls !== "boolean" : o.walls !== undefined)) return false;
+      const walls = o.walls === true;
+      area += floorArea(kind, walls);
+      if (area > FACTORY_TILES) return false;
+      // These tile numbers, and even the wall locations, belong to the saved floor.
+      const f = walls ? shell : makeFactory(y, shell.tile, kind, o.site, walls, paid);
+      if (walls) {
+        Object.assign(f.floor, { site: o.site });
+        Object.assign(f, { paid });
+      }
       if (o.plan !== undefined) {
         const plan = home.factoryPlans.find((b) => b.id === o.plan && b.kind === o.kind);
-        if (!plan) return false;
+        if (!plan || plan.walls !== walls) return false;
         const version = whole(o.version, plan.version);
         if (!version) return false;
         f.plan = plan.id;
         f.version = version;
       }
-      Object.assign(f.floor, { site: o.site });
       const bytes = fromBase64(o.cells);
       const pieces = bytes && unpackCells(bytes, f.floor.kind.length);
       if (!Array.isArray(pieces) || pieces.some((p) => !isKind(p.kind) || isFactory(p.kind) || p.kind === BOX))

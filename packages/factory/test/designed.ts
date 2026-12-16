@@ -96,7 +96,7 @@ export function gearMill(y: F.Yard): F.Factory {
   const f = F.roomAtTile(y, F.at(y, 38, 15));
   if (!f) throw new Error("Missing floor");
   const { floor } = f;
-  for (let x = 1; x <= 16; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
+  for (let x = 1; x < floor.land.w - 1; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
   for (let z = 1; z < 7; z++) put(floor, "belt", 9, z, 1);
   put(floor, "bench", 9, 7, 0);
   tell(floor, 9, 7, "gear");

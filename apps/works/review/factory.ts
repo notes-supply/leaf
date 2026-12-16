@@ -73,7 +73,7 @@ const xz = (t: number): readonly [number, number] => [t % S.world.land.w, Math.f
 
 Object.assign(window, {
   factory: {
-    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return", touch: boolean) {
+    async mill(which: "floor" | "shell" | "wall" | "revisions" | "return" | "rates", touch: boolean) {
       closeCard();
       setTool(null);
       if (S.world.inside) await leaveMill();
@@ -81,6 +81,7 @@ Object.assign(window, {
       let mill = F.roomAtTile(y, F.at(y, 38, 15));
       if (!mill) {
         mill = gearMill(y);
+        F.followTraffic(mill);
         put(y, "factory2", 34, 18, 0);
         put(y, "factory3", 30, 17, 1);
         y.rev++;
@@ -104,7 +105,7 @@ Object.assign(window, {
           const r = F.holderOf(y, t);
           for (let n = 0; n < 200; n++)
             F.put(y.holders, r, F.item(p.lane === 0 ? "ingot" : p.lane === 1 ? "brick" : "gear"));
-          for (let x = 1; x <= 32; x++) put(big.floor, "belt", x, lane, 0);
+          for (let x = 1; x < big.floor.land.w - 1; x++) put(big.floor, "belt", x, lane, 0);
         }
         put(y, "pylon", 34, 14, 0);
         y.rev++;
@@ -128,6 +129,15 @@ Object.assign(window, {
           y.rev++;
         }
         await enterMill(F.factoryId(mill), -1);
+        if (which === "rates") {
+          settle();
+          document.querySelector<HTMLButtonElement>(".mill-bar button:nth-last-child(2)")?.click();
+          const field = document.querySelector<HTMLInputElement>('#code input[aria-label="Target per hour"]');
+          if (!field) throw Error("No hourly target");
+          field.value = "5000";
+          field.dispatchEvent(new Event("input"));
+          document.querySelector("details.mill-copies")?.setAttribute("open", "");
+        }
         if (which === "return") {
           settle();
           await leaveMill();

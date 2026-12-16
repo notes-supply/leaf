@@ -317,7 +317,9 @@ export const ARM_ENDS = 45;
 /** Older readers must not forget a pickup or a match already used, or give each choice its own limit. */
 export const TOWN_HELP = 46;
 /** Each placed Factory owns a real floor and ordered cargo at each opening. */
-export const FACTORY_FLOORS = 47;
+const SOCKET_FLOORS = 47;
+/** Purchased shells keep their price. An older reader would also shift every row of a wall-powered floor. */
+export const FACTORY_FLOORS = 48;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -340,6 +342,7 @@ const inThousandths = (v: unknown): boolean =>
   v === ARM_PICKUP ||
   v === ARM_ENDS ||
   v === TOWN_HELP ||
+  v === SOCKET_FLOORS ||
   v === FACTORY_FLOORS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
@@ -462,20 +465,28 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
                         : clocked
                           ? CLOCKED
                           : versionFor(y, rec, pieces ?? []);
-  if (y.factorySerial > 0)
+  if (y.factorySerial > 0) {
+    const floors = yield* keptFloors(y);
+    const purchased =
+      floors.some((f) => f.paid) ||
+      y.factoryPlans.some((p) => p.walls) ||
+      y.history.some((e) => e.paidFactory) ||
+      y.redo.some((e) => e.paidFactory);
     return JSON.stringify({
-      v: FACTORY_FLOORS,
+      v: purchased ? FACTORY_FLOORS : SOCKET_FLOORS,
       ...rec,
       factorySerial: y.factorySerial,
-      floors: yield* keptFloors(y),
-      factoryPlans: y.factoryPlans.map(({ id, name, kind, version, print }) => ({
+      floors,
+      factoryPlans: y.factoryPlans.map(({ id, name, kind, version, print, walls }) => ({
         id,
+        ...(walls ? { walls } : {}),
         kind,
         version,
         ...(keep.names === false ? {} : { name }),
         print: keptPrint(print),
       })),
     });
+  }
   if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
@@ -726,6 +737,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
   FACTORY_FLOORS,
+  SOCKET_FLOORS,
   TOWN_HELP,
   ARM_ENDS,
   ARM_PICKUP,
@@ -1036,7 +1048,7 @@ function* vouchSteps(
     const serial = whole(raw.factorySerial, 0xffffffff);
     if (
       !serial ||
-      raw.v !== FACTORY_FLOORS ||
+      (raw.v !== FACTORY_FLOORS && raw.v !== SOCKET_FLOORS) ||
       !Array.isArray(raw.factoryPlans) ||
       raw.factoryPlans.length > DESIGNS_MOST
     )
@@ -1057,10 +1069,18 @@ function* vouchSteps(
         return null;
       const print = blueprint(keptBlueprint(p.print), false, false, [0, 0]);
       if (!print?.whole || print.boxes || print.site !== undefined) return null;
-      y.factoryPlans.push({ id, kind, version, name: typeof p.name === "string" ? cleanName(p.name) : "", print });
+      if (p.walls !== undefined && (raw.v !== FACTORY_FLOORS || p.walls !== true)) return null;
+      y.factoryPlans.push({
+        id,
+        kind,
+        walls: p.walls === true,
+        version,
+        name: typeof p.name === "string" ? cleanName(p.name) : "",
+        print,
+      });
     }
   }
-  if (!(yield* floorsOnto(y, raw, studied))) return null;
+  if (!(yield* floorsOnto(y, raw, studied, raw.v === FACTORY_FLOORS))) return null;
   yield;
   return yield* finished(y, raw, tick);
 }
@@ -1097,7 +1117,14 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.
   yield;
   y.history = yield* historyOf(raw.history, raw.stamp, y);
-  if (raw.v === REDO || raw.v === ARM_PICKUP || raw.v === ARM_ENDS || raw.v === TOWN_HELP || raw.v === FACTORY_FLOORS)
+  if (
+    raw.v === REDO ||
+    raw.v === ARM_PICKUP ||
+    raw.v === ARM_ENDS ||
+    raw.v === TOWN_HELP ||
+    raw.v === SOCKET_FLOORS ||
+    raw.v === FACTORY_FLOORS
+  )
     y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];
   return y;

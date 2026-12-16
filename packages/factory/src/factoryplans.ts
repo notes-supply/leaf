@@ -6,7 +6,7 @@ import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { done, priced } from "./did.ts";
 import { listOf, whole } from "./fields.ts";
-import { makeFactory } from "./floors.ts";
+import { makeFactory, shellPrice } from "./floors.ts";
 import { yardAt, yardsOf } from "./outposts.ts";
 import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
@@ -29,6 +29,7 @@ export function floorPlan(f: Factory, name: string, revision: boolean): FactoryP
   if (!pieces.length || !isKind(kind) || !isFactory(kind)) return null;
   const current = revision ? savedFactory(f.yard, f.plan) : undefined;
   return {
+    walls: f.walls,
     id: current?.id ?? f.yard.factorySerial + 1,
     version: (current?.version ?? 0) + 1,
     kind,
@@ -64,6 +65,7 @@ export function factoryQuote(y: Yard, plan: FactoryPlan, targets: readonly Facto
   const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
   for (const f of targets) {
     if (f.yard.kind[f.tile] !== plan.kind) return { why: "Choose a layout for this size of Factory" };
+    if (f.walls !== plan.walls) return { why: "Choose a layout with the same floor dimensions" };
     const changes = yardPlan(f.floor, plan.print, pieces, spare);
     const why = changes.why.find((v) => v !== null);
     if (why) return { why };
@@ -95,7 +97,7 @@ function apply(swaps: readonly Swap[], plan: FactoryPlan): void {
 /** A dry quote for a new copy. No serial, goods or spare pieces change hands. */
 export function factoryPrice(y: Yard, plan: FactoryPlan): number {
   if (y.inside) return 0;
-  return priceOf(y, piecesOf(plan.print.pieces, plan.print.clocks), true);
+  return shellPrice(y, plan.kind) + priceOf(y, piecesOf(plan.print.pieces, plan.print.clocks), true);
 }
 
 export function buildFactory(
@@ -113,12 +115,12 @@ export function buildFactory(
   if (!plan || plan.kind !== kind || (version !== undefined && plan.version !== version))
     return { ok: false, why: "Choose the current layout for this Factory" };
   if (y.inside) return { ok: false, why: "A Factory cannot go inside another Factory" };
-  const trial = makeFactory(y, 0, kind, 0);
+  const trial = makeFactory(y, 0, kind, 0, plan.walls);
   const changes = yardPlan(trial.floor, plan.print);
   const why = changes.why.find((v) => v !== null);
   if (why) return { ok: false, why };
   if (coins < changes.price) return { ok: false, why: "Not enough Coins for the machines inside" };
-  const shell = build(y, kind, x, z, dir, coins - changes.price);
+  const shell = build(y, kind, x, z, dir, coins - changes.price, { interior: plan });
   if (!shell.ok) return shell;
   const f = y.factories.get(at(y, x, z));
   if (!f) throw new Error("Missing floor for a new Factory");

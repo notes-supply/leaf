@@ -269,7 +269,7 @@ function buildAim(kind: Kind, x: number, y: number): Aim {
   const price = plan ? factoryPrice(w, plan) : priceAt(w, kind, x, y, grade);
   const why =
     reachOf(buildAct(kind, x, y)) ??
-    refusal(w, kind, x, y, coins(), S.dir, lay) ??
+    refusal(w, kind, x, y, coins(), S.dir, plan ? { ...lay, interior: plan } : lay) ??
     (plan && coins() < price ? "Not enough Coins for the machines inside" : null);
   return {
     ...aimed(x, y, why, price, far),

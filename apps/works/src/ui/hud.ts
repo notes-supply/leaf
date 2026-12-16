@@ -32,6 +32,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { TILE } from "../art/belts.ts";
+import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
@@ -557,12 +558,12 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
 
 let parts: (() => void)[] = [];
 
-export function initHud(gear: HTMLElement): void {
+export function initHud(gear: HTMLElement, art: Art): void {
   parts = S.visiting
     ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
     : [
         powerPlaque(),
-        millBar(),
+        millBar(art),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(gear),

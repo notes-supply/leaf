@@ -19,7 +19,9 @@ export const pylon = kind({
       line:
         state === "giving"
           ? `Powers the tiles up to ${Math.floor((REACH.pylon * y.open.reach) / 10_000)} tiles from it.`
-          : "Not connected. It must be within reach of the depot or of a connected pylon.",
+          : y.inside?.walls
+            ? "Connect to a wall rail or a powered pylon."
+            : "Not connected. It must be within reach of the depot or of a connected pylon.",
     }),
   },
 });

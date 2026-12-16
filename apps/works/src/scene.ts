@@ -1144,7 +1144,7 @@ function marksLayer(f: Frame): void {
   }
   if (!w.inside) pinMark(g, w, cx, cy, dx - 24, dfoot - 48);
   for (const i of hoverTiles(w)) {
-    if (FIXED[w.kind[i] ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
+    if (!w.inside && FIXED[w.kind[i] ?? NONE] === 1) corners(g, dx - 24, dfoot - 48, 48, 48, GOLD[2], true);
     else corners(g, (i % land.w) * TILE - cx, Math.floor(i / land.w) * TILE - cy, TILE, TILE, GOLD[2], true);
   }
   if (S.picked !== null && w.kind[S.picked] === LEAPFROG && tool === null) {

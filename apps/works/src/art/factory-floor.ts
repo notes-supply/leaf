@@ -2,7 +2,7 @@
  * walkways and down in the service trenches is painted once, at art scale. */
 import { CREAM, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 
 import type { Hall } from "../era.ts";
 import { backdrop, SIDE } from "../interiors/floor.ts";
@@ -10,26 +10,30 @@ import { TILE } from "./belts.ts";
 import { gantry } from "./gantry.ts";
 import { gear } from "./machines.ts";
 import { skyline } from "./skyline.ts";
-import { beacon, hazard, plate, steel, trim } from "./steel.ts";
+import { beacon, copper, hazard, plate, steel, trim } from "./steel.ts";
 
 function deck(g: Ctx, w: number, h: number, hall: Hall, r: () => number, live: boolean) {
   const { plate: colour, stripe, rim, lamp } = trim[hall];
   R(g, 0, 0, w, h, rim);
-  for (let y = 16; y < h - 16; y += 32)
-    for (let x = 16; x < w - 16; x += 32) {
-      const high = Math.min(h - y - 16, 32);
-      R(g, x, y, 31, high - 1, colour);
-      R(g, x, y, 31, high - 1, r() > 0.52 ? "#090e2021" : "#bbbbe217");
-      R(g, x, y, 30, 1, "#e0e6f02e");
+  // Cut the odd panel in the middle so the seams mirror across both axes.
+  const panel = (x: number, span: number) =>
+    live && x === span / 2 - 24 ? 48 : live && x === span / 2 - 8 ? 16 : Math.min(span - x - 16, 32);
+  for (let y = 16; y < h - 16; y += panel(y, h))
+    for (let x = 16; x < w - 16; x += panel(x, w)) {
+      const high = panel(y, h),
+        wide = panel(x, w);
+      R(g, x, y, wide - 1, high - 1, colour);
+      R(g, x, y, wide - 1, high - 1, r() > 0.52 ? "#090e2021" : "#bbbbe217");
+      R(g, x, y, wide - 2, 1, "#e0e6f02e");
       R(g, x, y, 1, high - 2, "#acb8d122");
-      R(g, x, y + high - 2, 31, 1, "#1c102940");
-      for (const a of [2, 27])
+      R(g, x, y + high - 2, wide - 1, 1, "#1c102940");
+      for (const a of [2, wide - 5])
         for (const b of [2, high - 5]) {
           R(g, x + a, y + b, 2, 2, "#1b142958");
           R(g, x + a, y + b, 1, 1, "#d1e1ea42");
         }
       for (let i = 0; i < 5; i++) {
-        const u = x + Math.floor(r() * 20),
+        const u = x + Math.floor(r() * (wide - 12)),
           v = y + Math.floor(r() * (high - 6)) + 3;
         R(g, u, v, Math.floor(r() * 9) + 1, 1, i % 2 ? "#1b14292b" : "#d4acc117");
       }
@@ -107,12 +111,58 @@ function trench(g: Ctx, h: number, hall: Hall) {
   }
 }
 
-export function factoryFloor(w: number, h: number, hall: Hall, seed: number, live = false) {
+/** Copper rails tuck under the belt mouths. The lamps, bolt plates and cable
+ * anchor points are all in the wall, leaving every tile of the deck usable. */
+function rails(g: Ctx, w: number, h: number, hall: Hall) {
+  const { c, g: on } = makeCanvas(w, h);
+  for (const y of [8, h - 8]) {
+    R(g, 8, y - 3, w - 16, 7, INK);
+    R(g, 8, y - 2, w - 16, 4, copper[2]);
+    R(g, 8, y - 2, w - 16, 1, copper[4]);
+    R(on, 8, y, w - 16, 1, copper[5]);
+    for (let x = 24; x < w - 8; x += 32) plate(g, x - 2, y - 4, 5, 9);
+  }
+  for (const x of [8, w - 8]) {
+    R(g, x - 3, 8, 7, h - 16, INK);
+    R(g, x - 2, 8, 4, h - 16, copper[2]);
+    R(g, x - 2, 8, 1, h - 16, copper[4]);
+    R(on, x, 8, 1, h - 16, copper[5]);
+    for (let y = 24; y < h - 8; y += 32) plate(g, x - 4, y - 2, 9, 5);
+    for (const y of [8, h - 8]) {
+      plate(g, x - 8, y - 8, 16, 16, copper);
+      R(g, x - 5, y - 5, 10, 11, steel[0]);
+      for (const [dy, dx, len] of [
+        [-4, -1, 4],
+        [-3, -1, 3],
+        [-2, -2, 3],
+        [-1, -3, 6],
+        [0, -3, 6],
+        [1, 0, 2],
+        [2, -1, 2],
+        [3, -2, 2],
+      ] as const) {
+        R(g, x + dx, y + dy, len, 1, steel[3]);
+        R(on, x + dx, y + dy, len, 1, trim[hall].lamp);
+      }
+    }
+  }
+  // Alignment marks, worn into the paint, not a piece on the centre tile.
+  for (const sx of [-1, 1])
+    for (const sy of [-1, 1]) {
+      const x = w / 2 + sx * 7,
+        y = h / 2 + sy * 7;
+      R(g, x, y, -sx * 4, 1, CREAM + "78");
+      R(g, x, y, 1, -sy * 4, CREAM + "78");
+    }
+  return c;
+}
+
+export function factoryFloor(w: number, h: number, hall: Hall, seed: number, live: false | "socket" | "walls" = false) {
   const { c, g } = backdrop(w, h);
   const width = w * TILE,
     height = h * TILE,
     mid = width / 2;
-  deck(g, width, height, hall, rng(seed), live);
+  deck(g, width, height, hall, rng(seed), !!live);
   skyline(g, width, hall, seed);
   const { overhead, sunlight, lights } = gantry(g, width, hall);
   for (const s of [-1, 1]) {
@@ -122,8 +172,9 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number, liv
     trench(g, height, hall);
     g.restore();
   }
-  for (let x = 0; x < width; x += 32) plate(g, x, height, 32, 10);
-  if (live) {
+  for (let x = 0; x < width; x += 32) plate(g, x, height, Math.min(32, width - x), 10);
+  const power = live === "walls" ? rails(g, width, height, hall) : null;
+  if (live === "socket") {
     const x = (w >> 1) * TILE + 8,
       y = (h >> 1) * TILE + 8;
     R(g, x - 6, y - 6, 12, 12, steel[1]);
@@ -132,7 +183,9 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number, liv
       R(g, x - Math.floor(i / 2), y - 4 + i, 3, 1, CREAM);
       R(g, x - Math.floor(i / 2), y + i, 2, 1, trim[hall].stripe);
     }
-    for (let i = 0; i < width; i += 32) hazard(g, i + 8, height + 2, 2, trim[hall].stripe);
+  }
+  if (live) {
+    for (let i = (width % 32) / 2; i + 32 <= width; i += 32) hazard(g, i + 8, height + 2, 2, trim[hall].stripe);
   } else {
     // A lit lift leading back to the yard.
     R(g, mid - 20, height - 6, 40, 33, INK);
@@ -144,5 +197,5 @@ export function factoryFloor(w: number, h: number, hall: Hall, seed: number, liv
     hazard(g, mid - 16, height + 20, 4);
     for (let i = 0; i < 6; i++) R(g, mid - 6 + i, height - 28 + i, 12 - i * 2, 1, CREAM);
   }
-  return { floor: c, overhead, sunlight, lights };
+  return { floor: c, overhead, sunlight, lights, power };
 }

@@ -5,8 +5,11 @@ import {
   DY,
   type Factory,
   factoryId,
+  factoryRates,
   HATCH,
+  type HourlyRate,
   isItem,
+  MINUTE,
   nextOf,
   NONE,
   type Opening,
@@ -17,15 +20,18 @@ import {
   takes,
   type Yard,
 } from "@sequoia-leaf/factory";
+import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
+import { num, powerText } from "@sequoia-leaf/kit/say.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { mill, mouth } from "../art/factory.ts";
 import { laneLabel, roller } from "../art/fittings.ts";
 import { CLAY, IRON, STEEL, TEAL } from "../art/pal.ts";
 import { waysOutOf } from "../big.ts";
+import { itemRef } from "../ui/refs.ts";
 import type { KindPage } from "./kind.ts";
 
 export function flowAt(f: Factory, p: Opening): "in" | "out" | null {
@@ -43,7 +49,7 @@ function laneOf(f: Factory, p: Opening): number {
   const reversed = d === 2 || (d === 1 && !(p.side & 1)) || (d === 3 && !!(p.side & 1));
   return reversed ? f.ports.length / 4 - 1 - p.lane : p.lane;
 }
-function lanesOf(f: Factory) {
+export function lanesOf(f: Factory) {
   const y = f.yard;
   const ways = outsOf(y, f.tile);
   return f.ports.map((p, j) => {
@@ -58,6 +64,23 @@ function lanesOf(f: Factory) {
       jam: !p.inward && p.count === p.cargo.length,
     };
   });
+}
+
+/** A pinned card is read every frame. Recount a floor only on edits or when
+ * the next complete second reaches the meter. */
+function reading(f: Factory) {
+  const { draw, gives, seconds, input, output } = factoryRates(f);
+  return { draw, gives, live: seconds > 0, input, output };
+}
+const readings = new WeakMap<Factory, { rev: number; second: number; at: ReturnType<typeof reading> }>();
+function readMill(f: Factory) {
+  const second = Math.floor(((f.yard.tick - (f.meter?.from ?? 0)) * 60) / MINUTE);
+  const rev = f.yard.rev;
+  const was = readings.get(f);
+  if (was && was.rev === rev && was.second === second) return was.at;
+  const at = reading(f);
+  readings.set(f, { rev, second, at });
+  return at;
 }
 
 export function millPrint(w: Yard, i: number, hover: { x: number; y: number } | null) {
@@ -78,8 +101,9 @@ export function millPrint(w: Yard, i: number, hover: { x: number; y: number } | 
     if (f.floor.kind[n] !== NONE && f.floor.kind[n] !== HATCH) pieces.push(n);
   return {
     id: factoryId(f),
+    rates: readMill(f),
     name: plan?.name ?? "",
-    hasPlans: w.factoryPlans.some((p) => p.kind === kind),
+    hasPlans: w.factoryPlans.some((p) => p.kind === kind && p.walls === f.walls),
     version: f.version,
     lanes,
     pick,
@@ -105,16 +129,17 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
     R(g, 12 + (36 * a) / size, 14, 1, 36, IRON[1]);
     R(g, 12, 14 + (36 * a) / size, 36, 1, IRON[1]);
   }
-  const scale = 48 / (m.h - 2);
+  const sx = 64 / (m.w - 2),
+    sy = 48 / (m.h - 2);
   R(g, 74, 6, 68, 52, INK);
   R(g, 76, 8, 64, 48, IRON[2]);
   for (const i of m.pieces) {
     R(
       g,
-      76 + Math.floor(((i % m.w) - 1) * scale),
-      8 + Math.floor((Math.floor(i / m.w) - 1) * scale),
-      Math.floor(scale),
-      Math.floor(scale),
+      76 + Math.floor(((i % m.w) - 1) * sx),
+      8 + Math.floor((Math.floor(i / m.w) - 1) * sy),
+      Math.floor(sx),
+      Math.floor(sy),
       STEEL[2],
     );
   }
@@ -122,8 +147,8 @@ function locator(m: MillPrint, follow?: (port: number) => void) {
   const ends = m.lanes.map((l) => {
     const x = 30 + (DX[l.side] ?? 0) * 20 + (l.side & 1 ? ((l.lane + 0.5) * 36) / size - 18 : 0);
     const y = 32 + (DY[l.side] ?? 0) * 20 + (l.side & 1 ? 0 : ((l.lane + 0.5) * 36) / size - 18);
-    const tx = 76 + Math.floor((l.x - 0.5) * scale);
-    const ty = 8 + Math.floor((l.y - 0.5) * scale);
+    const tx = 76 + Math.floor((l.x - 0.5) * sx);
+    const ty = 8 + Math.floor((l.y - 0.5) * sy);
     return [
       [x, y],
       [tx, ty],
@@ -219,6 +244,17 @@ function millBadge(side: number) {
   return c;
 }
 
+function rateRows({ live, input, output }: MillPrint["rates"]): Row[] {
+  const row = (label: string, lines: HourlyRate[]) => ({
+    label: label + " /h",
+    things: lines.map((r) => ({ ref: itemRef(r.item), note: live ? num(r.actual) : num(r.plan) })),
+  });
+  return [
+    ...(input.length ? [row(live ? "In" : "Needs", input)] : []),
+    ...(output.length ? [row(live ? "Out" : "Makes", output)] : []),
+  ];
+}
+
 function shell(side: number, dock: number): KindPage {
   return {
     picture: () => millBadge(side),
@@ -253,11 +289,20 @@ function shell(side: number, dock: number): KindPage {
     },
     lamps: (_y, _i, x, foot, at, out) => out.push({ x, y: foot - 6, r: 18, power: at.bright * 0.5, reach: false }),
     standing: {
+      stats: ({ mill }) =>
+        mill
+          ? [
+              { label: "Draws", value: powerText(mill.rates.draw) },
+              ...(mill.rates.gives ? [{ label: "Gives", value: powerText(mill.rates.gives) }] : []),
+            ]
+          : [],
+      rows: ({ mill }) => (mill ? rateRows(mill.rates) : []),
       actions: (_art, p, h) => {
         const m = p.mill;
         return m
           ? [
               { label: "Step inside", on: () => h.mill.inside(m.id, m.pick) },
+              { label: "Rates", look: "wood sm", on: () => h.mill.rates(m.id) },
               ...(m.hasPlans ? [{ label: "Replace layout", look: "wood sm", on: () => h.mill.replace(m.id) }] : []),
             ]
           : [];
@@ -304,7 +349,13 @@ export const hatch: KindPage = {
     return null;
   },
   standing: {
-    actions: (_art, p, h) => (p.mill ? [{ label: "See outside", on: () => h.mill.outside(p.mill?.pick) }] : []),
+    actions: (_art, { mill }, h) =>
+      mill
+        ? [
+            { label: "See outside", on: () => h.mill.outside(mill.pick) },
+            { label: "Rates", look: "wood sm", on: () => h.mill.rates(mill.id) },
+          ]
+        : [],
     blocks: (p, h) => (p.mill ? [locator(p.mill, h && !p.visiting ? h.mill.outside : undefined)] : []),
   },
   map: [GOLD[1], IRON[0]],

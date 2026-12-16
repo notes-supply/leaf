@@ -10,24 +10,28 @@ import {
   factoryQuote,
   factorySize,
   floorPlan,
+  floorSize,
   isFactory,
   KIND_INFO,
   NONE,
   piecesOf,
   PRINT_NAMES,
   savedFactory,
+  shellPrice,
   yardAt,
 } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import type { Art } from "../art/index.ts";
 import { yardSfx } from "../sound.ts";
 import { builds, S, toolHooks } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
 import { openToolBox } from "./code.ts";
+import { showFactoryRates } from "./factory-rates.ts";
 import { feed } from "./notes.ts";
 import { $, button, when, yardIcon } from "./parts.ts";
 import { thumb } from "./thumb.ts";
@@ -52,7 +56,7 @@ export function millName(): string | null {
 
 /** Keep the two sides of the line one press apart while building in the yard.
  * The shortcut belongs to this visit and goes away with the shell or the yard. */
-export function millBar(): () => void {
+export function millBar(art: Art): () => void {
   let last = 0;
   const words = el("span");
   const back = button("wood sm", [icon("back"), words], () => {
@@ -72,7 +76,9 @@ export function millBar(): () => void {
     () => where,
   );
   tip(save, "Save layout", () => "Use your line in another Factory.");
-  const bar = el("div", "mill-bar", {}, back, here, save);
+  const rates = button("wood sm", ["Rates"], () => showFactoryRates(art, last));
+  tip(rates, "Factory rates", () => "See power, hourly deliveries and the cost of more copies.");
+  const bar = el("div", "mill-bar", {}, back, here, rates, save);
   $("bar").prepend(bar);
   return when(
     () => S.site + "/" + (last ? S.home.rev : 0),
@@ -249,7 +255,7 @@ export function showLayouts(id?: number): void {
   if (k === undefined || !isFactory(k)) return;
   const size = factorySize(k);
   if (!size) return;
-  const plans = y.factoryPlans.filter((p) => p.kind === k);
+  const plans = y.factoryPlans.filter((p) => p.kind === k && (!f || p.walls === f.walls));
   openToolBox(f ? "Replace layout" : "Saved layouts", (_life, close) => {
     const cancel = button("wood sm", ["Close"], close);
     if (!plans.length)
@@ -318,18 +324,23 @@ export function showLayouts(id?: number): void {
       price = quote.price ?? 0;
       const why = quote.why ?? (price > coins() ? "Not enough Coins for these machines." : "");
       use.disabled = !!why;
-      bill.textContent =
-        spent(price) + (f ? " · Keeps the shell and belts outside. Clears Undo." : " · Each copy runs on its own.");
+      const shell = shellPrice(y, plan.kind);
+      bill.textContent = f
+        ? spent(price) + " · Keeps the shell and belts outside. Clears Undo."
+        : spent(price) + " · " + spent(shell) + " for the shell + " + spent(price - shell) + " inside.";
       refusal.textContent = why;
     }
     for (const plan of plans) {
       const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
+      const room = floorSize(k, plan.walls);
       const row = button(
         "wood sm",
         [
           thumb(pieces),
           el("span", "", { text: plan.name }),
-          el("span", "k-s k-dim", { text: pieces.length + " pieces · v" + plan.version }),
+          el("span", "k-s k-dim", {
+            text: (room ? room.w + "×" + room.h + " · " : "") + pieces.length + " pieces · v" + plan.version,
+          }),
         ],
         () => choose(plan),
       );

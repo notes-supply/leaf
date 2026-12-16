@@ -452,6 +452,7 @@ export interface Hands extends LandHands {
     inside: (id: number, port: number) => void;
     outside: (port?: number) => void;
     replace: (id: number) => void;
+    rates: (id: number) => void;
   };
   readonly design: Pick<DesignHands, "inside" | "place" | "forget">;
 }

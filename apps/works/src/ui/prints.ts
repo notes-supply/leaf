@@ -488,11 +488,12 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     card: "standing",
     x,
     y,
-    // A Factory costs what its design's pieces cost, not its kind's nothing.
+    // A placed shell shows its own receipt. Only the tool quotes the next shell.
     machine: {
       ...machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
       facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
+      ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
     },
     line: worth
       ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`

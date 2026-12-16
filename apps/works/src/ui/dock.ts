@@ -22,6 +22,7 @@ import {
   FACTORY_SIZES,
   factoryPrice,
   factorySize,
+  floorSize,
   GATHERING,
   highest,
   isFactory,
@@ -41,7 +42,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, shortCoins, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
@@ -127,7 +128,7 @@ let message: { text: string; bad: boolean } | null = null;
 let messageUntil = 0;
 
 /** A price in a slot, which has room for five digits: from six, in thousands ("600k"). Its card says it in full. */
-const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : `${Math.round(cost / 1000)}k`);
+const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : shortCoins(cost));
 
 /** The slot and the card share one count until a command changes the yard. */
 const stopCounts = new WeakMap<Yard, { rev: number; stand: number }>();
@@ -354,11 +355,12 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
   const built = f ? builtLine(tool, name) : null;
   if (built !== null) return built;
   if (page?.says) return page.says(holding(f, flipped));
-  const mill = factorySize(tool);
-  if (mill)
-    return (
-      name + " · " + mill.w + "×" + mill.h + " inside. " + (f ? fingerLine(false, "") : "Place it, then step inside.")
-    );
+  const plan = S.factoryPlan?.kind === tool ? S.factoryPlan : null;
+  const mill = floorSize(tool, plan?.walls);
+  if (mill) {
+    const cost = plan ? factoryPrice(S.world, plan) : costOf(S.world, tool);
+    return name + " · " + mill.w + "×" + mill.h + " inside · " + price(cost) + (f ? ". " + fingerLine(false, "") : "");
+  }
   const seam = seamLine(tool);
   if (f) return `${seam}${fingerLine(false, name)}`;
   return seam === "" ? `${name}: click to place it.${turns(flipped)}` : `${seam}Click to place it.${turns(flipped)}`;
@@ -745,7 +747,10 @@ export function initDock(art: Art, life: Scope): void {
   dockKey = when(
     () =>
       `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.factoryPlan?.id}|${S.nudge?.tool}|${openTools()
-        .map((k) => `${gradeInHand(k)}:${costOf(S.world, k, gradeInHand(k))}`)
+        .map(
+          (k) =>
+            `${gradeInHand(k)}:${costOf(S.world, k === FACTORY1 && builds(S.tool) && isFactory(S.tool) ? S.tool : k, gradeInHand(k))}`,
+        )
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {
       buildDock(art);
