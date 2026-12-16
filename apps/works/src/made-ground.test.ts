@@ -1,7 +1,32 @@
 import { expect, test } from "bun:test";
 
+import { LAND, type Plot } from "@sequoia-leaf/factory";
+import { must } from "@sequoia-leaf/kit/util.ts";
+
 import type { Box } from "./ground-source.ts";
-import { floorRects, nextAhead, partsIn, readBy } from "./made-ground.ts";
+import { floorRects, handsNow, nextAhead, partsIn, readBy } from "./made-ground.ts";
+
+test("the floor follows a clearing and puts back a refused plot", () => {
+  const first = must(LAND.plots[0]).plot;
+  const second = must(LAND.plots[1]).plot;
+  const both = { yard: { land: LAND }, signs: [], owned: LAND.plots.map((_, i) => i < 2) };
+  const one = { ...both, owned: LAND.plots.map((_, i) => i === 0) };
+  const clearing = new Map<Plot, boolean>();
+  const full = handsNow(both, clearing);
+  expect(full.cleared(0)).toBe(true);
+  clearing.set(first, true);
+  clearing.set(second, true);
+  expect(handsNow(both, clearing).clearing).toEqual([0, 1]);
+  const left = handsNow(one, clearing);
+  expect(left.clearing).toEqual([0]);
+  expect(left.whose).not.toBe(full.whose);
+  expect(clearing.has(second)).toBe(false);
+  expect(left.cleared(0)).toBe(false);
+  clearing.clear();
+  expect(handsNow(one, clearing).cleared(0)).toBe(true);
+  expect(handsNow(one, clearing).cleared(1)).toBe(false);
+  expect(handsNow(both, clearing).whose).toBe(full.whose);
+});
 
 const f = Math.fround;
 /** The art pixel the floor's shaders give a frame's pixel `i` along one side (`ART_HERE`), in the card's 32-bit floats. */
