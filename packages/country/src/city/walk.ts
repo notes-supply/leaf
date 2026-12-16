@@ -101,6 +101,12 @@ export class Streets {
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
     for (const a of land.stands) {
+      // A walker can pass under a crown or through low ferns.
+      if (a.kind === "grove") {
+        this.#stands.add(Math.floor(a.x + a.w / 2) + Math.floor(a.y + a.h - 0.25) * 65536);
+        continue;
+      }
+      if (a.kind === "stock" && a.look >= 6) continue;
       // The public square lays stalls between tiles. Use their painted feet, including the offset.
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);

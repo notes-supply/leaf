@@ -38,37 +38,83 @@ export interface Frontage {
   readonly built: Stand[];
 }
 
-/** Two of the north houses become a single workshop facing the delivery road.
- * Keep a cottage on
- * each side of the road. Their neighbours give way to supplies and thickets.
- */
-export function frontage(t: Town, stop: Stop, stands: readonly Stand[]): Frontage {
+/** The old market and its ring road sit on a clearing. Keep one house either side of the
+ * road, gather supplies by the workshop and let the woods come back into the unused yards. */
+export function frontage(
+  t: Town,
+  stop: Stop,
+  stands: readonly Stand[],
+  traffic: readonly { x: number; y: number }[],
+): Frontage {
   const q = t.square;
   const old = stands.filter(
-    (s) => s.kind === "house" && s.x >= q.x - 4 && s.x <= q.x + 21 && s.y >= q.y - 3 && s.y <= q.y + 15,
+    (s) =>
+      (s.kind === "house" || s.kind === "lamp" || s.kind === "crates") &&
+      s.x >= q.x - 5 &&
+      s.x <= q.x + 23 &&
+      s.y >= q.y - 3 &&
+      s.y <= q.y + 16,
   );
   const work = workplace(t, stop);
   const built = [work];
-
   for (const s of old) {
+    if (s.kind !== "house") continue;
     const x = s.x - q.x,
       y = s.y - q.y;
-    const door = s.x + s.w / 2;
-    if (y === -3 && door > work.x && door < work.x + work.w) {
-      continue;
-    }
-    const cottage =
+    if (
       y === 15
-        ? (x === 0) === (t.id % 2 === 0)
+        ? x === (t.id % 2 === 0 ? 0 : 16)
         : t.id % 3 === 0
           ? y === 1 && x === -4
-          : y === -3 && x === (stop.side === 1 ? 0 : 16);
-    // Supplies on either end of the road, hedges along the old boundary.
-    const load = y === 1 || (y === -3 && x === 8);
-    const item: Stand = cottage
-      ? s
-      : { ...s, kind: "stock", look: load ? work.look : STOPS.length + ((x + y + t.id + 32) % 3) };
-    built.push(item);
+          : y === -3 && x === (stop.side === 1 ? 0 : 16)
+    )
+      built.push(s);
+  }
+
+  const cx = q.x + 10,
+    cy = q.y + 7;
+  const put = (kind: Stand["kind"], look: number, x: number, y: number) => {
+    const { w, h } = STAND[kind];
+    built.push({ kind, look, x: cx + Math.round(x * 16) / 16 - w / 2, y: cy + Math.round(y * 16) / 16 - h, w, h });
+  };
+  const side = stop.side;
+  put("stock", work.look, side * 9.85, -1.7);
+  put("stock", work.look, side * 12.2, -2.8);
+  put("lamp", 0, side * 2.35, -1.7);
+  put("lamp", 0, -side * 9.35, 5.7);
+  // Broad drifts of trees leave a clear view of the trading floor and a path to the post.
+  let n = 513 * t.id;
+  const r = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const mixed = stop.trade === "Sawmill" || stop.trade === "Windmill";
+  for (const [a, b] of [
+    [-13, -8],
+    [13, -7],
+    [-7, -12],
+    [4, -12],
+    [16, -3],
+    [-15, 8],
+    [14, 9],
+    [-6, 13],
+    [7, 13],
+  ] as const) {
+    const count = 3 + Math.floor(r() * 6);
+    for (let i = 0; i < count; i++) {
+      const x = a + (r() - 0.5) * 8,
+        y = b + (r() - 0.5) * 5.5;
+      if (Math.abs(x) > 17 || Math.abs(y) > 14.75 || Math.abs(y - 2.85) < 3.05 || Math.abs(x) < 2.6) continue;
+      if (Math.abs(x) < 9.3 && y > -8.7 && y < 9.5) continue;
+      if (traffic.some((p) => Math.abs(p.x - cx - x) < 1.9 && Math.abs(p.y - cy - y) < 2)) continue;
+      if (
+        built.some(
+          (s) =>
+            Math.abs(s.x + s.w / 2 - cx - x) < (s.kind === "grove" ? 1.5 : s.w / 2 + 1.15) &&
+            Math.abs(s.y + s.h - cy - y) < (s.kind === "grove" ? 1.7 : 3),
+        )
+      )
+        continue;
+      if (i % 4 === 2) put("stock", 6 + Math.floor(r() * 3), x, y);
+      else put("grove", Math.floor(r() * 4) + (mixed ? 2 : 0), x, y);
+    }
   }
   return { old, built };
 }
@@ -84,7 +130,7 @@ export function stopsFor(towns: readonly Town[]): Int16Array {
 }
 
 /** Wear runs up to the doors, passing into grass at the corners, not a paved rectangle.
- * Only the surface of an existing square changes. No track, gate, site or water ever moves.
+ * The cart routes, gates, sites and water stay put.
  */
 export function wearAtStops(ground: Uint8Array, sites: Uint8Array, stops: Int16Array): void {
   if (ground.length !== SIZE * SIZE) return;
@@ -92,11 +138,24 @@ export function wearAtStops(ground: Uint8Array, sites: Uint8Array, stops: Int16A
     const x = stops[i] ?? 0,
       y = stops[i + 1] ?? 0,
       side = stops[i + 2] ?? 1;
-    for (let v = -7; v < 7; v++)
-      for (let u = -10; u < 10; u++) {
+    for (let v = -19; v <= 19; v++)
+      for (let u = -23; u <= 23; u++) {
         const n = (y + v) * SIZE + x + u;
         const k = (ground[n] ?? 0) & 15;
-        if (sites[n] || (k !== 3 && k !== 12)) continue;
+        if (sites[n]) continue;
+        const square = u >= -10 && u < 10 && v >= -7 && v < 7;
+        if (!square) {
+          if (k !== 5) continue;
+          // Old single-file garden paths once met the row of nine doors.
+          const spur =
+            (v === -8 && Math.abs(u) <= 10) ||
+            (v >= 10 && v <= 15 && (u === -9 || u === 7)) ||
+            (v < 0 && v >= -5 && (u === -13 || u === 12));
+          const edge = Math.sin(0.37 * u - 0.62 * v + x) + 0.6 * Math.cos(0.53 * u + 0.2 * v + y);
+          ground[n] = spur ? VERGE : edge < -0.3 ? PAVEMENT : SETTS;
+          continue;
+        }
+        if (k !== 3 && k !== 12) continue;
         const a = (u + 0.5) * side,
           b = v + 0.5;
         const wobble = 0.53 * Math.sin(a * 0.84 + y) + 0.28 * Math.cos(b * 1.35 + x);

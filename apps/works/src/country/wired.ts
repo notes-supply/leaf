@@ -36,8 +36,6 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
-import { gateSign } from "../art/gate-sign.ts";
-import { kiteSign } from "../art/kite.ts";
 import {
   cameraHooks,
   frameAt,
@@ -126,8 +124,7 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
-import { townKite } from "./kites.ts";
-import { type MarketAt, shopsAt } from "./market.ts";
+import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
   closePick,
@@ -146,7 +143,7 @@ import {
   unpick,
 } from "./pick.ts";
 import { postBoxes } from "./post-boxes.ts";
-import { boxesAt, marksAt, type Post, type PostReceipt, readPost, type Run } from "./post.ts";
+import { boxesAt, type Post, type PostReceipt, readPost, type Run } from "./post.ts";
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
@@ -557,17 +554,8 @@ function showShop(w: World, at: MarketAt): void {
   on.market = at;
   draw();
   cameraHooks.remeasure();
-  const plot = typeof at === "number" ? streetOf(w, town)[at] : null;
-  if (!plot || !joined.posts.get(town.id)?.marks) {
-    toSquare(town, true);
-    if (at === "kites") on.shopCentre = viewCentre();
-    return;
-  }
-  const room = Math.min((innerWidth - inset.left - inset.right) / 8, (innerHeight - inset.top - inset.bottom) / 8, 64);
-  let n = restAt(0).closest;
-  while (n > furthestStep() && restAt(n).scale > Math.max(16, room)) n--;
-  frameAt(n, yardPx({ x: plot.x + plot.w / 2, y: plot.y + plot.h / 2 }));
-  on.shopCentre = viewCentre();
+  toSquare(town, true);
+  if (at !== null) on.shopCentre = viewCentre();
 }
 
 function leaveMarket(): void {
@@ -687,20 +675,6 @@ export function countryPress(pageX: number, pageY: number): boolean {
     return true;
   }
   const site = siteUnder(w, at);
-  if (!site && TILE * S.view.z >= YARD_ART_FROM) {
-    for (const t of w.towns) {
-      const q = t.square;
-      const marks = joined.posts.get(t.id)?.marks;
-      if (!marks || at.x < q.x - 24 || at.x > q.x + q.w + 24 || at.y < q.y - 24 || at.y > q.y + q.h + 24) continue;
-      const plots = streetOf(w, t);
-      const i = plots.findIndex((p) => at.x >= p.x && at.x < p.x + p.w && at.y >= p.y && at.y < p.y + p.h);
-      if (i < 0 || i >= shopsAt(marks, plots.length)) continue;
-      pickCard({ town: t.id });
-      if (atSquare(w)) showShop(w, i);
-      else draw();
-      return true;
-    }
-  }
   const town = site === undefined ? townAt(w, at) : null;
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
@@ -859,11 +833,6 @@ const placesOf = new WeakMap<World, ReadonlyMap<number, number>>();
 const keptMarks = keptList<Marks>();
 /** The map's labels (`joined.labels`), made again only when what they say changes. */
 const keptLabels = keptList<readonly Label[]>();
-const townSign = (t: Town) => {
-  const kite = joined.posts.get(t.id)?.kite;
-  return kite ? { sign: kiteSign(t.name, kite), small: gateSign(t.name, false).c } : undefined;
-};
-
 /** The marks over the map now: the same list, and no work a home, until what they say changes. */
 function marksNow(w: World): Marks {
   // From `YARDS_FROM` a neighbour's yard is drawn on its site, once it has come.
@@ -970,29 +939,17 @@ export async function openWorldUi(
   joined.top = top;
   // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
   // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
-  let kiteVersion = 0;
   joined.labels = (world) => {
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
     const picks = picking() ? pickInputs() : [];
     const outposts = yourOutposts();
-    // The north shop fronts the town's sign. Its card already names the town.
+    // A market card already names the town.
     const browsing = on.market !== null && scale >= YARD_ART_FROM;
     return keptLabels(
-      [
-        world,
-        on.claims,
-        on.picked,
-        scale >= PLATES_FROM,
-        signs,
-        kiteVersion,
-        browsing,
-        picking(),
-        outposts.join(),
-        ...picks,
-      ],
+      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, browsing, picking(), outposts.join(), ...picks],
       () => {
-        const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts, picking() ? undefined : townSign);
+        const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) {
           const inside = browsing ? atSquare(world) : undefined;
           return inside ? all.filter((l) => l.text !== inside.name) : all;
@@ -1168,25 +1125,10 @@ export async function openWorldUi(
   };
   let sending = false;
   let version = 0;
-  // A local flourish, like a bell. Try ringing all three boxes on a single visit.
-  const bells = new Set<number>();
   function heardPost(post: Post, landed?: { town: number; box: number }): void {
     on.post = post;
     joined.posts = new Map(
-      w.towns.map((t, i) => {
-        const received = post.received[i] ?? 0;
-        const landing =
-          landed?.town === i
-            ? { landing: { start: S.t, box: landed.box, dance: bells.size === POST.boxes.length } }
-            : {};
-        const stamped = on.receipt?.town === i ? on.receipt.marks : 0;
-        const marks = Math.max(stamped, marksAt(on.boards[i], received));
-        const old = joined.posts.get(t.id)?.kite ?? null;
-        const next = townKite(t, marks, on.boards[i], received);
-        const kite = old?.n === next?.n && old?.tail === next?.tail ? old : next;
-        if (kite !== old) kiteVersion++;
-        return [t.id, { received, marks, kite, filled: on.boards[i]?.filled ?? 0, ...landing }];
-      }),
+      w.towns.map((t, i) => [t.id, landed?.town === i ? { landing: { start: S.t, box: landed.box } } : {}]),
     );
   }
   function follow(i: number): void {
@@ -1219,7 +1161,6 @@ export async function openWorldUi(
     if (answer.status !== 200 || !post) {
       const code = isRecord(answer.body) ? answer.body.code : null;
       if (code === "wrong_box") {
-        bells.add(box);
         on.postError = `Look for the ${POST.boxes[postBox(origin, n)]} box.`;
         if (box === 2) sfx.bell();
         else sfx.ding();
@@ -1232,19 +1173,16 @@ export async function openWorldUi(
       return;
     }
     if (point) {
-      bells.add(box);
       const paid = isRecord(answer.body) && typeof answer.body.paid === "number" ? answer.body.paid : 0;
       if (paid > 0) {
         const marks = isRecord(answer.body) && typeof answer.body.marks === "number" ? answer.body.marks : 0;
         on.receipt = { town: to, paid, marks };
         coinsFrom(point, paid);
         if (n === 1 || n === POST_RUNS) on.stamp = origin;
-        if (bells.size === POST.boxes.length) sfx.fanfare();
-        else sfx.coin();
+        sfx.coin();
       }
     }
     heardPost(post, point ? { town: to, box } : undefined);
-    bells.clear();
     if (!point && post.riding) {
       sfx.ding();
       follow(to);

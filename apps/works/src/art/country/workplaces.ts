@@ -7,6 +7,7 @@ import { bar, lamp, line, planter, roof, windowPane } from "../../city/woodwork.
 import { arch, gear, planks, stones } from "../machines.ts";
 import { bush, drawFern } from "../nature.ts";
 import { CLAY, DARK, IRON, spr, type Sprite, STEEL } from "../pal.ts";
+import { birch, pine, tree } from "../woods.ts";
 import { ashlar, ROOFS } from "./sprites.ts";
 
 const [plum, brick, moss] = ROOFS;
@@ -356,5 +357,17 @@ export function* loadingBays() {
     stock.push(supplies(i));
     yield;
   }
-  return { workplace, stock };
+  const grove: Sprite[] = [];
+  for (const draw of [
+    () => tree(57, 18),
+    () => birch(46, 27),
+    () => tree(41, 49),
+    () => tree(78, 36),
+    () => pine(44, 76, 15),
+    () => pine(55, 92, 44),
+  ]) {
+    grove.push(draw());
+    yield;
+  }
+  return { workplace, stock, grove };
 }

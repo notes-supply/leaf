@@ -5,7 +5,7 @@ import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
 
 import type { Board } from "./card.ts";
-import { type Kite, townKite } from "./kites.ts";
+import { townKite } from "./kites.ts";
 
 export interface Run {
   readonly from: number;
@@ -33,15 +33,6 @@ export function readPost(body: unknown): Post | null {
 }
 
 export { marksAt };
-
-/** New streets light up in groups of four houses as the guild grows. */
-export const streetAt = (house: number) => POST_RUNS * 3 ** (1 + Math.floor(house / 4));
-export const FESTIVAL = [
-  { at: 1, name: "Lanterns" },
-  { at: 3, name: "Bunting" },
-  { at: POST_RUNS, name: "Parade" },
-  { at: streetAt(0), name: "Street lights" },
-] as const;
 
 export { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 
@@ -102,9 +93,5 @@ export type PostCard = ReturnType<typeof postAt>;
 
 /** Only towns in view draw these. Rebuilt on a board response, never per frame. */
 export interface PostScene {
-  readonly filled?: number;
-  readonly marks: number;
-  readonly kite: Kite | null;
-  readonly received: number;
-  readonly landing?: { readonly start: number; readonly box: number; readonly dance: boolean };
+  readonly landing?: { readonly start: number; readonly box: number };
 }

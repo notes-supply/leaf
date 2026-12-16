@@ -9,7 +9,7 @@ import { printStamp } from "../art/stamps.ts";
 import { marketRows } from "./market-card.ts";
 import { type MarketView, SHOPS, stampInk } from "./market.ts";
 import { PASSENGERS, POST_NAME, postPassenger } from "./passengers.ts";
-import { FESTIVAL, type PostCard } from "./post.ts";
+import type { PostCard } from "./post.ts";
 
 export function postRows(
   post: PostCard,
@@ -17,7 +17,7 @@ export function postRows(
   market: MarketView | undefined,
   order?: HTMLElement,
 ): HTMLElement[] {
-  const { sent, marks, received, route, opened } = post;
+  const { sent, marks, route, opened } = post;
   const tabs =
     market &&
     choices(
@@ -81,62 +81,22 @@ export function postRows(
       ),
     );
   }
-  body.append(
-    el(
-      "div",
-      "c-pair k-s",
-      {},
-      el("span", "k-dim", {}, `Arrivals ${whole(received)}`),
-      el("span", "k-gold", {}, `Market Street · ${whole(marks)} ${marks === 1 ? "mark" : "marks"}`),
-    ),
-  );
   // A passenger speaks on arrival. Keep this line below the order so it never pushes
   // a different control under the finger that pressed Go to the square.
   const rows = order ? [body, order] : [body];
-  // A member can see the next keeper from their yard. Give the square back to the boxes on a run.
-  const newShop = SHOPS[opened];
-  const nextDoor = newShop || route?.carrying ? null : post.opening;
-  const door = newShop ?? nextDoor;
-  if (door) {
-    const shop = nextDoor?.shop ?? opened;
-    const extra = FESTIVAL.find((f) => f.at === SHOPS[shop]?.at);
+  // Show the keeper on the actual receipt. The full collection stays on its own tab.
+  const shop = SHOPS[opened];
+  if (shop)
     rows.push(
       el(
         "div",
         "k-row c-opening",
-        newShop ? { role: "status" } : {},
-        pic(enamelSign({ town: post.place, shop })),
-        el(
-          "div",
-          "k-col k-tight",
-          {},
-          el(
-            "div",
-            "k-row k-wrap",
-            {},
-            el("span", newShop ? "k-s k-gold" : "k-s k-dim", {}, newShop ? "New shop" : "Next shop"),
-            el("strong", "k-gold k-read", {}, door.name),
-            extra ? el("span", "k-s", {}, `+ ${extra.name.toLowerCase()}`) : null,
-          ),
-          nextDoor
-            ? el(
-                "span",
-                "k-s",
-                {},
-                el("b", "k-pix", {}, whole(nextDoor.goods)),
-                `\u00a0more ${nextDoor.goods === 1 ? "good" : "goods"} or `,
-                el("b", "k-pix", {}, whole(nextDoor.letters)),
-                nextDoor.letters === 1 ? "\u00a0letter" : "\u00a0letters",
-              )
-            : null,
-        ),
+        { role: "status" },
+        pic(enamelSign({ town: post.place, shop: opened })),
+        el("span", "k-s k-gold", {}, "New shop"),
+        el("strong", "k-gold k-read", {}, shop.name),
       ),
     );
-  } else if (!route?.carrying) {
-    // A short street can still dress its square after the last shop opens.
-    const next = FESTIVAL.find((f) => f.at > marks);
-    if (next) rows.push(el("span", "k-s", {}, `${next.name} at ${whole(next.at)} ${next.at === 1 ? "mark" : "marks"}`));
-  }
   const source = market?.stamp != null && market.towns[market.stamp];
   if (source && market?.stamp != null) {
     const ink = stampInk(market.sent[market.stamp] ?? 0);
@@ -161,32 +121,16 @@ export function postRows(
       ),
     );
   } else if (words) rows.push(el("q", "k-read c-passenger", {}, words));
-  if (!route?.carrying) {
-    const { kite, nextKite } = post;
-    const left = `${whole(nextKite)} more ${nextKite === 1 ? "mark" : "marks"}`;
-    if (kite) {
-      rows.push(
-        el(
-          "div",
-          "k-row c-kite",
-          post.newKite ? { role: "status" } : {},
-          pic(silk(kite)),
-          el(
-            "div",
-            "k-col k-tight",
-            {},
-            el(
-              "strong",
-              "k-read k-gold",
-              {},
-              `${post.newKite ? "New " + kite.cut.toLowerCase() : kite.cut} kite No. ${whole(kite.n)}`,
-            ),
-            el("span", "k-s", {}, `Next kite · ${left}`),
-            !market ? el("span", "k-s k-dim", {}, "Fly it in the square for a postcard.") : null,
-          ),
-        ),
-      );
-    } else rows.push(el("span", "k-s k-dim", {}, `First kite · ${left}`));
+  if (post.newKite && post.kite) {
+    rows.push(
+      el(
+        "div",
+        "k-row c-kite",
+        { role: "status" },
+        pic(silk(post.kite)),
+        el("strong", "k-gold k-read", {}, `New ${post.kite.cut.toLowerCase()} kite`),
+      ),
+    );
   }
   return rows;
 }

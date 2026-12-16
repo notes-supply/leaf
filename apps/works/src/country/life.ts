@@ -10,18 +10,12 @@ import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Stand, Town, World } from "@sequoia-leaf/world";
 
 import { sails } from "../art/country/workplaces.ts";
-import { flowerBox } from "../art/flowers.ts";
-import { townFlight } from "../art/kite.ts";
 import type { Machines } from "../art/machine-set.ts";
 import { postArt } from "../art/post.ts";
-import { cobbles, forecourt, shop } from "../art/shops.ts";
-import { streetOf } from "../country-behind.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
-import { shopsAt } from "./market.ts";
-import { PASSENGERS } from "./passengers.ts";
-import { boxesAt, FESTIVAL, type PostScene, streetAt } from "./post.ts";
+import { boxesAt, type PostScene } from "./post.ts";
 import { hidesFolk, type Seat, type Spot, squaresOf, townStands, waysThrough } from "./squares.ts";
 
 export type Glow = (x: number, y: number, radius: number, power: number) => void;
@@ -54,7 +48,6 @@ interface Folk {
   readonly town: Town;
   readonly centre: Spot;
   readonly boxes: ReturnType<typeof boxesAt>;
-  readonly stalls: readonly Stand[];
   readonly houses: readonly Stand[];
   readonly work: Stand | undefined;
   readonly hidden: (p: Spot) => boolean;
@@ -161,7 +154,6 @@ function folkFor(world: World): FolkFor {
       town,
       centre: world.nodes[town.node] ?? town.square,
       boxes: boxesAt(town),
-      stalls: stands.filter((s) => s.kind === "stall"),
       houses,
       work,
       hidden,
@@ -244,84 +236,20 @@ export function folkAt(f: Folk, k: number, t: number): Now | null {
   return now.step === null ? { ...now, left: ox > 0 } : now;
 }
 
-/** Post boxes by the road, strings on stall awnings and a sideways procession. The first
- * arrivals stay around their boxes. Once the square has its parade they dance in a wave. */
+/** Delivery boxes, and a short hop on arrival at the right one. */
 function postLife(
-  world: World,
-  look: Machines,
   f: Folk,
   post: PostScene,
   t: number,
   draw: (c: HTMLCanvasElement, x: number, y: number, up: number, lamp?: number, litFromTop?: number) => void,
 ): void {
   const art = postArt();
-  const street = post.marks > 0 ? streetOf(world, f.town) : [];
-  const open = shopsAt(post.marks, street.length);
-  for (let i = 0; i < open; i++) {
-    const plot = street[i];
-    if (!plot) continue;
-    for (let k = 0; k < plot.path.length - 1; k++) {
-      const tile = plot.path[k];
-      if (tile) draw(cobbles(k % 4), tile.x + 0.5, tile.y + 1, 0);
-    }
-    const x = plot.x + plot.w / 2;
-    const y = plot.y + plot.h / 2 + 29 / 16;
-    draw(forecourt(plot.w, plot.h), x, y - 1, 13 - plot.h * 8);
-    draw(shop(i), x, y, 4, 60);
-    // A shopkeeper steps out from the door to tend the window boxes.
-    const hat = (f.town.id + i) % look.gnome.length;
-    const phase = (t + i * 2) % 10;
-    const going = phase % 5 < 1.5;
-    const left = (i % 2 === 1) !== phase >= 5;
-    const keeper = going
-      ? look.waddle[hat]?.[0]?.[Math.floor(t * 6) % 2]
-      : (left ? look.gnomeLeft : look.gnome)[hat]?.[0];
-    const walk = Math.min(1, (phase % 5) / 1.5);
-    if (keeper) draw(keeper.c, x + (left ? 1 : -1) * (0.72 - 1.44 * walk), y + 0.36, 4);
-    if (t > 0 && t >= (puffs.get(plot) ?? 0)) {
-      puffs.set(plot, t + PUFF[0] + Math.random() * PUFF[1]);
-      const chimney = onPage(x, y);
-      smoke(chimney.x + (i % 2 ? -12 : 12), chimney.y - 61, SMOKE, 2);
-    }
-  }
   for (const p of f.boxes) {
     const box = art.boxes[p.box];
     if (box) draw(box, p.x, p.y, 0, 27);
   }
-  const filled = post.filled ?? 0;
-  for (const [i, s] of f.stalls.entries()) {
-    if (post.marks < FESTIVAL[0].at) break;
-    const x = s.x + s.w / 2;
-    const y = s.y + s.h;
-    if (filled) draw(flowerBox(filled, i, open), x, y + 0.25, 0);
-    draw(art.lanterns, x, y, 14, 53);
-    if (post.marks >= FESTIVAL[1].at) draw(art.flags, x, y, 32);
-    if (i >= post.marks - 1) break;
-  }
-  // Once the market fills, each successive street lights up, from the square outward.
-  for (let i = 0; i < f.houses.length; i++) {
-    if (post.marks < streetAt(i)) break;
-    const h = f.houses[i];
-    if (h) draw(art.lanterns, h.x + h.w / 2, h.y + h.h, 17, 44);
-  }
-  const q = f.town.square;
-  if (post.kite) {
-    // Inside the single box, clear of the main road, the parade and the trap.
-    const side = f.town.id % 2 ? 1 : -1;
-    draw(
-      townFlight(post.kite, t),
-      q.x + q.w / 2 + side * 1.8,
-      q.y + q.h - (f.town.kind === "capital" ? 1.75 : 0.75),
-      0,
-      40,
-      24,
-    );
-  }
   const landed = post.landing;
   const age = landed && t > 0 ? t - landed.start : Infinity;
-  const parade = post.marks >= FESTIVAL[2].at || (landed?.dance && age >= 1 && age < 13);
-  const troupe = PASSENGERS.letters.length;
-  const count = parade ? troupe : Math.min(post.received, troupe);
   // The passenger leaps down at its own box before joining the residents.
   if (landed && age >= 0 && age < 1) {
     const target = f.boxes[landed.box];
@@ -331,20 +259,6 @@ function postLife(
       const y = f.centre.y + (target.y + 0.25 - f.centre.y) * age;
       draw(c, x, y, Math.round(14 * (1 - age) + Math.sin(age * Math.PI) * 32));
     }
-  }
-  for (let k = 0; k < count; k++) {
-    if (k === count - 1 && age >= 0 && age < 1) continue;
-    const box = f.boxes[k % f.boxes.length];
-    if (!box) continue;
-    const wave = t * 4 - k * 0.7;
-    const x = parade
-      ? q.x + q.w / 2 + (k - (count - 1) / 2) * 1.25 + Math.sin(t * 1.6) * 1.6
-      : box.x + Math.sin(t + k) * 0.8;
-    const y = parade
-      ? q.y + q.h - (f.town.kind === "capital" ? 3.8 : 2.4) + Math.sin(wave) * 0.2
-      : box.y + 0.25 + Math.floor(k / 3) * 0.42;
-    const step = art.steps[Math.sin(wave) > 0 ? 1 : 0];
-    if (step) draw(step, x, y, parade ? Math.round(Math.max(0, Math.sin(wave)) * 5) : 0);
   }
 }
 
@@ -364,7 +278,7 @@ export function townLife(
   posts: ReadonlyMap<number, PostScene>,
   light: Glow,
 ): void {
-  const m = 64;
+  const m = 112;
   const inView = (p: { x: number; y: number }): boolean =>
     p.x > view.x - m && p.x < view.x + view.w + m && p.y > view.y - m && p.y < view.y + view.h + m * 2;
   const still = lessMotion();
@@ -390,7 +304,7 @@ export function townLife(
     }
     const post = posts.get(f.town.id);
     if (post)
-      postLife(world, look, f, post, still ? 0 : t, (c, x, y, up, lamp, litFromTop) => {
+      postLife(f, post, still ? 0 : t, (c, x, y, up, lamp, litFromTop) => {
         const p = onPage(x, y);
         if (!inView(p)) return;
         const px = seen(p.x) - view.x;
@@ -413,18 +327,6 @@ export function townLife(
       const x = seen(p.x) - view.x;
       const y = seen(p.y) - view.y;
       put(s.c, x - s.ax, y - s.ay, p.y);
-      // The first mark lights the stalls. Some gnomes take a lantern with them and
-      // put it down by their boots when they sit.
-      if (post && post.marks >= FESTIVAL[0].at && f.roles[k]?.is === "sit") {
-        const art = postArt();
-        const lamp = at.sat ? art.lamp : art.carried;
-        // The arm leans a pixel over each boot with the two walking frames.
-        const lean = at.step === null ? 0 : at.step === 0 ? -1 : 1;
-        const lx = x + (at.left ? -1 : 1) * (at.sat ? 7 : 6) + lean;
-        const ly = y + (at.sat ? 3 : at.step === 1 ? 1 : 0);
-        put(lamp, lx - Math.floor(lamp.width / 2), ly - lamp.height, p.y);
-        light(lx, ly - lamp.height / 2, 31, 0.94);
-      }
     }
     if (still) continue;
     for (const h of f.houses) {

@@ -784,7 +784,10 @@ async function returnToYard(j: Journey): Promise<void> {
 
 async function post(j: Journey): Promise<void> {
   await j.press(POST_NAME);
-  await j.until("the next shop on the town card", 'document.querySelector(".c-opening canvas")');
+  await j.until(
+    "the letter and its destination",
+    'document.querySelector(".c-envelope")?.innerText.includes("Saltby")',
+  );
   await j.picture("post-map");
   const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);

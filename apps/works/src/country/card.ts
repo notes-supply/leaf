@@ -2,6 +2,7 @@
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
+import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
@@ -908,14 +909,16 @@ function townCard(c: Country, town: Town): Card {
   }
   return {
     title: town.name,
-    under: {
-      capital: "The capital",
-      harbour: "Harbour",
-      crossing: "River crossing",
-      hills: "Hill town",
-      "wood-edge": "Woodland",
-      open: "Farmland",
-    }[town.kind],
+    under:
+      stopAt(town)?.trade ??
+      {
+        capital: "The capital",
+        harbour: "Harbour",
+        crossing: "River crossing",
+        hills: "Hill town",
+        "wood-edge": "Woodland",
+        open: "Farmland",
+      }[town.kind],
     lines: board?.order === null ? ["No order on the board yet."] : [],
     town: {
       homes: { free, of: homes.length },

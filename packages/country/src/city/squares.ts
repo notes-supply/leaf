@@ -151,7 +151,8 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const redwood = world.stands.find((s) => s.kind === "redwood" && inside(s, sq));
   const moved = world.stands.filter((s) => s.kind !== "redwood" && inside(s, sq));
   const stop = stopAt(town);
-  const front = stop && frontage(town, stop, world.stands);
+  const front =
+    stop && frontage(town, stop, world.stands, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
   if (front) there.push(...front.built);
   const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
