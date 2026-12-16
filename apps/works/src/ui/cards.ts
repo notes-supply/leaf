@@ -43,6 +43,7 @@ import {
   GROW_OF,
   type Hop,
   type HopReach,
+  isFactory,
   isItem,
   isMaker,
   isNode,
@@ -452,6 +453,7 @@ export interface Hands extends LandHands {
     inside: (id: number, port: number) => void;
     outside: (port?: number) => void;
     replace: (id: number) => void;
+    rates: (id: number) => void;
   };
   readonly design: Pick<DesignHands, "inside" | "place" | "forget">;
 }
@@ -877,7 +879,19 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   return {
     ...base,
     named,
-    ...(paidBack && base.aside ? { aside: el("span", "paid-back", {}, base.aside) } : {}),
+    ...(isFactory(k) && p.mill
+      ? {
+          aside: el(
+            "span",
+            "k-row",
+            { "aria-label": "Power draw " + powerText(p.mill.rates.draw) },
+            yardIcon("bolt"),
+            powerText(p.mill.rates.draw),
+          ),
+        }
+      : paidBack && base.aside
+        ? { aside: el("span", "paid-back", {}, base.aside) }
+        : {}),
     stats: [...ownPace(ownPower(base.stats, p), p.flow, paceNow(own, p)), ...(own?.stats?.(p, hands) ?? [])],
     ...(purpose
       ? {

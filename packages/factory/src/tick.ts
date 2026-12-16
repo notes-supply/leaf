@@ -57,6 +57,7 @@ import { moveCarts } from "./routes.ts";
 import { lit, outsOf } from "./sizes.ts";
 import { ITEM_COUNT, NONE, PACE, RECIPE, TIMES_MOST, timesOf } from "./tables.ts";
 import { otherMouth } from "./tiles.ts";
+import { crossed } from "./traffic.ts";
 import {
   catchUp,
   type Delivery,
@@ -161,6 +162,7 @@ function passWall(f: Factory, outside: Wire, inside: Wire): void {
     let sent = 0;
     while (sent < p.count && offer(y, to, p.cargo[sent] ?? NONE, side, wire)) sent++;
     if (sent === 0) continue;
+    if (f.meter) for (let n = 0; n < sent; n++) crossed(f.meter, f.yard.tick, j, p.inward, p.cargo[n] ?? NONE);
     p.cargo.copyWithin(0, sent, p.count);
     p.count -= sent;
     roomAt(f.yard, f.tile, outside.waiting);

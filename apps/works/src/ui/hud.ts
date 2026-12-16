@@ -12,6 +12,7 @@
 import {
   clearingReady,
   deckAt,
+  factoryPower,
   type Goal,
   GOALS,
   isFilled,
@@ -32,6 +33,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { TILE } from "../art/belts.ts";
+import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
@@ -77,9 +79,17 @@ export function plaquePrint(): {
   readonly supply: number;
   readonly speed: number;
   readonly yard: string | null;
+  readonly floor?: { name: string; draw: number };
 } {
   const p = power(S.world);
-  return { demand: p.demand, supply: p.supply, speed: p.speed, yard: millName() ?? standingIn() };
+  const f = S.world.inside;
+  return {
+    demand: p.demand,
+    supply: p.supply,
+    speed: p.speed,
+    yard: f ? "The yard" : standingIn(),
+    ...(f ? { floor: { name: millName() ?? "Factory", draw: factoryPower(f).draw } } : {}),
+  };
 }
 
 /** The power plaque's redraw, once it is up (`powerPlaque`). */
@@ -113,12 +123,12 @@ export function powerPlaque(): () => void {
   });
   plaque.redraw = shows(plaquePrint, (p) => {
     const short = p.speed < 100;
-    yard.textContent = p.yard ?? "";
+    yard.textContent = p.floor ? p.floor.name + " draws " + powerText(p.floor.draw) : (p.yard ?? "");
     yard.hidden = p.yard === null;
     host.classList.toggle("named", p.yard !== null);
-    const used = `${powerText(p.demand)} / ${powerText(p.supply)}`;
+    const used = (p.floor ? "Yard " : "") + `${powerText(p.demand)} / ${powerText(p.supply)}`;
     nums.textContent = short ? `${used} · ${p.speed}%` : used;
-    host.setAttribute("aria-label", `${p.yard === null ? "" : `${p.yard}: `}Power ${nums.textContent}`);
+    host.setAttribute("aria-label", `${yard.hidden ? "" : `${yard.textContent}. `}Power ${nums.textContent}`);
     nums.classList.toggle("short", short);
     host.classList.toggle("short", short);
     bar.classList.toggle("coral", short);
@@ -557,12 +567,12 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
 
 let parts: (() => void)[] = [];
 
-export function initHud(gear: HTMLElement): void {
+export function initHud(gear: HTMLElement, art: Art): void {
   parts = S.visiting
     ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
     : [
         powerPlaque(),
-        millBar(),
+        millBar(art),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(gear),

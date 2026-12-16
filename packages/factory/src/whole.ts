@@ -16,7 +16,7 @@ import { whole as said } from "@sequoia-leaf/core";
 
 import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
-import { filledFactory } from "./floors.ts";
+import { filledFactory, shellPrice } from "./floors.ts";
 import {
   type Piece,
   pieceRefusal,
@@ -29,7 +29,7 @@ import {
   tilesOf,
 } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
-import { locked, NONE, SPAN_MOST } from "./tables.ts";
+import { isFactory, locked, NONE, SPAN_MOST } from "./tables.ts";
 import { holderOf, type Print, type Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
@@ -100,7 +100,18 @@ export function yardPlan(
     price -= worthAt(y, i);
     if (y.free[i] === 1) spare[p.kind] = (spare[p.kind] ?? 0) + 1;
   }
+  // Empty shells come off before the replacements go down. Match the cost at each placement.
+  const shells = new Map<number, number>();
+  for (const p of up) {
+    if (y.factories.get(at(y, p.x, p.y))?.paid) shells.set(p.kind, (shells.get(p.kind) ?? 0) - 1);
+  }
   for (const p of stood) {
+    if (isFactory(p.kind)) {
+      const n = shells.get(p.kind) ?? 0;
+      price += shellPrice(y, p.kind, n);
+      shells.set(p.kind, n + 1);
+      continue;
+    }
     price += costOf(y, p.kind, p.grade, spare, p.span, p.design);
     if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
   }

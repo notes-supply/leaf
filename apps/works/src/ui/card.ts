@@ -82,6 +82,7 @@ import { coins, doNow, waitingForLeaf } from "../yard.ts";
 import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
+import { showFactoryRates } from "./factory-rates.ts";
 import { enterMill, leaveMill, showLayouts } from "./mills.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
@@ -269,6 +270,10 @@ const HANDS: Hands = {
     outside: (port) => {
       closeCard();
       void leaveMill(port);
+    },
+    rates: (id) => {
+      closeCard();
+      if (drawn.art) showFactoryRates(drawn.art, id);
     },
     replace: (id) => {
       closeCard();

@@ -420,6 +420,7 @@ export function check(y: Yard): number {
       mixNum(mix, plan.id);
       mixNum(mix, plan.version);
       mix(plan.kind);
+      if (plan.walls) mix(-22);
       mixBytes(plan.print.pieces, mix);
       const clocks = plan.print.clocks;
       if (clocks) for (let k = 0; k < clocks.length; k++) mixNum(mix, clocks[k] ?? 0);
@@ -498,6 +499,10 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mixNum(mix, f.floor.site ?? 0);
       mixNum(mix, f.plan);
       mixNum(mix, f.version);
+      if (f.paid) {
+        mix(f.walls ? -22 : -23);
+        mixNum(mix, f.paid);
+      }
       for (let n = 0; n < f.ports.length; n++) {
         const p = f.ports[n];
         if (!p) continue;

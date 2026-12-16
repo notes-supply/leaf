@@ -39,6 +39,7 @@ import {
 } from "./tables.ts";
 import type { Built, Gift, Towns } from "./towns.ts";
 import { raisedBy } from "./tracks.ts";
+import type { WallMeter } from "./traffic.ts";
 
 /** A count of each thing, by its number. */
 export type Counts = Float64Array;
@@ -301,6 +302,8 @@ export interface Wire {
 
 /** Something done that Undo would undo, as the rules keep it (`history.ts`): its bytes, and its id, read from them: the id of the command that did it. */
 export interface Entry {
+  /** True when putting a paid shell back needs the new floor record. */
+  readonly paidFactory?: boolean;
   readonly id: string;
   readonly bytes: Uint8Array;
   /** The yard its command was done in, by its site's number; null for the home (`outposts.ts`). */
@@ -354,6 +357,8 @@ export interface Opening {
 
 /** Kept once per saved layout. A placed floor remembers which edition it started from. */
 export interface FactoryPlan {
+  /** The original, even layouts connect to the floor socket. */
+  readonly walls: boolean;
   readonly id: number;
   readonly version: number;
   readonly name: string;
@@ -362,6 +367,10 @@ export interface FactoryPlan {
 }
 
 export interface Factory {
+  meter?: WallMeter;
+  readonly walls: boolean;
+  /** A move keeps the actual price. The first preview's free shells return zero. */
+  readonly paid: number;
   plan: number;
   version: number;
   readonly yard: Yard;

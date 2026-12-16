@@ -80,6 +80,7 @@ import {
   writeHandOver,
   writeItem,
 } from "./fields.ts";
+import { shellPrice } from "./floors.ts";
 import { isId, reverse } from "./history.ts";
 import { type Hop, isHopReach, isPickup } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
@@ -101,7 +102,7 @@ import {
   unstudy,
 } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
-import { clear, copyOf, move, type Piece, placed, stand } from "./pieces.ts";
+import { clear, copyOf, move, type Piece, placed, priceOf, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
 import { FUND_STAGE, OPEN_DECK, type ProjectCarries } from "./projectcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
@@ -158,12 +159,14 @@ interface Carries
       /** For a box, the design it does, by its number (`boxes.ts`). */
       readonly design?: number;
       readonly version?: number;
+      /** Required for a Factory, whose price changes with each purchase. */
+      readonly price?: number;
     };
   lay: { readonly legs: readonly Leg[]; readonly turn?: At & { readonly dir: Dir } };
-  stand: { readonly pieces: readonly Piece[] };
+  stand: { readonly pieces: readonly Piece[]; readonly price?: number };
   placeBlueprint: At & { readonly slot: number; readonly turns: Dir };
   move: At & { readonly tiles: readonly number[]; readonly turns: Dir };
-  copy: At & { readonly tiles: readonly number[]; readonly turns: Dir };
+  copy: At & { readonly tiles: readonly number[]; readonly turns: Dir; readonly price?: number };
   remove: At;
   clear: { readonly tiles: readonly number[] };
   /** Any tile of a belt line: every item riding on the line goes (`clearline.ts`). */
@@ -318,6 +321,14 @@ const writeHop = (a: Hop) => ({
   ...(a.item === undefined ? {} : { item: a.item === null ? null : itemName(a.item) }),
 });
 
+const changedPrice = "The Factory price changed. Check the cost and place it again.";
+const shownPrice = (price: unknown) => (typeof price === "number" && Number.isSafeInteger(price) ? { price } : {});
+// Include machines inside the shells, discounts for spare parts and each price step.
+// Older pages could only place free shells. Never charge for those presses.
+function stalePrice(y: Yard, pieces: readonly Piece[], shown: number | undefined): boolean {
+  return pieces.some((p) => isFactory(p.kind)) && shown !== priceOf(y, pieces);
+}
+
 /** Every command, by its name. */
 export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
   build: {
@@ -353,6 +364,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
             ...hop,
             ...(clock ? { clock } : {}),
             ...design,
+            ...(modular ? shownPrice(v.price) : {}),
             ...f.spot,
           }
         : null;
@@ -367,11 +379,14 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       ...(a.clock === undefined ? {} : { clock: { n: a.clock.n, d: a.clock.d } }),
       ...(a.design === undefined ? {} : { design: a.design }),
       ...(a.version === undefined ? {} : { version: a.version }),
+      ...shownPrice(a.price),
     }),
     act: (y, a, coins, no) => {
+      if (isFactory(a.kind) && (a.price === undefined || (a.design === undefined && a.price !== shellPrice(y, a.kind))))
+        return no(changedPrice);
       const did =
         isFactory(a.kind) && a.design !== undefined
-          ? buildFactory(y, a.kind, a.x, a.y, a.dir, a.design, coins, a.version)
+          ? buildFactory(y, a.kind, a.x, a.y, a.dir, a.design, coins, a.version, a.price)
           : build(y, a.kind, a.x, a.y, a.dir, coins, {
               grade: a.grade,
               ...(a.right === undefined ? {} : { right: a.right }),
@@ -410,10 +425,11 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     lock: (a) => (a.pieces.length === 1 ? null : { use: "select" }),
     read: (v) => {
       const pieces = listOf(v.pieces, STAND_MOST, (p) => readPiece(p));
-      return pieces && { do: "stand", pieces };
+      return pieces && { do: "stand", pieces, ...shownPrice(v.price) };
     },
-    write: (a) => ({ pieces: a.pieces.map(named) }),
+    write: (a) => ({ pieces: a.pieces.map(named), ...shownPrice(a.price) }),
     act: (y, a, coins, no) => {
+      if (stalePrice(y, a.pieces, a.price)) return no(changedPrice);
       const did = stand(y, a.pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },
@@ -454,11 +470,14 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     refused: "cannot_copy",
     lock: needs({ use: "select" }),
     read: (v, f) =>
-      f.spot && f.tiles && isDir(v.turns) ? { do: "copy", tiles: f.tiles, turns: v.turns, ...f.spot } : null,
-    write: (a) => ({ tiles: tilesOnWire(a.tiles), turns: a.turns, ...spot(a) }),
+      f.spot && f.tiles && isDir(v.turns)
+        ? { do: "copy", tiles: f.tiles, turns: v.turns, ...f.spot, ...shownPrice(v.price) }
+        : null,
+    write: (a) => ({ tiles: tilesOnWire(a.tiles), turns: a.turns, ...spot(a), ...shownPrice(a.price) }),
     act: (y, a, coins, no) => {
       const pieces = copyOf(y, a.tiles, a.turns, a.x, a.y);
       if (!pieces) return no("There is nothing here to copy");
+      if (stalePrice(y, pieces, a.price)) return no(changedPrice);
       const did = stand(y, pieces, coins);
       return did.ok ? done(priced(y, did.cost, REASON.build)) : no(did.why);
     },

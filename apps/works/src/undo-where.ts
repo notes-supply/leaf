@@ -70,7 +70,8 @@ function where(y: Yard, tile: number, move: { x: number; y: number } | null): st
   ]
     .filter(Boolean)
     .join(", ");
-  if (y.inside) return nameWords(y.site) + (offset ? " · " + offset + " of the socket" : "");
+  if (y.inside)
+    return nameWords(y.site) + (offset ? " · " + offset + (y.inside.walls ? " of the centre" : " of the socket") : "");
   return nameWords(y.site) + (offset ? ` · ${offset} of the depot` : "");
 }
 

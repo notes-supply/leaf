@@ -76,7 +76,7 @@ describe("what the page writes for an act", () => {
     { do: "saveInterior", tall: false, layout: [{ kind: F.BELT, x: 2, y: 2, dir: 0, span: 0 }] },
     { do: "saveDesign", tiles: [13, 14] },
     { do: "forgetDesign", design: 3 },
-    { do: "build", kind: F.FACTORY2, x: 8, y: 1, dir: 0, grade: 1, design: 2, version: 3 },
+    { do: "build", kind: F.FACTORY2, x: 8, y: 1, dir: 0, grade: 1, design: 2, version: 3, price: 8_192_000_000 },
     { do: "saveFactory", name: "Iron line", version: 3, update: [1, 5], price: 44 },
     { do: "fitFactory", factory: 7, plan: 2, version: 3, price: -4 },
     { do: "forgetFactory", plan: 2, version: 3 },

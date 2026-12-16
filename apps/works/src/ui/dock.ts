@@ -20,8 +20,8 @@ import {
   FACTORY2,
   FACTORY3,
   FACTORY_SIZES,
-  factoryPrice,
   factorySize,
+  floorSize,
   GATHERING,
   highest,
   isFactory,
@@ -41,10 +41,11 @@ import {
 } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { amount, asking, asksAgain, el, icon, pressedTwice, type Spend } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, shortCoins, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { factoryInHand } from "../acts.ts";
 import { PAINTS } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bare } from "../art/meeting.ts";
@@ -127,7 +128,7 @@ let message: { text: string; bad: boolean } | null = null;
 let messageUntil = 0;
 
 /** A price in a slot, which has room for five digits: from six, in thousands ("600k"). Its card says it in full. */
-const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : `${Math.round(cost / 1000)}k`);
+const slotPrice = (cost: number): string => (cost < 100_000 ? String(cost) : shortCoins(cost));
 
 /** The slot and the card share one count until a command changes the yard. */
 const stopCounts = new WeakMap<Yard, { rev: number; stand: number }>();
@@ -170,13 +171,12 @@ function slotFor(art: Art, place: Kind, fresh: boolean): HTMLElement {
   const k = place === FACTORY1 && builds(S.tool) && isFactory(S.tool) ? S.tool : place;
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
-  // A Factory costs what the design chosen for it costs: with none chosen, its slot names no price.
-  const cost =
-    S.factoryPlan?.kind === k
-      ? factoryPrice(S.world, S.factoryPlan)
-      : k === BOX
-        ? boxPrice(S.world, S.design ?? undefined)
-        : costOf(S.world, k, grade);
+  // A shell with a plan includes the machines inside.
+  const cost = isFactory(k)
+    ? factoryInHand(k)
+    : k === BOX
+      ? boxPrice(S.world, S.design ?? undefined)
+      : costOf(S.world, k, grade);
   const { stand, may } = stopsStand();
   // No more of a kind may stand: its slot is off, and says so when pressed.
   const limited = MOST[k] === "stops";
@@ -354,11 +354,12 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
   const built = f ? builtLine(tool, name) : null;
   if (built !== null) return built;
   if (page?.says) return page.says(holding(f, flipped));
-  const mill = factorySize(tool);
-  if (mill)
-    return (
-      name + " · " + mill.w + "×" + mill.h + " inside. " + (f ? fingerLine(false, "") : "Place it, then step inside.")
-    );
+  const plan = S.factoryPlan?.kind === tool ? S.factoryPlan : null;
+  const mill = floorSize(tool, plan?.walls);
+  if (mill) {
+    const cost = factoryInHand(tool);
+    return name + " · " + mill.w + "×" + mill.h + " inside · " + price(cost) + (f ? ". " + fingerLine(false, "") : "");
+  }
   const seam = seamLine(tool);
   if (f) return `${seam}${fingerLine(false, name)}`;
   return seam === "" ? `${name}: click to place it.${turns(flipped)}` : `${seam}Click to place it.${turns(flipped)}`;
@@ -745,7 +746,10 @@ export function initDock(art: Art, life: Scope): void {
   dockKey = when(
     () =>
       `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.factoryPlan?.id}|${S.nudge?.tool}|${openTools()
-        .map((k) => `${gradeInHand(k)}:${costOf(S.world, k, gradeInHand(k))}`)
+        .map(
+          (k) =>
+            `${gradeInHand(k)}:${k === FACTORY1 ? factoryInHand(builds(S.tool) && isFactory(S.tool) ? S.tool : k) : costOf(S.world, k, gradeInHand(k))}`,
+        )
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {
       buildDock(art);

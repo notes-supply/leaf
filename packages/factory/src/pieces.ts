@@ -25,7 +25,7 @@ import {
   turn,
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
-import { factoryWhy, filledFactory, floorArea, makeFactory } from "./floors.ts";
+import { factoryWhy, filledFactory, floorArea, makeFactory, shellPrice } from "./floors.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { sharesAt } from "./shares.ts";
@@ -85,7 +85,12 @@ export interface Kept {
 /** A piece as it is asked for: what, on which tile, which way, and what it keeps. */
 export interface Piece extends Kept {
   /** A direct copy takes the current layout, including unsaved edits. Never copy stock or work. */
-  readonly interior?: { readonly pieces: readonly Piece[]; readonly plan: number; readonly version: number };
+  readonly interior?: {
+    readonly walls: boolean;
+    readonly pieces: readonly Piece[];
+    readonly plan: number;
+    readonly version: number;
+  };
   readonly kind: Kind;
   readonly x: number;
   readonly y: number;
@@ -221,7 +226,7 @@ export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
     if (f) {
       if (!out.has(near)) {
         const pieces = piecesAt(f.floor, Array.from(f.floor.kind.keys()));
-        out.set(near, { ...piece, interior: { pieces, plan: f.plan, version: f.version } });
+        out.set(near, { ...piece, interior: { walls: f.walls, pieces, plan: f.plan, version: f.version } });
       }
     } else out.set(near, piece);
   }
@@ -286,7 +291,15 @@ export function priceOf(
   spare = Uint8Array.from(y.spare),
 ): number {
   let cost = 0;
+  let shells: Map<Kind, number> | undefined;
   for (const p of pieces) {
+    if (isFactory(p.kind)) {
+      shells ??= new Map();
+      const n = shells.get(p.kind) ?? 0;
+      cost += shellPrice(y, p.kind, n);
+      shells.set(p.kind, n + 1);
+      continue;
+    }
     const t = bare ? -1 : at(y, p.x, p.y);
     const i = t < 0 ? t : pieceOf(y, t);
     const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
@@ -340,7 +353,8 @@ export function refusals(
   let stopping = stops(y);
   let extra = 0;
   if (moving && y.factories.size) {
-    for (const [j, i] of moving.entries()) if (y.factories.has(i)) extra -= floorArea(lifted[j] ?? NONE);
+    for (const [j, i] of moving.entries())
+      if (y.factories.has(i)) extra -= floorArea(lifted[j] ?? NONE, y.factories.get(i)?.walls);
   }
   const out = pieces.map((p) => {
     const tiles = claims(y, p);
@@ -349,11 +363,11 @@ export function refusals(
     if (moving && tiles.some((i) => i >= 0 && y.kind[i] !== NONE)) return "Something is here already";
     // A move keeps the very same Factory, including one whose design may no longer be placed.
     if (isFactory(p.kind)) {
-      const room = factoryWhy(y, p.kind, extra);
+      const room = factoryWhy(y, p.kind, extra, p.interior?.walls);
       if (room) return room;
-      extra += floorArea(p.kind);
+      extra += floorArea(p.kind, p.interior?.walls);
       if (!moving && p.interior?.pieces.length) {
-        const empty = makeFactory(y, 0, p.kind, 0);
+        const empty = makeFactory(y, 0, p.kind, 0, p.interior.walls);
         const reason = refusals(empty.floor, p.interior.pieces, null, true).find((r) => r !== null);
         if (reason) return reason;
       }

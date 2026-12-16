@@ -39,12 +39,15 @@ export function paintMill(g: Painter, w: Yard, cx: number, cy: number, now: numb
   if (!looks) floors.set(land, (looks = new Map()));
   let made = looks.get(hall);
   if (!made) {
-    made = factoryFloor(land.w, land.h, hall, 43, true);
+    made = factoryFloor(land.w, land.h, hall, 43, inside.walls ? "walls" : "socket");
     looks.set(hall, made);
   }
   g.pic(made.floor, -SIDE - cx, -TOP - cy);
   g.pic(made.sunlight, -cx, -cy);
-  if (litAt(inside.yard, inside.tile)) g.pic(made.lights, -cx, -85 - cy);
+  if (litAt(inside.yard, inside.tile)) {
+    if (made.power) g.pic(made.power, -cx, -cy);
+    g.pic(made.lights, -cx, -85 - cy);
+  }
   const still = lessMotion();
   g.pic(hand(still ? 0 : (w.tick * TICK_MS) / 1000), mid - 8 - cx, -59 - cy);
   let cat = cats.get(land);

@@ -43,7 +43,7 @@ export const GRADES = [
   { pace: 2.5, price: 20, carry: 96, linePrice: 250, draw: 3 },
 ] as const;
 /** How far power reaches from the depot and from a pylon, and how far apart two joined pylons may stand, in hundredths of a tile. */
-export const REACH = { depot: 660, pylon: 460, link: 810 } as const;
+export const REACH = { depot: 660, wall: 700, pylon: 460, link: 810 } as const;
 /** How many recipes' worth of each part a machine keeps by it, how much fuel a boiler holds, and how many of each folio a Study holds. */
 export const BUFFER = 4;
 export const FUEL = 8;
@@ -60,12 +60,16 @@ export const DESIGN_ROOMS = [
   { tier: 8, w: 32, h: 24, ins: 9, outs: 3 },
 ] as const;
 
-/** Each commission opens one more size. One connection crosses each tile of each face. */
+/** The floor has a single middle tile. Price is for the first shell of this size.
+ * Each paid shell of that size still standing doubles the next price. */
 export const FACTORY_SIZES = [
-  { ...DESIGN_ROOMS[0], side: 1, kind: "factory" },
-  { ...DESIGN_ROOMS[1], side: 2, kind: "factory2" },
-  { ...DESIGN_ROOMS[2], side: 3, kind: "factory3" },
+  { tier: 6, w: 17, h: 13, side: 1, kind: "factory", price: 30_000 },
+  { tier: 7, w: 25, h: 19, side: 2, kind: "factory2", price: 150_000 },
+  { tier: 8, w: 33, h: 25, side: 3, kind: "factory3", price: 500_000 },
 ] as const;
+/** Bound the price even for a whole estate filled by one paste. Every possible group
+ * quote and refund must remain an exact whole number of Coins. */
+export const SHELL_PRICE = { multiplier: 2, limit: 100_000_000_000 } as const;
 /** Enough space in an opening for one tick of the fastest line. */
 export const HATCH_CAPACITY = Math.max(...GRADES.map((g) => Math.ceil(g.carry / ACROSS)));
 /** Bound the extra cells a single estate can bring into the tick and the save. */

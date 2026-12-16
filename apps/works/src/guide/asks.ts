@@ -46,6 +46,7 @@ import {
   POWER,
   power,
   QUEUE_MOST,
+  REACH,
   RISE,
   RISE_TOP,
   rises,
@@ -597,7 +598,10 @@ const factories: Ask = {
   opens: () => 6,
   answer: () => ({
     lines: [
-      "Place a Factory from the dock and press Step inside. Build as usual. Power comes through the brass socket in the floor.",
+      "Place a Factory from the dock and press Step inside. Power the shell from the yard.",
+      S.world.inside && !S.world.inside.walls
+        ? "This older floor still has its power socket in the middle."
+        : "The four walls carry power " + REACH.wall / 100 + " tiles in. Use pylons to reach further.",
       "Each opening connects to one spot outside. Run a belt away from the wall to bring goods in, or towards it to send them out.",
       "Your changes stay here. Save a layout to place another copy or choose which copies to update.",
     ],

@@ -25,6 +25,7 @@ import {
   givesAt,
   holderOf,
   isFactory,
+  lineBalance,
   loadHolds,
   locked,
   NONE,
@@ -90,8 +91,10 @@ function inside(of: Counts): Counts {
 /** The piece on its own tile `i`, as the section counts it, with what is counted of its last minute. */
 function clocked(y: Yard, i: number, counted: Counted): Clocked {
   const k = y.kind[i] ?? NONE;
-  const [made, needed] = [counts(), counts()];
-  flowAtFull(y, i, made, needed);
+  const f = y.factories.get(i);
+  const floor = f ? lineBalance(f.floor) : null;
+  const { made, needed } = floor ?? { made: counts(), needed: counts() };
+  if (!floor) flowAtFull(y, i, made, needed);
   const burns = BURNS[k] ?? null;
   const base = drawnAt(k, y.grade[i] ?? 0);
   return {
@@ -101,7 +104,7 @@ function clocked(y: Yard, i: number, counted: Counted): Clocked {
       ...ratesOf(k === GATHERING ? "Gathers" : "Makes", made),
       ...ratesOf("Inside", inside(made)),
     ],
-    draws: base > 0 ? (c) => drawAt(base, c) / POWER : null,
+    draws: floor ? (c) => (floor.draw * c.n) / c.d : base > 0 ? (c) => drawAt(base, c) / POWER : null,
     gives: burns ? (c) => givesAt(burns.gives, c) / POWER : null,
     worked: counted.worked,
     match: counted.match,

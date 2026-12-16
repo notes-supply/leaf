@@ -1,15 +1,17 @@
 /** Connections on the yard. A wire points back along the same line the yard draws. */
 import {
-  at,
   besideWater,
   DEPOT,
   direction,
   HOUSE,
+  isKind,
   litAt,
   NONE,
   piecesTiles,
+  powerRoot,
   PYLON,
   REACH,
+  rootReach,
   squared,
   WHEEL,
   type Yard,
@@ -43,14 +45,16 @@ function along(w: Yard, i: number, to: number): string {
 
 export function pylonAt(w: Yard, i: number): PylonPrint {
   const wire = layout(w).pylons.get(i);
-  const depot = at(w, ...w.land.depot);
+  const depot = powerRoot(w, i);
   const from = wire?.from ?? depot;
   const via = sourceAt(w, depot, from);
   return {
     via,
     line: wire
       ? `Linked to the ${via.name}${from === depot ? "" : " " + along(w, i, from)}.`
-      : `Out of reach. Connect to the ${via.name} or a powered pylon.`,
+      : w.inside?.walls && !litAt(w.inside.yard, w.inside.tile)
+        ? "The walls have no power. Connect the Factory outside."
+        : `Out of reach. Connect to the ${via.name} or a powered pylon.`,
     branches: wire?.to.map((to) => ({ ref: tileRef(to), note: along(w, i, to) })) ?? [],
     reach: Math.floor((REACH.pylon * w.open.reach) / 10_000),
     span: Math.floor((REACH.link * w.open.reach) / 10_000),
@@ -59,6 +63,15 @@ export function pylonAt(w: Yard, i: number): PylonPrint {
 
 /** The two ends a post can point back to are a live post and the building at the head of the line. */
 function sourceAt(w: Yard, depot: number, from: number): Mention {
+  if (w.inside && from === depot) {
+    const { yard, tile, walls } = w.inside;
+    const side = from < w.land.w ? 3 : from >= w.land.w * (w.land.h - 1) ? 1 : from % w.land.w ? 0 : 2;
+    const kind = yard.kind[tile] ?? NONE;
+    return {
+      ref: machineMention(isKind(kind) ? kind : DEPOT).ref,
+      name: walls ? direction(side) + " wall" : "floor socket",
+    };
+  }
   const source = w.kind[depot] === HOUSE ? HOUSE : DEPOT;
   return { ...machineMention(from === depot ? source : PYLON), ref: tileRef(from) };
 }
@@ -68,24 +81,22 @@ function sourceAt(w: Yard, depot: number, from: number): Mention {
  * so look one reach from each such tile, never across the whole yard. */
 export function connectionAt(w: Yard, i: number): Connection | null {
   if (!litAt(w, i)) return null;
-  const {
-    w: width,
-    h: height,
-    depot: [cx, cy],
-  } = w.land;
-  const depot = at(w, cx, cy);
+  const { w: width, h: height } = w.land;
+  let depot = powerRoot(w, i);
   const reach = squared(REACH.pylon, w.open.reach);
   const radius = Math.floor(Math.sqrt(reach));
-  const root = squared(REACH.depot);
+  const root = squared(rootReach(w));
   let nearest = Infinity;
   let from = depot;
   for (const tile of piecesTiles(w, i)) {
     const x = tile % width;
     const y = Math.floor(tile / width);
-    const d = (x - cx) ** 2 + (y - cy) ** 2;
+    const feed = powerRoot(w, tile);
+    const d = (x - (feed % width)) ** 2 + (y - Math.floor(feed / width)) ** 2;
     if (d <= root && d < nearest) {
       nearest = d;
-      from = depot;
+      depot = feed;
+      from = feed;
     }
     for (let z = Math.max(0, y - radius); z <= Math.min(height - 1, y + radius); z++) {
       for (let col = Math.max(0, x - radius); col <= Math.min(width - 1, x + radius); col++) {

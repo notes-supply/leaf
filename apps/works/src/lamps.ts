@@ -34,6 +34,36 @@ const LAMP_MOST = 34;
 /** How bright the lamps burn: full while there is power for everything, and visibly lower when there is not. */
 export const lamp = (pace: number): number => 0.3 + 0.7 * pace * pace;
 
+/** The same feeds the rules and power lines use. An unpowered shell has
+ * daylight through the windows but no electric light on the floor. */
+function feedLights(w: Yard, bright: number, emit: (l: Lamp) => void): void {
+  if (w.inside && !litAt(w.inside.yard, w.inside.tile)) return;
+  if (w.inside?.walls) {
+    const right = (w.land.w - 1) * TILE + 8,
+      bottom = (w.land.h - 1) * TILE + 8;
+    const r = (REACH.wall / 100) * TILE * 1.2;
+    const pool = (x: number, y: number) => emit({ x, y, r, power: bright * 0.64, reach: true });
+    const across = Math.ceil((w.land.w - 1) / 6),
+      down = Math.ceil((w.land.h - 1) / 6);
+    for (let i = 0; i <= across; i++) {
+      const x = Math.round(8 + ((right - 8) * i) / across);
+      pool(x, 8);
+      pool(x, bottom);
+    }
+    for (let i = 1; i < down; i++) {
+      const y = Math.round(8 + ((bottom - 8) * i) / down);
+      pool(8, y);
+      pool(right, y);
+    }
+    return;
+  }
+  const [dx, dy] = w.land.depot;
+  const x = dx * TILE + 8,
+    y = dy * TILE + 8;
+  emit({ x, y, r: (REACH.depot / 100) * TILE * 1.2, power: bright, reach: true });
+  if (!w.inside) emit({ x, y: y + 18, r: 34, power: 0.9, reach: false });
+}
+
 /**
  * Every lamp and fire whose light reaches `view` (in the yard's pixels): looked for over each tile its
  * light could reach the view from. `pace` is the share of its pace everything works at; `working`
@@ -49,11 +79,7 @@ export function lampsIn(
 ): Lamp[] {
   const { land } = w;
   const out: Lamp[] = [];
-  const [dx, dy] = land.depot;
-  const depotX = dx * TILE + 8;
-  const depotFoot = (dy + 2) * TILE;
-  out.push({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: lamp(pace), reach: true });
-  if (!w.inside) out.push({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
+  feedLights(w, lamp(pace), (l) => out.push(l));
   if (!w.inside) out.push({ x: gate.x - 6, y: gate.y - 14, r: 26, power: 0.75, reach: false });
   const reach = ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2;
   const m = Math.ceil(Math.max(reach, LAMP_MOST) / TILE) + 1;
@@ -99,7 +125,11 @@ function tileLamps(w: Yard, i: number, tx: number, ty: number, at: LampsAt, out:
  */
 /** How far the farthest lamp of a yard reaches, in art pixels: its depot's light, a pylon's, any piece's. */
 export const lampReach = (w: Yard): number =>
-  Math.max((REACH.depot / 100) * TILE * 1.2, ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2, LAMP_MOST);
+  Math.max(
+    ((w.inside?.walls ? REACH.wall : REACH.depot) / 100) * TILE * 1.2,
+    ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2,
+    LAMP_MOST,
+  );
 
 export function eachLamp(
   w: Yard,
@@ -112,16 +142,13 @@ export function eachLamp(
 ): void {
   const { land } = w;
   const bright = lamp(pace);
-  const [dx, dy] = land.depot;
-  const depotX = dx * TILE + 8;
-  const depotFoot = (dy + 2) * TILE;
   const emitIn = (l: Lamp): void => {
     if (lampInView(l, view)) emit(l);
   };
-  emitIn({ x: depotX, y: depotFoot - 24, r: (REACH.depot / 100) * TILE * 1.2, power: bright, reach: true });
-  if (!w.inside) emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
+  feedLights(w, bright, emitIn);
   const deck = deckAt(w.site);
   if (w.inside) {
+    if (!litAt(w.inside.yard, w.inside.tile)) return;
     const width = land.w * TILE;
     emitIn({ x: width / 2, y: -51, r: 110, power: 0.88, reach: false });
     for (const offset of [-256, -128, 128, 256]) {

@@ -25,6 +25,21 @@ function mark(y: Yard, px: number, py: number, r2: number): void {
       if (within(tx - px, ty - py, r2)) y.lit[ty * w + tx] = 1;
 }
 
+/** The nearest connection to the grid. A Factory has a continuous rail on each wall.
+ * Use the same point for pylon cables, cards and the reach test. */
+export function powerRoot(y: Yard, i: number): number {
+  const { w, h, depot } = y.land;
+  if (!y.inside?.walls) return depot[1] * w + depot[0];
+  const x = i % w,
+    z = Math.floor(i / w);
+  const nearest = Math.min(x, w - 1 - x, z, h - 1 - z);
+  if (nearest === z) return x;
+  if (nearest === x) return z * w;
+  return nearest === h - 1 - z ? (h - 1) * w + x : (z + 1) * w - 1;
+}
+
+export const rootReach = (y: Yard): number => (y.inside?.walls ? REACH.wall : REACH.depot);
+
 /** Works out which tiles have power, and so the plumbing too. */
 export function repower(y: Yard): Uint8Array {
   const { land } = y;
@@ -32,13 +47,27 @@ export function repower(y: Yard): Uint8Array {
   const reach = squared(REACH.pylon, y.open.reach);
   const link = squared(REACH.link, y.open.reach);
   y.lit.fill(0);
-  mark(y, cx, cy, squared(REACH.depot));
+  const wall = y.inside?.walls ? y.inside : null;
+  if (wall) {
+    if (!litAt(wall.yard, wall.tile)) {
+      y.powered = true;
+      changed(y);
+      return y.lit;
+    }
+    const band = Math.floor(REACH.wall / 100);
+    const { w, h } = land;
+    y.lit.fill(1);
+    // Only the rectangle beyond all four rails needs pylons.
+    if (w > 2 * (band + 1))
+      for (let z = band + 1; z < h - 1 - band; z++) y.lit.fill(0, z * w + band + 1, (z + 1) * w - band - 1);
+  } else mark(y, cx, cy, squared(REACH.depot));
   const pylons: number[] = [];
   for (let i = 0; i < y.kind.length; i++) if (REACHES[y.kind[i] ?? NONE] === 1) pylons.push(i);
   const live = new Uint8Array(pylons.length);
   const found: number[] = [];
   pylons.forEach((i, n) => {
-    if (within((i % land.w) - cx, Math.floor(i / land.w) - cy, link)) {
+    const root = powerRoot(y, i);
+    if (within((i % land.w) - (root % land.w), Math.floor(i / land.w) - Math.floor(root / land.w), link)) {
       live[n] = 1;
       found.push(n);
     }
@@ -58,11 +87,21 @@ export function repower(y: Yard): Uint8Array {
   }
   y.powered = true;
   changed(y);
+  // A move or a disconnected outside pylon can switch off all four rails.
+  for (const f of y.factories.values()) {
+    if (f.walls && f.floor.powered && litAt(y, f.tile) !== (f.floor.lit[0] === 1)) {
+      f.floor.powered = false;
+      changed(f.floor);
+    }
+  }
   return y.lit;
 }
 
 /** Which tiles power reaches, worked out first if a change may have moved it. */
-export const litOf = (y: Yard): Uint8Array => (y.powered ? y.lit : repower(y));
+export function litOf(y: Yard): Uint8Array {
+  if (y.inside?.walls && !y.inside.yard.powered) repower(y.inside.yard);
+  return y.powered ? y.lit : repower(y);
+}
 
 /** Whether power reaches the piece on a tile: any of its tiles, for a piece of more than one. */
 export function litAt(y: Yard, i: number): boolean {

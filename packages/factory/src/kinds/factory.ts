@@ -67,7 +67,7 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
     name: size.kind,
     info: {
       name: side === 1 ? "Factory" : "Factory " + side + "×" + side,
-      cost: 0,
+      cost: size.price,
       draw: 0,
       gives: 0,
       what:
@@ -75,7 +75,7 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
         w +
         "×" +
         h +
-        " floor inside. Belts at the walls connect to the same sides outside. Shares power with the yard.",
+        " floor. Belts meet at the walls, which carry power from the yard. Each shell of this size doubles the next price.",
     },
     graded: true,
     holds: true,
@@ -98,7 +98,14 @@ function shell<N extends Size["kind"]>(size: Size & { kind: N }): KindDef<N> {
         const n = p?.cargo[0];
         if (p && n !== undefined && k.isItem(n))
           return { line: "The " + (k.ITEM_INFO[n]?.many ?? "goods") + " are backing up at the wall.", stuck: n };
-        return { line: state === "idle" ? "Step inside to lay your first belt." : w + "×" + h + " inside." };
+        return {
+          line:
+            state === "idle"
+              ? "Step inside to lay your first belt."
+              : f
+                ? f.floor.land.w - 2 + "×" + (f.floor.land.h - 2) + " inside."
+                : "",
+        };
       },
       over: () => "A Factory stands here",
     },

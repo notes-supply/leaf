@@ -29,7 +29,6 @@ import {
   dispatchRefusal,
   DX,
   DY,
-  factoryPrice,
   FIXED,
   gradeOf,
   highest,
@@ -80,7 +79,7 @@ import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { GOLD, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { timedTask } from "@sequoia-leaf/kit/scope.ts";
 
-import { buildAct, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
+import { buildAct, factoryInHand, gradeOn, groupAct, layAct, raisedOn } from "./acts.ts";
 import { PAINTS, TILE } from "./art/belts.ts";
 import { pieceOn } from "./big.ts";
 import { awaitMeasure, designsLit, designsOf } from "./designs/designs.ts";
@@ -266,10 +265,10 @@ function buildAim(kind: Kind, x: number, y: number): Aim {
   // A Factory is asked for with the design chosen for it, as its build names it.
   const lay = kind === BOX && S.design !== null ? { grade, design: S.design } : { grade };
   const plan = S.factoryPlan?.kind === kind ? S.factoryPlan : null;
-  const price = plan ? factoryPrice(w, plan) : priceAt(w, kind, x, y, grade);
+  const price = isFactory(kind) ? factoryInHand(kind) : priceAt(w, kind, x, y, grade);
   const why =
     reachOf(buildAct(kind, x, y)) ??
-    refusal(w, kind, x, y, coins(), S.dir, lay) ??
+    refusal(w, kind, x, y, coins(), S.dir, plan ? { ...lay, interior: plan } : lay) ??
     (plan && coins() < price ? "Not enough Coins for the machines inside" : null);
   return {
     ...aimed(x, y, why, price, far),

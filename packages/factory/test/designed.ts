@@ -14,10 +14,10 @@ export function designYard(tier = 9): F.Yard {
 /** A player lays a belt on the first floor and fits the saved line into the second.
  * On a fresh yard the four shells take numbers 1 to 4, the shared layout takes 5. */
 export const factoryLine = [
-  { do: "build", kind: "factory", x: 31, y: 9, dir: 0 },
-  { do: "build", kind: "factory", x: 32, y: 9, dir: 1 },
-  { do: "build", kind: "factory2", x: 34, y: 9, dir: 2 },
-  { do: "build", kind: "factory3", x: 38, y: 9, dir: 3 },
+  { do: "build", kind: "factory", price: F.FACTORY_SIZES[0].price, x: 31, y: 9, dir: 0 },
+  { do: "build", kind: "factory", price: 2 * F.FACTORY_SIZES[0].price, x: 32, y: 9, dir: 1 },
+  { do: "build", kind: "factory2", price: F.FACTORY_SIZES[1].price, x: 34, y: 9, dir: 2 },
+  { do: "build", kind: "factory3", price: F.FACTORY_SIZES[2].price, x: 38, y: 9, dir: 3 },
   { do: "build", site: -1, kind: "belt", x: 1, y: 7, dir: 0 },
   { do: "saveFactory", site: -1, name: "West run", version: 0, update: [], price: 0 },
   { do: "fitFactory", factory: 2, plan: 5, version: 1, price: 0 },
@@ -96,7 +96,7 @@ export function gearMill(y: F.Yard): F.Factory {
   const f = F.roomAtTile(y, F.at(y, 38, 15));
   if (!f) throw new Error("Missing floor");
   const { floor } = f;
-  for (let x = 1; x <= 16; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
+  for (let x = 1; x < floor.land.w - 1; x++) if (x !== 9) put(floor, "belt", x, 7, 0);
   for (let z = 1; z < 7; z++) put(floor, "belt", 9, z, 1);
   put(floor, "bench", 9, 7, 0);
   tell(floor, 9, 7, "gear");

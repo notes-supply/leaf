@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { designYard, gearMill, put } from "./designed.ts";
+import { designYard, gearMill, put, tell } from "./designed.ts";
 
 const ore = F.item("ore");
 const row = (y: F.Yard, x: number, z: number) => F.holderOf(y, F.at(y, x, z));
@@ -119,12 +119,23 @@ test("ten copies each keep their own cargo. A new edition reaches only the floor
   const y = across(40);
   run(y, 130);
   const plan = saved(y);
-  const price = F.factoryPrice(y, plan);
-  expect(price).toBeGreaterThan(0);
+  const firstPrice = F.factoryPrice(y, plan);
+  expect(firstPrice).toBeGreaterThan(0);
   const copies: F.Factory[] = [];
   for (let n = 0; n < 9; n++) {
     const x = 28 + n;
-    const built = ok(y, { do: "build", kind: "factory", design: plan.id, version: plan.version, x, y: 12, dir: n % 4 });
+    const price = F.factoryPrice(y, plan);
+    expect(price).toBe(firstPrice + (2 ** n - 1) * 2 * F.FACTORY_SIZES[0].price);
+    const built = ok(y, {
+      do: "build",
+      kind: "factory",
+      design: plan.id,
+      price,
+      version: plan.version,
+      x,
+      y: 12,
+      dir: n % 4,
+    });
     expect(built.coins?.at(-1)?.amount).toBe(-price);
     const other = inside(y, x, 12);
     expect(other.floor.item.includes(ore)).toBeFalse();
@@ -173,7 +184,7 @@ test("ten copies each keep their own cargo. A new edition reaches only the floor
 
 test("Reaching a floor by command charges the yard, and Undo after reloading finds that same floor", () => {
   const y = designYard();
-  ok(y, { do: "build", kind: "factory", x: 38, y: 15, dir: 0 });
+  ok(y, { do: "build", kind: "factory", price: F.shellPrice(y, F.FACTORY1), x: 38, y: 15, dir: 0 });
   const f = inside(y);
   const did = ok(y, { do: "build", kind: "bench", x: 5, y: 5, dir: 0, site: f.floor.site });
   expect(did.coins?.at(-1)?.amount).toBe(-F.price(F.BENCH, 1));
@@ -194,6 +205,7 @@ test("the three sizes share their parent's power and slot allowance. A shell nev
     const f = inside(y, 38, 12 + j * 3);
     const { floor } = f;
     const [x, z] = floor.land.depot;
+    if (j) put(floor, "pylon", x - 1, z - 4, 0);
     put(floor, "bench", x, z, 0);
     const i = F.at(floor, x, z);
     expect(F.slotsUsed(floor)).toBe(j);
@@ -239,15 +251,16 @@ test("Another and a rotated selection take the local edits and pay for them, lea
   run(y, 128);
   const plan = F.anotherFactory(f);
   if (!plan) throw new Error("Missing current line");
-  const price = F.factoryPrice(y, plan);
-  expect(price).toBe(F.factoryPrice(y, old) + F.price(F.BENCH, 1));
+  expect(F.factoryPrice(y, plan)).toBe(F.factoryPrice(y, old) + F.price(F.BENCH, 1));
   const attempt = { do: "copy", tiles: [f.tile], turns: 2, x: 32, y: 12 };
   const b = { do: "build", kind: "factory", design: plan.id, version: plan.version, x: 31, y: 12, dir: 0 };
   for (const cmd of [attempt, b]) {
+    const price = F.factoryPrice(y, plan);
     const before = F.encode(y);
-    expect(ask(y, cmd, price - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...cmd, price }, price - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...cmd, price: price - 1 })).toHaveProperty("refused");
     expect(F.encode(y)).toBe(before);
-    expect(ok(y, cmd).coins?.at(-1)?.amount).toBe(-price);
+    expect(ok(y, { ...cmd, price }).coins?.at(-1)?.amount).toBe(-price);
     const copy = inside(y, cmd.x, cmd.y);
     expect(copy.floor.kind).toEqual(f.floor.kind);
     expect(copy.floor.item.every((n) => n === F.NONE)).toBeTrue();
@@ -320,7 +333,7 @@ test("Undo can lift an empty copy, then Redo after a reload restores its machine
   F.setClocks(a.floor, [F.at(a.floor, 3, 5)], { n: 1, d: 2 });
   const plan = saved(y);
   const price = F.factoryPrice(y, plan);
-  ok(y, { do: "build", kind: "factory", design: plan.id, version: 1, x: 32, y: 12, dir: 0 });
+  ok(y, { do: "build", kind: "factory", design: plan.id, price, version: 1, x: 32, y: 12, dir: 0 });
   const f = inside(y, 32, 12);
   expect(ok(y, { do: "undo", entry: y.history.at(-1)?.id }).coins?.at(-1)?.amount).toBe(price);
   expect(F.yardAt(y, f.floor.site)).toBeNull();
@@ -352,4 +365,249 @@ test("putting a shell back after a reload keeps earlier edits on its floor reach
   expect(f.floor.site).toBe(site);
   ok(back, { do: "undo", entry: back.history.at(-1)?.id });
   expect(f.floor.kind[F.at(f.floor, 5, 5)]).toBe(F.BELT);
+});
+
+describe("Wall power", () => {
+  test("one middle tile, opposing openings in line, power seven tiles in on all four sides", () => {
+    for (const size of F.FACTORY_SIZES) {
+      const y = designYard();
+      put(y, size.kind, 38, 15, 0);
+      const f = inside(y),
+        floor = f.floor;
+      const { w, h } = floor.land;
+      const cx = (w - 1) / 2,
+        cz = (h - 1) / 2;
+      expect([Number.isInteger(cx), Number.isInteger(cz)]).toEqual([true, true]);
+      for (const p of f.ports) {
+        const at = p.side & 1 ? p.wall % w : Math.floor(p.wall / w);
+        if (p.lane === (size.side - 1) / 2) expect(at).toBe(p.side & 1 ? cx : cz);
+        const other = f.ports.find((o) => o.side === ((p.side + 2) & 3) && o.lane === p.lane);
+        expect(other?.wall).toBe(p.side & 1 ? (h - 1) * w + 2 * at - p.wall : 2 * at * w + w - 1 - p.wall);
+      }
+      for (const [x, z] of [
+        [7, cz],
+        [cx, 7],
+        [w - 8, cz],
+        [cx, h - 8],
+      ] as const) {
+        const tile = F.at(floor, x, z);
+        expect(F.litAt(floor, tile)).toBeTrue();
+        const root = F.powerRoot(floor, tile);
+        expect([0, w - 1].includes(root % w) || [0, h - 1].includes(Math.floor(root / w))).toBeTrue();
+      }
+      const center = F.at(floor, cx, cz);
+      put(floor, "bench", cx, cz, 0);
+      expect(F.litAt(floor, center)).toBe(size.side === 1);
+      expect(F.factoryRates(f).plannedDraw).toBe(4);
+      if (size.side > 1) {
+        expect(F.factoryRates(f)).toMatchObject({ draw: 0, dark: 1 });
+        put(floor, "pylon", cx, 7, 0);
+      }
+      expect(F.litAt(floor, center)).toBeTrue();
+      expect(F.factoryRates(f)).toMatchObject({ draw: 4, dark: 0 });
+      expect(F.move(y, [f.tile], 0, 1, 1)).toBeNull();
+      expect(F.litAt(floor, center)).toBeFalse();
+      expect(F.factoryRates(f)).toMatchObject({ draw: 0, connected: false });
+      expect(F.move(y, [f.tile], 0, 38, 15)).toBeNull();
+      expect(F.litAt(floor, center)).toBeTrue();
+      expect(F.factoryRates(f)).toMatchObject({ draw: 4, connected: true });
+    }
+  });
+
+  test("a socket floor keeps every tile, opening, plan and byte when saved. New copies pay for a shell", () => {
+    const y = designYard();
+    put(y, "factory", 38, 15, 0);
+    const old = F.makeFactory(y, F.at(y, 38, 15), F.FACTORY1, -1, false);
+    put(old.floor, "belt", 16, 7, 0);
+    const layout = saved(y);
+    expect(F.litAt(old.floor, F.at(old.floor, 1, 1))).toBeFalse();
+    expect(F.worthAt(y, old.tile)).toBe(0);
+    const text = F.encode(y);
+    expect(JSON.parse(text).v).toBe(47);
+    const read = F.decode(text, y.land);
+    if (!read) throw Error("Lost an existing floor");
+    expect(F.encode(read)).toBe(text);
+    expect(F.check(read)).toBe(F.check(y));
+    expect(inside(read).ports).toEqual(old.ports);
+    const cost = F.factoryPrice(read, layout);
+    expect(
+      ok(read, {
+        do: "build",
+        kind: "factory",
+        design: layout.id,
+        price: cost,
+        version: 1,
+        x: 32,
+        y: 15,
+        dir: 0,
+      }).coins?.at(-1)?.amount,
+    ).toBe(-cost);
+    const copy = inside(read, 32);
+    expect(copy.walls).toBeFalse();
+    expect(copy.paid).toBe(30_000);
+    expect(copy.floor.kind).toEqual(old.floor.kind);
+    put(read, "factory", 31, 15, 0);
+    const fresh = inside(read, 31);
+    expect(fresh.walls).toBeTrue();
+    expect(fresh.paid).toBe(60_000);
+    expect(F.factoryQuote(read, layout, [fresh]).why).not.toBeNull();
+    const mixed = F.encode(read);
+    expect(JSON.parse(mixed).v).toBe(F.FACTORY_FLOORS);
+    const again = F.decode(mixed, y.land);
+    if (!again) throw Error("Lost a mixed yard");
+    expect(F.encode(again)).toBe(mixed);
+    expect(inside(again, 32).floor.kind).toEqual(old.floor.kind);
+    expect(inside(again, 31).floor.land.w).toBe(19);
+    expect(inside(again).paid).toBe(0);
+  });
+});
+
+describe("Factory rates", () => {
+  test("only deliveries through the wall count, even when a lane is full, and they expire after a minute", () => {
+    const y = across(),
+      f = inside(y);
+    const plain = across();
+    F.followTraffic(f);
+    expect(F.trafficOf(f)).toEqual({ seconds: 0, lines: [] });
+    run(y, 230);
+    run(plain, 230);
+    expect(F.encode(y)).toBe(F.encode(plain));
+    expect(F.check(y)).toBe(F.check(plain));
+    const jam = F.factoryRates(f);
+    expect(jam.seconds).toBe(23);
+    expect(jam.output).toEqual([]);
+    expect(jam.lines).toHaveLength(1);
+    expect(jam.lines[0]?.count).toBe(17 + F.HATCH_CAPACITY);
+    expect(jam.input[0]?.actual).toBe(((17 + F.HATCH_CAPACITY) * 3600) / 23);
+    const fresh = F.decode(F.encode(y), y.land);
+    if (!fresh) throw Error("Cannot reopen");
+    const now = inside(fresh);
+    F.followTraffic(now, f);
+    expect(F.trafficOf(now)).toEqual(F.trafficOf(f));
+    put(fresh, "crate", 39, 15, 0);
+    run(fresh, 250);
+    const moving = F.factoryRates(now);
+    expect(moving.input).toEqual([{ item: ore, plan: 0, actual: 3000 }]);
+    expect(moving.output).toEqual(moving.input);
+    expect(moving.lines.map((l) => l.count)).toEqual([40, 40]);
+    run(fresh, 120);
+    expect(F.trafficOf(now).lines.map((l) => l.perHour)).toEqual([2400, 2400]);
+    run(fresh, F.MINUTE);
+    expect(F.trafficOf(now)).toEqual({ seconds: 60, lines: [] });
+  });
+
+  test("hourly totals net intermediate parts at installed clocks. A slower shell scales the plan and the draw", () => {
+    const y = designYard(),
+      f = gearMill(y);
+    const { floor } = f;
+    F.followTraffic(f);
+    run(y, 200);
+    const gear = F.item("gear"),
+      ingot = F.item("ingot"),
+      brick = F.item("brick");
+    const first = F.factoryRates(f);
+    expect(first.output).toEqual([{ item: gear, plan: 1800, actual: 1080 }]);
+    expect(first.lines.filter((l) => l.inward)).toHaveLength(2);
+    put(floor, "mill", 3, 2, 0);
+    tell(floor, 3, 2, "ingot");
+    F.setClocks(y, [f.tile], { n: 1, d: 2 });
+    const half = F.factoryRates(f);
+    expect(half.draw).toBe(F.power(y).demand);
+    expect(half.plannedDraw).toBe(3.5);
+    expect(half.internal).toEqual([{ item: ingot, plan: 900, actual: 0 }]);
+    expect(half.input.find((r) => r.item === ore)?.plan).toBe(1500);
+    expect(half.input.find((r) => r.item === brick)?.plan).toBe(900);
+    expect(half.input.find((r) => r.item === ingot)?.plan).toBe(0);
+    expect(half.output.find((r) => r.item === ingot)?.plan).toBe(600);
+    expect(half.output.find((r) => r.item === gear)).toEqual({ item: gear, plan: 900, actual: 1080 });
+    F.setClocks(floor, [F.at(floor, 3, 2)], { n: 1, d: 2 });
+    const slower = F.factoryRates(f);
+    expect(slower.input.find((r) => r.item === ingot)?.plan).toBe(150);
+    expect(slower.output.find((r) => r.item === ingot)).toBeUndefined();
+    expect(slower.internal[0]?.plan).toBe(750);
+    expect(slower.draw).toBe(F.power(y).demand);
+    expect(F.copiesFor(5000, 1800)).toBe(3);
+    expect(F.copiesFor(5400, 1800)).toBe(3);
+    expect(F.copiesFor(5401, 1800)).toBe(4);
+    expect(F.copiesFor(100, 0)).toBeNull();
+    expect(F.copiesFor(0, 100)).toBeNull();
+  });
+});
+
+describe("The shell bill", () => {
+  test("a free preview or a stale quote cannot buy a shell at a new price", () => {
+    const y = designYard();
+    const first = { do: "build", kind: "factory", x: 31, y: 9, dir: 0 };
+    const price = F.shellPrice(y, F.FACTORY1);
+    expect(ask(y, first)).toHaveProperty("refused");
+    expect(ask(y, { ...first, price: 0 })).toHaveProperty("refused");
+    ok(y, { ...first, price });
+    const old = F.encode(y);
+    expect(ask(y, { ...first, x: 32, price })).toHaveProperty("refused");
+    expect(ask(y, { do: "copy", tiles: [F.at(y, 31, 9)], turns: 0, x: 32, y: 9 })).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(old);
+    expect(ok(y, { ...first, x: 32, price: price * 2 }).coins?.at(-1)?.amount).toBe(-2 * price);
+  });
+
+  test("a grouped copy doubles for each shell of that size. The quote uses up spares only once and a short purse changes nothing", () => {
+    const y = designYard(),
+      f = gearMill(y);
+    expect(F.shellPrice(y, F.FACTORY1)).toBe(60_000);
+    expect(F.shellPrice(y, F.FACTORY2)).toBe(150_000);
+    expect(F.shellPrice(y, F.FACTORY3)).toBe(500_000);
+    const price = F.copyBudget(f).extra(3);
+    if (!price) throw Error("Missing quote");
+    y.spare[F.BENCH] = 1;
+    const less = F.copyBudget(f);
+    expect(less.extra(3)).toBe(price - F.price(F.BENCH, 1));
+    expect(less.extra(2)).toBe(F.factoryPrice(y, saved(y)));
+    expect(less.extra(less.most + 1)).toBeNull();
+    expect(y.spare[F.BENCH]).toBe(1);
+    const actual = ok(y, { do: "copy", tiles: [f.tile], price: less.extra(2), turns: 0, x: 32, y: 15 });
+    expect(actual.coins?.at(-1)?.amount).toBe(-Number(less.extra(2)));
+    const offer = { do: "copy", tiles: [f.tile, F.at(y, 32, 15)], turns: 0, x: 25, y: 10 };
+    const pieces = F.copyOf(y, offer.tiles, 0, 25, 10);
+    if (!pieces) throw Error("No pieces");
+    const quote = F.priceOf(y, pieces);
+    expect(quote).toBe(120_000 + 240_000 + price - 180_000);
+    const before = F.encode(y);
+    expect(ask(y, { ...offer, price: quote }, quote - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...offer, price: quote - 1 })).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(before);
+    expect(ok(y, { ...offer, price: quote }).coins?.at(-1)?.amount).toBe(-quote);
+    expect(F.shellPrice(y, F.FACTORY1)).toBe(480_000);
+    expect(F.shellPrice(y, F.FACTORY2)).toBe(150_000);
+    expect(F.worthAt(y, f.tile)).toBe(30_000);
+  });
+
+  test("billion-Coin shells move for free, refund exactly their own receipt, and survive Undo through a reload", () => {
+    const y = designYard();
+    let spent = 0;
+    for (let j = 0; j < 20; j++) {
+      const x = 1 + 4 * (j % 8),
+        z = 1 + 4 * Math.floor(j / 8);
+      const price = Math.min(500_000 * 2 ** j, F.SHELL_PRICE.limit);
+      expect(F.shellPrice(y, F.FACTORY3)).toBe(price);
+      const build = { do: "build", kind: "factory3", price, x, y: z, dir: 0 };
+      if (j === 14) expect(ask(y, build, price - 1)).toHaveProperty("refused");
+      expect(ok(y, build).coins?.at(-1)?.amount).toBe(-price);
+      spent += price;
+      if (j === 9) expect(spent).toBe(511_500_000);
+      if (j === 10) expect(spent).toBe(1_023_500_000);
+    }
+    const f = inside(y, 25, 5);
+    const receipt = 8_192_000_000;
+    expect(F.worthAt(y, f.tile)).toBe(receipt);
+    expect(F.move(y, [f.tile], 1, 36, 19)).toBeNull();
+    expect(F.worthAt(y, f.tile)).toBe(receipt);
+    expect(ok(y, { do: "remove", x: 36, y: 19 }).coins?.at(-1)?.amount).toBe(receipt);
+    const text = F.encode(y);
+    const back = F.decode(text, y.land);
+    if (!back) throw Error("Cannot reopen a yard with large receipts");
+    expect(F.encode(back)).toBe(text);
+    expect(ok(back, { do: "undo", entry: back.history.at(-1)?.id }).coins?.at(-1)?.amount).toBe(-receipt);
+    expect(inside(back, 36, 19).paid).toBe(receipt);
+    expect(F.worthAt(back, F.at(back, 1, 1))).toBe(500_000);
+    expect(ok(back, { do: "redo", entry: back.redo.at(-1)?.id }).coins?.at(-1)?.amount).toBe(receipt);
+  });
 });

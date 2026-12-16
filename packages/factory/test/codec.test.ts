@@ -649,6 +649,7 @@ describe("the check", () => {
       {
         id: 1,
         name: "West run",
+        walls: true,
         kind: F.FACTORY1,
         version: 2,
         print: F.printOf([{ kind: F.BELT, x: 1, y: 7, span: 0, dir: 0 }], true),

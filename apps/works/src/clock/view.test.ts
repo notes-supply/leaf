@@ -7,6 +7,7 @@
 import { expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
+import { designYard, gearMill } from "@sequoia-leaf/factory/test/designed.ts";
 
 import { AT, clocking, clockYard } from "../../test/clock-yard.ts";
 import { factoryYard, STANDS } from "../../test/factory-yard.ts";
@@ -37,6 +38,25 @@ test("a shared clock stops at 100% as soon as the selection includes a Factory",
   expect(viewOf(y, block).above.open).toBe(true);
   const group = viewOf(y, [...block, tile(y, STANDS.coils) + 1]);
   expect([group.above.open, group.under.open, group.most]).toEqual([false, true, 100]);
+});
+
+test("a Factory clock previews the same power and rates as the installed floor", () => {
+  const y = designYard();
+  const f = gearMill(y);
+  y.open = { ...y.open, underclock: true, overclock: true, slots: 5 };
+  const tiles = [f.tile];
+  const v = viewOf(y, tiles);
+  expect(v.most).toBe(100);
+  const half = reading(v, ratio(50));
+  expect(half.draws).toBe(F.factoryRates(f).plannedDraw / 2);
+  setTo(y, tiles, ratio(50));
+  const actual = F.factoryRates(f);
+  expect(half.draws).toBe(actual.draw);
+  expect(half.totals).toHaveLength(3);
+  for (const row of [...actual.input, ...actual.output]) {
+    const read = half.totals.find((t) => t.ref === itemRef(row.item));
+    expect(read && shown(read.perMinute)).toBe(String(row.plan / 60));
+  }
 });
 
 test("a yard that may set no clock has no clocks to show", () => {

@@ -25,6 +25,7 @@ import {
   plotPrice,
   plotState,
   type Plotted,
+  powerRoot,
   REACH,
   REACHES,
   redwoodAt,
@@ -135,7 +136,7 @@ function wires(y: Yard): Network {
   const lit = litOf(y);
   const pylons: number[] = [];
   for (let i = 0; i < y.kind.length; i++) if (REACHES[y.kind[i] ?? NONE] === 1 && lit[i] === 1) pylons.push(i);
-  const depot = y.land.depot.join();
+  const depot = y.inside?.walls ? "rails" + y.land.h : (y.inside ? "socket" : "") + y.land.depot.join();
   const s = strung;
   if (
     s &&
@@ -148,54 +149,42 @@ function wires(y: Yard): Network {
     return s.network;
   const tall = y.open.reach > 100;
   const link = squared(REACH.link, y.open.reach);
-  const [cx, cy] = y.land.depot;
-  const nodes: { x: number; y: number; at: Pt }[] = [
-    {
-      x: cx,
-      y: cy,
-      at: y.inside ? { x: cx * TILE + 8, y: cy * TILE + 8 } : { x: cx * TILE + 8 - 14, y: (cy - 1) * TILE - 8 },
-    },
-  ];
-  for (const i of pylons) {
-    const x = i % W;
-    const z = (i - x) / W;
-    nodes.push({ x, y: z, at: pylonTop(x, z, tall) });
-  }
-  // The pylon nearest to anything already joined is joined next, so the lines never double back:
-  // for each pylon not yet joined, its nearest joined one within a link (the first of those as near),
-  // brought up to date as each is joined. Of two as near, the one listed first goes first.
-  const n = nodes.length;
-  const near = new Float64Array(n).fill(Infinity);
-  const by = new Int32Array(n).fill(-1);
+  const nodes = pylons.map((tile) => {
+    const x = tile % W,
+      z = Math.floor(tile / W);
+    const root = powerRoot(y, tile);
+    const rx = root % W,
+      rz = Math.floor(root / W);
+    const d = (x - rx) ** 2 + (z - rz) ** 2;
+    const source = y.inside
+      ? { x: rx * TILE + 8, y: rz * TILE + 8 }
+      : { x: rx * TILE + 8 - 14, y: (rz - 1) * TILE - 8 };
+    return { tile, x, z, at: pylonTop(x, z, tall), from: root, source, near: d <= link ? d : Infinity, joined: false };
+  });
+  // Start with every root live. Always take the shortest remaining link, keeping
+  // a direct connection over an equally close pylon.
   const posts = new Map<number, { from: number; to: number[] }>();
-  const joined = new Uint8Array(n);
   const out: number[] = [];
-  for (let j = 0; j >= 0;) {
-    joined[j] = 1;
-    const q = nodes[j];
-    if (!q) break;
-    for (let k = 0; k < n; k++) {
-      const p = nodes[k];
-      if (!p || joined[k] === 1) continue;
-      const dx = p.x - q.x;
-      const dy = p.y - q.y;
-      const d = Math.hypot(dx, dy);
-      if (dx * dx + dy * dy <= link && (d < (near[k] ?? Infinity) || (d === near[k] && j < (by[k] ?? -1)))) {
-        near[k] = d;
-        by[k] = j;
+  for (;;) {
+    let next: (typeof nodes)[number] | undefined;
+    for (const p of nodes) if (!p.joined && p.near < (next?.near ?? Infinity)) next = p;
+    if (!next) break;
+    next.joined = true;
+    out.push(next.source.x, next.source.y, next.at.x, next.at.y);
+    posts.set(next.tile, { from: next.from, to: [] });
+    posts.get(next.from)?.to.push(next.tile);
+    for (const p of nodes) {
+      if (p.joined) continue;
+      const d = (p.x - next.x) ** 2 + (p.z - next.z) ** 2;
+      if (
+        d <= link &&
+        (d < p.near ||
+          (d === p.near && y.kind[p.from] !== NONE && REACHES[y.kind[p.from] ?? NONE] && next.tile < p.from))
+      ) {
+        p.from = next.tile;
+        p.source = next.at;
+        p.near = d;
       }
-    }
-    j = -1;
-    for (let k = 0; k < n; k++)
-      if (joined[k] === 0 && (by[k] ?? -1) >= 0 && (j < 0 || (near[k] ?? 0) < (near[j] ?? 0))) j = k;
-    const from = nodes[by[j] ?? -1];
-    const to = nodes[j];
-    if (from && to) {
-      out.push(from.at.x, from.at.y, to.at.x, to.at.y);
-      const source = from.y * W + from.x;
-      const tile = to.y * W + to.x;
-      posts.set(tile, { from: source, to: [] });
-      posts.get(source)?.to.push(tile);
     }
   }
   const network = { wires: Int32Array.from(out), pylons: posts };
