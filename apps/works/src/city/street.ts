@@ -12,7 +12,7 @@ import { birch, giant, tree } from "../art/woods.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Errand, errands, neighbours } from "./errands.ts";
 import { front } from "./front.ts";
-import { benches, lamps, trees, well as water } from "./green.ts";
+import { benches, board, lamps, trees, well as water } from "./green.ts";
 import { type Hat, PLACES } from "./neighbours.ts";
 import { room } from "./rooms.ts";
 import { emblem } from "./signs.ts";
@@ -30,6 +30,7 @@ export interface Window {
   w: number;
   h: number;
   k: number;
+  dpr?: number;
 }
 interface Item {
   readonly y: number;
@@ -106,7 +107,7 @@ export class CityPaint {
   readonly #distant = new WeakMap<Building, Sprite>();
   readonly #routes = new Map<Building, Errand>();
   readonly #people: { resident: Errand; x: number; y: number }[] = [];
-  readonly #labels: { lot: Shop; x: number; y: number; rx: number; ry: number }[] = [];
+  readonly #labels: { lot: Shop; label: Sprite; x: number; y: number; rx: number; ry: number }[] = [];
   #onScreen: readonly Building[] = [];
   #bounds = { left: 0, top: 0, right: 0, bottom: 0 };
   constructor(streets: Streets) {
@@ -354,7 +355,7 @@ export class CityPaint {
     }
     const a = WEST_GATE.x * 16,
       b = WEST_GATE.y * 16;
-    if (close && seen(a, b, 600)) {
+    if (close && seen(a + 410, b, 790)) {
       for (const [i, [dx, dy, size]] of trees.entries()) {
         if (seen(a + dx, b + dy, 64))
           put(
@@ -373,9 +374,9 @@ export class CityPaint {
       }
       for (const [dx, dy] of lamps) object("lamp", lamp, a + dx, b + dy);
       for (const [dx, dy] of benches) object("bench", bench, a + dx, b + dy);
-      put(this.#keep("flagstones", flagstones), a + water[0], b + water[1]);
+      if (seen(a, b, 144)) put(this.#keep("flagstones", flagstones), a + water[0], b + water[1]);
       object("well", well, a + water[0], b + water[1]);
-      object("sign", sign, a - 44, b + 14);
+      object("sign", sign, a + board[0], b + board[1]);
     }
     this.#people.length = 0;
     this.#labels.length = 0;
@@ -422,13 +423,14 @@ export class CityPaint {
     const { body } = walk;
     const light = walk.reveal;
     if (win.k < 0.64) {
+      const dpi = win.dpr ?? 1;
+      const size = walk.map ? (win.w >= 1080 && dpi <= 1 ? 2 : Math.max(1, Math.round(dpi))) : 1;
       for (const l of this.#streets.shops) {
         const d = threshold(l);
         const x = (d.x - win.left) * win.k,
           y = (d.y - win.top) * win.k;
         if (x < -65 || y < 0 || x > win.w + 65 || y > win.h + 40) continue;
         if (win.k < 0.04 && !walk.map) continue;
-        const size = walk.map && win.w >= 1080 ? 2 : 1;
         const label = this.#keep("name/" + size + "/" + l.use, () => {
           const title = PLACES[l.use].name;
           const w = widthOf(makeCanvas(1, 1).g, title) + 27;
@@ -445,8 +447,8 @@ export class CityPaint {
           write(g, title, 21, 5, { colour: CREAM });
           return { c, ax: (w * size) / 2, ay: 10 * size };
         });
-        const rx = label.ax + 4,
-          ry = label.ay + 4;
+        const rx = label.ax + 4 * dpi,
+          ry = Math.max(label.ay + 4, walk.map ? 16 * dpi : 0);
         // At map scale the three shops at the fork are only a few pixels apart.
         // Leave their signboards attached to the right doors even on a narrow phone.
         const side =
@@ -473,7 +475,8 @@ export class CityPaint {
           const cx = lx / win.k + win.left,
             cy = ly / win.k + win.top;
           if (lx < rx || ly < ry || lx + rx > win.w || ly + ry > win.h) continue;
-          if (walk.map && ((ly < 70 && lx - rx < 176) || (ly < 210 && lx + rx > win.w - 65))) continue;
+          if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 65 * dpi)))
+            continue;
           if (
             this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
           )
@@ -486,11 +489,11 @@ export class CityPaint {
             p.rect(tx - 2, ty - 2, 5, 5, INK);
             p.rect(tx - 1, ty - 1, 3, 3, GOLD[1]);
           }
-          this.#labels.push({ lot: l, x: cx, y: cy, rx: rx / win.k, ry: ry / win.k });
-          put(label, cx, cy, 1, 1 / win.k);
+          this.#labels.push({ lot: l, label, x: cx, y: cy, rx: rx / win.k, ry: ry / win.k });
           break;
         }
       }
+      for (const a of this.#labels) put(a.label, a.x, a.y, 1, 1 / win.k);
       if (win.k < 0.24) {
         const pin = this.#keep("pin", () =>
           icon((g) => {

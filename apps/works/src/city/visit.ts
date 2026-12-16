@@ -118,7 +118,9 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         zoomBy += by;
       },
     });
+    city.end = () => visit.close();
     city.tick = (dt) => {
+      if (S.inInterior) return;
       if (zoomBy) {
         const target = Math.max(furthestStep(), Math.min(restAt(0).closest, zoomSteps() + zoomBy));
         if (target !== zoomSteps()) frameAt(target, street());
@@ -154,6 +156,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     visit.hold(() => {
       city.walk = null;
       city.tick = () => {};
+      city.end = () => {};
       document.body.classList.remove("walking");
       back();
     });

@@ -263,6 +263,28 @@ const tile = (x: number, y: number) => (y + REDWOOD.y) * SIZE + x + REDWOOD.x;
 const groundKind = (b: number | undefined) => (b ?? 4) & 15;
 const uses: readonly Use[] = [...STORES, "terrace", "cottage", "mill", "tower"];
 
+/** The old market keeps its node, pitches and delivery road. The flags have worn away
+ * between the stalls and around the roots. Three well-used walks cross the green. */
+function guildGreen(ground: Uint8Array, sites: Uint8Array): void {
+  for (let j = -19; j < 20; j++)
+    for (let i = -23; i < 24; i++) {
+      const n = tile(i, j);
+      const kind = groundKind(ground[n]);
+      if (sites[n] || (kind !== 0 && kind !== 3 && kind !== 12)) continue;
+      const x = i + 0.5,
+        y = j + 0.5;
+      const wobble = Math.sin(x * 0.67 + y * 0.28) * 0.48 + Math.cos(x * 0.26 - y * 0.46) * 0.33;
+      const circle = Math.abs(Math.hypot(x * 0.78, y) - 7.2) - 1.75;
+      const west = Math.abs(y - 4.9 - Math.sin(x * 0.32) * 1.32) - 1.9;
+      const hall = Math.abs(x + Math.sin(y * 0.48) * 1.35) - (y < -7 ? 2.45 : 1.65);
+      const gate = Math.abs(y + 5.2 + Math.sin(x * 0.23) * 2.1) - 1.25;
+      const walk = Math.min(circle, west, gate, y < -4 || y > 4 ? hall : Infinity) + wobble;
+      const roots = Math.hypot(x * 0.68, y - 0.5) + wobble;
+      if (roots > 3 && walk < 0.65) ground[n] = walk < -0.45 ? SETTS : PAVEMENT;
+      else if (kind === 3) ground[n] = VERGE;
+    }
+}
+
 /** First-region worker to page. Eight small numbers a lot, no DOM or generated terrain on the main thread. */
 export function unpackCity(bytes: Int16Array): Building[] {
   const lots: Building[] = [];
@@ -565,5 +587,6 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       }
     }
   }
+  guildGreen(ground, sites);
   return Int16Array.from(lots);
 }

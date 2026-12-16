@@ -847,6 +847,7 @@ export function shareOf(o: NonNullable<Board["order"]>) {
 }
 
 /** One bar and one share, whichever goods were sent. */
+export const orderProgress = (o: NonNullable<Board["order"]>) => ({ done: sum(o.given), of: o.target ?? sum(o.want) });
 function orderOf(b: Board, c: Country) {
   const o = b.order;
   if (o === null) return null;
@@ -856,7 +857,7 @@ function orderOf(b: Board, c: Country) {
   return {
     town: b.town,
     n: o.n,
-    bar: { done: sum(o.given), of: o.target ?? sum(o.want) },
+    bar: orderProgress(o),
     members: o.members,
     filled: b.filled,
     nextMark: nextMark(b),

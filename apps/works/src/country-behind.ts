@@ -95,7 +95,6 @@ export const joined: {
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
   /** How many homes are held in a town (by its id), from the claims the page has read. */
   heldIn: (town: number) => number;
-  orders: (town: number) => number;
   posts: ReadonlyMap<number, PostScene>;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
@@ -117,7 +116,6 @@ export const joined: {
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false, founder: false }),
   heldIn: () => 0,
-  orders: () => 0,
   posts: new Map(),
   under: () => undefined,
   before: () => undefined,
@@ -242,7 +240,7 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.before();
   if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
-  if (ready) drawCapital(p, corner, joined.orders(0));
+  if (ready) drawCapital(p, corner);
 }
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */

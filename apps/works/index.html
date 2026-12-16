@@ -2802,8 +2802,8 @@
         display: none;
       }
       /* On the map, where the yard's interface is put away (`country/country.css`), the cat stays; with the interface hidden (H), not. */
-      body.on-map:not(.bare) :is(#cat, #catsay),
-      body.on-map:not(.bare) :is(#cat, #catsay) * {
+      body.on-map:not(.bare, .walking) :is(#cat, #catsay),
+      body.on-map:not(.bare, .walking) :is(#cat, #catsay) * {
         visibility: visible !important;
         pointer-events: auto !important;
       }

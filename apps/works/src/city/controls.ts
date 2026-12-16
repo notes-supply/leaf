@@ -76,7 +76,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     walk.steer(dx, dy);
   };
   const keydown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab") return;
+    if (root.inert || e.target instanceof HTMLSelectElement || e.altKey || e.ctrlKey || e.metaKey || e.key === "Tab")
+      return;
     const k = e.key.toLowerCase();
     if (
       (k === " " || k === "enter") &&
@@ -230,6 +231,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", "city-replies");
+    if (line.hall) replies.append(button("Walk to Guild hall", () => walk.toHall()));
     if (line.place) replies.append(button("Walk to " + PLACES[line.place].name, () => walk.follow()));
     for (const [answer, reply] of line.replies ?? [])
       replies.append(

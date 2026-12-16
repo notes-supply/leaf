@@ -15,11 +15,20 @@ interface Capital {
   paint: CityPaint | null;
   walk: Walk | null;
   start: (home?: () => void) => void;
+  end: () => void;
   tick: (dt: number) => void;
   waiting: boolean;
 }
 const idle = () => {};
-export const city: Capital = { streets: null, paint: null, walk: null, start: idle, tick: idle, waiting: false };
+export const city: Capital = {
+  streets: null,
+  paint: null,
+  walk: null,
+  start: idle,
+  end: idle,
+  tick: idle,
+  waiting: false,
+};
 export async function makeCapital(country: Country, held: Scope): Promise<void> {
   const bytes = country.picturesOn([0, 0])?.pictures.city;
   if (!bytes?.length) return;
@@ -33,10 +42,10 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
   city.paint = paint;
   city.streets = streets;
 }
-export function drawCapital(p: Painter, corner: Pt, filled: number): void {
+export function drawCapital(p: Painter, corner: Pt): void {
   const { paint, streets, walk } = city;
   if (!paint || !streets) return;
-  streets.filled(filled, walk?.body);
+  if (streets.order) streets.filled(streets.order.filled, walk?.body);
   const k = framing.k;
   const left = corner.x + place.x * 16,
     top = corner.y + place.y * 16;
@@ -61,7 +70,7 @@ export function overCapital(p: Painter, corner: Pt): void {
     top = corner.y + place.y * 16;
   city.paint.over(
     p,
-    { left, top, w: p.canvas.width, h: p.canvas.height, k: framing.k },
+    { left, top, w: p.canvas.width, h: p.canvas.height, k: framing.k, dpr: devicePixelRatio },
     performance.now() / 1000,
     city.walk,
   );

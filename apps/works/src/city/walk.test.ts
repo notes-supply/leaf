@@ -166,3 +166,23 @@ test("a bank and a member's plot both stop a walk out of town", () => {
     expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
   }
 });
+
+test("the gate shows the shared order and the walk to the hall ends on its own step", () => {
+  const net = street();
+  net.order = { filled: 2, goods: "planks", left: 17 };
+  let visits = 0;
+  net.hall = () => {
+    visits++;
+  };
+  const walk = new Walk(net);
+  walk.tap(walk.body.x - 44, walk.body.y + 9);
+  play(walk);
+  expect(walk.conversation?.text).toContain("17");
+  expect(walk.conversation?.hall).toBe(true);
+  walk.toHall();
+  expect(visits).toBe(0);
+  play(walk, 11);
+  expect(visits).toBe(1);
+  expect(walk.body.tile.x).toBe(2016);
+  expect(walk.body.tile.y).toBe(1814);
+});

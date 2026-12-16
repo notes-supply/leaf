@@ -1,4 +1,4 @@
-import { type Store } from "@sequoia-leaf/world/city";
+import { CITY_STAGES, type Store } from "@sequoia-leaf/world/city";
 
 import type { Neighbour } from "./errands.ts";
 
@@ -24,6 +24,7 @@ export interface Line {
   readonly who: string;
   readonly text: string;
   readonly place?: Store;
+  readonly hall?: boolean;
   readonly replies?: readonly [string, () => Line][];
 }
 
@@ -187,4 +188,26 @@ export function passing(who: Neighbour, visit: Visit): Line {
           : text,
     place,
   };
+}
+
+export interface CityOrder {
+  filled: number;
+  goods?: string;
+  left?: number;
+}
+/** Slates at West Gate and on the green read from the same public board as a loading dock. */
+export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
+  const who = atHall ? "Guild hall" : "West Gate";
+  if (!board) return { who, text: "The hall stands just north of the great redwood. Take the east road to the green." };
+  const next = CITY_STAGES.findIndex((n) => n > board.filled);
+  const remaining = (CITY_STAGES[next] ?? board.filled) - board.filled;
+  const building = ["", "the first brick houses", "electric lights", "the new glass towers"][next];
+  const change = building
+    ? `${remaining} more ${remaining === 1 ? "order" : "orders"} for ${building}.`
+    : "The last glass tower is up. The yards still supply the city.";
+  const order =
+    board.goods && board.left
+      ? `Send ${board.left} more goods by loading dock. Any mix of ${board.goods} will do.`
+      : "";
+  return { who, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
 }

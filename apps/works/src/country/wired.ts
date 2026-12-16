@@ -107,6 +107,7 @@ import {
   movesOn,
   nextCard,
   onHall,
+  orderProgress,
   type Picked,
   PLATES_FROM,
   type Refusal,
@@ -185,7 +186,7 @@ const on: {
   market: MarketAt;
   shopCentre: Pt | null;
   boxes: ReturnType<typeof postBoxes> | null;
-  /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
+  /** The board in Guild City's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
   toHall: () => void;
   trap: Trap;
@@ -913,6 +914,7 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
 function top(p: Painter, corner: Pt): void {
+  if (city.walk?.map) return;
   const w = on.world;
   if (w === null) return;
   // Everyone's carts on the roads, under the traps; then other members' traps, yours over them. The running state's own
@@ -953,7 +955,11 @@ export async function openWorldUi(
   on.world = w;
   on.alone = alone;
   on.toHall = () => {
-    if (on.thanks && hallOpens()) enterHall(on.thanks, seeYard);
+    if (on.thanks && hallOpens())
+      enterHall(on.thanks, (id) => {
+        city.end();
+        seeYard(id);
+      });
   };
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
@@ -1084,7 +1090,8 @@ export async function openWorldUi(
   });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };
-  joined.orders = (town) => on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0;
+  const filled = (town: number) =>
+    on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0;
   joined.heldIn = (town) => {
     if (held.for !== on.claims) {
       held.for = on.claims;
@@ -1095,7 +1102,7 @@ export async function openWorldUi(
       }
     }
     // Each order a town has filled makes it livelier, as a home held there does.
-    return (held.by.get(town) ?? 0) + joined.orders(town);
+    return (held.by.get(town) ?? 0) + filled(town);
   };
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
@@ -1178,7 +1185,7 @@ export async function openWorldUi(
         const next = townKite(t, marks, on.boards[i], received);
         const kite = old?.n === next?.n && old?.tail === next?.tail ? old : next;
         if (kite !== old) kiteVersion++;
-        return [t.id, { received, marks, kite, filled: joined.orders(t.id), ...landing }];
+        return [t.id, { received, marks, kite, filled: on.boards[i]?.filled ?? 0, ...landing }];
       }),
     );
   }
@@ -1401,6 +1408,19 @@ export async function openWorldUi(
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    const board = on.boards.find((b) => b.town === (capital ? w.towns.indexOf(capital) : -1));
+    if (board && city.streets) {
+      const o = board.order;
+      const progress = o && orderProgress(o);
+      city.streets.order =
+        o && progress
+          ? {
+              filled: board.filled,
+              goods: new Intl.ListFormat("en").format(Object.keys(o.want).map(manyOf)),
+              left: progress.of - progress.done,
+            }
+          : { filled: board.filled };
+    }
     if (isRecord(answer.body) && num(answer.body.helpEarned))
       on.helpEarned = Math.max(on.helpEarned, answer.body.helpEarned);
     if (!S.visiting)
@@ -1425,12 +1445,13 @@ export async function openWorldUi(
     sayPaid(w, on.boards);
     draw();
   }
-  // The board in Guild Town's hall, asked for with the towns' boards.
+  // The board in Guild City's hall, asked for with the towns' boards.
   const thanking = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
     const answer = await ask("/v1/game/world/thanks");
     if (answer.status !== 200) return;
     on.thanks = readThanks(answer.body);
+    if (city.streets) city.streets.hall = hallOpens() ? on.toHall : null;
     draw();
   };
   void boarding();

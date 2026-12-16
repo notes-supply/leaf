@@ -1,6 +1,6 @@
 body.city-arrival > :not(.city-walk),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim) * {
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall),
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -184,4 +184,8 @@ body.on-map.walking #power * {
   color: #ffda90;
   font-size: 15px;
   padding: 6px 9px;
+}
+
+.city-walk[inert] {
+  visibility: hidden;
 }

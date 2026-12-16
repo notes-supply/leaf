@@ -20,8 +20,8 @@ import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import type { Errand } from "./errands.ts";
-import { underfoot } from "./green.ts";
-import { type Line, meet, passing, PLACES, type Visit } from "./neighbours.ts";
+import { board, underfoot } from "./green.ts";
+import { cityBoard, type CityOrder, type Line, meet, passing, PLACES, type Visit } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
 
 export interface Land {
@@ -52,6 +52,8 @@ export class Streets {
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
   readonly #land: Land;
+  order?: CityOrder;
+  hall: (() => void) | null = null;
   stage = 0;
   constructor(lots: readonly Building[], land: Land) {
     this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
@@ -115,11 +117,11 @@ function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
   return wall(plan(b, floor), x - b.x * T, y - b.y * T, floor > 0);
 }
 type Action = "talk" | "up" | "down" | "enter" | "leave";
-interface Prompt {
-  label: string;
-  action: Action;
-  lot: Shop;
-}
+type Prompt = { label: string; action: Action; lot: Shop } | { label: string; action: "hall" | "board" };
+const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
+const stepsOfHall = feet(REDWOOD.x, REDWOOD.y - 10);
+const hall: Prompt = { label: "Visit Guild hall", action: "hall" };
+const read: Prompt = { label: "Read the board", action: "board" };
 const quiet: Footing = { step() {}, pullUp() {}, bump() {}, aside() {} };
 
 export class Walk {
@@ -196,8 +198,13 @@ export class Walk {
   }
   get prompt(): Prompt | null {
     const { x, y } = this.body;
+    if (this.conversation) return null;
+    if (!this.room) {
+      if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
+      if (distance(x - notice.x, y - notice.y) < 26) return read;
+    }
     const lot = this.room ?? this.nearby;
-    if (!lot || this.conversation) return null;
+    if (!lot) return null;
     const d = threshold(lot),
       s = stairs(lot);
     const at = PLACES[lot.use];
@@ -237,6 +244,9 @@ export class Walk {
     this.go({ x, y });
     this.caller = { resident, x, y, spoke: false };
   }
+  toHall(): void {
+    this.act(hall);
+  }
   follow(): void {
     const place = this.conversation?.place;
     const lot = this.streets.shops.find((s) => s.use === place);
@@ -262,6 +272,8 @@ export class Walk {
         });
       if (y >= (b.y + b.h) * T - 10 && !this.floor) return this.act({ action: "leave", lot: b, label: "" });
     } else {
+      if (Math.abs(x - notice.x) < 15 && Math.abs(y - notice.y + 10) < 16) return this.act(read);
+      if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return this.act(hall);
       const lot = this.streets.shops.find((l) => inside(l, x / T, y / T));
       if (lot) return this.act({ action: "enter", lot, label: "" });
     }
@@ -269,6 +281,11 @@ export class Walk {
   }
   act(intent = this.prompt): void {
     if (!intent) return;
+    if (!("lot" in intent)) {
+      this.go(intent.action === "hall" ? stepsOfHall : { x: notice.x, y: notice.y + 12 });
+      this.#intent = intent;
+      return;
+    }
     const { action, lot } = intent;
     const d = threshold(lot),
       h = hostAt(lot, this.floor),
@@ -315,14 +332,25 @@ export class Walk {
     if (!this.open) this.reveal = null;
     this.landing = Math.min(1, this.landing + dt * 4);
     if (!this.room) {
-      if (!b.going) this.#intent = null;
+      if (!b.going && this.#intent) {
+        const { action } = this.#intent;
+        this.#intent = null;
+        if (action === "board" && distance(b.x - notice.x, b.y - notice.y) < 27) {
+          b.way = 3;
+          this.conversation = cityBoard(this.streets.order);
+        } else if (action === "hall" && distance(b.x - stepsOfHall.x, b.y - stepsOfHall.y) < 25) {
+          b.way = 3;
+          if (this.streets.hall) this.streets.hall();
+          else this.conversation = cityBoard(this.streets.order, true);
+        }
+      }
       return;
     }
     const s = stairs(this.room);
     const onStairs = Math.abs(b.x - s.x) < 15;
     if (!onStairs || b.y > s.y + 32) this.#stairLock = false;
     const intent = this.#intent;
-    if (intent && this.room === intent.lot && !b.going) {
+    if (intent && "lot" in intent && this.room === intent.lot && !b.going) {
       this.#intent = null;
       if (intent.action === "talk") {
         const at = hostAt(this.room, this.floor);
