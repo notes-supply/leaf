@@ -18,6 +18,7 @@ import type * as Projects from "../projects.ts";
 import type * as Sizes from "../sizes.ts";
 import type * as Tables from "../tables.ts";
 import type * as Tiles from "../tiles.ts";
+import type * as Traffic from "../traffic.ts";
 import type * as Wire from "../wire.ts";
 import type { Yard } from "../yard.ts";
 import type * as Yards from "../yard.ts";
@@ -179,6 +180,7 @@ export interface Kit {
   readonly wireOf: typeof Wire.wireOf;
 
   // What reaches the depot and the research; power.
+  readonly crossed: typeof Traffic.crossed;
   readonly deliver: typeof Orders.deliver;
   readonly giveGoal: typeof Orders.giveGoal;
   readonly giveResearch: typeof Orders.giveResearch;

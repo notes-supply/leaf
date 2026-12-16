@@ -1705,6 +1705,24 @@ async function floorCamera(j: Journey): Promise<void> {
   if (Math.hypot(fitted.x - reset.x, fitted.y - reset.y) > 2) throw Error("Fit missed the floor");
 }
 
+async function stopInside(j: Journey): Promise<void> {
+  const slot = button("Cart stop", "#dock button");
+  const count = `Number.parseInt(${slot}?.querySelector(".k-dim")?.textContent)`;
+  const before = Number(await j.read(count));
+  if (!Number.isFinite(before)) throw Error("No Cart stop count");
+  await j.press("Cart stop", slot);
+  await j.tap("a stop on the floor", await j.point(tileAt({ x: 7, y: 5 })));
+  await j.until("one more Cart stop", `win.worksPieces("Cart stop").length===1 && ${count}===${before + 1}`);
+  await j.input("key", "Escape");
+  await j.press("Outside", outside);
+  await j.until("the same count outside", `(${SLOT}) && ${count}===${before + 1}`);
+  await j.press("Inside", button("Inside", ".mill-bar button"));
+  await j.until("back at the stop", `(${outside}) && win.worksPieces("Cart stop").length===1`);
+  await j.press("Undo", button("Undo", "#yard-history button:enabled"));
+  await j.until("the slot is free again", `!win.worksPieces("Cart stop").length && ${count}===${before}`);
+  await steadyCamera(j, "back on the empty floor");
+}
+
 /** Follow a fresh Factory from the dock to its floor and back with a reusable line. */
 async function buildInside(j: Journey): Promise<void> {
   const belts = 'win.worksPieces("Belt").length';
@@ -2991,6 +3009,7 @@ const visits = {
       ["Place a blank Modular Machine from its slot", () => placeFactory(j)],
       ["The Modular Machine's clock only goes down", () => clockDown(j)],
       ["Step inside, pull a wall close, return to it and fit the floor", () => floorCamera(j)],
+      ["Build a Cart stop inside and check the same limit outside", () => stopInside(j)],
       ["Run a belt across, Undo, Redo and save the line", () => buildInside(j)],
       ["Read power and hourly rates for the open machine", () => readRates(j)],
       ["Place a copy, revise it and check the first on a phone", () => copyFactory(j)],

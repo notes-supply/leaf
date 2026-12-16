@@ -21,7 +21,6 @@ import {
   right,
   setDown,
   type Spent,
-  stops,
   turn,
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
@@ -345,12 +344,11 @@ export function refusals(
   pieces: readonly Piece[],
   moving: readonly number[] | null = null,
   paste = false,
+  stops = { added: 0 },
 ): (string | null)[] {
   const lifted = (moving ?? []).map((i) => y.kind[i] ?? NONE);
   for (const i of moving ?? []) y.kind[i] = NONE;
   const taken = new Set<number>();
-  // Cart stops are counted as they are set down, with those already standing.
-  let stopping = stops(y);
   let extra = 0;
   if (moving && y.factories.size) {
     for (const [j, i] of moving.entries())
@@ -368,7 +366,8 @@ export function refusals(
       extra += floorArea(p.kind, p.interior?.walls);
       if (!moving && p.interior?.pieces.length) {
         const empty = makeFactory(y, 0, p.kind, 0, p.interior.walls);
-        const reason = refusals(empty.floor, p.interior.pieces, null, true).find((r) => r !== null);
+        // Copied floors spend the same slots as the rest of the selection.
+        const reason = refusals(empty.floor, p.interior.pieces, null, true, stops).find((r) => r !== null);
         if (reason) return reason;
       }
     }
@@ -379,10 +378,9 @@ export function refusals(
         : moving && p.kind === BOX
           ? { ...p, kept: true }
           : p;
-    const why = refusal(y, p.kind, p.x, p.y, Infinity, p.dir, lay) ?? pieceRefusal(y.open, p);
+    const why = refusal(y, p.kind, p.x, p.y, Infinity, p.dir, lay, stops.added) ?? pieceRefusal(y.open, p);
     if (why === null && MOST[p.kind] === "stops" && y.kind[tiles[0] ?? -1] !== p.kind) {
-      const most = locked(y.open, { stops: ++stopping });
-      if (most !== null) return most;
+      stops.added++;
     }
     return why ?? (shared ? "Two pieces cannot stand on one tile" : null);
   });

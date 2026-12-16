@@ -183,10 +183,6 @@ export const tunnelExit = (
 /** What a kind is called in a sentence: "the depot". */
 const lower = (k: number): string => (KIND_INFO[k]?.name ?? "").toLowerCase();
 
-/** Why one more of a kind may not stand, by the limit its kind has (`KindDef.most`); nothing for one with none. */
-const overLimit = (y: Yard, k: number, more = 1): string | null =>
-  MOST[k] === "stops" ? locked(y.open, { stops: stops(y) + more }) : null;
-
 /** Why a kind cannot be built here with `coins` in the purse, or nothing if it can. */
 export function refusal(
   y: Yard,
@@ -196,6 +192,7 @@ export function refusal(
   coins: number,
   d: number = 0,
   lay: Lay = {},
+  stopDelta = 0,
 ): string | null {
   const bad = ground(y, x, z);
   if (bad !== null) return bad;
@@ -209,6 +206,10 @@ export function refusal(
   if (FIXED[there] === 1) return `The ${lower(there)} stands here`;
   const why = standsOver(y, k, i, d, g, lay);
   if (why !== null) return why;
+  if (there !== k && MOST[k] === "stops") {
+    const limit = locked(y.open, { stops: stops(y) + stopDelta + 1 });
+    if (limit) return limit;
+  }
   if (coins < priceAt(y, k, x, z, g, y.spare, spanFor(y, k, x, z, d, lay), lay.design)) return "Not enough Coins";
   return null;
 }
@@ -216,7 +217,7 @@ export function refusal(
 /**
  * Why a kind cannot stand on the tile `i` over what stands there, as its kind says: laid over one of
  * its kind, a piece turns it and raises or lowers it to its grade, as its kind lets it (`Hooks.over`);
- * else where it goes, nothing or what it may take the place of, its own checks and how many may stand.
+ * else where it goes, nothing or what it may take the place of, and its own checks.
  */
 function standsOver(y: Yard, k: Kind, i: number, d: number, g: number, lay: Lay): string | null {
   const there = y.kind[i] ?? NONE;
@@ -224,10 +225,10 @@ function standsOver(y: Yard, k: Kind, i: number, d: number, g: number, lay: Lay)
   if (!r) return null;
   // One of more than one tile is laid again only from its own tile, and turned only where it fits.
   if (there === k && pieceOf(y, i) === i) return r.over(KIT, y, i, d, g, lay) ?? covers(y, k, i, d, i);
-  if (isBig(k)) return covers(y, k, i, d) ?? r.refusal(KIT, y, i, d, lay) ?? overLimit(y, k);
+  if (isBig(k)) return covers(y, k, i, d) ?? r.refusal(KIT, y, i, d, lay);
   if (there !== NONE && !replaces(k, there) && !(lay.dispatch && k === LOADING && there === BELT))
     return "Something is here already";
-  return r.refusal(KIT, y, i, d, lay) ?? overLimit(y, k);
+  return r.refusal(KIT, y, i, d, lay);
 }
 
 /** Why a kind of more than one tile cannot stand on the tile `i` facing `d` (over the piece on `self`); nothing for one of one tile. */
@@ -347,10 +348,18 @@ export function clearCarrier(y: Yard, i: number): void {
 
 const STOP_KINDS = ALL_KINDS.filter((k) => MOST[k] === "stops");
 
-/** How many pieces stand that the yard's cart stops limit (`KindDef.most`). */
-export function stops(y: Yard): number {
+/** Stops on this floor alone, for a layout that replaces it. */
+export function localStops(y: Yard): number {
   let n = 0;
   for (const k of STOP_KINDS) for (let i = y.kind.indexOf(k); i >= 0; i = y.kind.indexOf(k, i + 1)) n++;
+  return n;
+}
+
+/** The yard and all its Modular Machines share one depot and one allowance. */
+export function stops(y: Yard): number {
+  const yard = y.inside?.yard ?? y;
+  let n = localStops(yard);
+  for (const f of yard.factories.values()) n += localStops(f.floor);
   return n;
 }
 

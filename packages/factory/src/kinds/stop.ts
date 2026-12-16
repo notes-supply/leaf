@@ -17,12 +17,17 @@ export const stop = kind({
   owns: ["stops"],
   sinks: true,
   rules: {
-    // It sends to the depot, which an outpost has none of: what an outpost makes goes home by cart.
-    refusal: (_k, y) => (y.home === null ? null : "An outpost has no depot for a cart stop to send to"),
+    // A floor belongs to its outside yard. Only home has a depot, including its active clearing.
+    refusal: (_k, y) =>
+      (y.inside?.yard ?? y).home === null ? null : "An outpost has no depot for a cart stop to send to",
     sides: everySide,
     wants: sold,
     room: always,
-    give: sell,
+    give: (k, y, i, n) => {
+      const f = y.inside;
+      sell(k, f?.yard ?? y, i, n);
+      if (f?.meter) k.crossed(f.meter, y.tick, "depot", false, n);
+    },
     condition: () => as("giving"),
     words: () => ({ line: "Sends every item that reaches it to the depot." }),
   },

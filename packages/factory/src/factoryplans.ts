@@ -1,6 +1,6 @@
 /** A plan is just the pieces and their settings, kept by the same codec as a whole-yard
  * blueprint. Revising it never changes a placed floor unless that floor was selected. */
-import { at, build, type Dir, occupied, remove, type Spent } from "./build.ts";
+import { at, build, type Dir, localStops, occupied, remove, type Spent } from "./build.ts";
 import { placeClocks } from "./clocks.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
@@ -11,7 +11,7 @@ import { yardAt, yardsOf } from "./outposts.ts";
 import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
 import { REASON } from "./reasons.ts";
-import { isFactory, isKind, type Kind, KIND_INFO, NONE } from "./tables.ts";
+import { isFactory, isKind, type Kind, KIND_INFO, MOST, NONE } from "./tables.ts";
 import { everyTile, type YardPlan, yardPlan } from "./whole.ts";
 import { type Factory, type FactoryPlan, type Yard } from "./yard.ts";
 
@@ -64,10 +64,15 @@ export function factoryQuote(y: Yard, plan: FactoryPlan, targets: readonly Facto
   const swaps: Swap[] = [];
   let price = 0;
   const pieces = piecesOf(plan.print.pieces, plan.print.clocks);
-  for (const f of targets) {
+  // Update floors freeing stops first. Quote and apply in the same order, including at the cap.
+  const next = pieces.filter((p) => MOST[p.kind] === "stops").length;
+  const floors = targets.map((f) => ({ f, before: localStops(f.floor) })).sort((a, b) => b.before - a.before);
+  let stopDelta = 0;
+  for (const { f, before } of floors) {
     if (f.yard.kind[f.tile] !== plan.kind) return { why: "Choose a layout that fits this machine" };
     if (f.walls !== plan.walls) return { why: "Choose a layout with the same floor dimensions" };
-    const changes = yardPlan(f.floor, plan.print, pieces, spare);
+    const changes = yardPlan(f.floor, plan.print, pieces, spare, stopDelta);
+    stopDelta += next - before;
     const why = changes.why.find((v) => v !== null);
     if (why) return { why };
     for (const p of changes.up) {
