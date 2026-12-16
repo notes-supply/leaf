@@ -159,6 +159,18 @@ export function* errands(streets: Streets): Generator<void> {
       )
       .map((s) => ({ x: Math.floor(s.x + s.w / 2) - q.x, y: Math.ceil(s.y + s.h) - q.y }))
       .filter((p) => clear(p.x, p.y));
+    // The paths into the market bring walkers round both sides of the tree and past the post.
+    if (town.kind === "capital") {
+      for (const [x, y] of [
+        [4, 15],
+        [10, 17],
+        [20, 16],
+        [22, 9],
+        [7, 10],
+        [14, 1],
+      ] as const)
+        if (clear(x, y)) calls.push({ x, y });
+    }
     const targets = new Set(calls.map((p) => key(p.x, p.y)));
     for (const [i, d] of calls.entries()) {
       yield;

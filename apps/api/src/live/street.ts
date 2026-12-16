@@ -4,6 +4,7 @@ import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
+import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { SIZE } from "@sequoia-leaf/world";
@@ -22,6 +23,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
   let streetsGround: Uint8Array = new Uint8Array(first.ground);
   const lots = unpackCity(buildCity(streetsGround, first.sites));
   if (!lots.length) return null;
+  wearAtStops(streetsGround, first.sites, stopsFor(country.world.towns));
   const tile = (x: number, y: number, sites: boolean): number | undefined => {
     if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return (sites ? first.sites : streetsGround)?.[y * SIZE + x];
     const part = regions

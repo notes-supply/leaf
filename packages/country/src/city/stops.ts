@@ -2,7 +2,7 @@
  * The trade addresses are permanent. The next regions hold the outlying towns.
  */
 import { SIZE, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
-import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/city";
+import { PAVEMENT, REDWOOD, SETTS, VERGE } from "@sequoia-leaf/world/city";
 
 export const STOPS = [
   { name: "Saltby", trade: "Wharf", hand: "Ada", side: -1 },
@@ -117,10 +117,16 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
   return { old, built };
 }
 
-/** The six stops give the country worker a short list of centres and which way the loading bay lies. */
+/** Centres and the side of each loading bay. The capital, with its own paving, is marked with a zero. */
 export function stopsFor(towns: readonly Town[]): Int16Array {
   return Int16Array.from(
     towns.flatMap((t) => {
+      if (
+        t.kind === "capital" &&
+        t.square.x + t.square.w / 2 === REDWOOD.x &&
+        t.square.y + t.square.h / 2 === REDWOOD.y
+      )
+        return [REDWOOD.x, REDWOOD.y, 0];
       const stop = stopAt(t);
       return stop ? [t.square.x + 10, t.square.y + 7, stop.side] : [];
     }),
@@ -136,19 +142,26 @@ export function wearAtStops(ground: Uint8Array, sites: Uint8Array, stops: Int16A
     const x = stops[i] ?? 0,
       y = stops[i + 1] ?? 0,
       side = stops[i + 2] ?? 1;
-    for (let v = -19; v <= 19; v++)
-      for (let u = -23; u <= 23; u++) {
+    const width = side ? 23 : 27,
+      height = side ? 19 : 22;
+    for (let v = -height; v <= height; v++)
+      for (let u = -width; u <= width; u++) {
         const n = (y + v) * SIZE + x + u;
         const k = (ground[n] ?? 0) & 15;
         if (sites[n]) continue;
-        const square = u >= -10 && u < 10 && v >= -7 && v < 7;
+        const square = side && u >= -10 && u < 10 && v >= -7 && v < 7;
         if (!square) {
           if (k !== 5) continue;
           // Old single-file garden paths once met the row of nine doors.
-          const spur =
-            (v === -8 && Math.abs(u) <= 10) ||
-            (v >= 10 && v <= 15 && (u === -9 || u === 7)) ||
-            (v < 0 && v >= -5 && (u === -13 || u === 12));
+          const spur = !side
+            ? (v === -11 && Math.abs(u) <= 14) ||
+              (v >= 13 && v <= 19 && [-13, -9, 7, 11].includes(u)) ||
+              (u === -17 && v >= -3 && v < 4) ||
+              (v === -8 && u >= -24 && u <= -19) ||
+              (u === 14 && (v === -8 || v === -4))
+            : (v === -8 && Math.abs(u) <= 10) ||
+              (v >= 10 && v <= 15 && (u === -9 || u === 7)) ||
+              (v < 0 && v >= -5 && (u === -13 || u === 12));
           const edge = Math.sin(0.37 * u - 0.62 * v + x) + 0.6 * Math.cos(0.53 * u + 0.2 * v + y);
           ground[n] = spur ? VERGE : edge < -0.3 ? PAVEMENT : SETTS;
           continue;

@@ -46,9 +46,9 @@ export const trees = [
   [greenX + 266, greenY - 2, 39],
   [greenX - 257, greenY - 16, 45],
   [greenX - 223, greenY - 57, 34],
-  [greenX + 189, greenY + 56, 31],
-  [greenX + 64, greenY + 136, 41],
-  [greenX - 52, greenY + 123, 32],
+  [greenX + 214, greenY + 39, 31],
+  [greenX + 28, greenY + 127, 35],
+  [greenX - 36, greenY + 137, 29],
 ] as const;
 export const lamps = [
   [-45, -40],
@@ -61,10 +61,10 @@ export const lamps = [
   [greenX + 105, greenY + 50],
   [greenX + 36, greenY - 136],
   [greenX - 45, greenY - 110],
-  [greenX - 249, greenY - 91],
+  [greenX - 249, greenY - 65],
   [greenX + 279, greenY - 56],
   [greenX + 203, greenY + 113],
-  [greenX - 274, greenY + 132],
+  [greenX - 274, greenY + 109],
   [greenX - 72, greenY + 171],
 ] as const;
 export const benches = [

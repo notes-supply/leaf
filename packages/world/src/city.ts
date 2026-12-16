@@ -594,16 +594,16 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
   guildGreen(ground, sites);
   // Fill the old shop row last, so rebuilding the centre never moves a door elsewhere.
   atGreen = true;
-  add(-17, -12, 6, 5, "terrace", 3);
+  add(-16, -12, 4, 4, "terrace", 2);
   add(-10, -13, 6, 4, "terrace", 2);
   add(11, -12, 6, 4, "terrace", 2);
-  add(18, -11, 6, 5, "terrace", 3);
+  add(17, -11, 4, 4, "terrace", 2);
   add(-15, -5, 4, 4, "terrace", 2);
   add(19, -4, 6, 5, "terrace", 3);
   add(-18, 13, 6, 5, "terrace", 3);
   add(-11, 12, 6, 4, "terrace", 2);
   add(-5, 15, 4, 4, "terrace", 2);
-  add(5, 15, 4, 4, "terrace", 2);
+  add(4, 15, 4, 4, "terrace", 2);
   add(10, 12, 4, 4, "terrace", 2);
   add(18, 13, 6, 5, "terrace", 3);
   return Int16Array.from(lots);

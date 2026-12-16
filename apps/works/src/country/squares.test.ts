@@ -93,7 +93,7 @@ test("six roadside trades stay clear of all the plots and cart tracks", () => {
     }
   }
   expect(goods.size).toBe(6);
-  const stops = stopsFor(world.towns);
+  const stops = stopsFor(world.towns.filter((t) => t.kind !== "capital"));
   const ground = new Uint8Array(SIZE * SIZE),
     sites = new Uint8Array(SIZE * SIZE);
   for (let i = 0; i < stops.length; i += 3) {
