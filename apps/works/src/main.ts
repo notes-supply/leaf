@@ -821,11 +821,14 @@ async function boot(): Promise<Page | null> {
       // What reached the depot is counted from its books, a row each second of the yard's clock.
       noteArrivals(S.world);
       // Leaf worked the yard on while nobody watched: its letter says what it did, to its owner.
-      if (S.world.away && !letter.reading() && !S.visiting) letter.show(S.world.away, refreshAll);
+      if (S.world.away && !letter.reading() && !S.visiting) {
+        letter.show(S.world.away, refreshAll);
+        lap("away");
+      }
       // What a visited yard does is its owner's news: the visitor's purse and town are not told.
       if (news.length > 0 && !S.visiting) {
         onNews(news);
-        lap("page");
+        lap("news");
         refreshInterface(lap);
       }
     }
@@ -840,21 +843,22 @@ async function boot(): Promise<Page | null> {
     stepInput(dt);
     lap("figures");
     arrivals();
-    lap("page");
+    lap("arrivals");
     nudges();
     lap("lessons");
     tickNotes(dt);
-    lap("page");
+    lap("purse");
     const p = power(S.world);
     lap("power");
     murmur(S.t, Math.min(1, p.demand / 45) * p.pace);
-    lap("page");
+    lap("murmur");
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
     if (!S.visiting) yardFirsts();
+    lap("notices");
     atTheGate(letter.reading());
-    lap("page");
+    lap("gate");
     refreshInterface(lap);
   }
 
