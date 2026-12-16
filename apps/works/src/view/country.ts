@@ -11,6 +11,7 @@ import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palet
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
+import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/city";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
 import { DEEP } from "../art/pal.ts";
@@ -72,6 +73,8 @@ const BASE: Record<string, string> = {
 };
 /** Each ground byte's colour: its ground's, varied by its detail (`groundOf`). */
 function colourOf(byte: number): string {
+  if (byte === SETTS) return EARTH[1];
+  if (byte === PAVEMENT) return EARTH[0];
   const { ground, detail } = groundOf(byte);
   if (ground === "grass")
     return [GREEN[2], mix(GREEN[2], PAPER[0], 0.25), GREEN[1], mix(GREEN[1], STONE[2], 0.3)][detail & 3] ?? GREEN[2];
@@ -322,6 +325,18 @@ vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
   return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 + depth * 0.1 ? WATER[1] : c;
 }
 
+// Between the centres of four surveyed tiles, blend the wear on the ground. The track is a continuous
+// contour, frayed at grass scale. The Works road over it still follows its original centre line.
+float trodden(vec2 p) {
+  uint b = rawAt(p.x,p.y);
+  return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : 0.0;
+}
+float pathAt(vec2 p) {
+  vec2 a = floor((p - 8.0) / 16.0) * 16.0 + 8.0;
+  vec2 t = (p-a) / 16.0;
+  return mix(mix(trodden(a), trodden(a+vec2(16.0,0.0)), t.x),
+             mix(trodden(a+vec2(0.0,16.0)), trodden(a+16.0), t.x),t.y);
+}
 vec3 countryAt(int x, int y, float high) {
   float fx = float(x), fy = float(y);
   float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
@@ -348,6 +363,23 @@ vec3 countryAt(int x, int y, float high) {
     if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
+  if (b == ${PAVEMENT}u || b == ${SETTS}u || b == ${VERGE}u) {
+    float wear = pathAt(vec2(jx,jy)) + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
+    vec3 earth = mix(EARTH[1], EARTH[2], vnoise(fx/23.0,fy/10.0,27)*0.76);
+    earth = f > 0.985 ? EARTH[0] : g2 > 0.986 ? mix(STONE[2],EARTH[2],0.48) : earth + (g2-0.5)*0.042;
+    // Short, broken courses of setts survive along the busiest part of the track. Bare
+    // soil between them lets its bend and the wear at the edges do the work, even from above.
+    if (wear > 0.63) {
+      int row = y/5, shift = int(hash(row,7,82)*8.0), col=(x+shift)/8;
+      float laidStone = hash(col,row,119) + vnoise(fx/36.0,fy/19.0,101)*0.95;
+      int u=(x+shift)&7,v=y%5;
+      if (laidStone>1.17 && u<7 && v<4 && !((u==0 || u==6) && (v==0 || v==3))) {
+        vec3 face=mix(EARTH[2],STONE[2],0.42+hash(col,row,141)*0.38);
+        earth=mix(earth,face,0.57)+(v==0?0.048:v==3?-0.038:0.0);
+      } else if (f<0.016) earth=mix(earth,EARTH[0],0.58);
+    }
+    return mix(grassAt(x,y,0u),earth,smoothstep(0.36,0.66,wear));
+  }
   if (k == 1u) return woodsAt(x, y, d);
   if (k == 2u) return mix(patchOf(4, false, f, g2, x, y, jy), EARTH[1], 0.45);
   if (k == 3u) return stoneAt(x, y, high);

@@ -154,6 +154,7 @@ export interface Country {
   readonly many?: (name: string) => string;
   /** Whether the town hall is open. */
   readonly hall?: boolean;
+  readonly walk?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -181,6 +182,7 @@ export type Does =
   | { readonly cancel: true }
   | { readonly later: true }
   | { readonly hall: true }
+  | { readonly walk: true }
   | { readonly post: Run }
   | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
@@ -845,6 +847,7 @@ export function shareOf(o: NonNullable<Board["order"]>) {
 }
 
 /** One bar and one share, whichever goods were sent. */
+export const orderProgress = (o: NonNullable<Board["order"]>) => ({ done: sum(o.given), of: o.target ?? sum(o.want) });
 function orderOf(b: Board, c: Country) {
   const o = b.order;
   if (o === null) return null;
@@ -854,7 +857,7 @@ function orderOf(b: Board, c: Country) {
   return {
     town: b.town,
     n: o.n,
-    bar: { done: sum(o.given), of: o.target ?? sum(o.want) },
+    bar: orderProgress(o),
     members: o.members,
     filled: b.filled,
     nextMark: nextMark(b),
@@ -927,6 +930,9 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
+      ...(town.kind === "capital" && c.walk
+        ? [{ label: "Explore", does: { walk: true }, tone: "plain" } as const]
+        : []),
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),

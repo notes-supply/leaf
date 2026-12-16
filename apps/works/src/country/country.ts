@@ -63,6 +63,7 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** Enter the town hall. */
   hall(): void;
+  walk(): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
   readonly plots: (town: Town) => number;
@@ -408,6 +409,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
+    else if ("walk" in d) out.walk();
     else if ("hall" in d) out.hall();
     else if ("post" in d) out.post(d.post);
     else if ("follow" in d) out.follow(d.follow);
@@ -485,7 +487,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does).map(button) : []),
+        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does || "walk" in b.does).map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -716,7 +718,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.
-        const trips = options.filter((b) => !("hall" in b.does) && !b.off);
+        const trips = options.filter((b) => !("hall" in b.does) && !("walk" in b.does) && !b.off);
         const facts = el("div", "k-col k-tight", {}, freeHomes(town.homes), travel);
         const first = trips[0];
         if (!first) buttons.replaceChildren(facts);

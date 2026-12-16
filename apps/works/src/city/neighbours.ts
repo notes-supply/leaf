@@ -1,0 +1,213 @@
+import { CITY_STAGES, type Store } from "@sequoia-leaf/world/city";
+
+import type { Neighbour } from "./errands.ts";
+
+export const PLACES: Record<Store, { name: string; host: string; upstairs: string; guest: string }> = {
+  inn: { name: "The Nightjar", host: "Nell", upstairs: "Guest rooms", guest: "Otto" },
+  tailor: { name: "Thimble", host: "Ida", upstairs: "Cutting room", guest: "Rye" },
+  kitchen: { name: "Five Seats", host: "Pip", upstairs: "The long table", guest: "Mabel" },
+  books: { name: "Second Read", host: "Ellis", upstairs: "Map room", guest: "Finn" },
+  clock: { name: "Small Hours", host: "Bram", upstairs: "Clockworks", guest: "Kit" },
+  garden: { name: "The Glasshouse", host: "Rue", upstairs: "Seed loft", guest: "Ash" },
+  bakery: { name: "First Loaf", host: "Fern", upstairs: "Flour loft", guest: "Wren" },
+  loft: { name: "The Roost", host: "Dove", upstairs: "Pigeon loft", guest: "Tess" },
+};
+export const HATS = { rust: "Rust cap", pine: "Pine hood", straw: "Straw hat" };
+export type Hat = keyof typeof HATS;
+export interface Visit {
+  hat: Hat | null;
+  met: Set<string>;
+  tune: boolean;
+  supper: boolean;
+}
+export interface Line {
+  readonly who: string;
+  readonly text: string;
+  readonly place?: Store;
+  readonly hall?: boolean;
+  readonly replies?: readonly [string, () => Line][];
+}
+
+const gossip: Record<Store, string> = {
+  inn: "I mend the stairs. Nell says that third board still squeaks. I left it that way. You can hear breakfast coming.",
+  kitchen: "I keep this table for the night shift. The last train driver in gets the heel of the loaf.",
+  tailor: "I sew a little pocket inside every sleeve. Just big enough for a house key.",
+  garden: "When the windows fog over, I draw the old orchard on them. The pears used to reach the roof.",
+  clock: "If you can hear the clock from here, the gears need oil. Hold still a moment.",
+  bakery: "The flour comes up in that basket. Sometimes Fern sends a warm roll up with it.",
+  books: "I draw maps. Every time I finish one, somebody builds another street.",
+  loft: "That grey hen could find this loft in a snowstorm. Took her three days to find her own nest.",
+};
+
+export function meet(visit: Visit, store: Store, floor: number, stage: number): Line {
+  const { host, guest } = PLACES[store];
+  const who = floor === 2 ? (store === "inn" ? "Bea" : store === "clock" ? "Sol" : "Una") : floor === 1 ? guest : host;
+  const again = visit.met.has(who);
+  visit.met.add(who);
+  const say = (text: string, replies?: Line["replies"]): Line => ({ who, text, ...(replies ? { replies } : {}) });
+  if (floor === 2) {
+    if (store === "inn")
+      return say(
+        visit.tune
+          ? "There's the fourth note! I can hear it all the way up here."
+          : "The east clock used to sing four notes. Now it only sings three.",
+        [
+          [
+            "Where's the clock?",
+            () => say("Past the redwood. Stay on the road until you see the blue roof with the gold hands."),
+          ],
+          ["Sing it for me", () => say("Low, high, low ... and then it comes home.")],
+        ],
+      );
+    if (store === "clock") return say("I pull the ropes. Kit does the counting. We get a whole city for an audience.");
+    return say("From up here the hedges look like seams in a quilt.");
+  }
+  if (floor === 1) return say(gossip[store]);
+  switch (store) {
+    case "inn":
+      return say(again ? "Back at last. Did you find your way?" : "Come in. Mind the wet paint on the banister.", [
+        [
+          "What's upstairs?",
+          () =>
+            say(
+              "Rooms on the first flight. Another flight up and you'll find Bea in the rafters. She's listening for a bell.",
+            ),
+        ],
+        ["Where can I eat?", () => say("Turn right outside. Five Seats has room for six if Pip likes you.")],
+        [
+          "What's being built?",
+          () =>
+            say(
+              [
+                "We're bringing the road out to the wood. Each order the yards fill brings another load of stone.",
+                "The wood road is in. They're raising the frames up on the common now.",
+                "We've got houses up on the common. More roofs going up near the kilns.",
+                "Every street we planned has roofs now. I've still got paint left.",
+              ][stage] ?? "Take a look up the hill.",
+            ),
+        ],
+      ]);
+    case "tailor":
+      return say(visit.hat ? "How's the fit?" : "Go on, try one. You can wear it round town.", [
+        ...Object.entries(HATS).map(([id, name]): [string, () => Line] => [
+          name,
+          () => {
+            visit.hat = id === "rust" ? "rust" : id === "pine" ? "pine" : "straw";
+            return say("There. Give it a turn in the light.");
+          },
+        ]),
+        [
+          "Bare head",
+          () => {
+            visit.hat = null;
+            return say("I'll keep these here for you.");
+          },
+        ],
+      ]);
+    case "kitchen":
+      return say(
+        visit.supper ? "There's a bit left if you're hungry." : "Five chairs, six bowls. You get the good bowl.",
+        [
+          [
+            "What's cooking?",
+            () => say("Onions, a little thyme and the first loaf from Kiln Bank. I let the crust go dark."),
+          ],
+          [
+            "Stay for supper",
+            () => {
+              visit.supper = true;
+              return say("Scoot up. The window sticks, but you've got the best view.");
+            },
+          ],
+        ],
+      );
+    case "books":
+      return say("People leave things between the pages. I keep them in the top drawer.", [
+        [
+          "Have a look",
+          () =>
+            say("A pressed pear blossom. There's a note on the back. ‘Meet me at the Glasshouse, up on Orchard Hill.’"),
+        ],
+        ["I need a map", () => say("Try Finn upstairs. Mind the ink.")],
+      ]);
+    case "clock":
+      return say(
+        visit.tune
+          ? "Four notes again. I bet Bea heard that."
+          : visit.met.has("Bea")
+            ? "Bea sent you? I have the fourth hammer right here."
+            : "There's one last hammer to hang.",
+        [
+          [
+            "Give me the rope",
+            () => {
+              visit.tune = true;
+              return say("Low, high, low ... home. Tell Bea she can open her window.");
+            },
+          ],
+          ["Where's Bea?", () => say("The Nightjar, west of the redwood. All the way up.")],
+        ],
+      );
+    case "garden":
+      return say(
+        visit.met.has("Ellis")
+          ? "A pear blossom? That was the year we planted the first tree."
+          : "I keep a tree for every street. The youngest one is still in a teacup.",
+      );
+    case "bakery":
+      return say(
+        visit.supper
+          ? "So that's where the end of my loaf went."
+          : "You know that smell just before the sun comes up? That's us.",
+      );
+    case "loft":
+      return say("Those specks above the High Common are ours. By dusk they'll be back on the sill.");
+  }
+}
+
+/** A passer-by will point out one street they know. Taking their directions still means walking there. */
+const callers: Record<Neighbour, [string, Store, string]> = {
+  porter: ["Porter", "inn", "I can carry three trunks up to Nell’s in one go. Four if you count the one on my head."],
+  student: ["Student", "books", "Ellis lets me read till closing time. I’ve been on the last page since Tuesday."],
+  cook: ["Cook", "kitchen", "If Pip asks, you haven’t seen me. It’s my turn to peel the onions."],
+  baker: ["Baker", "bakery", "Follow your nose to Kiln Bank. Fern’s got a loaf in the oven the length of my arm."],
+  gardener: ["Gardener", "garden", "I’m taking these cuttings up to the Glasshouse. Rue’s saving me a sunny window."],
+  weaver: ["Weaver", "tailor", "Ida’s got a new pine hood in the window. I did the lining."],
+  painter: ["Sign painter", "loft", "I painted a pigeon on the roof of the Roost. Come sundown it had company."],
+  potter: ["Potter", "clock", "Every time Bram tests the bell, all my cups sing back."],
+};
+export function passing(who: Neighbour, visit: Visit): Line {
+  const [name, place, text] = callers[who];
+  return {
+    who: name,
+    text:
+      who === "weaver" && visit.hat === "pine"
+        ? "You’re wearing it! Turn the brim up a bit. There’s my stitch."
+        : who === "potter" && visit.tune
+          ? "Four notes, all in tune. Even my chipped cup."
+          : text,
+    place,
+  };
+}
+
+export interface CityOrder {
+  filled: number;
+  goods?: string;
+  left?: number;
+}
+/** Slates at West Gate and on the green read from the same public board as a loading dock. */
+export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
+  const who = atHall ? "Guild hall" : "West Gate";
+  if (!board) return { who, text: "The hall stands just north of the great redwood. Take the east road to the green." };
+  const next = CITY_STAGES.findIndex((n) => n > board.filled);
+  const remaining = (CITY_STAGES[next] ?? board.filled) - board.filled;
+  const building = ["", "the first brick houses", "electric lights", "the new glass towers"][next];
+  const change = building
+    ? `${remaining} more ${remaining === 1 ? "order" : "orders"} for ${building}.`
+    : "The last glass tower is up. The yards still supply the city.";
+  const order =
+    board.goods && board.left
+      ? `Send ${board.left} more goods by loading dock. Any mix of ${board.goods} will do.`
+      : "";
+  return { who, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
+}

@@ -19,7 +19,11 @@ export interface Game {
 export type Toward = { readonly of: string };
 
 export const doorFor = (game: Game, toward?: Toward): Game =>
-  toward === undefined ? game : { ...game, url: `${game.url}?of=${encodeURIComponent(toward.of)}` };
+  toward === undefined
+    ? game.id === "works"
+      ? { ...game, url: `${game.url}?at=city` }
+      : game
+    : { ...game, url: `${game.url}?of=${encodeURIComponent(toward.of)}` };
 
 // In milliseconds.
 export const READY_WAIT = 4500;
@@ -29,7 +33,7 @@ export const GAMES: Readonly<Record<GameId, Game>> = {
     id: "works",
     name: WORKS_STATS.name,
     url: "../works/index.html",
-    about: "Your own factory yard behind the workshop. Build belts, fill orders and earn Coins.",
+    about: "Step into Guild City or head straight to your factory yard.",
     waiting: (doors) => doors.works?.waiting ?? "The yard is quiet.",
     go: "Go in",
     shut: ["Door's stuck", `${WORKS_STATS.name} is not open yet.`],

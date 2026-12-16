@@ -1,0 +1,20 @@
+{
+  "id": "guild-city-walk",
+  "at": "2026-12-16T16:52Z",
+  "title": "Walk into Guild City from the Works door",
+  "lines": [
+    "The Works door now drops you at West Gate. Walk, drag or tap a spot on the map to get around.",
+    "Visit eight public buildings across 19 floors and talk to your neighbours. The inn is a good first stop.",
+    "Press M for the Map. Pick My yard to go back to your factory. Visiting a yard by its own link still takes you straight there."
+  ],
+  "more": [
+    {
+      "head": "The city grows",
+      "points": [
+        "It starts with 851 buildings and reaches 1,173 as the guild completes 3, 12 and 36 orders.",
+        "Timber gives way to brick, electric lights and glass. The sign at West Gate shows the next stage."
+      ]
+    }
+  ],
+  "post": "now"
+}

@@ -1,0 +1,173 @@
+import { el } from "@sequoia-leaf/kit/dom.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
+
+import {
+  frameAt,
+  framedPoint,
+  frameZoom,
+  furthestStep,
+  inset,
+  keepView,
+  look,
+  restAt,
+  restsShown,
+  zoomSteps,
+} from "../camera.ts";
+import { S, toYard } from "../state.ts";
+import { place } from "../view/camera.ts";
+import { city } from "./capital.ts";
+import { controls } from "./controls.ts";
+import { Walk } from "./walk.ts";
+
+const fit = (want: number, minimum = 16) => {
+  const stops = restsShown();
+  const far = furthestStep();
+  const first = Math.max(
+    0,
+    stops.findIndex((px) => px >= minimum),
+  );
+  return (
+    far +
+    Math.max(
+      first,
+      stops.findLastIndex((px) => px <= want),
+    )
+  );
+};
+
+/** The frame still opens on time on a slow connection. Home always works, even while the country loads. */
+export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leave: () => void) {
+  const home = choosing ? "Choose a yard" : "My yard";
+  let waiting: HTMLElement | null = null;
+  const cancel = () => {
+    waiting?.remove();
+    waiting = null;
+    city.waiting = false;
+    document.body.classList.remove("city-arrival");
+  };
+  if (fromTown) {
+    city.waiting = true;
+    document.body.classList.add("city-arrival");
+    waiting = el(
+      "div",
+      "city-walk city-wait",
+      {},
+      el("div", "", {}, "Guild City"),
+      el("button", "city-home", { text: home, onclick: cancel }),
+    );
+    document.body.append(waiting);
+  }
+  life.hold(cancel);
+  function open(returnHome?: () => void) {
+    if (!city.streets || city.walk || S.world.inside) return;
+    const visit = life.child();
+    const walk = (city.walk = new Walk(city.streets, {
+      step: () => sfx.step(),
+      pullUp() {},
+      bump: () => sfx.knock(),
+      aside() {},
+    }));
+    let talking = walk.conversation;
+    let heardChime = false;
+    const back = keepView();
+    document.body.classList.add("walking");
+    const street = () => {
+      const k = S.view.dpr / S.view.z;
+      const at = walk.focus(S.view.w, S.view.h);
+      return {
+        x: at.x - place.x * 16 + ((inset.left - inset.right) * k) / 2,
+        y: at.y - place.y * 16 + ((inset.top - inset.bottom) * k) / 2,
+      };
+    };
+    let streetZoom = fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
+    frameAt(streetZoom, street());
+    let zoomBy = 0;
+    let beforeMap = streetZoom;
+    const mapScale = () => {
+      const { x, y } = walk.streets.size;
+      return fit(Math.min((innerWidth - 40) / x, (innerHeight - 80) / y), 0);
+    };
+    const indoor = (b: { w: number; h: number }) =>
+      fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
+    visit.on(window, "resize", () => {
+      if (walk.map || walk.room) frameAt(walk.room ? indoor(walk.room) : mapScale(), street());
+    });
+    const refresh = controls(visit, document.body, walk, {
+      home,
+      goHome: () => {
+        visit.close();
+        if (!choosing) returnHome?.();
+      },
+      out: () => {
+        visit.close();
+        leave();
+      },
+      overview: (show) => {
+        if (show) beforeMap = zoomSteps();
+        zoomBy = 0;
+        frameAt(show ? mapScale() : beforeMap, street());
+      },
+      tap: (x, y) => city.paint?.tap(walk, x, y),
+      at: (u, v) => {
+        const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
+        const p = toYard(x, y);
+        return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
+      },
+      zoom: (by) => {
+        zoomBy += by;
+      },
+    });
+    city.end = () => visit.close();
+    city.tick = (dt) => {
+      if (S.inInterior) return;
+      if (zoomBy) {
+        const target = Math.max(furthestStep(), Math.min(restAt(0).closest, zoomSteps() + zoomBy));
+        if (target !== zoomSteps()) frameAt(target, street());
+        zoomBy = 0;
+      }
+      const room = walk.room;
+      walk.step(dt);
+      if (talking !== walk.conversation) {
+        talking = walk.conversation;
+        if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
+      }
+      if (walk.visit.tune && !heardChime) {
+        heardChime = true;
+        if (heard("kit.notes"))
+          for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
+      }
+      if (walk.room !== room) {
+        const b = walk.room;
+        if (b) {
+          sfx.ding();
+          streetZoom = zoomSteps();
+          const target = indoor(b);
+          if (restAt(streetZoom).scale < 10) frameAt(target, street());
+          else frameZoom(target, 0.28);
+        } else if (restAt(streetZoom).scale < 10) frameAt(streetZoom, street());
+        else frameZoom(streetZoom, 0.27);
+      }
+      const p = street();
+      look(p.x, p.y, true);
+      refresh();
+    };
+    city.tick(0);
+    visit.hold(() => {
+      city.walk = null;
+      city.tick = () => {};
+      city.end = () => {};
+      document.body.classList.remove("walking");
+      back();
+    });
+  }
+  return {
+    ready: () => {
+      const enter = city.waiting;
+      cancel();
+      city.start = open;
+      if (enter) open();
+    },
+    cancel,
+  };
+}

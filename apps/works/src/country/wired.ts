@@ -1,3 +1,6 @@
+// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
+// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
+// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
@@ -13,9 +16,6 @@ import {
   pieceOf,
   yardAt,
 } from "@sequoia-leaf/factory";
-// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
-// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
-// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -50,6 +50,7 @@ import {
   restsShown,
   takeTo,
 } from "../camera.ts";
+import { city } from "../city/capital.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -106,6 +107,7 @@ import {
   movesOn,
   nextCard,
   onHall,
+  orderProgress,
   type Picked,
   PLATES_FROM,
   type Refusal,
@@ -184,7 +186,7 @@ const on: {
   market: MarketAt;
   shopCentre: Pt | null;
   boxes: ReturnType<typeof postBoxes> | null;
-  /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
+  /** The board in Guild City's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
   toHall: () => void;
   trap: Trap;
@@ -394,6 +396,7 @@ function draw(): void {
       : {}),
     many: manyOf,
     hall: hallOpens(),
+    walk: city.streets !== null && countrySites() !== undefined && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -826,6 +829,7 @@ const marksSentTo = new WeakSet<Painter>();
 
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
+  if (city.walk) return;
   const w = on.world;
   if (w === null) return;
   const sites = countrySites();
@@ -910,6 +914,7 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
 function top(p: Painter, corner: Pt): void {
+  if (city.walk?.map) return;
   const w = on.world;
   if (w === null) return;
   // Everyone's carts on the roads, under the traps; then other members' traps, yours over them. The running state's own
@@ -950,7 +955,11 @@ export async function openWorldUi(
   on.world = w;
   on.alone = alone;
   on.toHall = () => {
-    if (on.thanks && hallOpens()) enterHall(on.thanks, seeYard);
+    if (on.thanks && hallOpens())
+      enterHall(on.thanks, (id) => {
+        city.end();
+        seeYard(id);
+      });
   };
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
@@ -1001,8 +1010,9 @@ export async function openWorldUi(
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
   // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
   joined.bake = {
-    key: () => String(S.view.dpr),
+    key: () => (city.walk ? "street" : String(S.view.dpr)),
     draw: (gl, cam, fw, fh) => {
+      if (city.walk) return;
       const sites = countrySites();
       const world = on.world;
       if (sites === undefined || world === null) return;
@@ -1010,6 +1020,7 @@ export async function openWorldUi(
     },
   };
   joined.before = () => {
+    if (city.walk) return;
     const world = on.world;
     if (world === null) return;
     const { baked } = marksNow(world);
@@ -1079,6 +1090,8 @@ export async function openWorldUi(
   });
   // Homes held in each town, counted again only when the claims are read again.
   const held = { for: on.claims, by: new Map<number, number>() };
+  const filled = (town: number) =>
+    on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0;
   joined.heldIn = (town) => {
     if (held.for !== on.claims) {
       held.for = on.claims;
@@ -1089,10 +1102,7 @@ export async function openWorldUi(
       }
     }
     // Each order a town has filled makes it livelier, as a home held there does.
-    return (
-      (held.by.get(town) ?? 0) +
-      (on.boards.find((b) => b.town === w.towns.findIndex((t) => t.id === town))?.filled ?? 0)
-    );
+    return (held.by.get(town) ?? 0) + filled(town);
   };
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
@@ -1289,6 +1299,10 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
+    walk: () => {
+      pickCard(null);
+      city.start(toYard);
+    },
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),
@@ -1394,6 +1408,19 @@ export async function openWorldUi(
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    const board = on.boards.find((b) => b.town === (capital ? w.towns.indexOf(capital) : -1));
+    if (board && city.streets) {
+      const o = board.order;
+      const progress = o && orderProgress(o);
+      city.streets.order =
+        o && progress
+          ? {
+              filled: board.filled,
+              goods: new Intl.ListFormat("en").format(Object.keys(o.want).map(manyOf)),
+              left: progress.of - progress.done,
+            }
+          : { filled: board.filled };
+    }
     if (isRecord(answer.body) && num(answer.body.helpEarned))
       on.helpEarned = Math.max(on.helpEarned, answer.body.helpEarned);
     if (!S.visiting)
@@ -1418,12 +1445,13 @@ export async function openWorldUi(
     sayPaid(w, on.boards);
     draw();
   }
-  // The board in Guild Town's hall, asked for with the towns' boards.
+  // The board in Guild City's hall, asked for with the towns' boards.
   const thanking = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
     const answer = await ask("/v1/game/world/thanks");
     if (answer.status !== 200) return;
     on.thanks = readThanks(answer.body);
+    if (city.streets) city.streets.hall = hallOpens() ? on.toHall : null;
     draw();
   };
   void boarding();

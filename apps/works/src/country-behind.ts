@@ -18,6 +18,7 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
+import { city, drawCapital, makeCapital, overCapital } from "./city/capital.ts";
 import {
   type Box,
   type Label,
@@ -200,6 +201,7 @@ async function openCountry(p: Painter, held: Scope, waiting: () => boolean): Pro
   if (!part) return null;
   const country = await part.countryData();
   const { world } = country;
+  await makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
   prepareTraps(p);
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
@@ -238,6 +240,7 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.before();
   if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
+  if (ready) drawCapital(p, corner);
 }
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */
@@ -273,10 +276,12 @@ export const countryShown = (): boolean => shown.view?.ready() === true && joine
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
   if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
+  overCapital(p, corner);
 }
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
+  if (city.walk) return;
   const v = shown.view;
   if (v === null || !v.ready() || !joined.behind()) return;
   // Close in they stand among the yard's things (`standSignposts`).
