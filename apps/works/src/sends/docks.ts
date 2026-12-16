@@ -12,6 +12,8 @@ import {
   ALL_ITEMS,
   ARRIVED,
   at,
+  carried,
+  carries,
   CARTDOCK,
   cartDocks,
   cartPrice,
@@ -58,12 +60,24 @@ import { dockChoice, dockPlace } from "./choice.ts";
 import { cartSales } from "./prices.ts";
 import { endOf, endsOf } from "./trip.ts";
 
-/** How many things ride a route's carts now. */
-const onRoad = (r: Route): number => {
-  let n = 0;
-  for (let c = 0; c < r.carts; c++) n += ringSize(r, 1 + c);
-  return n;
-};
+/** A waiting load still takes up space in the fleet, but it is no longer on the road. */
+function loads(r: Route) {
+  let onRoad = 0;
+  let queued = 0;
+  for (let c = 0; c < r.carts; c++) {
+    if (r.queued?.[c]) queued += ringSize(r, 1 + c);
+    else onRoad += ringSize(r, 1 + c);
+  }
+  return { onRoad, queued: r.queued ? queued : null };
+}
+
+/** Cart dock hands pass one item per tick directly, or as many as the line can carry.
+ * The limit describes the first tile, even if a bottleneck farther down the line stops it. */
+function exitLimit(y: Yard, drop: number): number {
+  const to = ahead(y, drop);
+  if (!takes(y, to, drop)) return 0;
+  return carries(y.kind[to] ?? NONE) ? carried(y.grade[to] ?? 0) / 60 : 1000 / TICK_MS;
+}
 
 /** A town's order as it stands for you, as the map reads it from Leaf (`country/wired.ts` sets it once the world is open). */
 export const townOrderHooks: { yours: (town: number) => NonNullable<RouteView["order"]> | null } = {
@@ -228,7 +242,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     };
   }
   const ends = S.visiting ? null : endsOf(S.home, r);
-  const to = r.town === null && !ends ? yardAt(S.home, r.to) : null;
+  const to = r.town === null ? yardAt(S.home, r.to) : null;
   const choice = S.cartOrder?.route === r.id && S.cartOrder.carts === r.carts ? S.cartOrder : null;
   const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
   const price = cartTotal(r, count);
@@ -240,7 +254,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       ...(deckAt(r.from) || deckAt(r.to) ? { hoist: true } : {}),
       route: r.id,
       ...(ends ? { ends } : {}),
-      ...(to ? { landing: dockPlace(to, r.drop) } : {}),
+      ...(to && !ends ? { landing: dockPlace(to, r.drop) } : {}),
       far:
         r.town !== null
           ? (S.home.towns.names[r.town] ?? "a town")
@@ -261,7 +275,9 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       round: roundTrip(r.length),
       begins: Math.max(0, Math.ceil(((r.since - S.home.tick) * TICK_MS) / 1000)),
       waiting: ringSize(r, WAITING),
-      onRoad: onRoad(r),
+      ...loads(r),
+      exit: to ? exitLimit(to, r.drop) : null,
+      queueReceipt: S.dockQueueReceipt === r.id,
       arrived: ringSize(r, ARRIVED),
       count,
       price,
@@ -297,6 +313,13 @@ export function buyCartHere(route: number, count: number, price: number, say: (w
   const r = routeNamed(S.home, route);
   S.cartOrder = r ? { route, carts: r.carts, count: 0, bought: count } : null;
   feed(`Bought ${count} ${count === 1 ? "cart" : "carts"}.`, "gold");
+}
+
+export function queueHere(route: number, say: (words: string) => void): void {
+  const did = doNow({ do: "queueAtDock", route });
+  if ("refused" in did) return say(`${did.why}.`);
+  S.dockQueueReceipt = route;
+  feed("Loads will wait at the cart dock when they arrive.");
 }
 
 /** A free landing, or an explicit exchange with the route already using it. */

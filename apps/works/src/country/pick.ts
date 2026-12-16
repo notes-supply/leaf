@@ -168,7 +168,7 @@ export const pickWords = (): string => up.ask?.words ?? PICK_WORDS;
 
 /** What every route is: what a cart carries, its price and the carts it comes with. */
 const CART_FACTS: readonly Fact[] = [
-  ["A cart carries", whole(CART_HOLDS)],
+  ["Cart capacity", whole(CART_HOLDS)],
   ["A route costs", "nothing"],
   ["Carts to start", whole(CARTS_FIRST)],
 ];

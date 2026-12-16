@@ -2,17 +2,20 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { addOutpost, at, CART_HOLDS, create, item, MILLI, townSells, untally } from "@sequoia-leaf/factory";
-import { LAND, SITE } from "@sequoia-leaf/factory/test/routed.ts";
+import { addOutpost, at, CART_HOLDS, create, item, MILLI, push, townSells, untally } from "@sequoia-leaf/factory";
+import { LAND, player, route as roadOf, SITE } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { routeStats } from "../kinds/route-card.ts";
+import { activeYard } from "../outposts/active.ts";
 import { freightAt } from "../outposts/freight.ts";
 import { S } from "../state.ts";
 import { worldKnown } from "../world-known.ts";
 import { chooseCarts, dockView, joinsOf, sendsOf } from "./docks.ts";
 import { stillThere } from "./ends.ts";
+import { cartSchedule } from "./road.ts";
 import { trip } from "./trip.ts";
 
 test("a free sender becomes a route to the chosen dock and follows a change of destination", () => {
@@ -159,4 +162,40 @@ test("a dock joins your other yards: each with its cart docks, by the road Leaf 
   expect(joinsOf(dx + 4, dy).yards[0]?.docks).toEqual([18 * LAND.w + 30, 20 * LAND.w + 30]);
   // Not a loading dock: why, for every yard.
   expect(joinsOf(dx + 8, dy).refused).toBe("There is no loading dock there.");
+});
+
+test("both ends separate the timetable from the exit speed and count docked loads only once", () => {
+  const { y } = player(3711, true);
+  const r = roadOf(y);
+  S.world = y;
+  r.carts = 60;
+  expect(cartSchedule(r)).toEqual([
+    { label: "Cart schedule", value: "every 7.9 s" },
+    { label: "With full carts", value: "25.3 items/s" },
+  ]);
+  if (!r.queued) throw Error("The new route cannot queue");
+  push(r, 1, item("ore"));
+  push(r, 2, item("gear"));
+  push(r, 2, item("resin"));
+  r.queued[0] = 1;
+  const [dx, dz] = y.land.depot;
+  const view = { exit: 10, queued: 1, onRoad: 2 };
+  expect(dockView(dx - 2, dz, false).joined).toMatchObject(view);
+  const receiver = routeStats(dx - 2, dz, false, { dockAt: dockView });
+  expect(receiver).toContainEqual({ label: "Dock exit limit", value: "10 items/s", mark: "lowered" });
+  expect(receiver).toContainEqual(expect.objectContaining({ label: "Belt to keep up", value: "Grade VIII" }));
+  activeYard.enter(SITE);
+  try {
+    expect(dockView(20, 18, true).joined).toMatchObject(view);
+    expect(routeStats(20, 18, true, { dockAt: dockView })).toContainEqual(
+      expect.objectContaining({ label: "Belt to keep up", value: "Grade VIII" }),
+    );
+  } finally {
+    activeYard.enter(null);
+  }
+  must(y, { do: "build", kind: "cartdock", x: dx + 3, y: dz, dir: 2 });
+  must(y, { do: "changeDock", route: r.id, tx: dx + 3, ty: dz, swap: null });
+  expect(dockView(dx + 3, dz, false).joined?.exit).toBe(0);
+  must(y, { do: "build", kind: "belt", x: dx + 2, y: dz, dir: 2, grade: 2 });
+  expect(dockView(dx + 3, dz, false).joined?.exit).toBe(3.75);
 });

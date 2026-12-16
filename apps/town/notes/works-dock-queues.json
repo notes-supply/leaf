@@ -1,0 +1,11 @@
+{
+  "id": "works-dock-queues",
+  "at": "2026-12-16T17:58Z",
+  "post": "now",
+  "title": "Carts can queue at the dock",
+  "lines": [
+    "When the cart dock fills, loads can wait there instead of riding all the way around again.",
+    "On an existing route, open either dock and choose Queue at dock. New routes between your yards do this automatically.",
+    "Check the dock exit limit against the rate for full carts. If the exit is slower, try a faster belt."
+  ]
+}
