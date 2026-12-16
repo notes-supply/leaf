@@ -409,13 +409,20 @@ export class Walk {
           return this.drive.park();
         case "stop":
           return this.stop();
-        default:
+        case "begin":
+        case "end":
+        case "route":
+        case "close":
+        case "reply":
+        case "hail":
+        case "hall":
           return;
       }
     }
     switch (input.kind) {
       case "begin":
       case "end":
+      case "wheel":
         return;
       case "steer":
         return this.steer(input.x, input.y, ago);
@@ -706,6 +713,8 @@ export class Walk {
                 this.seat = intent;
                 b.way = 0;
               }
+              break;
+            case "park":
               break;
             case "ride":
               if (this.car && distance(b.x - this.car.x, b.y - this.car.y) < 29) {

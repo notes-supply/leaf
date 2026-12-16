@@ -241,7 +241,7 @@ export class StreetLink {
     w.others = s.others.map((to) => {
       const was = this.#seen.get(to.player)?.now;
       const from = was && Math.hypot(was.x - to.x, was.y - to.y) < 48 ? was : to;
-      const now = { ...to, x: from.x, y: from.y };
+      const now = Object.assign({}, to, { x: from.x, y: from.y });
       this.#seen.set(to.player, { now, from, to, elapsed: 0 });
       return now;
     });

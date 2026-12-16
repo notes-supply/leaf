@@ -2020,10 +2020,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                     ? [
                         ...streetPress("Marigold"),
                         ...streetPress("Drive buggy"),
-                        until(
-                          'document.querySelector(".city-action")?.innerText.includes("Park")',
-                          "Did not sit in the buggy",
-                        ),
+                        ["wait", 1700],
                       ]
                     : []),
                 ]

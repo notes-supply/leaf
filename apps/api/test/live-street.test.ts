@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
-import type { StreetState } from "@sequoia-leaf/country/city/report.ts";
 import { create, FACTORY } from "@sequoia-leaf/factory";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -15,6 +14,11 @@ const second = playerId("10000000-0000-0000-0000-000000000002");
 const x = WEST_GATE.x * 16,
   y = WEST_GATE.y * 16;
 
+const feetOf = (p: unknown) => {
+  if (!p || typeof p !== "object" || !("x" in p) || typeof p.x !== "number" || !("y" in p) || typeof p.y !== "number")
+    throw Error("No feet");
+  return { x: p.x, y: p.y };
+};
 const last = (who: LiveClient) => who.texts.findLast((m) => m.t === "street")?.state;
 
 async function pair() {
@@ -148,22 +152,23 @@ test("a completed ridge, one personal buggy and another member seeing it move an
     await pass(260);
     expect(last(two)).not.toHaveProperty("car");
     expect(last(one)).toMatchObject({ car: { ...key, driving: false } });
-    press(one, { kind: "close" });
-    press(one, { kind: "tap", x: key.x, y: key.y });
+    press(one, { kind: "route", index: 0 });
     await pass(900);
     expect(last(one)).toMatchObject({ car: { driving: true } });
     press(one, wheel);
     await pass(400);
-    const driving = last(one) as StreetState;
+    const driving = feetOf(last(one));
     expect(driving.x).toBeGreaterThan(key.x + 20);
     expect(last(two)).toMatchObject({ others: [{ player: first, driving: { paint: "Cherry" } }] });
     press(one, { kind: "use" });
     await pass(600);
-    const out = last(one) as StreetState;
+    const out = last(one);
+    if (!out || typeof out !== "object" || !("car" in out)) throw Error("No buggy");
+    const parked = feetOf(out.car);
     expect(out.car).toMatchObject({ speed: 0, driving: false, paint: "Cherry" });
-    expect(last(two)).toMatchObject({ parked: [{ x: out.car?.x, y: out.car?.y, paint: "Cherry" }] });
+    expect(last(two)).toMatchObject({ parked: [{ ...parked, paint: "Cherry" }] });
     press(two, { kind: "close" });
-    press(two, { kind: "tap", x: out.car?.x ?? 0, y: out.car?.y ?? 0 });
+    press(two, { kind: "tap", ...parked });
     await pass(1800);
     expect(last(two)).not.toHaveProperty("car");
     press(one, { kind: "use" });
