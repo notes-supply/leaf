@@ -718,7 +718,7 @@ async function boot(): Promise<Page | null> {
     refreshAll();
   };
   const letter = letters(scope());
-  Object.assign(inputHooks, { letter: () => letter.putAway(), reading: letter.reading });
+  Object.assign(inputHooks, { letter: () => letter.putAway(), reading: () => letter.reading() });
   // The yard's sheet goes to a place at once, so that a card can sit beside the piece there.
   viewHooks.look = (x, y): void => look(x, y, true);
   // The map's line or card changed size: the camera rests again only where what they cover changed, not as the line's

@@ -187,7 +187,7 @@ const on: {
   boxes: ReturnType<typeof postBoxes> | null;
   /** The board in Guild Town's hall as Leaf last told it (`/v1/game/world/thanks`). */
   thanks: Thanks | null;
-  toHall(): void;
+  toHall: () => void;
   trap: Trap;
   picked: Picked;
   view: View;
