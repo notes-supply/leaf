@@ -75,6 +75,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.ARM_PICKUP,
     F.ARM_ENDS,
     F.TOWN_HELP,
+    F.DOCK_QUEUES,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -486,14 +487,28 @@ function fullV23(): F.Yard {
   sent(y, { do: "build", kind: "loading", x: lx, y: lz, dir: 0, site });
   sent(y, { do: "build", kind: "cartdock", x: dx, y: dz, dir: 0 });
   const joined = F.joinDocks(y, { from: site, load: F.at(o, lx, lz), to: null, drop: F.at(y, dx, dz) }, 120);
-  if (joined !== null) throw new Error(`the version 22 case's route is not joined: ${joined}`);
   const route = y.routes[0];
+  if (joined !== null || !route) throw new Error(`the version 23 case's route is not joined: ${joined}`);
+  // Existing routes keep their original unloading rules until the player opts in.
+  delete route.queued;
   // Its carts begin three minutes after the join (`CARTS_WAIT`): the first leaves with nothing, and the
   // things put in after go with the next, half a round behind it (`routeRound`), on the road 5 ticks on.
   for (let k = 0; k <= F.CARTS_WAIT; k++) F.step(y);
-  for (const n of [F.item("plank"), F.item("ore"), F.item("plank")]) if (route) F.push(route, F.WAITING, n);
-  const behind = route ? Math.floor(F.routeRound(route.length, route.carts) / 2) : 0;
+  for (const n of [F.item("plank"), F.item("ore"), F.item("plank")]) F.push(route, F.WAITING, n);
+  const behind = Math.floor(F.routeRound(route.length, route.carts) / 2);
   for (let k = 0; k < behind + 4; k++) F.step(y);
+  return y;
+}
+
+/** A version 23 route switched to dock queues, with a partly unloaded cart at a full dock. */
+function dockQueueYard(): F.Yard {
+  const y = fullV23();
+  const route = y.routes[0];
+  if (!route) throw new Error("Missing the route to switch");
+  sent(y, { do: "queueAtDock", route: route.id });
+  for (let k = 0; k < F.CART_HOLDS; k++) F.push(route, F.WAITING, PLANK);
+  F.stepTo(y, route.since + F.routeRound(route.length, route.carts) + F.oneWay(route.length));
+  if (!route.queued?.some(Boolean)) throw new Error("No load waiting to unload");
   return y;
 }
 
@@ -805,6 +820,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV21(), "full");
   watch(seen, fullV23(), "full");
   watch(seen, fullV24(), "full");
+  watch(seen, dockQueueYard(), "dock-queue");
   watch(seen, queuedYard(), "queued");
   watch(seen, designedYard(), "designed");
   watch(seen, boxedYard(), "boxed");
