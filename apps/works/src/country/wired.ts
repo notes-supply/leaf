@@ -13,9 +13,6 @@ import {
   pieceOf,
   yardAt,
 } from "@sequoia-leaf/factory";
-// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
-// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
-// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -50,6 +47,10 @@ import {
   restsShown,
   takeTo,
 } from "../camera.ts";
+// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
+// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
+// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
+import { city } from "../city/capital.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -394,6 +395,7 @@ function draw(): void {
       : {}),
     many: manyOf,
     hall: hallOpens(),
+    walk: city.streets !== null && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -1289,6 +1291,10 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
+    walk: () => {
+      pickCard(null);
+      city.start();
+    },
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),

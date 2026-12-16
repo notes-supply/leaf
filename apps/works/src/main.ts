@@ -53,6 +53,8 @@ import {
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
+import { city } from "./city/capital.ts";
+import { cityDoor } from "./city/visit.ts";
 import { askCountry, countryFor, linkTerrain } from "./country-behind.ts";
 import { enterHall } from "./country/town-hall.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
@@ -84,7 +86,7 @@ import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts
 import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
 import { placeFeed } from "./ui/feed-place.ts";
-import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
+import { initHud, myYard, refreshHud, sheetFloor, toTown } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
@@ -663,19 +665,27 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   activeYard.use(() => camera(picture.canvas));
 
   // The country failing to open leaves the yard as it is without it, and says so.
+  const arrival = cityDoor(
+    held,
+    country.on && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
+    firstHome.on || homeless.on,
+    toTown,
+  );
   if (country.on)
     askCountry(
       stage.on.p,
       held,
-      (world) => {
+      async (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
-        return openWorldUi(world, enterHall, () => {
+        await openWorldUi(world, enterHall, () => {
           country.on = false;
           camera(picture.canvas);
         });
+        arrival.ready();
       },
       (e: unknown) => {
+        arrival.cancel();
         if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
         country.on = false;
         camera(picture.canvas);
@@ -836,7 +846,7 @@ async function boot(): Promise<Page | null> {
       // What reached the depot is counted from its books, a row each second of the yard's clock.
       noteArrivals(S.world);
       // Leaf worked the yard on while nobody watched: its letter says what it did, to its owner.
-      if (S.world.away && !letter.reading() && !S.visiting) {
+      if (S.world.away && !letter.reading() && !S.visiting && !city.waiting && !city.walk) {
         letter.show(S.world.away, refreshAll);
         lap("away");
       }
@@ -855,11 +865,12 @@ async function boot(): Promise<Page | null> {
     lap("effects");
     ease(dt);
     lap("camera");
-    stepInput(dt);
+    if (city.walk) city.tick(dt);
+    else stepInput(dt);
     lap("figures");
     arrivals();
     lap("arrivals");
-    nudges();
+    if (!city.walk && !city.waiting) nudges();
     lap("lessons");
     tickNotes(dt);
     lap("purse");
@@ -870,6 +881,7 @@ async function boot(): Promise<Page | null> {
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
+    if (city.walk || city.waiting) return;
     if (!S.visiting) yardFirsts();
     lap("notices");
     atTheGate(letter.reading());
@@ -896,7 +908,7 @@ async function boot(): Promise<Page | null> {
     tickCountry();
     lap("map tick");
     if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
-    drawWords(ctx, wordPx, inset.top * S.view.dpr);
+    if (!city.walk) drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
     return true;
   }

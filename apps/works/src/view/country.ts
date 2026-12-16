@@ -11,6 +11,7 @@ import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palet
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
+import { PAVEMENT, SETTS } from "@sequoia-leaf/world/city";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
 import { DEEP } from "../art/pal.ts";
@@ -72,6 +73,8 @@ const BASE: Record<string, string> = {
 };
 /** Each ground byte's colour: its ground's, varied by its detail (`groundOf`). */
 function colourOf(byte: number): string {
+  if (byte === SETTS) return "#746067";
+  if (byte === PAVEMENT) return "#968077";
   const { ground, detail } = groundOf(byte);
   if (ground === "grass")
     return [GREEN[2], mix(GREEN[2], PAPER[0], 0.25), GREEN[1], mix(GREEN[1], STONE[2], 0.3)][detail & 3] ?? GREEN[2];
@@ -350,6 +353,15 @@ vec3 countryAt(int x, int y, float high) {
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
   if (k == 1u) return woodsAt(x, y, d);
   if (k == 2u) return mix(patchOf(4, false, f, g2, x, y, jy), EARTH[1], 0.45);
+  if (b == ${PAVEMENT}u || b == ${SETTS}u) {
+    int row = y / 6;
+    int offset = x + int(hash(row, 12, 4) * 11.0);
+    int column = offset / 11, u = offset % 11, v = y % 6;
+    vec3 base = b == ${PAVEMENT}u ? vec3(0.55,0.46,0.41) : vec3(0.43,0.35,0.38);
+    float wear = hash(column, row, 25);
+    float joint = (u == 0 || v == 5 || (u == 10 && v == 0)) ? -0.07 : (v == 0 || u == 1) ? 0.045 : 0.0;
+    return base + (wear-0.5)*0.075 + (f-0.5)*0.032 + joint;
+  }
   if (k == 3u) return stoneAt(x, y, high);
   if (k == 13u) return patchOf(int(d) + 1, false, f, g2, x, y, jy);
   if (k == 6u) {

@@ -16,7 +16,7 @@ const at = (u: string): string => new URL(u, document.baseURI).href;
 
 export async function countryData(): Promise<Country> {
   const urls = [at(groundUrl), at(heightUrl), at(sitesUrl)] as const;
-  return Country.open({ file: firstRegion(JSON.stringify(file)), urls }, grownRegions(), TINTS, (u) =>
-    readPictures(u, TINTS),
-  );
+  const first = firstRegion(JSON.stringify(file));
+  const towns = first.towns.map((t) => (t.kind === "capital" ? { ...t, name: "Guild City" } : t));
+  return Country.open({ file: { ...first, towns }, urls }, grownRegions(), TINTS, (u) => readPictures(u, TINTS));
 }

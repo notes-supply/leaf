@@ -1,0 +1,255 @@
+import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
+import { clamp } from "@sequoia-leaf/kit/util.ts";
+import { type Point, type Stand } from "@sequoia-leaf/world";
+import { type Building, cityStage, door, type Shop, shop, wardAt, WARDS, WEST_GATE } from "@sequoia-leaf/world/city";
+
+import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
+import type { Footing } from "../figure/figure.ts";
+import { Walker } from "../figure/walker.ts";
+import { type Line, meet, PLACES, type Visit } from "./neighbours.ts";
+
+export interface Land {
+  readonly ground: (x: number, y: number) => number | undefined;
+  readonly site: (x: number, y: number) => number | undefined;
+  readonly stands: readonly Stand[];
+}
+const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
+const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
+export const threshold = (b: Building) => feet(door(b).x, door(b).y);
+export const hostAt = (b: Shop) => feet(b.x + b.w / 2 - 1.6, b.y + 3.25);
+export const stairs = (b: Shop) => feet(b.x + b.w - 1.7, b.y + 3);
+const inside = (b: Building, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(y / 32);
+
+/** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
+export class Streets {
+  readonly lots: readonly Building[];
+  readonly shops: readonly Shop[];
+  readonly #blocks = new Map<number, Building[]>();
+  readonly #stands = new Set<number>();
+  readonly #land: Land;
+  stage = 0;
+  constructor(lots: readonly Building[], land: Land) {
+    this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
+    this.shops = lots.filter(shop);
+    this.#land = land;
+    for (const l of this.lots) {
+      for (const k of new Set([
+        block(l.x, l.y),
+        block(l.x + l.w, l.y),
+        block(l.x, l.y + l.h),
+        block(l.x + l.w, l.y + l.h),
+      ])) {
+        const entries = this.#blocks.get(k) ?? [];
+        entries.push(l);
+        this.#blocks.set(k, entries);
+      }
+    }
+    for (const a of land.stands)
+      for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) this.#stands.add(x + y * 65536);
+  }
+  at(x: number, y: number): Building | undefined {
+    return this.#blocks.get(block(x, y))?.find((l) => l.stage <= this.stage && inside(l, x, y));
+  }
+  filled(orders: number, at?: Point): void {
+    const next = cityStage(orders);
+    if (next <= this.stage) return;
+    if (at && this.lots.some((l) => l.stage > this.stage && l.stage <= next && inside(l, at.x / T, at.y / T))) return;
+    this.stage = next;
+  }
+  ground(x: number, y: number): string | null {
+    const g = this.#land.ground(x, y);
+    if (g === undefined || this.#land.site(x, y) !== 0) return "estate";
+    if ((g & 15) === 4 || (g & 15) === 7 || (g & 15) === 10) return "bank";
+    return this.#stands.has(x + y * 65536) ? "wall" : null;
+  }
+}
+
+/** A building occupies the same tiles inside and out. Its door is a gap in its front wall, never a teleport. */
+function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
+  const u = x - b.x * T,
+    v = y - b.y * T;
+  const w = b.w * T,
+    h = b.h * T;
+  if (u < 7 || u >= w - 7 || v < 16) return true;
+  if (v >= h - 10) return floor > 0 || Math.abs(u - w / 2) > 12;
+  if (v < 39 && u < w - 48) return true;
+  if (floor === 0) {
+    if (v >= 60 && v < 75 && u >= w / 2 - 49 && u <= w / 2 + 12) return true;
+    if (u < 36 && v > h - 50 && v < h - 20) return true;
+  } else if (u < 58 && v < 80) return true;
+  return false;
+}
+type Action = "talk" | "up" | "down" | "enter" | "leave";
+interface Prompt {
+  label: string;
+  action: Action;
+  lot: Shop;
+}
+const quiet: Footing = { step() {}, pullUp() {}, bump() {}, aside() {} };
+
+export class Walk {
+  readonly streets: Streets;
+  readonly body: Walker;
+  readonly solid: Solid;
+  readonly visit: Visit = { hat: null, met: new Set(), tune: false, supper: false };
+  room: Shop | null = null;
+  /** The outside remains in view while the front wall lifts and settles. */
+  reveal: Shop | null = null;
+  open = 0;
+  floor = 0;
+  fromFloor = 0;
+  landing = 1;
+  conversation: Line | null = null;
+  #intent: Prompt | null = null;
+  #revision = 0;
+  #stairLock = false;
+  constructor(streets: Streets, sounds: Footing = quiet, at: Point = WEST_GATE) {
+    this.streets = streets;
+    const body = (this.body = new Walker(at.x * T, at.y * T, sounds));
+    body.way = 3;
+    body.land = { ...ALL_LAND };
+    this.solid = {
+      version: () => this.#revision * 4 + streets.stage,
+      at: (x, y) => {
+        if (this.floor && this.room && !inside(this.room, x / T, y / T)) return "wall";
+        const b = streets.at(x / T, y / T);
+        if (!b) return streets.ground(Math.floor(x / T), Math.floor(y / T));
+        return shop(b) && !roomWall(b, x, y, this.floor) ? null : "wall";
+      },
+    };
+  }
+  get district(): string {
+    const { x, y } = this.body.tile;
+    const ward = wardAt(x, y);
+    const w = WARDS[ward];
+    return this.room ? PLACES[this.room.use].name : (w?.name ?? "Guild City");
+  }
+  get nearby(): Shop | null {
+    const { x, y } = this.body;
+    return (
+      this.streets.shops.find((l) => {
+        const p = threshold(l);
+        return Math.abs(p.x - x) < (l.w * T) / 2 && Math.abs(y - p.y) < T * 5.5;
+      }) ?? null
+    );
+  }
+  get prompt(): Prompt | null {
+    const { x, y } = this.body;
+    const lot = this.room ?? this.nearby;
+    if (!lot || this.conversation) return null;
+    const d = threshold(lot),
+      s = stairs(lot);
+    const at = PLACES[lot.use];
+    if (!this.room) return { action: "enter", label: `Enter ${at.name}`, lot };
+    if (distance(s.x - x, s.y - y) < 44) {
+      if (this.floor === lot.floors - 1 || (this.floor && y > s.y + 11))
+        return { action: "down", label: "Downstairs", lot };
+      return { action: "up", label: "Upstairs", lot };
+    }
+    if (!this.floor && distance(d.x - x, d.y - y) < 19) return { action: "leave", label: "Back outside", lot };
+    return {
+      action: "talk",
+      label: `Talk to ${this.floor === 2 ? (lot.use === "inn" ? "Bea" : lot.use === "clock" ? "Sol" : "Una") : this.floor ? at.guest : at.host}`,
+      lot,
+    };
+  }
+  steer(dx: number, dy: number): void {
+    if (dx || dy) {
+      this.#intent = null;
+      this.conversation = null;
+    }
+    this.body.steer(dx, dy);
+  }
+  stop(): void {
+    this.#intent = null;
+    this.body.halt();
+  }
+  go(p: Point): void {
+    this.#intent = null;
+    this.conversation = null;
+    this.body.goTo(this.solid, p.x, p.y);
+  }
+  /** A tap on a shop, a person or the stairs walks the rest of the way first. */
+  tap(x: number, y: number): void {
+    if (this.conversation) {
+      this.conversation = null;
+      return;
+    }
+    const b = this.room;
+    if (b) {
+      const h = hostAt(b),
+        s = stairs(b);
+      if (distance(x - h.x, y + 8 - h.y) < 25 || (!this.floor && Math.abs(x - h.x) < 37 && Math.abs(y - h.y) < 26))
+        return this.act({ action: "talk", lot: b, label: "" });
+      if (Math.abs(x - s.x) < 23 && Math.abs(y - s.y) < 33)
+        return this.act({
+          action: this.floor && (this.floor === b.floors - 1 || y > s.y) ? "down" : "up",
+          lot: b,
+          label: "",
+        });
+      if (y >= (b.y + b.h) * T - 10 && !this.floor) return this.act({ action: "leave", lot: b, label: "" });
+    } else {
+      const lot = this.streets.shops.find((l) => inside(l, x / T, y / T));
+      if (lot) return this.act({ action: "enter", lot, label: "" });
+    }
+    this.go({ x, y });
+  }
+  act(intent = this.prompt): void {
+    if (!intent) return;
+    const { action, lot } = intent;
+    const d = threshold(lot),
+      h = hostAt(lot),
+      s = stairs(lot);
+    const target =
+      action === "talk"
+        ? { x: h.x, y: h.y + 33 }
+        : action === "up" || action === "down"
+          ? s
+          : { x: d.x, y: d.y + (action === "leave" ? 30 : -30) };
+    this.go(target);
+    this.#intent = intent;
+  }
+  #takeStairs(by: 1 | -1): void {
+    if (!this.room || this.floor + by < 0 || this.floor + by >= this.room.floors) return;
+    this.#stairLock = true;
+    this.stop();
+    this.fromFloor = this.floor;
+    this.floor += by;
+    this.landing = 0;
+    this.#revision++;
+    const s = stairs(this.room);
+    this.body.put(s.x, s.y + 3);
+    this.body.way = by === 1 ? 3 : 0;
+  }
+  step(dt: number): void {
+    const b = this.body;
+    sliceBegins();
+    b.step(dt, this.solid);
+    const l = this.streets.at(b.x / T, b.y / T);
+    this.room = l && shop(l) ? l : null;
+    if (this.room) this.reveal = this.room;
+    this.open = clamp(this.open + (this.room ? 1 : -1) * dt * 5, 0, 1);
+    if (!this.open) this.reveal = null;
+    this.landing = Math.min(1, this.landing + dt * 4);
+    if (!this.room) return;
+    const s = stairs(this.room);
+    const onStairs = Math.abs(b.x - s.x) < 15;
+    if (!onStairs || b.y > s.y + 32) this.#stairLock = false;
+    const intent = this.#intent;
+    if (intent && this.room === intent.lot && !b.going) {
+      this.#intent = null;
+      if (intent.action === "talk") {
+        const at = hostAt(this.room);
+        if (distance(b.x - at.x, b.y - at.y) < 48) {
+          b.way = 3;
+          this.conversation = meet(this.visit, this.room.use, this.floor, this.streets.stage);
+        }
+      } else if (onStairs && Math.abs(b.y - s.y) < 16 && (intent.action === "up" || intent.action === "down"))
+        this.#takeStairs(intent.action === "up" ? 1 : -1);
+    } else if (!intent && onStairs && !this.#stairLock && this.landing === 1) {
+      if (b.y < s.y - 14 && b.way === 3) this.#takeStairs(1);
+      else if (this.floor && b.y > s.y + 15 && b.y < s.y + 29 && b.way === 0) this.#takeStairs(-1);
+    }
+  }
+}

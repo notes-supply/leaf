@@ -95,6 +95,7 @@ const phone = phoneVisit
           ? 360
           : 0),
     );
+const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
 const neighbours = framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
@@ -110,6 +111,7 @@ async function enter(j: Journey): Promise<void> {
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
+  if (cityVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit)
@@ -129,6 +131,25 @@ async function door(j: Journey): Promise<void> {
     20000,
   );
   j.inside = true;
+  await j.until("Guild City through the lobby door", centre(button("Enter The Nightjar", ".city-walk button")));
+  if (!cityVisit) await j.press("My yard", button("My yard", ".city-walk button"));
+}
+
+async function cityWalk(j: Journey): Promise<void> {
+  await j.press("Enter The Nightjar");
+  await j.press("Talk to Nell");
+  await j.press("What's upstairs?");
+  await j.press("Close", button("Close", ".city-talk button"));
+  // The click goes to the stairs inside the inn in country coordinates.
+  const at = (x: number, y: number) => `win.worksScreenAt(${x},${y})`;
+  await j.tap("Climb to the guest rooms", await j.point(at(1972.3, 1817.5)));
+  await j.until("the guest rooms", 'document.querySelector(".city-where span")?.textContent==="Guest rooms"');
+  await j.press("Downstairs");
+  await j.until("back on the ground floor", 'document.querySelector(".city-where span")?.textContent==="Ground floor"');
+  await j.tap("Step out of the Nightjar", await j.point(at(1967, 1826)));
+  await j.until("back outside", centre(button("Enter The Nightjar", ".city-walk button")));
+  await j.press("My yard", button("My yard", ".city-walk button"));
+  await welcome(j);
 }
 
 async function welcome(j: Journey): Promise<void> {
@@ -2718,6 +2739,10 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  city: (j: Journey) =>
+    cityVisit
+      ? j.rows([["Walk into the Nightjar, talk, climb the stairs and go home", () => cityWalk(j)]])
+      : Promise.resolve(),
   frames: (j: Journey) =>
     framesVisit
       ? frameVisit(
