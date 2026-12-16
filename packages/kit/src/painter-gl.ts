@@ -557,6 +557,28 @@ export class GlPainter {
         gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, gl.RGBA, gl.UNSIGNED_BYTE, c);
         this.sent.uploaded += "displayWidth" in c ? c.displayWidth * c.displayHeight : c.width * c.height;
       },
+      patch: (c, x, y, width, height) => {
+        if (this.#tex === tex) this.#flush();
+        gl.bindTexture(gl.TEXTURE_2D, tex.t);
+        // These pixels already have their final RGBA bytes. Read the rectangle in place with the image's stride.
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, c.width);
+        gl.texSubImage2D(
+          gl.TEXTURE_2D,
+          0,
+          x,
+          y,
+          width,
+          height,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          c.data,
+          (y * c.width + x) * 4,
+        );
+        gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+        this.sent.uploaded += width * height;
+      },
     };
     this.#sheets.set(sheet, tex);
     return sheet;

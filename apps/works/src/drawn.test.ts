@@ -31,7 +31,7 @@ import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
 import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
-import { S } from "./state.ts";
+import { eyeX, eyeY, S } from "./state.ts";
 import { CountryView, makeLooks } from "./view/country.ts";
 import { painterBytes } from "./view/memory.ts";
 import { Wires } from "./wires.ts";
@@ -735,6 +735,45 @@ describe("the lines between pylons", () => {
 });
 
 describe("a plan's picture", () => {
+  test("panning a large plan sends only missing pixels, including a change made off screen", () => {
+    const y = create({ land: bareLand(416, 384, [], [208, 192]), tier: 4, seed: 1 });
+    const was = { world: S.world, view: S.view };
+    const sc = scope();
+    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+    const view = [1164, 1354] as const;
+    const z = 6 / 16;
+    S.world = y;
+    S.view = { w: view[0], h: view[1], z, dpr: 1 };
+    const frame = (x: number, y0: number): number => {
+      card.clear();
+      p.begin(null);
+      drawPlan(p, y, layout(y), x / z - eyeX(), y0 / z - eyeY(), view);
+      p.end();
+      return card.copied
+        .filter((c) => card.textures.get(c.onto)?.w === y.land.w * 6)
+        .reduce((n, c) => n + c.w * c.h, 0);
+    };
+    try {
+      const centre = frame(666, 475);
+      expect(centre).toBeGreaterThanOrEqual(view[0] * view[1]);
+      expect(centre).toBeLessThan((y.land.w * y.land.h * 36) / 2);
+      expect(frame(666, 475)).toBe(0);
+      expect(frame(0, 0)).toBeGreaterThan(0);
+      expect(frame(666, 475)).toBe(0);
+      must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+      expect(frame(666, 475)).toBe(0);
+      const changed = frame(0, 0);
+      expect(changed).toBeGreaterThan(0);
+      expect(changed).toBeLessThan(view[0] * view[1]);
+      card.lose();
+      card.restore();
+      expect(frame(666, 475)).toBe(centre);
+    } finally {
+      sc.close();
+      Object.assign(S, was);
+    }
+  });
+
   test("counts a painting only when a tile was painted again: whoever keeps a copy copies it then", () => {
     const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: 1 });
     const plan = makePlan(4);

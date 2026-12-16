@@ -1,5 +1,6 @@
 /** A readback of the game canvas immediately after a deterministic frame, before the browser presents it. */
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
+import type { Sheet } from "@sequoia-leaf/kit/painter.ts";
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
@@ -9,6 +10,7 @@ import { look } from "../src/camera.ts";
 import type { Box } from "../src/ground-source.ts";
 import { layout } from "../src/layout.ts";
 import { floorRects, type GroundOnCard, handsOf, letFloorGo, madeFor, partsIn } from "../src/made-ground.ts";
+import { onSheet } from "../src/map/plan-sheet.ts";
 import { picture, stage } from "../src/picture.ts";
 import { makePlan, paintPlan, sheetPlan } from "../src/plan.ts";
 import { S, toPage } from "../src/state.ts";
@@ -87,23 +89,32 @@ function checkPlans(gl: WebGL2RenderingContext): void {
   const L = layout(y);
   const w = gl.drawingBufferWidth;
   const h = gl.drawingBufferHeight;
-  const read = (pic: HTMLCanvasElement | ImageData) => {
-    const sheet = p.sheet(pic.width, pic.height, () => {});
-    sheet.put(pic, 0, 0);
-    p.origin(0, 0);
+  p.scale = 1;
+  const read = (sheet: Sheet, x: number, y0: number) => {
+    p.origin(0.375, -0.25);
     p.begin(null);
-    p.from(sheet, 0, 0, pic.width, pic.height, Math.floor((w - pic.width) / 2), Math.floor((h - pic.height) / 2));
+    p.from(sheet, 0, 0, sheet.w, sheet.h, x, y0);
     p.end();
     const pixels = new Uint8Array(w * h * 4);
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-    p.drop(sheet);
     if (gl.getError() !== gl.NO_ERROR || !pixels.some(Boolean)) throw Error("No plan pixels");
     return pixels;
   };
   for (const px of [2, 3, 4, 6, 8]) {
-    const before = read(paintPlan(makePlan(px, true), y, L));
-    const after = read(paintPlan(sheetPlan(px, y.land), y, L));
-    if (before.some((v, i) => v !== after[i])) throw Error("Plan pixels changed at " + px);
+    const pic = paintPlan(makePlan(px, true), y, L);
+    const full = p.sheet(pic.width, pic.height, () => {});
+    full.put(pic, 0, 0);
+    const plan = sheetPlan(px, y.land);
+    paintPlan(plan, y, L);
+    for (const pos of [0, 0.5, 1, 0]) {
+      const dx = Math.floor((w - pic.width) * pos);
+      const dy = Math.floor((h - pic.height) * pos);
+      const before = read(full, dx, dy);
+      const after = read(onSheet(p, plan, dx, dy, [w, h]), dx, dy);
+      if (before.some((v, i) => v !== after[i])) throw Error("Plan pixels changed at " + px + " / " + pos);
+    }
+    p.drop(full);
+    p.drop(must(plan.card).sheet);
   }
 }
 

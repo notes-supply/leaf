@@ -55,6 +55,7 @@ import { WOODS } from "./art/woods.ts";
 import { planOutlines } from "./borders.ts";
 import { pageOf } from "./kinds/index.ts";
 import { armsAt, type Layout } from "./layout.ts";
+import type { PlanSheet } from "./map/plan-sheet.ts";
 import type { Window } from "./map/plots.ts";
 
 // ---------- colours ----------
@@ -394,13 +395,14 @@ function blankPlan(px: number, sited: boolean): PlanTiles {
 export interface SheetPlan extends PlanTiles {
   readonly c: ImageData;
   readonly pen: TilePen;
+  card: PlanSheet | null;
 }
 
 const images: { g?: Ctx } = {};
 
 export function sheetPlan(px: number, land: Land, sited = true): SheetPlan {
   const c = (images.g ??= makeCanvas(1, 1).g).createImageData(land.w * px, land.h * px);
-  return { ...blankPlan(px, sited), land, c, pen: pixelPen(c, 0) };
+  return { ...blankPlan(px, sited), land, c, pen: pixelPen(c, 0), card: null };
 }
 
 export function planMarks(px: number): Pick<Plan, "stop" | "study"> {
@@ -710,6 +712,7 @@ function paintRows(
   const strip = strips && blank && "g" in p ? firstPaint(p, (p.row - win.y0) * P) : null;
   const pen = strip ?? ("g" in p ? p.g : p.pen);
   const cleared = !("g" in p);
+  const card = fresh || "g" in p ? null : p.card;
   let painted = false;
   for (let ty = p.row; ty < win.y0 + win.h; ty++) {
     if (ty > p.row && performance.now() >= until) {
@@ -727,6 +730,7 @@ function paintRows(
       // New image data starts transparent. A later change to clear must erase the tile.
       if (cleared && was === UNPAINTED && now === CLEAR) continue;
       tile(pen, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
+      card?.changed(tx - win.x0, ty - win.y0);
       painted = true;
     }
     strip?.through((ty - win.y0 + 1) * P);

@@ -168,7 +168,12 @@ export class CanvasPainter {
 
   sheet(w: number, h: number): Sheet {
     const { c, g } = makeCanvas(w, h);
-    const sheet: Sheet = { w, h, put: (image, x, y) => put(g, image, x, y) };
+    const sheet: Sheet = {
+      w,
+      h,
+      put: (image, x, y) => put(g, image, x, y),
+      patch: (image, x, y, width, height) => g.putImageData(image, 0, 0, x, y, width, height),
+    };
     this.#sheets.set(sheet, c);
     return sheet;
   }

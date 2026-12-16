@@ -7,10 +7,11 @@
  * frame that makes none looks at no other.
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
-import type { Painter, Sheet } from "@sequoia-leaf/kit/painter.ts";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 
 import type { Layout } from "../layout.ts";
 import { paintPlan, prepareScale, type SheetPlan, sheetPlan } from "../plan.ts";
+import { onSheet, prepareSheet } from "./plan-sheet.ts";
 
 /** A yard to draw far out: the yard, its layout, and where its land's corner lies on the picture, in its pixels. */
 export interface FarYard {
@@ -23,9 +24,6 @@ export interface FarYard {
 /** One yard's plan in hand at a size: its picture as last put on the card, the sheet the painter keeps it on, and the frame it was last drawn in. */
 interface InHand {
   readonly plan: SheetPlan;
-  sheet: Sheet | null;
-  /** Which painting of the plan the sheet holds; -1 once the card took it back. */
-  put: number;
   used: number;
 }
 
@@ -33,23 +31,6 @@ interface InHand {
 const SPARE_PIXELS = 4 * 2560 * 1440;
 
 const pixelsOf = (hand: InHand): number => hand.plan.c.width * hand.plan.c.height;
-
-function onCard(g: Painter, hand: InHand): Sheet {
-  const pic = hand.plan.c;
-  if (hand.sheet?.w !== pic.width || hand.sheet.h !== pic.height) {
-    if (hand.sheet !== null) g.drop(hand.sheet);
-    // The card may take back what the sheet holds: then the plan is put on it again at the next frame.
-    hand.sheet = g.sheet(pic.width, pic.height, () => {
-      hand.put = -1;
-    });
-    hand.put = -1;
-  }
-  if (hand.put !== hand.plan.painted) {
-    hand.put = hand.plan.painted;
-    hand.sheet.put(pic, 0, 0);
-  }
-  return hand.sheet;
-}
 
 export class FarYards {
   /** The plans in hand, by their pixels a tile, then by the yard's land. */
@@ -63,7 +44,7 @@ export class FarYards {
     for (const hands of this.#hands.values()) {
       const hand = hands.get(yard.land);
       if (hand === undefined) continue;
-      if (hand.sheet !== null) this.#painter?.drop(hand.sheet);
+      if (hand.plan.card) this.#painter?.drop(hand.plan.card.sheet);
       hands.delete(yard.land);
     }
   }
@@ -80,12 +61,12 @@ export class FarYards {
       if (view !== undefined && (y.x >= view[0] || y.y >= view[1] || y.x + w * P <= 0 || y.y + h * P <= 0)) continue;
       let hand = hands.get(y.yard.land);
       if (hand === undefined) {
-        hands.set(y.yard.land, (hand = { plan: sheetPlan(P, y.yard.land), sheet: null, put: -1, used: 0 }));
+        hands.set(y.yard.land, (hand = { plan: sheetPlan(P, y.yard.land), used: 0 }));
         made = true;
       }
       hand.used = this.#frame;
       const pic = paintPlan(hand.plan, y.yard, y.layout);
-      g.from(onCard(g, hand), 0, 0, pic.width, pic.height, y.x, y.y);
+      g.from(onSheet(g, hand.plan, y.x, y.y, view), 0, 0, pic.width, pic.height, y.x, y.y);
     }
     if (made) this.#trim(g);
   }
@@ -101,18 +82,18 @@ export class FarYards {
     for (const [land, source] of current) {
       if (source.used !== this.#frame) continue;
       let hand = plans.get(land);
-      if (hand?.sheet) continue;
+      if (hand?.plan.card?.ready) continue;
       if (performance.now() >= until) return;
       if (!hand) {
         let spare = SPARE_PIXELS;
         for (const hands of this.#hands.values())
           for (const held of hands.values()) if (held.used !== this.#frame) spare -= pixelsOf(held);
         if (land.w * land.h * next * next > spare) return;
-        hand = { plan: sheetPlan(next, land), sheet: null, put: -1, used: this.#frame - 1 };
+        hand = { plan: sheetPlan(next, land), used: this.#frame - 1 };
         plans.set(land, hand);
       }
       if (hand.plan.turn < 0) prepareScale(hand.plan, source.plan, until);
-      else onCard(g, hand);
+      else prepareSheet(g, hand.plan);
       return;
     }
   }
@@ -127,7 +108,7 @@ export class FarYards {
     for (const hand of all.filter((x) => x.used !== this.#frame).toSorted((a, b) => a.used - b.used)) {
       if (held <= drawn + SPARE_PIXELS) break;
       held -= pixelsOf(hand);
-      if (hand.sheet !== null) g.drop(hand.sheet);
+      if (hand.plan.card) g.drop(hand.plan.card.sheet);
       for (const hands of this.#hands.values()) for (const [land, x] of hands) if (x === hand) hands.delete(land);
     }
   }

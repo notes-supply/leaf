@@ -37,6 +37,7 @@ import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
 import { countryFar } from "./map/country.ts";
 import { countryMarkers, yardLamplight } from "./map/markers.ts";
+import { onSheet, prepareSheet } from "./map/plan-sheet.ts";
 import { drawMarked } from "./map/pressed.ts";
 import { type FarYard, FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
@@ -65,7 +66,7 @@ import { mapCovers } from "./ui/covers.ts";
 const plans = new Map<number, Plan>();
 type OwnSheet = SheetPlan & Pick<Plan, "stop" | "study">;
 const sheets = new Map<number, OwnSheet>();
-const shown = new Map<Plan | OwnSheet, Shown>();
+const shown = new Map<Plan, Shown>();
 
 export function planBytes(): number {
   let bytes = 0;
@@ -191,7 +192,8 @@ export function drawPlan(
   const pic =
     country && "g" in plan ? country.cut(paintPlan(plan, y, L), y, L.owned, P, plan.painted) : paintPlan(plan, y, L);
   lap("plan");
-  g.from(onCard(g, plan, pic), 0, 0, pic.width, pic.height, dx, dy);
+  const sheet = "g" in plan ? onCard(g, plan, pic) : onSheet(g, plan, dx, dy, view);
+  g.from(sheet, 0, 0, pic.width, pic.height, dx, dy);
   lap("plan upload");
   overPlan(g, plan, y, dx, dy, S.borders, view, plotAsked(y));
   // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
@@ -217,8 +219,8 @@ export function preparePlan(g: Painter, y: Yard, L: Layout, until: number, neigh
       else prepareScale(plan, sheetFor(px, y), until);
       return;
     }
-    if (shown.get(plan)?.painted !== plan.painted) {
-      onCard(g, plan, plan.c);
+    if (!plan.card?.ready) {
+      prepareSheet(g, plan);
       return;
     }
     if (neighbours) farYards.prepare(g, px, next, until);
@@ -244,17 +246,15 @@ function sheetFor(P: number, y: Yard): OwnSheet {
   const { stop, study } = had ?? planMarks(P);
   const plan = { ...sheetPlan(P, y.land, sited), stop, study };
   sheets.set(key, plan);
-  const kept = had && shown.get(had);
-  if (had && kept) {
-    shown.delete(had);
-    kept.painted = -1;
-    shown.set(plan, kept);
+  if (had?.card) {
+    plan.card = had.card;
+    plan.card.empty();
   }
   return plan;
 }
 
 /** A plan's picture (`pic`: cut to its plots in the country) on the card: put there again only when it was painted again. */
-function onCard(g: Painter, plan: Plan | OwnSheet, pic: HTMLCanvasElement | ImageData): Sheet {
+function onCard(g: Painter, plan: Plan, pic: HTMLCanvasElement | ImageData): Sheet {
   let kept = shown.get(plan);
   if (kept?.sheet.w !== pic.width || kept.sheet.h !== pic.height) {
     if (kept) g.drop(kept.sheet);
