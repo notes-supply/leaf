@@ -27,6 +27,7 @@ export interface Line {
   readonly place?: Store;
   readonly hall?: boolean;
   readonly object?: boolean;
+  readonly echo?: boolean;
   readonly counter?: number;
   readonly routes?: readonly Store[];
   readonly replies?: readonly [string, () => Line][];
@@ -283,11 +284,12 @@ const notices: Record<Store, string> = {
   loft: "Ask Dove to see the homing pigeons. Close the loft door behind you.",
 };
 export function tradeSign(place: Store): Line {
-  return { who: PLACES[place].name, text: notices[place], place };
+  return { who: PLACES[place].name, text: notices[place], object: true, place };
 }
 export function directions(board?: CityOrder): Line {
   return {
     who: "West Gate",
+    object: true,
     text: "The inn is just ahead. Take the east road to the redwood and Guild hall.",
     hall: true,
     routes: ["tailor", "inn", "kitchen"],
@@ -296,6 +298,7 @@ export function directions(board?: CityOrder): Line {
         "Farther out",
         () => ({
           who: "Beyond West Gate",
+          object: true,
           text: "Take the hill road for the bookshop and the Glasshouse. Look for the clock east of the green.",
           routes: ["books", "garden", "bakery", "clock", "loft"],
         }),
@@ -309,12 +312,15 @@ export function wellEcho(visit: Visit): Line {
   return {
     who,
     object: true,
+    echo: true,
     text: "A bell sounds far below the water.",
     replies: [
       [
         "Sing into the well",
         () => ({
           who,
+          object: true,
+          echo: true,
           text: visit.tune
             ? "Low, high, low, home. The water gives all four notes back."
             : "Three notes come back. There’s a long silence where the fourth should be.",
@@ -327,7 +333,12 @@ export function wellEcho(visit: Visit): Line {
 /** Slates at West Gate and on the green read from the same public board as a loading dock. */
 export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
   const who = atHall ? "Guild hall" : "West Gate";
-  if (!board) return { who, text: "The hall stands just north of the great redwood. Take the east road to the green." };
+  if (!board)
+    return {
+      who,
+      object: true,
+      text: "The hall stands just north of the great redwood. Take the east road to the green.",
+    };
   const next = CITY_STAGES.findIndex((n) => n > board.filled);
   const remaining = (CITY_STAGES[next] ?? board.filled) - board.filled;
   const building = ["", "the first brick houses", "electric lights", "the new glass towers"][next];
@@ -338,5 +349,5 @@ export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
     board.goods && board.left
       ? `Send ${board.left} more goods by loading dock. Any mix of ${board.goods} will do.`
       : "";
-  return { who, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
+  return { who, object: true, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
 }

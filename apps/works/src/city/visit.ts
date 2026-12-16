@@ -75,6 +75,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     let room = walk.room;
     let talking = walk.conversation;
     let heardChime = false;
+    let seated = false;
     const back = keepView();
     document.body.classList.add("walking");
     const street = () => {
@@ -117,6 +118,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       far: () => S.view.z / S.view.dpr < 0.75,
       tap: (x, y) => city.paint?.tap(walk, x, y),
       project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
+      portrait: (who) => city.paint?.portrait(walk, who),
       hint: (x, y) => city.paint?.hint(walk, x, y) ?? "",
       at: (u, v) => {
         const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
@@ -138,9 +140,19 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       }
       streetLink.frame(dt);
       if (!walk.connecting) walk.step(dt);
+      if (seated !== !!walk.seat) {
+        seated = !!walk.seat;
+        if (seated) sfx.rustle();
+      }
       if (talking !== walk.conversation) {
         talking = walk.conversation;
-        if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
+        if (talking?.echo) {
+          if (talking.replies) sfx.bell();
+          else if (heard("kit.notes"))
+            for (const [i, n] of (walk.visit.tune ? [0, 7, 3, 0] : [0, 7, 3]).entries())
+              tone(note(n), 0.88, { vol: 0.045, type: "sine", at: i * 0.4 });
+        } else if (talking?.object) sfx.paper();
+        else if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
       }
       if (walk.visit.tune && !heardChime) {
         heardChime = true;

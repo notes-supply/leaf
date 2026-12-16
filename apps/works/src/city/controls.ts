@@ -15,6 +15,7 @@ interface Actions {
   at: (u: number, v: number) => Point;
   tap: (x: number, y: number) => void;
   project: (at: Point) => Point;
+  portrait: (who: string) => HTMLCanvasElement | undefined;
   hint: (x: number, y: number) => string;
 }
 
@@ -322,6 +323,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         walk.input({ kind: "close" });
       }),
     );
+    const face = !line.object && actions.portrait(line.who);
+    if (face) meet.append(face);
     meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }), replies);
   }
   refresh();

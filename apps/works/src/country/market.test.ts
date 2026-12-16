@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { POST_RUNS, postGoods, postMarks } from "@sequoia-leaf/core";
-import { nextShop } from "@sequoia-leaf/core/keepers.ts";
+import { marksAt } from "@sequoia-leaf/core/keepers.ts";
 
 import { shopsAt, stampInk } from "./market.ts";
 import { PASSENGERS, postPassenger } from "./passengers.ts";
@@ -19,18 +19,13 @@ describe("The market outside the square", () => {
   });
   test("a half load counts towards the next door, together with letters and sales to the building", () => {
     const trade = { filled: 0, orderGoods: 23, order: { given: { glass: 23 } }, built: { all: { plank: 6 } } };
-    expect(nextShop(trade, 0, 8)).toEqual({ shop: 1, name: "Bakery", goods: 601, letters: 2 });
-    expect(nextShop(trade, 1, 8)).toMatchObject({ shop: 1, goods: 191, letters: 1 });
+    expect(marksAt(trade, 0)).toBe(1);
+    expect(marksAt(trade, 1)).toBe(2);
     const kept = { ...trade, streetCredit: postGoods(5) - 20 };
-    expect(nextShop(kept, 1, 8)).toMatchObject({ shop: 2, goods: postGoods(8) - postGoods(5) - 9, letters: 3 });
-    expect(nextShop(undefined, 0, 8)).toMatchObject({ shop: 0, goods: 10, letters: 1 });
-  });
-  test("a short street never promises a plot past its last one", () => {
-    expect(nextShop(undefined, 81, 5)).toBeNull();
-    expect(nextShop(undefined, 0, 0)).toBeNull();
-    expect(nextShop(undefined, 2187, 8)).toBeNull();
-    expect(shopsAt(40000, 5)).toBe(5);
-    expect(shopsAt(10, 0)).toBe(0);
+    expect(marksAt(kept, 1)).toBe(6);
+    expect(shopsAt(marksAt(kept, 1), 8)).toBe(2);
+    expect(shopsAt(81, 5)).toBe(5);
+    expect(shopsAt(2187, 0)).toBe(0);
   });
   test("every square gives every passenger a turn before one rides again", () => {
     const count = PASSENGERS.letters.length;

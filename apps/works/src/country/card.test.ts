@@ -224,7 +224,7 @@ describe("what the card offers", () => {
     expect(arrival(3, 4)).toMatchObject({ marks: 4, opened: 1 });
     expect(arrival(2, 3)).toMatchObject({ marks: 3, opened: -1 });
     // The local board hasn't heard from the cart yet. The receipt already knows about it.
-    expect(arrival(3, 1)).toMatchObject({ marks: 3, opened: 1, opening: null });
+    expect(arrival(3, 1)).toMatchObject({ marks: 3, opened: 1 });
   });
 
   test("the square can fly the new kite as soon as the receipt arrives, even after the last fare", () => {
@@ -235,9 +235,9 @@ describe("what the card offers", () => {
         post: { sent: [POST_RUNS], received: [received], riding: null },
         receipt: { town: 0, paid: POST_PAY, marks },
       })?.town?.post;
-    expect(after(8, 8)).toMatchObject({ kite: null, nextKite: 1 });
-    expect(after(9, 8)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true, nextKite: 27 });
-    expect(after(9, 10)).toMatchObject({ newKite: true, nextKite: 26 });
+    expect(after(8, 8)).toMatchObject({ kite: null });
+    expect(after(9, 8)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true });
+    expect(after(9, 10)).toMatchObject({ newKite: true });
     expect(after(8, 9)).toMatchObject({ newKite: false });
     expect(after(9, 36)).toMatchObject({ kite: { n: 2 }, newKite: false });
   });

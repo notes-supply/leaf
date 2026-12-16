@@ -18,6 +18,7 @@ function said(v: unknown): v is Spoken {
     typeof v.who === "string" &&
     typeof v.text === "string" &&
     (v.hall === undefined || typeof v.hall === "boolean") &&
+    (v.echo === undefined || typeof v.echo === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
     (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
     (v.place === undefined || store(v.place)) &&

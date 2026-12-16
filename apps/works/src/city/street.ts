@@ -1,7 +1,7 @@
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
-import { type Hat, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -79,8 +79,33 @@ function small(l: Building): Sprite {
   for (let x = 3; x < w - 1; x += 5) R(g, x, h + 1, 2, 1, GOLD[1]);
   return { c, ax: w / 2 + 1, ay: h + 4 };
 }
+// An apron, cap or work shirt identifies the person on both sides of the counter.
+const outfits: Record<string, [string, string, "apron" | "scarf" | "belt" | "buttons"]> = {
+  Sid: ["#965240", PAPER[2], "apron"],
+  Pearl: [GREEN[2], PAPER[1], "apron"],
+  May: ["#634467", GOLD[1], "buttons"],
+  Ada: ["#3a5263", "#c57642", "scarf"],
+  Otis: ["#60443a", GOLD[1], "belt"],
+  Marley: ["#455778", PAPER[2], "apron"],
+  Rowan: ["#7f4036", "#cc8949", "belt"],
+  Ira: ["#62653e", GOLD[1], "scarf"],
+  Alba: ["#79384c", PAPER[2], "apron"],
+};
 function customer(id: string): Body {
   const look = lookFor(id);
+  const kit = outfits[id];
+  if (kit) {
+    [look.top, look.trim, look.detail] = kit;
+    look.style = id === "Sid" || id === "Marley" || id === "Ada" ? "cap" : "short";
+    look.sleeves = "short";
+    look.hair = id === "Pearl" || id === "Ira" ? WOOD[3] : WOOD[1];
+    look.light = WOOD[4];
+    if (id === "May") look.glasses = true;
+  } else if (neighbours.some((n) => n === id)) {
+    look.detail = id === "porter" || id === "weaver" ? "scarf" : id === "cook" || id === "baker" ? "apron" : "belt";
+    look.sleeves = "short";
+    look.trim = look.detail === "apron" ? PAPER[1] : GOLD[1];
+  }
   if (id === "inn1")
     Object.assign(look, { style: "cap", top: "#455778", detail: "apron", trim: "#b67648", hair: WOOD[2] });
   if (id === "garden0")
@@ -120,6 +145,19 @@ export class CityPaint {
     const made = customer(id);
     this.#bodies.set(id, made);
     return made;
+  }
+  /** The person in a conversation has the same face and work clothes as on the street. */
+  portrait(walk: Walk, who: string): HTMLCanvasElement | undefined {
+    const id =
+      walk.room && hostName(walk.room.use, walk.floor) === who
+        ? walk.room.use + walk.floor
+        : (this.#streets.traders.find((a) => a.who === who)?.who ?? neighbours.find((n) => passer(n) === who));
+    if (!id) return;
+    const frame = posed(this.face(id), 0, POSE.stand);
+    if (!frame) return;
+    const { c, g } = makeCanvas(12, 14);
+    g.drawImage(frame, 0, -1);
+    return c;
   }
   #house(l: Building, far: boolean, stage = this.#streets.stage): Sprite {
     const age = far ? 0 : ageOf(l, stage);
@@ -396,7 +434,9 @@ export class CityPaint {
     this.#labels.length = 0;
     if (close && !light) {
       const time = walk?.clock?.() ?? t;
-      for (const { who, x, y } of this.#streets.traders) {
+      for (const trader of this.#streets.traders) {
+        const { who, y } = trader;
+        const x = trader.x + (trader.action === "work" ? trader.stop.side * 20 : 16);
         if (!seen(x, y, 36)) continue;
         const face =
           body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54

@@ -4,6 +4,7 @@ import { type Dir, WALK } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { type Building, door, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
+import { hidesFolk } from "./squares.ts";
 import type { Streets } from "./walk.ts";
 
 const SIDE = 65536;
@@ -145,8 +146,18 @@ export function* errands(streets: Streets): Generator<void> {
   }
   for (const town of streets.towns) {
     const q = town.square;
-    const clear = (x: number, y: number) => x >= 0 && y >= 0 && x < q.w && y < q.h && streets.clear(x + q.x, y + q.y);
-    const calls = streets.furniture
+    const furniture = streets.furniture.filter(
+      (s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h >= q.y - 1 && s.y < q.y + q.h,
+    );
+    const behind = hidesFolk(furniture);
+    const clear = (x: number, y: number) =>
+      x >= 0 &&
+      y >= 0 &&
+      x < q.w &&
+      y < q.h &&
+      streets.clear(x + q.x, y + q.y) &&
+      !behind({ x: q.x + x + 0.5, y: q.y + y + 0.5 });
+    const calls = furniture
       .filter(
         (s) =>
           s.kind === "well" ||

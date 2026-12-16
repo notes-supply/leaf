@@ -1,5 +1,5 @@
 import { POST_RUNS, postBox, postTo } from "@sequoia-leaf/core";
-import { marksAt, nextShop, SHOPS } from "@sequoia-leaf/core/keepers.ts";
+import { marksAt, SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import { kiteBook } from "@sequoia-leaf/core/kites.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Town, World } from "@sequoia-leaf/world";
@@ -73,8 +73,6 @@ export function postAt(
     marks,
     kite: townKite(town, marks, board, received),
     newKite: stamped > 0 && stamped === book.at,
-    nextKite: book.left,
-    opening: shown < stamped ? null : nextShop(board, received, plots),
     route:
       !run || !dest
         ? null
