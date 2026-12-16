@@ -109,7 +109,7 @@ import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
-import { buyCart, CARTS_MOST, changeDrop, joinYards, routeNamed, sendToTown } from "./routes.ts";
+import { buyCart, CARTS_MOST, changeDrop, joinYards, queueAtDock, routeNamed, sendToTown } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import type { SkyCarries } from "./skycommands.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
@@ -237,6 +237,7 @@ interface Carries
    * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
    */
   join: At & { readonly to: number | null; readonly drop: At };
+  queueAtDock: { readonly route: number };
   changeDock: { readonly route: number; readonly drop: At; readonly swap: number | null };
   /** One or more carts for a route at the total shown. Older pages send no count and buy one. */
   cart: { readonly route: number; readonly price: number; readonly count?: number };
@@ -826,6 +827,12 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
       const ends = { from: y.site, load: at(y, a.x, a.y), to: a.to, drop: at(there, a.drop.x, a.drop.y) };
       return doneUnless(joinYards(home, ends), no);
     },
+  },
+  queueAtDock: {
+    refused: "cannot_queue_at_dock",
+    read: (v) => (whole(v.route, 1e9) ? { do: "queueAtDock", route: v.route } : null),
+    write: (a) => ({ route: a.route }),
+    act: (y, a, _coins, no) => doneUnless(queueAtDock(y.home ?? y, a.route), no),
   },
   changeDock: {
     refused: "cannot_change_dock",

@@ -55,7 +55,7 @@ import { activeYard } from "../outposts/active.ts";
 import { giveUpHere } from "../outposts/give-up.ts";
 import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
-import { buyCartHere, changeDock, chooseCarts, dockSays, dockView } from "../sends/docks.ts";
+import { buyCartHere, changeDock, chooseCarts, dockSays, dockView, queueHere } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
 import { roadCard } from "../sends/road.ts";
 import { cartCard, trip } from "../sends/trip.ts";
@@ -226,6 +226,7 @@ const HANDS: Hands = {
     else said(why);
   },
   changeDock: (route) => changeDock(route, said),
+  queueAtDock: (route) => queueHere(route, said),
   chooseCarts: (route, count) => {
     chooseCarts(route, count);
     sfx.tap();
@@ -694,6 +695,7 @@ export function followCards(pan: Pan, scale: Scale): void {
     const now = S.picked;
     if (now === was) return;
     S.cartOrder = null;
+    S.dockQueueReceipt = null;
     was = now;
     if (now < 0) returnView?.();
     returnView = undefined;

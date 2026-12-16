@@ -651,5 +651,5 @@ export function projectAct(y: F.Yard): Rec | null {
   return null;
 }
 
-/** Random play builds in one yard. Joining yards and changing landings need two (routes.test.ts). */
-export const outpostless = (k: string): boolean => k !== "join" && k !== "changeDock";
+/** Random play builds in one yard. Yard-to-yard routes need two (routes.test.ts). */
+export const outpostless = (k: string): boolean => k !== "join" && k !== "changeDock" && k !== "queueAtDock";

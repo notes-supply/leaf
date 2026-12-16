@@ -25,7 +25,7 @@ import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, opening, pinned, placed, reveal } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
-import { orbitalYard } from "./orbit.ts";
+import { olderHoist, orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneBooks, phoneHistory, phoneTools, pressBook } from "./phone-work.ts";
 import { inspectPlot } from "./plot-links.ts";
 import { powerVisit, powerYard } from "./power.ts";
@@ -33,6 +33,7 @@ import { crossRelease, crossTogether, recording, togetherRecording } from "./rol
 import {
   backedUpCrate,
   cartStopLine,
+  dockQueue,
   followCartStop,
   followCrate,
   joiner,
@@ -2748,6 +2749,10 @@ async function highDock(j: Journey): Promise<void> {
   await j.press("Send home", button("Send home", ".k-info.pinned button"));
   await tap(loader);
   await j.until("a route down the hoist", button("Change cart dock", ".k-info.pinned button"));
+  await j.until(
+    "a new route queues loads",
+    'document.querySelector(".k-info.pinned")?.innerText.includes("Waiting to unload") && !document.querySelector(".k-info.pinned")?.innerText.includes("Queue off")',
+  );
   await j.picture("dock-hoist");
 }
 
@@ -2850,6 +2855,10 @@ const visits = {
     cartStopVisit
       ? j.rows([
           ["Follow a Cart stop to its depot and suppliers", () => followCartStop(j, (dx, dy) => nearDepot(j, dx, dy))],
+          [
+            "Queue loads on an older route and reopen the receiving dock",
+            () => dockQueue(j, (dx, dy) => nearDepot(j, dx, dy)),
+          ],
         ])
       : Promise.resolve(),
   routing: (j: Journey) => (routingVisit ? routing(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
@@ -3254,29 +3263,31 @@ if (import.meta.main) {
       ? staged(studyVisit ? "study" : "small")
       : stallsVisit || framesVisit
         ? banks(framesVisit)
-        : routingVisit || cartStopVisit || growerVisit
-          ? routesYard()
-          : charging
-            ? chargeYard()
-            : heatLines
-              ? heatYard()
-              : powerLines
-                ? powerYard()
-                : goodsVisit
-                  ? goodsYard()
-                  : makersVisit
-                    ? makingThings()
-                    : joinerVisit
-                      ? joinerYard()
-                      : part === "keel"
-                        ? orbitalYard("keel")
-                        : part === "orbit"
-                          ? orbitalYard("last")
-                          : sideOrdersVisit
-                            ? sideOrders()
-                            : tier === null
-                              ? TESTER
-                              : F.create({ tier, seed: 3 });
+        : cartStopVisit
+          ? olderHoist()
+          : routingVisit || growerVisit
+            ? routesYard()
+            : charging
+              ? chargeYard()
+              : heatLines
+                ? heatYard()
+                : powerLines
+                  ? powerYard()
+                  : goodsVisit
+                    ? goodsYard()
+                    : makersVisit
+                      ? makingThings()
+                      : joinerVisit
+                        ? joinerYard()
+                        : part === "keel"
+                          ? orbitalYard("keel")
+                          : part === "orbit"
+                            ? orbitalYard("last")
+                            : sideOrdersVisit
+                              ? sideOrders()
+                              : tier === null
+                                ? TESTER
+                                : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (growerVisit) growerLine(yard);
     if (commissionsVisit) oneBeltShort(yard);

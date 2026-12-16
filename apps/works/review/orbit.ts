@@ -36,3 +36,20 @@ export function orbitalYard(view: string, open = true): F.Yard {
   F.hold(y, F.nextHand(y.open));
   return y;
 }
+
+/** A route made before loads could wait at the dock. Only the player can opt it in. */
+export function olderHoist(): F.Yard {
+  const y = orbitalYard("deck");
+  const deck = F.STAGES.find((s) => s.key === "high-dock")?.deck;
+  if (!deck) throw Error("No High Dock");
+  const { site } = deck;
+  const { x: tx, y: ty } = near(-2, 0);
+  must(y, { do: "openDeck", deck: site });
+  must(y, { do: "build", kind: "loading", site, x: 10, y: 9, dir: 0 });
+  must(y, { do: "build", kind: "cartdock", x: tx, y: ty, dir: 0 });
+  must(y, { do: "join", site, x: 10, y: 9, to: null, tx, ty });
+  const route = y.routes[0];
+  if (!route) throw Error("No route home");
+  delete route.queued;
+  return y;
+}

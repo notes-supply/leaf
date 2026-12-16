@@ -44,6 +44,9 @@ export interface Route {
   /** How far round its round cart 0 is at `since`, in ticks: 0 as joined; never negative. */
   readonly phase: number;
   carts: number;
+  /** A set bit means this slot holds a load waiting at the far dock.
+   * On the road, slot c always belongs to cart c. Absent on the original timetable. */
+  queued?: Uint8Array;
   /** The rings, `CART_HOLDS` things each: waiting at the loading dock, each cart's load, arrived at the cart dock. */
   readonly rings: Uint8Array;
   /** Each ring's first place, and how many it holds. */

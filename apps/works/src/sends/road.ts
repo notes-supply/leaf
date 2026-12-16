@@ -20,6 +20,17 @@ import { machineMention } from "../ui/refs.ts";
 export const cartRef = (id: number) => `carts:${id}`;
 export const roadRef = (length: number): string => `road:${length}`;
 
+/** The timetable is a ceiling. A full cart at every departure is the best a route can do. */
+export const fullRate = (r: { length: number; carts: number }) => CART_HOLDS / cartEvery(r.length, r.carts);
+export const perSecond = (rate: number) => `${Math.round(rate * 10) / 10} items/s`;
+
+export function cartSchedule(r: { length: number; carts: number }) {
+  return [
+    { label: "Cart schedule", value: `every ${timeText(cartEvery(r.length, r.carts))}` },
+    { label: "With full carts", value: perSecond(fullRate(r)) },
+  ];
+}
+
 export function townLink(name: string, town: number, item?: Item): HTMLButtonElement {
   return el("button", "k-named trade-town", { type: "button", text: name, onclick: () => townBuyers.open(town, item) });
 }
@@ -41,15 +52,15 @@ export function roadCard(id: string): Description | null {
   if (!Number.isSafeInteger(length) || length < 0) return null;
   return {
     name: "Cart route",
-    glance: "Carts take everything the loading dock receives.",
+    glance: "A cart picks up what the loading dock holds, even if the cart is only partly full.",
     mentions: [machineMention(LOADING)],
     stats: [
       { label: "Road", value: tilesText(length) },
       { label: "There and back", value: timeText(roundTrip(length)) },
       { label: "Carts included", value: whole(CARTS_FIRST) },
-      { label: "A cart carries", value: whole(CART_HOLDS) },
+      { label: "Cart capacity", value: whole(CART_HOLDS) },
       { label: "First cart leaves in", value: timeText((CARTS_WAIT * TICK_MS) / 1000) },
-      { label: "Then one every", value: timeText(cartEvery(length, CARTS_FIRST)) },
+      ...cartSchedule({ length, carts: CARTS_FIRST }),
     ],
   };
 }

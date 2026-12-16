@@ -1,6 +1,6 @@
 /**
  * The towns' orders on the play server (`play.ts`, `POST /test/play/orders`), for pictures: every yard on a home site
- * past tier 2's commission (the asker's and the neighbours') sends a loading dock to Saltby with sixteen carts already spread along the road, three
+ * past tier 2's commission (the asker's and the neighbours') sends a loading dock to Saltby with up to sixteen carts already spread along the road, three
  * neighbours have given different goods toward Saltby's order, and the asker has a second dock
  * whose cart carries stone, which no order asks for and sells for half. Answers Saltby's place and that dock's tile.
  */
@@ -106,6 +106,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
       }
       // Only a yard past tier 2's commission has loading docks.
       if ((y.open.kinds[F.LOADING] ?? 0) === 0) continue;
+      const firstAdded = y.routes.length;
       const first = dockTile(y);
       const docks = c.playerId === asker ? [first, dockTile(y, [first])] : [first];
       for (const i of docks) {
@@ -115,11 +116,16 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
         const built = F.play(y, { do: "build", kind: F.LOADING, x, y: z, dir: 0, grade: 1, tick: y.tick });
         if (!("refused" in built)) F.sendToTown(y, null, i, saltby);
       }
-      // Sixteen carts a route, begun a round and a half ago so they are spread along the road.
-      y.routes = y.routes.map((r, n) => {
-        const since = y.tick - Math.round(1.5 * F.routeRound(r.length, CARTS)) - 37 * k;
-        const spread = F.routeOf({ ...r, since });
-        spread.carts = CARTS;
+      // Only the new Saltby routes get staged freight. Keep the visit's own routes intact.
+      y.routes = y.routes.map((r, index) => {
+        if (index < firstAdded) return r;
+        const n = index - firstAdded;
+        const carts = Math.min(CARTS, F.cartsMost(r.length));
+        const round = F.routeRound(r.length, carts);
+        // In a young yard, put the part of the trip before tick zero into the cart's starting position.
+        const since = y.tick - Math.round(1.5 * round) - 37 * k;
+        const spread = F.routeOf({ ...r, since: Math.max(0, since), phase: Math.max(0, -since) % round });
+        spread.carts = carts;
         if (cart && c.playerId === asker && n === 0) {
           // The post visit reads the receipt before the kite game. Make the first tick
           // due when Leaf opens the yard, so a fast sign-in cannot miss the delivery
@@ -129,7 +135,7 @@ export const stageOrders = (asker: PlayerId, ops: readonly unknown[] = []) =>
           if (item === null) throw new Error("No order for 20 goods");
           y.at -= F.TICK_MS;
           const load = F.routeOf({ ...r, since: y.tick, phase: F.oneWay(r.length) - 1 });
-          load.carts = CARTS;
+          load.carts = carts;
           for (let s = 0; s < 20; s++) F.push(load, 1, item);
           onArrival += 20;
           F.push(load, ORDER, 0);

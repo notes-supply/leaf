@@ -17,14 +17,12 @@
  * cart, and more carts than make it so (`cartsMost`) would only wait. A route's carts begin
  * `CARTS_WAIT` after it is joined (`since`), the first coming back to the dock meanwhile, so the first
  * leaves with what the dock took in that time. Leaving empty, it takes what waits at the loading dock, up to `CART_HOLDS`
- * things, and wakes what waited to hand into the dock; arriving, the cart whose load was taken first
- * of those aboard (`ORDER`) gives the cart dock all it has room for (the dock holds `CART_HOLDS`) and
- * keeps the rest, which it carries round and gives at its next arrival. A cart still carrying a load
- * takes nothing more, and gives nothing while an earlier load is aboard another: things are given on
- * in the order they were taken. So:
+ * things, and wakes what waited to hand into the dock. A full cart cannot take another load.
  *
- * - **the far end full**: the cart dock gives its things onto its belt in the order they came, and a
- *   cart that finds it full keeps its load on board, round trip after round trip, until there is room;
+ * - **the far end full**: keep at most one load per cart. On a new route, or once the owner
+ *   chooses to queue, mark a load as arrived when its cart pulls in. Unload the oldest arrived load
+ *   into each gap the dock opens, in pickup order. Loads at the dock share the fleet's slots with
+ *   loads in transit. On an older route, the cart takes its leftovers around again until it can unload.
  * - **no cart free**: the loading dock holds `CART_HOLDS` things, then takes no more from its belt,
  *   which backs up, until the next empty cart leaves and the belt hands on again (`roomAt`);
  * - **an end given up or taken up**: taking up either dock ends its route (`dropEnded`), and what was
@@ -169,13 +167,54 @@ export function moveCarts(home: Yard): void {
     // Before its carts begin (`CARTS_WAIT` after the join) none leaves or arrives, however short the route.
     if (!r || tick < r.since) continue;
     const way = oneWay(r.length);
+    let loading = -1;
     for (let c = 0; c < r.carts; c++) {
       const phase = phaseOf(r, c, tick);
-      if (phase === 0) depart(home, r, c);
-      else if (phase === way) {
-        if (r.town === null) arrive(r, c);
-        else atTown(home, r, c);
+      if (phase === 0) {
+        if (r.queued) loading = c;
+        else depart(home, r, c);
+      } else if (phase === way) {
+        if (r.town !== null) atTown(home, r, c);
+        else if (r.queued) {
+          if (ringSize(r, 1 + c)) r.queued[c] = 1;
+        } else arrive(r, c);
       }
+    }
+    if (r.queued) {
+      unload(r, r.queued);
+      // Departures are at least a stand apart. Use space freed at the dock this tick.
+      if (loading >= 0) depart(home, r, loading);
+    }
+  }
+}
+
+/** Only cargo that actually reached the dock may use room that opened this tick.
+ * A short load can leave room for the next one. Never pass an earlier load still on the road. */
+function unload(r: Route, queued: Uint8Array): void {
+  while (ringSize(r, ORDER) && ringSize(r, ARRIVED) < CART_HOLDS) {
+    const c = first(r, ORDER);
+    if (!queued[c]) break;
+    pour(r, 1 + c, ARRIVED);
+    if (ringSize(r, 1 + c)) break;
+    queued[c] = 0;
+    shift(r, ORDER);
+  }
+}
+
+/** Only loads on the road are tied to a particular cart. Give a waiting load a free slot
+ * without changing its place in line, so the next cart can leave as soon as there's room. */
+function freeCart(r: Route, c: number, queued: Uint8Array): void {
+  if (!queued[c] || ringSize(r, ORDER) >= r.carts) return;
+  for (let other = 0; other < r.carts; other++) {
+    if (ringSize(r, 1 + other)) continue;
+    for (let k = 0; k < ringSize(r, ORDER); k++) {
+      const i = ORDER * CART_HOLDS + (((r.heads[ORDER] ?? 0) + k) % CART_HOLDS);
+      if (r.rings[i] !== c) continue;
+      r.rings[i] = other;
+      pour(r, 1 + c, 1 + other);
+      queued[other] = 1;
+      queued[c] = 0;
+      return;
     }
   }
 }
@@ -186,7 +225,9 @@ export function moveCarts(home: Yard): void {
  * with room does (`roomAt`). A cart still carrying a load takes nothing more.
  */
 function depart(home: Yard, r: Route, c: number): void {
-  if (ringSize(r, 1 + c) > 0 || ringSize(r, WAITING) === 0) return;
+  if (ringSize(r, WAITING) === 0) return;
+  if (r.queued) freeCart(r, c, r.queued);
+  if (ringSize(r, 1 + c) > 0) return;
   pour(r, WAITING, 1 + c);
   push(r, ORDER, c);
   const y = yardAt(home, r.from);
@@ -334,7 +375,10 @@ export function joinDocks(home: Yard, ends: Ends, length: number): string | null
   home.routesMade = id + 1;
   home.routes = [
     ...home.routes,
-    routeOf({ id, from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
+    {
+      ...routeOf({ id, from, load, to, drop, length: Math.max(1, Math.round(length)), since: home.tick + CARTS_WAIT }),
+      queued: new Uint8Array(CARTS_MOST),
+    },
   ];
   home.rev++;
   return null;
@@ -393,6 +437,17 @@ export interface Dock {
 export const dockOf = (r: Pick<Route, "from" | "load">): Dock => ({ site: r.from, tile: r.load });
 /** The route of a name (`Route.id`): none where it has ended, or never was. */
 export const routeNamed = (home: Yard, id: number): Route | undefined => home.routes.find((r) => r.id === id);
+
+/** Keep the owner's old timetable until requested. Loads already in motion join at their next arrival. */
+export function queueAtDock(home: Yard, id: number): string | null {
+  const r = routeNamed(home, id);
+  if (!r || r.town !== null) return "There is no such route between your yards";
+  if (!r.queued) {
+    r.queued = new Uint8Array(CARTS_MOST);
+    home.rev++;
+  }
+  return null;
+}
 
 /** Check the whole order against the route and purse before touching the till or adding a cart. */
 function cartOrder(home: Yard, route: number, coins: number, count: number, asked?: number) {
@@ -551,8 +606,21 @@ export function keptRoutes(y: Yard): { routes?: Record<string, unknown>[]; route
       }
       const { id, from, load, to, drop, town, length, since, phase, carts } = r;
       const end = town === null ? { to, drop } : { town };
+      const queued: number[] = [];
+      if (r.queued) for (let c = 0; c < carts; c++) if (r.queued[c]) queued.push(c);
       // A timetable never set again keeps no phase (0).
-      return { id, from, load, ...end, length, since, ...(phase === 0 ? {} : { phase }), carts, queues };
+      return {
+        id,
+        from,
+        load,
+        ...end,
+        length,
+        since,
+        ...(phase === 0 ? {} : { phase }),
+        carts,
+        queues,
+        ...(r.queued ? { queued } : {}),
+      };
     }),
   };
 }
@@ -615,6 +683,14 @@ export function routesOnto(home: Yard, kept: unknown, made: unknown): void {
     const r = routeRead(k, place);
     if (r === null) return [];
     queuesOnto(r, field(k, "queues"));
+    const queued = field(k, "queued");
+    if (r.town === null && Array.isArray(queued)) {
+      r.queued = new Uint8Array(CARTS_MOST);
+      for (const id of queued) {
+        const c = upTo(id, r.carts - 1);
+        if (c !== null && ringSize(r, 1 + c)) r.queued[c] = 1;
+      }
+    }
     return [r];
   });
   home.routesMade = Math.max(upTo(made, 1e9) ?? 0, ...home.routes.map((r) => r.id + 1), home.routes.length);
@@ -638,6 +714,10 @@ export function mixRoutes(y: Yard, mix: (v: number) => void): void {
     mix(r.since);
     if (r.phase !== 0) mix(-8 - r.phase);
     mix(r.carts);
+    if (r.queued) {
+      mix(-9);
+      for (let c = 0; c < r.carts; c++) mix(r.queued[c] ?? 0);
+    }
     for (let q = 0; q < RINGS; q++) {
       mix(ringSize(r, q));
       for (let n = 0; n < ringSize(r, q); n++)

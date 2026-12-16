@@ -120,6 +120,35 @@ export async function followCartStop(j: Journey, near: Near) {
   await j.press("Close", button("Close", card + " button"));
 }
 
+export async function dockQueue(j: Journey, near: Near) {
+  const choose = button("Queue at dock", card + " button");
+  const receipt = button("Queue on", card + " button");
+  const stats = `document.querySelector('${card} .k-info-stats')?.textContent`;
+  await open(j, near, -2, 0, F.CARTDOCK);
+  // The card is already open. Its route cannot change until the player opts in.
+  const limit = `[...document.querySelectorAll('${card} .k-info-stat')].find(row => row.querySelector(".k-label")?.textContent === "Dock exit limit")`;
+  if (
+    !(await j.read(
+      `${choose} && ${stats}?.includes("Queue off") && ${limit}?.querySelector("b")?.textContent === "10 items/s"`,
+    ))
+  )
+    throw Error(
+      "Expected an older route with a 10 items/s exit. Saw " +
+        (await j.read(`document.querySelector('${card}')?.innerText`)),
+    );
+  await reveal(j, choose);
+  await j.press("Queue at dock", choose);
+  await j.until("the disabled receipt", `${receipt}?.disabled && !${stats}?.includes("Queue off")`);
+  await j.picture("dock-queue");
+  await j.press("Close", button("Close", card + " button"));
+  await open(j, near, -2, 0, F.CARTDOCK);
+  await j.until(
+    "the queue, with no second offer",
+    `${stats}?.includes("Waiting to unload") && !${choose} && !${receipt}`,
+  );
+  await j.press("Close", button("Close", card + " button"));
+}
+
 export function routesYard(): F.Yard {
   const y = F.create({ tier: 7, seed: 3 });
   put(y, "splitter", xy(-3, 0), 0);

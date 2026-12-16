@@ -20,6 +20,7 @@
  */
 import {
   BELT,
+  carried,
   CART_HOLDS,
   CART_STANDS,
   CARTDOCK,
@@ -37,7 +38,9 @@ import {
   KIND_INFO,
   LOADING,
   NONE,
+  numeral,
   TICK_MS,
+  TOP,
 } from "@sequoia-leaf/factory";
 import { link, mentions, thing } from "@sequoia-leaf/kit/card.ts";
 import { amount, el } from "@sequoia-leaf/kit/dom.ts";
@@ -47,8 +50,8 @@ import { coinsText, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts"
 import type { selling } from "../sends/cargo.ts";
 import { type DockEnd, dockLink, endpoints, type Ends } from "../sends/ends.ts";
 import { paid, unitPrice } from "../sends/prices.ts";
-import { cartRef, townLink } from "../sends/road.ts";
-import { itemRef, machineMention } from "../ui/refs.ts";
+import { cartRef, cartSchedule, fullRate, perSecond, townLink } from "../sends/road.ts";
+import { itemRef, machineMention, machineRef } from "../ui/refs.ts";
 import { townPay } from "../ui/town-pay.ts";
 
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
@@ -88,6 +91,11 @@ export interface RouteView {
   readonly begins: number;
   readonly waiting: number;
   readonly onRoad: number;
+  /** Items waiting to unload, or null until the owner enables queuing. */
+  readonly queued: number | null;
+  readonly queueReceipt: boolean;
+  /** Upper bound in items per second. Towns have no receiving dock. */
+  readonly exit: number | null;
   readonly arrived: number;
   /** Carts to add and their total price. No price on a receipt or a full road. */
   readonly count: number;
@@ -134,6 +142,7 @@ export interface RouteHands {
   chooseCarts(route: number, count: number | "max"): void;
   cart(route: number, count: number, price: number): void;
   changeDock(route: number): void;
+  queueAtDock(route: number): void;
   cartShort(price: number): void;
 }
 
@@ -144,6 +153,22 @@ export const CARTS_WAIT_WORDS = `${(CARTS_WAIT * TICK_MS) / 60_000} minutes`;
 const every = (r: RouteView, carts: number): string => timeText(cartEvery(r.length, carts));
 /** "5 s": a cart's stand at each end. */
 const STAND = timeText((CART_STANDS * TICK_MS) / 1000);
+
+/** Put the two limits side by side near the top of either dock, before the road details. */
+function outlet(r: RouteView): Stat[] {
+  if (r.exit === null) return [];
+  const capacity: Stat = { label: "Dock exit limit", value: perSecond(r.exit) };
+  const needed = fullRate(r);
+  if (r.exit >= needed) return [capacity];
+  for (let grade = 1; grade <= TOP; grade++) {
+    if (carried(grade) / 60 >= needed)
+      return [
+        { ...capacity, mark: "lowered" },
+        { label: "Belt to keep up", value: `Grade ${numeral(grade)}`, ref: machineRef(BELT, grade) },
+      ];
+  }
+  return [capacity];
+}
 
 /** The route's numbers, a row each: where it goes, the road, the carts and how often one leaves, what is on the road and at the far end. */
 function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
@@ -164,12 +189,9 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   return [
     ...town,
     ...(!r.ends && r.landing ? [{ label: "Cart dock", value: r.landing }] : []),
-    { label: r.hoist ? "Hoist" : "Road", value: tilesText(r.length) },
-    { label: "Carts", value: whole(r.carts) },
-    { label: "A cart carries", value: whole(CART_HOLDS) },
-    { label: "There and back", value: timeText(r.round) },
-    { label: "Stands at each end", value: STAND },
-    { label: "A cart leaves", value: `every ${every(r, r.carts)}` },
+    ...cartSchedule(r),
+    ...outlet(r),
+    ...(r.town ? [] : [{ label: "Waiting to unload", value: r.queued === null ? "Queue off" : whole(r.queued) }]),
     ...(r.begins > 0 ? [{ label: "First cart leaves in", value: timeText(r.begins) }] : []),
     { label: r.hoist ? "In transit" : "On the road", value: whole(r.onRoad) },
     ...(r.town
@@ -177,6 +199,11 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
       : load
         ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
         : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }]),
+    { label: "Carts", value: whole(r.carts) },
+    { label: "Cart capacity", value: whole(CART_HOLDS) },
+    { label: r.hoist ? "Hoist" : "Road", value: tilesText(r.length) },
+    { label: "There and back", value: timeText(r.round) },
+    { label: "Stands at each end", value: STAND },
   ];
 }
 
@@ -253,7 +280,7 @@ export function routeTrouble(x: number, y: number, facing: Dir, hands: RouteHand
 }
 
 /** A dock's route in rows: none while it is not joined. */
-export function routeStats(x: number, y: number, load: boolean, hands: RouteHands): (Stat | string)[] {
+export function routeStats(x: number, y: number, load: boolean, hands: Pick<RouteHands, "dockAt">): (Stat | string)[] {
   const d = hands.dockAt(x, y, load);
   return d.joined === null ? [] : joinedStats(d.joined, load);
 }
@@ -278,6 +305,18 @@ function instructions(words: string): Block {
   return { body: el("span", "", {}, ...mentions(words, names)) };
 }
 
+/** Older routes keep their old unloading behaviour until the owner chooses the queue. */
+function delivery(r: RouteView): Block[] {
+  if (r.town || (r.queued !== null && !r.queueReceipt)) return [];
+  return [
+    instructions(
+      r.queued === null
+        ? "If a load won’t fit, it rides around again. Choose Queue at dock to unload as space opens."
+        : "Loads now wait at the cart dock when it fills. Carts on the road join the queue when they arrive.",
+    ),
+  ];
+}
+
 /** Which free loading dock can start a route to this one. */
 function cartDockBlocks(d: DockView): Block[] {
   const blocks: Block[] = [];
@@ -298,8 +337,8 @@ function cartDockBlocks(d: DockView): Block[] {
 /** A dock's blocks about its route: its numbers, or that it is not joined yet; a cart dock's, how it hands on. */
 export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHands): Block[] {
   const d = hands.dockAt(x, y, load);
+  if (d.joined !== null) return [...delivery(d.joined), ...(load ? [] : cartDockBlocks(d))];
   if (!load) return cartDockBlocks(d);
-  if (d.joined !== null) return [];
   return [
     instructions(
       d.onDeck
@@ -392,5 +431,12 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
   const change: Action[] = r.town
     ? []
     : [{ label: "Change cart dock", look: "sm wide", on: () => hands.changeDock(r.route) }];
+  if (!r.town && (r.queued === null || r.queueReceipt))
+    change.push({
+      label: r.queued === null ? "Queue at dock" : "Queue on",
+      look: "sm wide",
+      disabled: r.queued !== null,
+      on: () => hands.queueAtDock(r.route),
+    });
   return [...change, cartOrder(r, hands)];
 }
