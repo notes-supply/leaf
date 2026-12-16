@@ -196,8 +196,25 @@ export function giveUpOutpost(home: Yard, site: number): string | null {
 export function yardAt(home: Yard, site: number | null | undefined): Yard | null {
   if (site === null || site === undefined) return home;
   if (site < 0) {
-    for (const yard of [home, ...home.outposts])
-      for (const { floor } of yard.factories.values()) if (floor.site === site) return floor;
+    for (let j = -1; j < home.outposts.length; j++) {
+      const y = j < 0 ? home : home.outposts[j];
+      if (!y?.factories.size) continue;
+      // Use the tick's list when ready. Looking up a floor during a build or
+      // while reopening the Works must not rewire a half-built yard.
+      const list = y.wire?.factories;
+      if (list) {
+        for (let i = 0; i < list.length; i++) {
+          const floor = list[i]?.floor;
+          if (floor?.site === site) return floor;
+        }
+      } else {
+        for (let i = 0; i < y.kind.length; i++) {
+          if (y.kind[i] === NONE) continue;
+          const floor = y.factories.get(i)?.floor;
+          if (floor?.site === site) return floor;
+        }
+      }
+    }
     return null;
   }
   // A loop, not a search with a closure: the check asks it of every plan it mixes in.

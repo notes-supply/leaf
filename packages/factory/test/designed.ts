@@ -11,6 +11,19 @@ export function designYard(tier = 9): F.Yard {
   return y;
 }
 
+/** A player lays a belt on the first floor and fits the saved line into the second.
+ * On a fresh yard the four shells take numbers 1 to 4, the shared layout takes 5. */
+export const factoryLine = [
+  { do: "build", kind: "factory", x: 31, y: 9, dir: 0 },
+  { do: "build", kind: "factory", x: 32, y: 9, dir: 1 },
+  { do: "build", kind: "factory2", x: 34, y: 9, dir: 2 },
+  { do: "build", kind: "factory3", x: 38, y: 9, dir: 3 },
+  { do: "build", site: -1, kind: "belt", x: 1, y: 7, dir: 0 },
+  { do: "saveFactory", site: -1, name: "West run", version: 0, update: [], price: 0 },
+  { do: "fitFactory", factory: 2, plan: 5, version: 1, price: 0 },
+  { do: "forgetFactory", plan: 5, version: 1 },
+] as const;
+
 /** Builds a piece, for nothing, or throws why not. */
 export function put(y: F.Yard, kind: F.KindName, x: number, z: number, d: number, grade = 1): void {
   const did = F.build(y, F.kind(kind), x, z, d as F.Dir, Infinity, { grade });

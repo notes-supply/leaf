@@ -414,12 +414,15 @@ export function check(y: Yard): number {
   if (y.factorySerial) {
     mix(-20);
     mixNum(mix, y.factorySerial);
-    for (const plan of y.factoryPlans) {
+    for (let j = 0; j < y.factoryPlans.length; j++) {
+      const plan = y.factoryPlans[j];
+      if (!plan) continue;
       mixNum(mix, plan.id);
       mixNum(mix, plan.version);
       mix(plan.kind);
       mixBytes(plan.print.pieces, mix);
-      if (plan.print.clocks) for (const n of plan.print.clocks) mixNum(mix, n);
+      const clocks = plan.print.clocks;
+      if (clocks) for (let k = 0; k < clocks.length; k++) mixNum(mix, clocks[k] ?? 0);
     }
   }
   mixRoutes(y, mix);
@@ -495,7 +498,9 @@ function mixPieces(y: Yard, mix: (v: number) => void): void {
       mixNum(mix, f.floor.site ?? 0);
       mixNum(mix, f.plan);
       mixNum(mix, f.version);
-      for (const p of f.ports) {
+      for (let n = 0; n < f.ports.length; n++) {
+        const p = f.ports[n];
+        if (!p) continue;
         mix(p.inward ? -p.count : p.count);
         for (let j = 0; j < p.count; j++) mix(p.cargo[j] ?? NONE);
       }

@@ -45,7 +45,11 @@ function setOf(y: Yard): unknown[] {
     const k = y.kind[i] ?? NONE;
     if (k === NONE || FIXED[k] === 1 || (y.part[i] !== 0 && y.part[i] !== OWN)) continue;
     pieces.push([i, k, y.dir[i] ?? 0, y.span[i] ?? 0, setAt(y, i)]);
+    const f = y.factories.size && y.factories.get(i);
+    if (f) pieces.push([f.floor.site, f.plan, f.version, setOf(f.floor)]);
   }
+  // The shell fixes the floor's land. The pieces on it can change independently.
+  if (y.inside) return pieces;
   const clearing = y.clearing && [y.clearing.plot, y.clearing.start];
   // With a clearing queue, its plots as lined up, which its ticks hand over and begin (`clearing.ts`); what
   // they move, the clearing being done, the plots it cleared and the count of starts, is left out.
@@ -68,6 +72,7 @@ export function handOf(y: Yard): string {
     y.blueprints.map((b) => b && [keptPrint(b), b.name ?? null]),
     // The designs kept, by number: none is changed in place (`designs.ts`).
     y.designs.map((d) => d.id),
+    ...(y.factorySerial ? [y.factorySerial, y.factoryPlans.map((p) => [p.id, p.version])] : []),
     y.history.map((e) => [e.id, e.site]),
     ...(y.redo.length ? [y.redo.map((e) => [e.id, e.site])] : []),
     y.boardBack,
