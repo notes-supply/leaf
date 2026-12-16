@@ -481,7 +481,17 @@ export class ShaderGround implements GroundOnCard {
     const land = this.#src.land;
     const lines = [hands, ...hands.clearing.map((n) => clearedToo(land, n, hands))];
     const shown = new Set(lines.map(lineOf));
-    for (const line of this.#lines.keys()) if (!shown.has(line)) this.#forget(line);
+    for (const [line, made] of this.#lines) {
+      if (shown.has(line)) continue;
+      // Repaint a retired layer if a different set of plots needs one. A clearing still
+      // on screen keeps both its pictures until the disc has opened all the way.
+      const need = ready && made.checked ? [...shown].find((key) => !this.#lines.has(key)) : undefined;
+      if (need === undefined) this.#forget(line);
+      else {
+        this.#lines.delete(line);
+        this.#reuse(need, made);
+      }
+    }
     // A clearing's floor too, now: under its disc (`layClearing`) it would be made clipped.
     const t0 = performance.now();
     let made = 0;
@@ -533,12 +543,11 @@ export class ShaderGround implements GroundOnCard {
 
   drop(next?: GroundOnCard): void {
     this.#made.drop();
-    // When the country arrives the yard loses its forest margin. Keep the checked framebuffer,
-    // never its picture: asking the card about a new one would wait for the entire map draw.
+    // The checked framebuffer belongs to this painter, even when changing yards.
+    // Asking the card about a new one would wait for the entire map draw.
     if (
       next instanceof ShaderGround &&
       next.#p === this.#p &&
-      next.#src.land === this.#src.land &&
       this.#by === this.#floor.makings &&
       next.#lines.size === 0
     ) {
@@ -546,16 +555,21 @@ export class ShaderGround implements GroundOnCard {
       for (const [line, made] of this.#lines) {
         if (!made.checked || made.w < b.w || made.h < b.h) continue;
         this.#lines.delete(line);
-        made.parts.clear();
-        made.bare.clear();
-        made.lane = next.#src.lane;
-        next.#lines.set(line, made);
+        next.#reuse(line, made);
         next.#by = this.#by;
         break;
       }
     }
     for (const layer of this.#spare) layer.release();
     for (const line of this.#lines.keys()) this.#forget(line);
+  }
+
+  /** Keep only the storage. The next draw clears the entire layer before making any parts. */
+  #reuse(line: string, made: Made): void {
+    made.parts.clear();
+    made.bare.clear();
+    made.lane = this.#src.lane;
+    this.#lines.set(line, made);
   }
 
   #forget(line: string): void {

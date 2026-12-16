@@ -370,7 +370,7 @@ test("a refused opening layer is released and the yard still has the CPU floor",
   sc.close();
 });
 
-test("the country takes the forest's checked layer but none of its picture", () => {
+test("the country, a different yard and a change of plots reuse the checked layer but none of its picture", () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
   const land = bareLand(32, 32, [], [12, 18]);
@@ -410,11 +410,30 @@ test("the country takes the forest's checked layer but none of its picture", () 
   expect(checks).toBe(1);
   expect(clears).toBe(2);
   expect(card.textures.get(kept.id)).toBe(kept);
-  shader.makings++;
-  second.prepare?.(view, hands);
+  const other = makeGround(bareLand(24, 24, [], [10, 11]), true);
+  const third = madeFor(other, p);
+  letFloorGo(site, third);
+  third.prepare?.(
+    view,
+    handsOf(1, () => false),
+  );
+  third.prepare?.(view, hands);
+  expect(clears).toBe(4);
+  expect(checks).toBe(1);
+  expect(card.textures.get(kept.id)).toBe(kept);
+  // Two pictures are needed at once until a clearing finishes.
+  third.prepare?.(
+    view,
+    handsOf(1, () => false, [0]),
+  );
   expect(checks).toBe(2);
+  third.prepare?.(view, hands);
+  expect(checks).toBe(2);
+  shader.makings++;
+  third.prepare?.(view, hands);
+  expect(checks).toBe(3);
   expect(card.textures.has(kept.id)).toBe(false);
-  second.drop();
+  third.drop();
   sc.close();
 });
 
