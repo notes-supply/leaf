@@ -1655,10 +1655,10 @@ async function floorCamera(j: Journey): Promise<void> {
   await j.picture("factory-empty");
   const wall = { x: 0, y: 7 };
   const fit = Number(await j.read(scale));
-  const opening = await j.point(tileAt(wall));
+  const fitted = await j.point(tileAt(wall));
   await bring(j, wall);
   const here = await j.point(tileAt(wall));
-  if (here.x - opening.x < 100) throw Error("The floor is pinned at its edge");
+  if (here.x - fitted.x < 100) throw Error("The floor is pinned at its edge");
   await j.input("wheel", here.x, here.y, -100);
   await j.until("a closer look", `${scale} > ${fit}`);
   await steadyCamera(j, "Factory zoom");
@@ -1676,7 +1676,7 @@ async function floorCamera(j: Journey): Promise<void> {
   await j.press("Fit", button("Fit", ".mill-bar button"));
   await j.until("the whole floor", `Math.abs(${scale}-${fit}) < 0.001`);
   const reset = await j.point(tileAt(wall));
-  if (Math.hypot(opening.x - reset.x, opening.y - reset.y) > 2) throw Error("Fit missed the floor");
+  if (Math.hypot(fitted.x - reset.x, fitted.y - reset.y) > 2) throw Error("Fit missed the floor");
 }
 
 /** Follow a fresh Factory from the dock to its floor and back with a reusable line. */

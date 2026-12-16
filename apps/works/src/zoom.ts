@@ -45,11 +45,6 @@ export function countryFar(cw: number, ch: number): number[] {
 const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
 
 /**
- * The map's far rests, in screen pixels a tile: from the plan's 8, each power of two and three quarters of it, while
- * the world (`side` tiles a side: the made box's longer, `SIZE` for the first region alone) is wider than a screen of
- * `cw` by `clear` shows, and last the rest that shows all of it there. None between 16 and 8, where the yards are drawn from pictures kept at 8 (`scene.ts`).
- */
-/**
  * Where the camera's corner rests along one axis (the yard's pixels): over the ground from `g0`, `g` long, in a view
  * `view` long, the interface covering `before` and `after` of it at its ends. Within the ground and the light past it
  * where the ground is larger than what the interface leaves free; else the ground in the middle of what is left free,
@@ -67,11 +62,14 @@ export function boundCorner(at: number, g0: number, g: number, view: number, bef
  */
 export const keptStep = (rests: readonly number[], at: number, z: number): number => Math.max(0, rests.indexOf(z)) - at;
 
+/** The map uses the same eight-pixel pictures of yards up to the
+ * first live size. Give each whole tile size a stop over that range.
+ * Further out, keep the map's powers of two and three quarters of each. */
 export function mapFar(cw: number, clear: number, side = SIZE): number[] {
   // A closing iframe can already be smaller than its controls. A negative
   // target would leave the loop halving zero forever.
   const whole = Math.max(1, Math.min(cw, clear)) / side;
-  const out: number[] = [];
+  const out = [15, 14, 13, 12, 11, 10, 9];
   // Even a single pixel covers a world up to 2³² tiles across in 35 halvings.
   for (let level = 0; level < 35; level++) {
     const px = 8 / 2 ** level;
@@ -86,7 +84,7 @@ export function mapFar(cw: number, clear: number, side = SIZE): number[] {
 const NEAR_RESTS = Array.from({ length: 40 }, (_, i) => {
   const scale = i + 1;
   const count = scale < 2 ? 8 : scale < 4 ? 4 : scale < 8 ? 2 : 1;
-  return Array.from({ length: count }, (_, n) => scale + n / count);
+  return Array.from({ length: count }, (_part, n) => scale + n / count);
 }).flat();
 
 export const countryRests = (far: readonly number[], closest: number): number[] => [

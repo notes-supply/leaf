@@ -1,0 +1,26 @@
+{
+  "id": "works-factory-floors",
+  "at": "2026-12-16T15:23Z",
+  "title": "You can build inside a Factory in the Works",
+  "lines": [
+    "Finish the tier 6 commission and pick Factory from the dock. Your first one costs 30,000 Coins.",
+    "Place it, press Step inside and you have 17 by 13 tiles to build on. It takes up one tile outside."
+  ],
+  "more": [
+    {
+      "head": "Through the walls",
+      "points": [
+        "Power the Factory from the yard. Run a belt away from a wall opening to bring goods in, or towards it to send them out.",
+        "Press Rates to see power use and hourly deliveries. Save layout lets you build another copy.",
+        "The tier 7 and 8 commissions open bigger Factories. Each extra Factory of the same size doubles the price up to 100 billion Coins."
+      ]
+    },
+    {
+      "head": "Looking around",
+      "points": [
+        "Zoom in smaller steps in the yard and inside a Factory. Drag any wall into the middle.",
+        "Fit or Space brings the whole floor back into view."
+      ]
+    }
+  ]
+}

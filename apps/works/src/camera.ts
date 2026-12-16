@@ -61,11 +61,14 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
-/** Follow the whole floor across a phone turn only until the member moves the view. */
-let wholeFloor = false;
-/** A zoom kept as the yard's steps (`setYardZoom`), taken onto the country's ladder at its next sizing; null once taken. */
-// Keep the last fitted step too. Firefox can already have removed the frame at pagehide.
-const yardKept: { steps: number | null; fitted: number } = { steps: null, fitted: 0 };
+/** How a view opens. Keep the last fitted yard zoom too, since Firefox
+ * can already have removed the frame at pagehide. A floor stays fitted
+ * across a phone turn only until the member moves the view. */
+const opening: { steps: number | null; fitted: number; wholeFloor: boolean } = {
+  steps: null,
+  fitted: 0,
+  wholeFloor: false,
+};
 let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
 let goal: Pt | null = null;
@@ -190,27 +193,27 @@ export function resize(): void {
   const { dpr, cw, ch, base, clear, rests, at } = screen();
   const mx = S.cam.x + S.view.w / 2;
   const my = S.cam.y + S.view.h / 2;
-  if (yardKept.steps !== null) {
-    steps = countryStepFor(rests, at, base, yardKept.steps, yardFar(cw, clear), framing.map ? YARD_AT_FURTHEST : 0);
-    yardKept.steps = null;
+  if (opening.steps !== null) {
+    steps = countryStepFor(rests, at, base, opening.steps, yardFar(cw, clear), framing.map ? YARD_AT_FURTHEST : 0);
+    opening.steps = null;
   }
   const i = clamp(at + steps, 0, rests.length - 1);
   steps = i - at;
   const z = rests[i] ?? 1;
   if (!S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
-    yardKept.fitted = yardStepFor(base, z, yardFar(cw, clear));
+    opening.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
   raster.marks = Math.min(markSize(base, z), markSize(base, 1 / 4));
   // A plan already draws one backing pixel per screen pixel. The rounded world
   // span below a pixel per art pixel can cover a fraction more than the screen.
   fitPicture(false, framing.map && z < 1 ? { w: cw, h: ch } : undefined);
-  if (S.world.inside && wholeFloor) {
+  if (S.world.inside && opening.wholeFloor) {
     const { w, h } = S.world.land;
     // The high wall may take the spare room above the openings.
     const extra = clamp((clear / z - h * 16) / 2 - 16, 0, 32);
     look(w * 8, h * 8 - extra, true);
-    wholeFloor = true;
+    opening.wholeFloor = true;
     return;
   }
   S.cam.x = mx - S.view.w / 2;
@@ -229,7 +232,7 @@ export function rest(): void {
   if (!canvas || !ground) return;
   const { rests, at } = screen();
   // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
-  if (S.world.inside && wholeFloor) return fitFloor();
+  if (S.world.inside && opening.wholeFloor) return fitFloor();
   steps = keptStep(rests, at, S.view.z);
   if (rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
   else bound();
@@ -283,7 +286,7 @@ function refit(lower: boolean): void {
 
 /** Moves the view by so many CSS pixels. */
 export function pan(dx: number, dy: number): void {
-  wholeFloor = false;
+  opening.wholeFloor = false;
   taken.now = null;
   settle();
   const k = S.view.dpr / S.view.z;
@@ -305,7 +308,8 @@ export function zoom(by: number, pageX?: number, pageY?: number): boolean {
         x: pageX ?? (window.innerWidth + inset.left - inset.right) / 2,
         y: pageY ?? (window.innerHeight + inset.top - inset.bottom) / 2,
       };
-  const moved = zoomAbout(by, about, c !== null);
+  const moved = zoomAbout(by, about, c !== null, Math.abs(by) === 1 ? ZOOM_EASE : 0);
+  if (moved) opening.wholeFloor = false;
   if (moved && !c) follow.letGo();
   return moved;
 }
@@ -336,9 +340,10 @@ export function pinchZoom(from: number, dist: number, x: number, y: number): num
 }
 
 /** Steps `by` at once about a point of the screen (CSS pixels), which stays where it is; `withYou`, the view goes on with the figure from there. */
-function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): boolean {
+function zoomAbout(by: number, about: Pt, withYou: boolean, over: number): boolean {
   settle();
-  if (canvas && (framing.map || S.world.inside) && by > 0) {
+  const animate = canvas && (framing.map || S.world.inside) && over > 0;
+  if (animate && by > 0) {
     const { rests, at } = screen();
     const to = rests[clamp(at + steps + by, 0, rests.length - 1)] ?? S.view.z;
     if (to <= S.view.z) return false;
@@ -348,7 +353,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean, over = ZOOM_EASE): b
   }
   const before = S.view.z;
   const moved = stepAbout(by, about, withYou);
-  if ((framing.map || S.world.inside) && by < 0 && moved)
+  if (animate && by < 0 && moved)
     Object.assign(eased, { from: before / S.view.z, to: 1, t: 0, over, x: about.x, y: about.y, pending: null });
   return moved;
 }
@@ -391,14 +396,14 @@ function takeStep(): void {
   const mid = { x: innerWidth / 2, y: innerHeight / 2 };
   // Group the finer building stops on a long trip. Map transitions still
   // get a step of their own, and the final stop is always the one requested.
-  const distance = seen ? t.step - steps : -1;
+  const distance = seen || t.step === steps ? t.step - steps : -1;
   let by = Math.sign(distance);
-  if (S.view.z >= 1 && by !== 0) {
+  if (by !== 0 && S.view.z >= YARD_AT_FURTHEST) {
     const { rests, at } = screen();
     const limit = seen ? Math.min(3, Math.abs(distance)) : 3;
     while (Math.abs(by) < limit) {
       const next = by + Math.sign(by);
-      if ((rests[at + steps + next] ?? 0) < 1) break;
+      if ((rests[at + steps + next] ?? 0) < YARD_AT_FURTHEST) break;
       by = next;
     }
   }
@@ -427,7 +432,7 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   // From the camera as it is drawn, as the pointer and `toPage` read it: after a change of scale it may differ from `S.cam`.
   const wx = eyeX() + remainder.x + about.x * k0;
   const wy = eyeY() + remainder.y + about.y * k0;
-  wholeFloor = false;
+  opening.wholeFloor = false;
   steps += by;
   resize();
   const k1 = S.view.dpr / S.view.z;
@@ -483,7 +488,7 @@ function middle(): Pt {
 
 /** Puts a point of the yard in the middle of what the interface leaves clear; eased unless `snap`. The view lets go of the member's figure. */
 export function look(x: number, y: number, snap = false): void {
-  wholeFloor = false;
+  opening.wholeFloor = false;
   const m = middle();
   const to = { x: x - m.x, y: y - m.y };
   follow.letGo();
@@ -608,7 +613,7 @@ export function fitFloor(): void {
  * toolbar size between visits. A fitted floor keeps fitting the screen. */
 export function rememberView(): () => void {
   settle();
-  if (S.world.inside && wholeFloor) return fitFloor;
+  if (S.world.inside && opening.wholeFloor) return fitFloor;
   const withYou = following();
   const z = S.view.z / S.view.dpr;
   const x = eyeX() + remainder.x + S.view.w / 2;
@@ -632,8 +637,8 @@ export function rememberView(): () => void {
 export const zoomSteps = (): number => steps;
 export function setZoom(n: number): void {
   steps = Math.round(n);
-  wholeFloor = false;
-  yardKept.steps = null;
+  opening.wholeFloor = false;
+  opening.steps = null;
 }
 
 /**
@@ -650,13 +655,13 @@ const yardFar = (cw: number, clear: number): number => {
 /** Opens at the zoom kept as the yard's steps (a yard alone's ladder): with the country, the rest the yard alone drew it at. */
 export function setYardZoom(n: number): void {
   steps = Math.round(n);
-  wholeFloor = !!S.world.inside;
-  yardKept.steps = wholeFloor ? null : n;
+  opening.wholeFloor = !!S.world.inside;
+  opening.steps = opening.wholeFloor ? null : n;
 }
 
 /** The zoom to keep as the yard's steps: with the country, the yard alone's step drawn at the rest stood at, or the nearest closer. A view kept to come back to (`keepView`) is the one kept. */
 export function yardZoomSteps(): number {
-  return canvas ? yardKept.fitted : (viewKept.now?.steps ?? steps);
+  return canvas ? opening.fitted : (viewKept.now?.steps ?? steps);
 }
 
 /** The view as it stood before it was taken elsewhere for a while (`keepView`); null while none is kept. */
@@ -695,7 +700,7 @@ export function keepView(): () => void {
 activeYard.use((life) =>
   life.hold(() => {
     viewKept.now = null;
-    wholeFloor = false;
+    opening.wholeFloor = false;
     taken.now = null;
     goal = null;
     Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });

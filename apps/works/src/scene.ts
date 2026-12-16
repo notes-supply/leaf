@@ -1409,8 +1409,11 @@ function yardsDrawnBack(o: {
   };
   const stills = [ownStill(w, art), ...stillsAround(seen)];
   lap("neighbours");
-  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, DRAWN_BACK);
-  return { at: [-Math.round(seen.x * DRAWN_BACK.k), -Math.round(seen.y * DRAWN_BACK.k)], f, stills };
+  // Reuse the same eight-pixel parts at every intermediate stop. A
+  // whole number of pixels per tile keeps adjacent parts flush.
+  const k = S.view.z;
+  layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, { scale: DRAWN_BACK.scale, k });
+  return { at: [-Math.round(seen.x * k), -Math.round(seen.y * k)], f, stills };
 }
 
 /**

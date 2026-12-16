@@ -115,6 +115,25 @@ test("Fit shows every wall on a small phone, including after a turn, and every c
   Object.assign(inset, bars);
 });
 
+test("the yard stays under the cursor across the handover to the map", () => {
+  activeYard.enter(null);
+  setYardZoom(-4);
+  resize();
+  look(2500, 1900, true);
+  expect(S.view.z).toBe(1);
+  const target = toYard(573, 336);
+  for (const by of [-1, 1])
+    for (let step = 0; step < 8; step++) {
+      const previous = S.view.z;
+      zoom(by, 573, 336);
+      ease(1);
+      expect((S.view.z - previous) * 16).toBe(by);
+      const there = toPage(target.x, target.y);
+      expect(Math.hypot(there.x - 573, there.y - 336)).toBeLessThan(1);
+    }
+  expect(toYard(573, 336)).toEqual(target);
+});
+
 test("wheel reversals and pinch keep the pointed tile still, on either side of the door", () => {
   for (const site of [null, -1]) {
     activeYard.enter(site);
