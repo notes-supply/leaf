@@ -13,6 +13,7 @@
 import {
   anyCarrying,
   blueprintCode,
+  blueprintPieces,
   blueprintRefusal,
   cleanCode,
   FIXED,
@@ -20,7 +21,6 @@ import {
   NONE,
   type Piece,
   piecesAt,
-  piecesOf,
   yardPlan,
   yardRefusal,
 } from "@sequoia-leaf/factory";
@@ -92,7 +92,7 @@ export const turnsInHand = (g: Group | null): boolean => g !== null && !isWhole(
 export function piecesInHand(g: Pick<Group, "as" | "tiles">): Piece[] {
   if (typeof g.as !== "number") return piecesAt(S.world, g.tiles);
   const print = S.world.blueprints[g.as];
-  return print ? piecesOf(print.pieces) : [];
+  return print ? blueprintPieces(print) : [];
 }
 
 /**
@@ -173,7 +173,14 @@ export function pressYard(): boolean {
   // Pressed on the dock's Place, or by a tap on the yard: two in a row.
   if (!tappedTwice(handSession(), placeKey(g.as, aim.cost), toolHooks.changed)) return false;
   const up = piecesAt(S.world, g.tiles);
-  const did = doNow({ do: "placeBlueprint", slot: g.as, turns: 0, x: 0, y: 0 });
+  const did = doNow({
+    do: "placeBlueprint",
+    slot: g.as,
+    turns: 0,
+    x: 0,
+    y: 0,
+    ...(S.world.blueprints[g.as]?.interiors ? { price: aim.cost } : {}),
+  });
   if ("refused" in did) return no(did.why);
   for (const p of up.slice(0, 160)) puff(p.x * TILE + 8, (p.y + 1) * TILE - 4, 3, DUST, 9);
   for (const p of g.at.slice(0, 160)) sparkle(p.x * TILE + 8, p.y * TILE + 6, 2, 5);
@@ -279,7 +286,9 @@ export interface CopyPrint {
   readonly copied: boolean;
 }
 export const copyable = (g: Group | null): CopyPrint | null =>
-  typeof g?.as === "number" && !isWhole(g.as) ? { slot: g.as, copied: S.copied === g.as } : null;
+  typeof g?.as === "number" && !isWhole(g.as) && !S.world.blueprints[g.as]?.interiors
+    ? { slot: g.as, copied: S.copied === g.as }
+    : null;
 
 /** Paste code, beside Save yard: with Select in hand and nothing marked, once the yard keeps blueprints. */
 export const pasteOffered = (stage: Stage | null): boolean => stage?.is === "empty" && S.world.open.blueprints > 0;

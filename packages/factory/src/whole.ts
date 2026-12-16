@@ -14,22 +14,22 @@
  */
 import { whole as said } from "@sequoia-leaf/core";
 
-import { at, clearCarrier, costOf, remove, type Spent, worthAt } from "./build.ts";
+import { at, clearCarrier, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
-import { filledFactory, shellPrice } from "./floors.ts";
+import { filledFactory } from "./floors.ts";
 import {
+  blueprintPieces,
   type Piece,
   pieceRefusal,
   piecesAt,
-  piecesOf,
+  priceOf,
   printOf,
   refusals,
-  saveFloorFirst,
   stand,
   tilesOf,
 } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
-import { isFactory, locked, NONE, SPAN_MOST } from "./tables.ts";
+import { type Kind, locked, NONE, SPAN_MOST } from "./tables.ts";
 import { holderOf, type Print, type Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
@@ -52,7 +52,18 @@ const PARTS = [
   "design",
 ] as const;
 /** Whether two pieces are the same as a blueprint keeps them (each part as `keptOf` has it, so a default is none). */
-const same = (a: Piece, b: Piece): boolean => PARTS.every((part) => a[part] === b[part]);
+function same(a: Piece, b: Piece): boolean {
+  if (!PARTS.every((part) => a[part] === b[part])) return false;
+  // Older plans only describe the shell. A saved floor must match too, or the usual
+  // protection against taking up a filled machine applies.
+  if (!b.interior) return true;
+  const floor = a.interior;
+  if (!floor || floor.walls !== b.interior.walls || floor.pieces.length !== b.interior.pieces.length) return false;
+  return b.interior.pieces.every((p, i) => {
+    const q = floor.pieces[i];
+    return q && same(q, p) && q.shares === p.shares && sameClock(q.clock ?? null, p.clock ?? null);
+  });
+}
 
 /** What putting a plan of the whole yard back would do to the yard as it stands. */
 export interface YardPlan {
@@ -78,7 +89,7 @@ export interface YardPlan {
 export function yardPlan(
   y: Yard,
   print: Print,
-  plan: readonly Piece[] = piecesOf(print.pieces, print.clocks),
+  plan: readonly Piece[] = blueprintPieces(print),
   spare = Uint8Array.from(y.spare),
   stopDelta = 0,
 ): YardPlan {
@@ -102,20 +113,11 @@ export function yardPlan(
     if (y.free[i] === 1) spare[p.kind] = (spare[p.kind] ?? 0) + 1;
   }
   // Empty shells come off before the replacements go down. Match the cost at each placement.
-  const shells = new Map<number, number>();
+  const shells = new Map<Kind, number>();
   for (const p of up) {
     if (y.factories.get(at(y, p.x, p.y))?.paid) shells.set(p.kind, (shells.get(p.kind) ?? 0) - 1);
   }
-  for (const p of stood) {
-    if (isFactory(p.kind)) {
-      const n = shells.get(p.kind) ?? 0;
-      price += shellPrice(y, p.kind, n);
-      shells.set(p.kind, n + 1);
-      continue;
-    }
-    price += costOf(y, p.kind, p.grade, spare, p.span, p.design);
-    if ((spare[p.kind] ?? 0) > 0) spare[p.kind] = (spare[p.kind] ?? 0) - 1;
-  }
+  price += priceOf(y, stood, true, spare, shells);
   const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
   return {
     up,
@@ -152,8 +154,7 @@ export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | nu
 }
 
 /** Puts a plan of the whole yard back with `coins` to spend, all of it or none, and says what it cost: below nothing, what it gave back. */
-export function placeYard(y: Yard, print: Print, coins: number, pieces?: readonly Piece[]): Spent {
-  const plan = yardPlan(y, print, pieces);
+export function placeYard(y: Yard, print: Print, coins: number, plan = yardPlan(y, print)): Spent {
   const why = yardRefusal(y, plan, coins);
   if (why !== null) return { ok: false, why };
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
@@ -172,7 +173,6 @@ export function saveYard(y: Yard, slot: number): string | null {
     locked(y.open, { use: "whole" }) ??
     locked(y.open, { blueprint: slot }) ??
     (pieces.length === 0 ? "There is nothing here to save" : null) ??
-    (pieces.some((p) => p.interior?.pieces.length) ? saveFloorFirst : null) ??
     pieces.map((p) => pieceRefusal(y.open, p)).find((r) => r !== null) ??
     null;
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).

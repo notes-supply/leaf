@@ -85,15 +85,16 @@ export function layAct(legs: readonly Leg[], turns: readonly { x: number; y: num
 /** Setting down the pieces in hand where they stand in `pieces` (as `placed` stands them): a move, a copy or a blueprint. */
 export function groupAct(g: Pick<Group, "as" | "tiles" | "turns">, pieces: readonly Piece[]): Act {
   const box = boxOf(pieces);
+  const quote = g.as !== "move" && pieces.some((p) => isFactory(p.kind)) ? { price: priceOf(S.world, pieces) } : {};
   return typeof g.as === "number"
-    ? { do: "placeBlueprint", slot: g.as, turns: g.turns, x: box.x, y: box.y }
+    ? { do: "placeBlueprint", slot: g.as, turns: g.turns, x: box.x, y: box.y, ...quote }
     : {
         do: g.as,
         tiles: g.tiles,
         turns: g.turns,
         x: box.x,
         y: box.y,
-        ...(g.as === "copy" && pieces.some((p) => isFactory(p.kind)) ? { price: priceOf(S.world, pieces) } : {}),
+        ...quote,
       };
 }
 

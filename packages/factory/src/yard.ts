@@ -14,6 +14,7 @@ import type { Sky } from "./islands.ts";
 import { pickupTo, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
+import type { Interior } from "./pieces.ts";
 import { type ProjectBook, withProjects } from "./projects.ts";
 import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
@@ -334,6 +335,8 @@ export interface Print {
   readonly pieces: Uint16Array;
   /** Each box among its pieces, by its tile as the pieces have it, with the number and mark of the design it does (`designs.ts`): none where it has none. */
   readonly boxes?: readonly PrintBox[];
+  /** A Modular Machine's layout by piece index. Only the shell counts against blueprint limits. */
+  readonly interiors?: readonly (readonly [number, Interior])[];
   /** Its pieces' clocks, a numerator and a denominator each (0 and 0 for none), where any has one (`clocks.ts`). */
   readonly clocks?: Uint32Array;
   readonly whole: boolean;

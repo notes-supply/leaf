@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { designYard, gearMill, put, tell } from "./designed.ts";
+import { saved as oldYard } from "./yards.ts";
 
 const ore = F.item("ore");
 const row = (y: F.Yard, x: number, z: number) => F.holderOf(y, F.at(y, x, z));
@@ -363,10 +364,78 @@ test("Another and a rotated selection take the local edits and pay for them, lea
     expect(copy.version).toBe(1);
     expect(total(y)).toBe(40);
   }
-  expect(F.saveBlueprint(y, 0, [f.tile])).not.toBeNull();
-  expect(F.saveYard(y, 0)).not.toBeNull();
   expect(y.dir[F.at(y, 32, 12)]).toBe(2);
   expect(F.decode(F.encode(y), y.land)?.factories.size).toBe(3);
+});
+
+for (const whole of [false, true]) {
+  test(`${whole ? "A whole-yard plan" : "A blueprint"} restores the current floor after a reload and charges for it, without its goods`, () => {
+    const y = across(40, 3);
+    const f = inside(y);
+    const layout = saved(y);
+    put(f.floor, "bench", 3, 5, 0);
+    F.setClocks(f.floor, [F.at(f.floor, 3, 5)], { n: 1, d: 2 });
+    run(y, 128);
+    expect(f.floor.item.includes(ore)).toBeTrue();
+    ok(y, whole ? { do: "saveYard", slot: 0 } : { do: "saveBlueprint", slot: 0, tiles: [f.tile] });
+    const back = F.decode(F.encode(y), y.land);
+    if (!back) throw Error("Missing yard");
+    expect(F.check(back)).toBe(F.check(y));
+    const visit = F.decode(F.FACTORY.still?.(y)?.yard ?? "", y.land);
+    expect(visit && F.check(visit)).toBe(F.check(y));
+    expect(visit?.blueprints[0]?.interiors).toBeUndefined();
+    if (whole) ok(back, { do: "remove", x: 38, y: 15, dismantle: [F.factoryId(f)] });
+    const price = F.priceOf(back, F.piecesAt(y, [f.tile]), true);
+    const place = { do: "placeBlueprint", slot: 0, turns: 2, x: 32, y: 12, price };
+    const before = F.encode(back);
+    for (const kind of [F.FACTORY1, F.BENCH]) {
+      const open = back.open;
+      const kinds = Uint8Array.from(open.kinds);
+      kinds[kind] = 0;
+      back.open = { ...open, kinds };
+      expect(ask(back, place)).toHaveProperty("refused");
+      back.open = open;
+    }
+    expect(ask(back, { ...place, price: price - 1 })).toHaveProperty("refused");
+    expect(ask(back, place, price - 1)).toMatchObject({
+      refused: "cannot_place_blueprint",
+      why: expect.stringContaining("1 short"),
+    });
+    expect(F.encode(back)).toBe(before);
+    expect(ok(back, place).coins?.at(-1)?.amount).toBe(-price);
+    const copy = whole ? inside(back) : inside(back, 32, 12);
+    expect(copy.floor.kind).toEqual(f.floor.kind);
+    expect(copy.floor.grade).toEqual(f.floor.grade);
+    expect(F.clockAt(copy.floor.holders, row(copy.floor, 3, 5))).toEqual({ n: 1, d: 2 });
+    expect([copy.plan, copy.version]).toEqual([layout.id, layout.version]);
+    expect(copy.floor.item.every((n) => n === F.NONE)).toBeTrue();
+    expect(copy.ports.every((p) => p.count === 0)).toBeTrue();
+  });
+}
+
+test("a blueprint can outlive its saved layout and still place independent machines", () => {
+  const y = across(0);
+  const layout = saved(y);
+  put(y, "factory", 39, 15, 0);
+  put(inside(y, 39).floor, "bench", 3, 5, 0);
+  const tiles = [inside(y).tile, inside(y, 39).tile];
+  ok(y, { do: "saveBlueprint", slot: 0, tiles });
+  ok(y, { do: "forgetFactory", plan: layout.id, version: layout.version });
+  const price = F.priceOf(y, F.piecesAt(y, tiles), true);
+  ok(y, { do: "placeBlueprint", slot: 0, turns: 2, x: 31, y: 12, price });
+  const back = F.decode(F.encode(y), y.land);
+  if (!back) throw Error("Missing yard");
+  expect(inside(back, 32, 12).plan).toBe(0);
+  expect(inside(back, 32, 12).floor.kind).toEqual(inside(y).floor.kind);
+  expect(inside(back, 31, 12).floor.kind).toEqual(inside(y, 39).floor.kind);
+});
+
+test("a plan and a blueprint from version 8 still place without a machine quote", () => {
+  const y = oldYard("v8-whole");
+  const [x, z] = y.land.depot;
+  ok(y, { do: "placeBlueprint", slot: 0, turns: 0, x: 0, y: 0 });
+  ok(y, { do: "placeBlueprint", slot: 1, turns: 0, x: x - 5, y: z - 2 });
+  expect(y.kind[F.at(y, x - 5, z - 2)]).toBe(F.GATHERER);
 });
 
 test("mixed inlets and outlets keep their edge and their order on every side after each quarter turn", () => {

@@ -701,7 +701,7 @@ function plansOf(y: F.Yard): readonly (readonly { readonly kind: number; readonl
   return y.blueprints.map((b) => {
     if (b === null || b === undefined) return null;
     const mine = b.whole && b.site === undefined;
-    return F.piecesOf(b.pieces).map((p) => ({
+    return F.blueprintPieces(b).map((p) => ({
       kind: p.kind,
       line: JSON.stringify({ ...p, x: mine ? p.x - y.land.origin[0] : p.x, y: mine ? p.y - y.land.origin[1] : p.y }),
     }));

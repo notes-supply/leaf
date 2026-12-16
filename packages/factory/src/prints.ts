@@ -77,6 +77,8 @@ export interface KeptBlueprint {
   readonly site?: number;
   /** Its boxes, each by its tile, with its design's number and mark, as kept: before they are vouched for. */
   readonly boxes?: readonly PrintBox[];
+  /** A saved floor is checked against its shell when the blueprint is read. */
+  readonly interiors?: unknown;
 }
 
 /** A kept blueprint's pieces read back from their bytes (`wide`: x and y two bytes each), or null for bytes that are not pieces. */
@@ -162,6 +164,7 @@ export function keptBlueprint(v: unknown): KeptBlueprint {
   return {
     pieces: typeof text === "string" ? unpackPrint(fromBase64(text), wide) : null,
     whole: all,
+    ...(isRec(v) && v.interiors !== undefined ? { interiors: v.interiors } : {}),
     ...(site === undefined ? {} : { site }),
     ...(boxes.length > 0 ? { boxes } : {}),
   };

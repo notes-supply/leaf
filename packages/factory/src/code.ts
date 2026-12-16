@@ -108,8 +108,9 @@ function unpackBoxes(bytes: Uint8Array): PrintBox[] | null {
 /** The code of a blueprint's pieces, `PIECE_PARTS` a piece as a blueprint keeps them, and its boxes. */
 const codeOf = (pieces: Uint16Array, boxes?: readonly PrintBox[]): string => packedCode(packPrint(pieces), boxes);
 
-/** A blueprint's code; none for a plan of the whole yard. */
-export const blueprintCode = (print: Print): string | null => (print.whole ? null : codeOf(print.pieces, print.boxes));
+/** Codes carry only the outside pieces. Never offer a code that would lose a floor. */
+export const blueprintCode = (print: Print): string | null =>
+  print.whole || print.interiors ? null : codeOf(print.pieces, print.boxes);
 
 /** The packed pieces a code carries after its prefix, and its boxes, if as many bytes of pieces follow as it says and its check is theirs. */
 function packedOf(text: string): { packed: Uint8Array; boxes: PrintBox[] | null } | null {

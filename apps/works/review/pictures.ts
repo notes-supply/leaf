@@ -965,7 +965,21 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     for (let i = 0; i < F.FUEL; i++) F.put(yard.holders, h, F.item("coal"));
     F.stepTo(yard, 2);
   }
-  if (name === "save-place") must(yard, { do: "build", kind: "leapfrog", ...near(0, 3), dir: 0 });
+  if (name === "save-place") {
+    must(yard, { do: "build", kind: "leapfrog", ...near(0, 3), dir: 0 });
+    must(yard, { do: "build", kind: "factory", price: F.shellPrice(yard, F.FACTORY1), ...near(3, 3), dir: 0 });
+    const tile = tileNear(3, 3);
+    must(yard, {
+      do: "build",
+      site: yard.factories.get(tile)?.floor.site,
+      kind: "bench",
+      x: 3,
+      y: 3,
+      dir: 0,
+      grade: 3,
+    });
+    must(yard, { do: "saveBlueprint", slot: 0, tiles: [tile] });
+  }
   if (name === "arm") {
     const at = near(-3, -3);
     must(yard, { do: "build", kind: "leapfrog", ...at, dir: 0 });
