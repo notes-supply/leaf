@@ -3,8 +3,10 @@
  * These are walking streets and buildings on public ground. Nothing here changes a cart edge or an address.
  * Coordinates in the survey below are measured from the redwood. The finished lots use country tiles.
  */
-import { type Point, type Rect, SIZE } from "./world.ts";
+import { type Point, type Rect, SIZE, type Town } from "./world.ts";
 
+/** Keep the old trading post's id in the survey and on every order. */
+export const cityName = (town: Town): Town => (town.kind === "capital" ? { ...town, name: "Guild City" } : town);
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
 export const STORES = ["inn", "tailor", "kitchen", "books", "clock", "garden", "loft", "bakery"] as const;

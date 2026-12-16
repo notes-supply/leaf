@@ -47,6 +47,10 @@ const built = await Bun.build({
   format: "iife",
 });
 if (!built.success || !built.outputs[0]) throw new Error(built.logs.map((m) => m.message).join("\n"));
+const kit = readFileSync(import.meta.dir + "/../../../packages/kit/src/kit.css", "utf8").match(
+  /:root\s*\{[^}]+\}/,
+)?.[0];
+if (!kit) throw new Error("Missing kit styles");
 const style = readFileSync(import.meta.dir + "/../src/city/walk.css", "utf8");
 const font = readFileSync(import.meta.dir + "/../../../packages/kit/src/fonts/minecraft-regular.woff2").toString(
   "base64",
@@ -55,6 +59,7 @@ await Bun.write(
   dest,
   `<!doctype html><meta charset="utf-8"><style>
 @font-face{font-family:Minecraft;src:url(data:font/woff2;base64,${font})}
+${kit}
 ${style}
 main{position:relative;overflow:hidden;border-radius:var(--radius);height:584px}
 canvas{display:block;width:100%;height:100%;image-rendering:pixelated}

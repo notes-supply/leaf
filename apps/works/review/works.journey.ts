@@ -11,6 +11,7 @@ import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
+import { cityName } from "@sequoia-leaf/world/city";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
@@ -187,7 +188,8 @@ const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const buildHere = centre(button("Build here", dock));
 const take = 'document.querySelector(".c-buttons button")';
-const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
+const survey = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
+const testWorld = { ...survey, towns: survey.towns.map(cityName) };
 const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
@@ -553,7 +555,7 @@ async function hallSign(j: Journey): Promise<void> {
   const capital = testWorld.towns.find((t) => t.kind === "capital");
   if (!capital) throw Error("No capital");
   const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
-  await j.until("Guild Town on the map", sign);
+  await j.until("Guild City on the map", sign);
   await j.tap(capital.name, await j.point(sign));
   await j.press("Town hall", button("Town hall", ".c-dock button"));
   await j.until(
@@ -587,7 +589,7 @@ async function townPickup(j: Journey): Promise<void> {
   await map(j);
   const sign = 'win.worksSigns().find(s => s.text === "Guild City")';
   await j.until("the capital on the map", sign);
-  await j.tap("Guild Town", await j.point(sign));
+  await j.tap("Guild City", await j.point(sign));
   const pickup = 'document.querySelector(".c-collect")';
   const chosen = pickup + '.getAttribute("aria-pressed")';
   await j.until("send spare goods", centre(pickup));
@@ -778,7 +780,7 @@ async function post(j: Journey): Promise<void> {
   await j.picture("post-go");
   await j.press("Go to the square", button("Go to the square", dock));
   const takePost = button("Ride to Saltby", dock);
-  await j.until("a passenger at Guild Town", centre(takePost), 40000);
+  await j.until("a passenger at Guild City", centre(takePost), 40000);
   await j.picture("post-start", 1250);
   await j.press("Ride to Saltby", takePost);
   await j.until("a letter for Saltby", button("Follow post", dock));
@@ -911,7 +913,7 @@ async function market(j: Journey): Promise<void> {
   await j.press("Market", button("Market", tabs));
   await j.until("the shop the letter opened", 'document.querySelector(".c-post")?.innerText.includes("Ice cream")');
   await j.until(
-    "Guild Town stamp on the first page",
+    "Guild City stamp on the first page",
     'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild City" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
   );
   await j.picture("market-phone", 600);
@@ -2851,7 +2853,7 @@ const visits = {
       ["Yard", () => returnToYard(j)],
       ["The map again, as it first opens", () => map(j)],
       ["Press the middle of a town's sign", () => townSign(j)],
-      ["Step inside Guild Town’s hall and read the sign", () => hallSign(j)],
+      ["Step inside Guild City’s hall and read the sign", () => hallSign(j)],
       ["Back to the yard from the map", () => returnToYard(j)],
       ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
@@ -2868,7 +2870,7 @@ const visits = {
           await j.until("yard book closed on the map", 'document.querySelector("#panel").hidden');
         },
       ],
-      ["Ride the post from Guild Town to Saltby and match the seal", () => post(j)],
+      ["Ride the post from Guild City to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
       ["Open town help from the cart receipt and return to the same order", () => postHelp(j)],
       ["Fly Saltby’s whale through the stars and save its postcard", () => kites(j)],

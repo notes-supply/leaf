@@ -38,8 +38,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const label = el("strong");
   where.append(area, label);
   const links = el("div", "city-links");
-  if (actions.goHome) links.append(button(actions.home ?? "My yard", actions.goHome, "city-home"));
   if (actions.out) links.append(button("Lobby", actions.out));
+  if (actions.goHome) links.append(button(actions.home ?? "My yard", actions.goHome, "city-home"));
   const zoom = el("div", "city-zoom");
   for (const by of [1, -1]) {
     const b = button(by > 0 ? "+" : "−", () => actions.zoom(by));
@@ -57,9 +57,10 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   };
   const map = button("Map", toggleMap, "city-atlas");
   map.setAttribute("aria-keyshortcuts", "M");
+  links.append(zoom, map);
   const prompt = button("", () => walk.act(), "city-action");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
-  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, zoom, map, prompt, meet);
+  const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet);
   parent.append(root);
   life.hold(() => root.remove());
   const keys = new Set<string>();
