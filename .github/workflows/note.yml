@@ -1,4 +1,9 @@
 name: Patch note
+# Ship waits for this skipped run before restoring a prepared PR's base.
+# A push returning does not mean GitHub has delivered its synchronize event.
+run-name: >-
+  ${{ github.event.action == 'synchronize' && startsWith(github.base_ref, 'leaf-ship/prepare-')
+      && github.base_ref || github.event.pull_request.title }}
 
 # A pull request's patch note, written by the news writer so implementers need not
 # (apps/town/review/note-writer.ts; the voice is apps/town/notes/README.md's "Writing style"). It runs
@@ -20,8 +25,6 @@ name: Patch note
 # a pull request, and reports on the note's commit as the status `ci`, pending until it ends (ci.yml).
 on:
   pull_request:
-    # Ship has already checked these squashes and their patch notes.
-    branches-ignore: ["leaf-ship/prepare-*"]
     types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
 
 permissions: {}
@@ -35,6 +38,7 @@ jobs:
   write:
     if: >-
       github.event.pull_request.head.repo.full_name == github.repository
+      && !startsWith(github.base_ref, 'leaf-ship/prepare-')
       && !github.event.pull_request.draft
       && !contains(github.event.pull_request.labels.*.name, 'no-note')
     runs-on: ubuntu-24.04
