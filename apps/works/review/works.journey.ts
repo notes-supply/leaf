@@ -137,7 +137,22 @@ async function door(j: Journey): Promise<void> {
 }
 
 async function cityWalk(j: Journey): Promise<void> {
-  await j.press("Enter The Nightjar");
+  await j.press("Map", button("Map", ".city-atlas"));
+  await j.until("Guild City map", centre(button("Back", ".city-atlas")));
+  const from = await j.point("({x:Math.round(win.innerWidth*0.32),y:Math.round(win.innerHeight*0.63)})");
+  const pin = "win.worksScreenAt(1965,1816)";
+  const gate = await j.point(pin);
+  await j.input("down", from.x, from.y);
+  await j.input("move", from.x + 63, from.y);
+  await j.input("up", from.x + 63, from.y);
+  await j.until(
+    "the street stays where it was dragged",
+    `${pin}.x > ${gate.x + 40} && ${centre(button("Back", ".city-atlas"))}`,
+  );
+  await j.press("Back", button("Back", ".city-atlas"));
+  await j.until("the walker at the West Gate", centre(button("Enter The Nightjar", ".city-action")));
+  await j.tap("Read the signpost", await j.point("win.worksScreenAt(1962.25,1816.125)"));
+  await j.press("The Nightjar", button("The Nightjar", ".city-replies button"));
   await j.press("Talk to Nell");
   await j.press("What's upstairs?");
   await j.press("Close", button("Close", ".city-talk button"));

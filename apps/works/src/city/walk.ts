@@ -20,8 +20,20 @@ import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import type { Errand } from "./errands.ts";
-import { board, underfoot } from "./green.ts";
-import { cityBoard, type CityOrder, type Line, meet, passing, PLACES, type Visit } from "./neighbours.ts";
+import { board, signOffset, underfoot, well } from "./green.ts";
+import {
+  cityBoard,
+  type CityOrder,
+  directions,
+  hostName,
+  type Line,
+  meet,
+  passing,
+  PLACES,
+  tradeSign,
+  type Visit,
+  wellEcho,
+} from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
 
 export interface Land {
@@ -52,6 +64,10 @@ export class Streets {
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
   readonly #land: Land;
+  readonly signs: Landmark[] = [
+    { ...notice, label: "Read the signpost", action: "signpost" },
+    { x: WEST_GATE.x * T + well[0], y: WEST_GATE.y * T + well[1], label: "Listen at the well", action: "well" },
+  ];
   order?: CityOrder;
   hall: (() => void) | null = null;
   stage = 0;
@@ -81,8 +97,25 @@ export class Streets {
     }
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
-    for (const a of land.stands)
-      for (let y = a.y; y < a.y + a.h; y++) for (let x = a.x; x < a.x + a.w; x++) this.#stands.add(x + y * 65536);
+    for (const a of land.stands) {
+      // The public square lays stalls between tiles. Use their painted feet, including the offset.
+      for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
+        for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);
+      const foot = feet(a.x + a.w / 2, a.y + a.h);
+      if (a.kind === "sign" || a.kind === "board" || a.kind === "well") {
+        const green = distance(foot.x - REDWOOD.x * T, foot.y - REDWOOD.y * T) < 550;
+        this.signs.push({
+          ...foot,
+          action: a.kind === "well" ? "well" : green ? "board" : "road",
+          label:
+            a.kind === "well"
+              ? "Listen at the well"
+              : a.kind === "board"
+                ? "Read the notice board"
+                : "Read the signpost",
+        });
+      }
+    }
   }
   at(x: number, y: number): Building | undefined {
     return this.#blocks.get(block(x, y))?.find((l) => l.stage <= this.stage && inside(l, x, y));
@@ -116,12 +149,23 @@ export class Streets {
 function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
   return wall(plan(b, floor), x - b.x * T, y - b.y * T, floor > 0);
 }
-type Action = "talk" | "up" | "down" | "enter" | "leave";
-type Prompt = { label: string; action: Action; lot: Shop } | { label: string; action: "hall" | "board" };
+type Action = "talk" | "up" | "down" | "enter" | "leave" | "read";
+type Landmark = Point & { label: string; action: "hall" | "board" | "signpost" | "well" | "road" };
+export type Prompt = { label: string; action: Action; lot: Shop } | Landmark;
 const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
-const stepsOfHall = feet(REDWOOD.x, REDWOOD.y - 10);
-const hall: Prompt = { label: "Visit Guild hall", action: "hall" };
-const read: Prompt = { label: "Read the board", action: "board" };
+export const stepsOfHall = feet(REDWOOD.x, REDWOOD.y - 10);
+const hall: Landmark = { ...stepsOfHall, label: "Visit Guild hall", action: "hall" };
+const hangingX = (lot: Shop) => lot.x * T + signOffset(lot);
+const shopSign = (lot: Shop): Prompt => ({ action: "read", lot, label: "Read the sign at " + PLACES[lot.use].name });
+const entrance = (lot: Shop): Prompt => ({ action: "enter", lot, label: "Enter " + PLACES[lot.use].name });
+/** Position of the use prompt over the actual street object, in country pixels. */
+export function above(prompt: Prompt): Point {
+  if ("lot" in prompt) {
+    const d = threshold(prompt.lot);
+    return { x: prompt.action === "read" ? hangingX(prompt.lot) : d.x, y: d.y - 44 };
+  }
+  return { x: prompt.x, y: prompt.y - (prompt.action === "hall" ? 77 : 34) };
+}
 const quiet: Footing = { step() {}, pullUp() {}, bump() {}, aside() {} };
 
 export class Walk {
@@ -201,14 +245,18 @@ export class Walk {
     if (this.conversation) return null;
     if (!this.room) {
       if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
-      if (distance(x - notice.x, y - notice.y) < 26) return read;
+      const sign = this.streets.signs.find((s) => Math.abs(x - s.x) < 24 && Math.abs(y - s.y) < 24);
+      if (sign) return sign;
+      const front = this.streets.shops.find(
+        (s) => Math.abs(x - hangingX(s)) < 21 && Math.abs(y - (s.y + s.h) * T) < 27,
+      );
+      if (front) return shopSign(front);
     }
     const lot = this.room ?? this.nearby;
     if (!lot) return null;
     const d = threshold(lot),
       s = stairs(lot);
-    const at = PLACES[lot.use];
-    if (!this.room) return { action: "enter", label: `Enter ${at.name}`, lot };
+    if (!this.room) return entrance(lot);
     if (distance(s.x - x, s.y - y) < 44) {
       if (this.floor === lot.floors - 1 || (this.floor && y > s.y + 11))
         return { action: "down", label: "Downstairs", lot };
@@ -217,7 +265,7 @@ export class Walk {
     if (!this.floor && distance(d.x - x, d.y - y) < 19) return { action: "leave", label: "Back outside", lot };
     return {
       action: "talk",
-      label: `Talk to ${this.floor === 2 ? (lot.use === "inn" ? "Bea" : lot.use === "clock" ? "Sol" : "Una") : this.floor ? at.guest : at.host}`,
+      label: "Talk to " + hostName(lot.use, this.floor),
       lot,
     };
   }
@@ -247,42 +295,51 @@ export class Walk {
   toHall(): void {
     this.act(hall);
   }
-  follow(): void {
-    const place = this.conversation?.place;
+  follow(place = this.conversation?.place): void {
     const lot = this.streets.shops.find((s) => s.use === place);
-    if (lot) this.act({ action: "enter", lot, label: "" });
+    if (lot) this.act(entrance(lot));
   }
-  /** A tap on a shop, a person or the stairs walks the rest of the way first. */
-  tap(x: number, y: number): void {
-    if (this.conversation) {
-      this.conversation = null;
-      return;
-    }
+  /** Hover, keyboard and touch describe the same action. Getting there is part of the action. */
+  hit(x: number, y: number): Prompt | null {
+    if (this.conversation) return null;
     const b = this.room;
     if (b) {
       const h = hostAt(b, this.floor),
         s = stairs(b);
       if (distance(x - h.x, y + 8 - h.y) < 25 || (!this.floor && Math.abs(x - h.x) < 37 && Math.abs(y - h.y) < 26))
-        return this.act({ action: "talk", lot: b, label: "" });
-      if (Math.abs(x - s.x) < 18 && Math.abs(y - s.y) < 33)
-        return this.act({
-          action: this.floor && (this.floor === b.floors - 1 || y > s.y) ? "down" : "up",
-          lot: b,
-          label: "",
-        });
-      if (y >= (b.y + b.h) * T - 10 && !this.floor) return this.act({ action: "leave", lot: b, label: "" });
+        return { action: "talk", lot: b, label: "Talk to " + hostName(b.use, this.floor) };
+      if (Math.abs(x - s.x) < 18 && Math.abs(y - s.y) < 33) {
+        const down = this.floor && (this.floor === b.floors - 1 || y > s.y);
+        return { action: down ? "down" : "up", lot: b, label: down ? "Downstairs" : "Upstairs" };
+      }
+      if (y >= (b.y + b.h) * T - 10 && !this.floor) return { action: "leave", lot: b, label: "Back outside" };
     } else {
-      if (Math.abs(x - notice.x) < 15 && Math.abs(y - notice.y + 10) < 16) return this.act(read);
-      if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return this.act(hall);
+      const sign = this.streets.signs.find((p) => Math.abs(x - p.x) < 16 && Math.abs(y - p.y + 13) < 17);
+      if (sign) return sign;
+      if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return hall;
+      // The hanging boards project past the masonry. All ages keep them by the left window.
+      const front = this.streets.shops.find(
+        (l) => Math.abs(x - hangingX(l)) < 14 && Math.abs(y - (l.y + l.h) * T + 27) < 13,
+      );
+      if (front) return shopSign(front);
       const lot = this.streets.shops.find((l) => inside(l, x / T, y / T));
-      if (lot) return this.act({ action: "enter", lot, label: "" });
+      if (lot) return entrance(lot);
     }
-    this.go({ x, y });
+    return null;
+  }
+  tap(x: number, y: number): void {
+    if (this.conversation) {
+      this.conversation = null;
+      return;
+    }
+    const action = this.hit(x, y);
+    if (action) this.act(action);
+    else this.go({ x, y });
   }
   act(intent = this.prompt): void {
     if (!intent) return;
     if (!("lot" in intent)) {
-      this.go(intent.action === "hall" ? stepsOfHall : { x: notice.x, y: notice.y + 12 });
+      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" ? 0 : 13) });
       this.#intent = intent;
       return;
     }
@@ -291,11 +348,13 @@ export class Walk {
       h = hostAt(lot, this.floor),
       s = stairs(lot);
     const target =
-      action === "talk"
-        ? { x: h.x, y: h.y + 33 }
-        : action === "up" || action === "down"
-          ? s
-          : { x: d.x, y: d.y + (action === "leave" ? 30 : -30) };
+      action === "read"
+        ? { x: hangingX(lot), y: d.y + 12 }
+        : action === "talk"
+          ? { x: h.x, y: h.y + 33 }
+          : action === "up" || action === "down"
+            ? s
+            : { x: d.x, y: d.y + (action === "leave" ? 30 : -30) };
     this.go(target);
     this.#intent = intent;
   }
@@ -333,15 +392,44 @@ export class Walk {
     this.landing = Math.min(1, this.landing + dt * 4);
     if (!this.room) {
       if (!b.going && this.#intent) {
-        const { action } = this.#intent;
+        const intent = this.#intent;
         this.#intent = null;
-        if (action === "board" && distance(b.x - notice.x, b.y - notice.y) < 27) {
+        if ("lot" in intent) {
+          if (intent.action === "read" && distance(b.x - hangingX(intent.lot), b.y - threshold(intent.lot).y) < 33) {
+            b.way = 3;
+            this.conversation = tradeSign(intent.lot.use);
+          }
+        } else if (distance(b.x - intent.x, b.y - intent.y) < 29) {
           b.way = 3;
-          this.conversation = cityBoard(this.streets.order);
-        } else if (action === "hall" && distance(b.x - stepsOfHall.x, b.y - stepsOfHall.y) < 25) {
-          b.way = 3;
-          if (this.streets.hall) this.streets.hall();
-          else this.conversation = cityBoard(this.streets.order, true);
+          switch (intent.action) {
+            case "hall":
+              if (this.streets.hall) this.streets.hall();
+              else this.conversation = cityBoard(this.streets.order, true);
+              break;
+            case "board":
+              this.conversation = cityBoard(this.streets.order);
+              break;
+            case "well":
+              this.conversation = wellEcho(this.visit);
+              break;
+            case "signpost":
+              this.conversation = directions(this.streets.order);
+              break;
+            case "road": {
+              const east = b.x < REDWOOD.x * T,
+                north = b.y > REDWOOD.y * T;
+              this.conversation = {
+                who: "Guild City",
+                text:
+                  "The road to Guild City runs " +
+                  (north ? "north" : "south") +
+                  (east ? "east" : "west") +
+                  ". Look for the redwood.",
+                hall: true,
+              };
+              break;
+            }
+          }
         }
       }
       return;

@@ -588,6 +588,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
     visible: canvas,
   },
+  "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
     page: "works",
     stage: "orders",
@@ -655,7 +656,7 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-const cityVisit = name === "city" || name === "city-inn" || name === "city-map";
+const cityVisit = name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
@@ -1944,6 +1945,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
+          ...(name === "city-sign" && i === 0
+            ? [
+                ["tapAt", "worksScreenAt(1962.25,1816.125)"],
+                until('document.querySelector(".city-talk")?.offsetWidth', "Sign did not open"),
+              ]
+            : []),
           ...(name === "city-inn" && i === 0
             ? [
                 tapElement('document.querySelector(".city-action")'),

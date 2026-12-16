@@ -177,7 +177,9 @@ test("the gate shows the shared order and the walk to the hall ends on its own s
   const walk = new Walk(net);
   walk.tap(walk.body.x - 44, walk.body.y + 9);
   play(walk);
-  expect(walk.conversation?.text).toContain("17");
+  expect(walk.conversation?.routes).toContain("inn");
+  const board = walk.conversation?.replies?.[1]?.[1]();
+  expect(board?.text).toContain("17");
   expect(walk.conversation?.hall).toBe(true);
   walk.toHall();
   expect(visits).toBe(0);
@@ -185,4 +187,30 @@ test("the gate shows the shared order and the walk to the hall ends on its own s
   expect(visits).toBe(1);
   expect(walk.body.tile.x).toBe(2016);
   expect(walk.body.tile.y).toBe(1814);
+});
+
+test("the hanging sign can be read from the pavement, then its invitation takes you indoors", () => {
+  const w = new Walk(street());
+  const x = inn.x * 16 + 43,
+    y = threshold(inn).y - 26;
+  expect(w.hit(x, y)?.action).toBe("read");
+  w.tap(x, y);
+  expect(w.conversation).toBeNull();
+  play(w);
+  expect(w.room).toBeNull();
+  expect(w.conversation?.place).toBe("inn");
+  w.follow();
+  play(w);
+  expect(w.room).toBe(inn);
+});
+
+test("the well answers the notes learned in the clock shop", () => {
+  const w = new Walk(street());
+  w.tap(w.body.x + 43, w.body.y - 36);
+  play(w);
+  const echo = w.conversation?.replies?.[0]?.[1];
+  expect(echo?.().place).toBe("clock");
+  const first = echo?.().text;
+  w.visit.tune = true;
+  expect(echo?.().text).not.toBe(first);
 });

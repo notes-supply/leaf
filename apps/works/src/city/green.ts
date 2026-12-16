@@ -1,7 +1,9 @@
 /** The old trees either side of the fork, in pixels from the lobby landing. */
-import { REDWOOD, WEST_GATE } from "@sequoia-leaf/world/city";
+import { REDWOOD, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
 const greenX = (REDWOOD.x - WEST_GATE.x) * 16;
 const greenY = (REDWOOD.y - WEST_GATE.y) * 16;
+/** Keep a hanging sign clear of the inn's lime tree and the tailor's side door. */
+export const signOffset = (lot: Shop) => (lot.use === "inn" ? 43 : lot.use === "tailor" || lot.use === "loft" ? 19 : 1);
 export const board = [-44, 14] as const;
 export const trees = [
   [-98, -65, 51],

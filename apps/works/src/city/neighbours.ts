@@ -25,6 +25,8 @@ export interface Line {
   readonly text: string;
   readonly place?: Store;
   readonly hall?: boolean;
+  readonly object?: boolean;
+  readonly routes?: readonly Store[];
   readonly replies?: readonly [string, () => Line][];
 }
 
@@ -39,9 +41,12 @@ const gossip: Record<Store, string> = {
   loft: "That grey hen could find this loft in a snowstorm. Took her three days to find her own nest.",
 };
 
-export function meet(visit: Visit, store: Store, floor: number, stage: number): Line {
+export function hostName(store: Store, floor: number): string {
   const { host, guest } = PLACES[store];
-  const who = floor === 2 ? (store === "inn" ? "Bea" : store === "clock" ? "Sol" : "Una") : floor === 1 ? guest : host;
+  return floor === 2 ? (store === "inn" ? "Bea" : store === "clock" ? "Sol" : "Una") : floor === 1 ? guest : host;
+}
+export function meet(visit: Visit, store: Store, floor: number, stage: number): Line {
+  const who = hostName(store, floor);
   const again = visit.met.has(who);
   visit.met.add(who);
   const say = (text: string, replies?: Line["replies"]): Line => ({ who, text, ...(replies ? { replies } : {}) });
@@ -176,6 +181,7 @@ const callers: Record<Neighbour, [string, Store, string]> = {
   painter: ["Sign painter", "loft", "I painted a pigeon on the roof of the Roost. Come sundown it had company."],
   potter: ["Potter", "clock", "Every time Bram tests the bell, all my cups sing back."],
 };
+export const passer = (who: Neighbour) => callers[who][0];
 export function passing(who: Neighbour, visit: Visit): Line {
   const [name, place, text] = callers[who];
   return {
@@ -194,6 +200,58 @@ export interface CityOrder {
   filled: number;
   goods?: string;
   left?: number;
+}
+const notices: Record<Store, string> = {
+  inn: "Rooms by the night. Ask Nell at the desk. Please take muddy boots off before climbing the stairs.",
+  kitchen: "Pip serves supper until the pot is empty. The long table’s upstairs.",
+  tailor: "Hats fitted while you wait. Try on a hood, a straw hat or a cap at Ida’s counter.",
+  books: "Find secondhand books downstairs and maps upstairs. Please leave the dried flowers where you find them.",
+  garden: "Take cuttings from the seed loft upstairs. If the windows have misted over, ask Rue about the pears.",
+  clock: "Bells tuned and clocks mended. Ask Bram about the missing note. Mind the ropes upstairs.",
+  bakery: "Bread hot from the oven. Fern keeps a heel for the night shift at Five Seats.",
+  loft: "Ask Dove to see the homing pigeons. Close the loft door behind you.",
+};
+export function tradeSign(place: Store): Line {
+  return { who: PLACES[place].name, text: notices[place], place };
+}
+export function directions(board?: CityOrder): Line {
+  return {
+    who: "West Gate",
+    text: "The inn is just ahead. Take the east road to the redwood and Guild hall.",
+    hall: true,
+    routes: ["tailor", "inn", "kitchen"],
+    replies: [
+      [
+        "Farther out",
+        () => ({
+          who: "Beyond West Gate",
+          text: "Take the hill road for the bookshop and the Glasshouse. Look for the clock east of the green.",
+          routes: ["books", "garden", "bakery", "clock", "loft"],
+        }),
+      ],
+      ["City orders", () => cityBoard(board)],
+    ],
+  };
+}
+export function wellEcho(visit: Visit): Line {
+  const who = "The old well";
+  return {
+    who,
+    object: true,
+    text: "A bell sounds far below the water.",
+    replies: [
+      [
+        "Sing into the well",
+        () => ({
+          who,
+          text: visit.tune
+            ? "Low, high, low, home. The water gives all four notes back."
+            : "Three notes come back. There’s a long silence where the fourth should be.",
+          place: "clock",
+        }),
+      ],
+    ],
+  };
 }
 /** Slates at West Gate and on the green read from the same public board as a loading dock. */
 export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
