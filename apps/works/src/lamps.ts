@@ -122,12 +122,14 @@ export function eachLamp(
   if (!w.inside) emitIn({ x: depotX, y: depotFoot - 6, r: 34, power: 0.9, reach: false });
   const deck = deckAt(w.site);
   if (w.inside) {
-    const W = (land.w - 2) * TILE;
-    const bays = Math.round(W / 80);
-    for (let i = 0; i < bays; i++)
-      emitIn({ x: TILE + Math.floor(((i + 0.5) * W) / bays), y: TILE - 20, r: 66, power: 0.88, reach: false });
-    for (const x of [6, W + 26])
-      for (let y = TILE; y <= (land.h - 1) * TILE; y += 96) emitIn({ x, y, r: 36, power: 0.62, reach: false });
+    const width = land.w * TILE;
+    emitIn({ x: width / 2, y: -51, r: 110, power: 0.88, reach: false });
+    for (const offset of [-256, -128, 128, 256]) {
+      const x = width / 2 + offset;
+      if (x > 0 && x < width) emitIn({ x, y: -26, r: 58, power: 0.93, reach: false });
+    }
+    for (const x of [-7, width + 7])
+      for (let y = -56; y < land.h * TILE; y += 80) emitIn({ x, y, r: 30, power: 0.72, reach: false });
   } else if (deck) {
     // The lamps hanging off the girders cast light without extending power.
     const W = deck.width * TILE;

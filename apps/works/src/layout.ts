@@ -11,6 +11,7 @@ import {
   farShutFromBits,
   FIXED,
   gradeOf,
+  HATCH,
   holderOf,
   type Land,
   layOver,
@@ -356,7 +357,7 @@ export function waterIndex(land: Land): { readonly tiles: Int32Array; readonly r
 
 /** Where a tile hands to, if that is the depot (-1) or a cart stop (its tile); or -2. */
 const depotTaker = (y: Yard, to: number): number =>
-  FIXED[y.kind[to] ?? NONE] === 1 ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
+  FIXED[y.kind[to] ?? NONE] === 1 && y.kind[to] !== HATCH ? -1 : pageOf(y.kind[to] ?? NONE)?.cart ? to : -2;
 
 /** Finds the depot (-1) or cart stop tile that tile `i` hands into, or -2. */
 function feederOf(y: Yard, i: number, k: number): number {
@@ -392,6 +393,10 @@ function indexTiles(y: Yard) {
     for (let tx = 0; tx < land.w; tx++) {
       const i = base + tx;
       const k = y.kind[i] ?? NONE;
+      if (k === HATCH) {
+        stands.push(i);
+        continue;
+      }
       if (k === NONE || FIXED[k] === 1) continue;
       built++;
       if (STUDIES[k] === 1) hasStudy = true;

@@ -21,11 +21,11 @@ import {
   DEPOT,
   encode,
   farDir,
+  FIXED,
   goal,
   GOALS,
   gradeSays,
   holderOf,
-  HOUSE,
   item,
   kind,
   LAND,
@@ -355,9 +355,9 @@ describe("what is worked out from the yard and kept", () => {
 });
 
 describe("the kinds this page draws", () => {
-  test("are every kind in the tables but the depot and an outpost's house, each once; a sorter is in the dock once unlocked, picked up with Q, and drawn with a belt's arms", async () => {
-    // Neither is built: each is set down with its yard.
-    expect(DRAWN.toSorted((a, b) => a - b)).toEqual(ALL_KINDS.filter((k) => k !== DEPOT && k !== HOUSE));
+  test("are every buildable kind in the tables, each once; a sorter is in the dock once unlocked, picked up with Q, and drawn with a belt's arms", async () => {
+    // Fixed pieces are set down with a yard or floor.
+    expect(DRAWN.toSorted((a, b) => a - b)).toEqual(ALL_KINDS.filter((k) => FIXED[k] !== 1));
     const y = yardAt(4);
     build(y, SORTER, ...xy(-6, -5), 0, Infinity);
     build(y, BELT, ...xy(-5, -5), 0, Infinity);

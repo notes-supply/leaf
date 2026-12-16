@@ -127,13 +127,26 @@ export function sill(mid: number) {
     pet(t: number) {
       stroked = t;
     },
-    draw(g: Ctx, t: number, still: boolean) {
+    draw(
+      g:
+        | Ctx
+        | {
+            pic: (c: HTMLCanvasElement, x: number, y: number) => void;
+            rect: (x: number, y: number, w: number, h: number, colour: string) => void;
+          },
+      t: number,
+      still: boolean,
+    ) {
+      const put = (pic: HTMLCanvasElement, x: number, y: number) =>
+        "pic" in g ? g.pic(pic, x, y) : g.drawImage(pic, x, y);
       if (!still)
         for (const m of flakes) {
           const y = (t * m.pace * 9 + m.height) % 104;
           const u = Math.round(mid + m.x + y * 0.32 + Math.sin(t * m.pace) * 3);
           const v = Math.round(y - 10);
-          R(g, u, v, 1, 1, Math.sin(t * 2 + m.height) > 0.4 ? "#ffe69ec9" : "#efd39443");
+          const shade = Math.sin(t * 2 + m.height) > 0.4 ? "#ffe69ec9" : "#efd39443";
+          if ("pic" in g) g.rect(u, v, 1, 1, shade);
+          else R(g, u, v, 1, 1, shade);
         }
       const love = t - stroked;
       if (!still && love >= 1.4) walk += Math.min(0.1, t - previous);
@@ -155,9 +168,10 @@ export function sill(mid: number) {
         pose = blink;
       }
       const lift = still || love > 0.36 ? 0 : Math.round(Math.sin((love * Math.PI) / 0.36) * 4);
-      ell(g, x, -10, 6, 1, "#482631a0");
-      g.drawImage(pose, x - (pose.width >> 1), -9 - pose.height - lift);
-      if (love < 1.35) g.drawImage(emotePicture("heart"), x - 6, -33 - (still ? 0 : Math.round(love * 7)));
+      if ("pic" in g) g.rect(x - 5, -10, 11, 1, "#482631a0");
+      else ell(g, x, -10, 6, 1, "#482631a0");
+      put(pose, x - (pose.width >> 1), -9 - pose.height - lift);
+      if (love < 1.35) put(emotePicture("heart"), x - 6, -33 - (still ? 0 : Math.round(love * 7)));
     },
   };
 }

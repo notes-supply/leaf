@@ -24,6 +24,7 @@ import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 import { type Listen, type Scope, scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
+import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { cardScale, holdView, pan, releaseRide, track, zoom } from "./camera.ts";
 import { tickPick } from "./country/pick.ts";
@@ -252,11 +253,12 @@ function hoverOn(t: { x: number; y: number }): void {
  */
 function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   // On the country's map a press picks a site or a town (`country/wired.ts`), and nothing of the yard.
-  if (countryPress(pageX, pageY)) return;
+  if (!S.world.inside && countryPress(pageX, pageY)) return;
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
   S.brought = null;
   const p = toYard(pageX, pageY);
+  if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
   const who = callerAt(p.x, p.y);
   if (who && !S.visiting) return inputHooks.caller(who.order);
   if (pressedSign(p)) return;

@@ -13,20 +13,15 @@ import {
   isFactory,
   KIND_INFO,
   NONE,
-  outerTile,
   piecesOf,
   PRINT_NAMES,
   savedFactory,
-  type Yard,
   yardAt,
 } from "@sequoia-leaf/factory";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
-import { TILE } from "../art/belts.ts";
-import { look, resize, setZoom, zoomSteps } from "../camera.ts";
-import { buildOn } from "../outposts/building.ts";
 import { yardSfx } from "../sound.ts";
 import { builds, S, toolHooks } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -36,46 +31,13 @@ import { feed } from "./notes.ts";
 import { $, button, when, yardIcon } from "./parts.ts";
 import { thumb } from "./thumb.ts";
 
-const returnTo: { view?: { site: number | null; steps: number; x: number; y: number } } = {};
-
-function trace(y: Yard, t: number): void {
-  const x = t % y.land.w,
-    z = Math.floor(t / y.land.w);
-  S.trace = { x, y: z, until: S.t + 3 };
-  look(x * TILE + 8, z * TILE + 8, true);
-}
-
 export async function enterMill(id: number, port: number): Promise<void> {
-  if (S.world.inside) return;
-  const f = yardAt(S.home, -id)?.inside;
-  if (!f || f.yard !== S.world) return;
-  returnTo.view = { site: S.site, steps: zoomSteps(), x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 };
-  await buildOn(-id);
-  if (S.site !== -id) return;
-  yardSfx.turn();
-  const p = f.ports[port];
-  if (p) trace(f.floor, p.wall);
+  const { stepIn } = await import("../outposts/through.ts");
+  await stepIn(id, port);
 }
-
 export async function leaveMill(port?: number): Promise<void> {
-  const f = S.world.inside;
-  if (!f) return;
-  const { site } = f.yard;
-  const past = returnTo.view;
-  await buildOn(site);
-  if (S.site !== site) return;
-  delete returnTo.view;
-  yardSfx.turn();
-  if (past?.site === site) {
-    setZoom(past.steps);
-    resize();
-  }
-  if (port !== undefined && port >= 0) trace(f.yard, outerTile(f, port));
-  else if (past?.site === site) {
-    look(past.x, past.y, true);
-    S.cam.x = past.x - S.view.w / 2;
-    S.cam.y = past.y - S.view.h / 2;
-  } else trace(f.yard, f.tile);
+  const { stepOut } = await import("../outposts/through.ts");
+  await stepOut(port);
 }
 
 export function millName(): string | null {

@@ -163,7 +163,11 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
   const deck = deckAt(S.site);
   const base =
     S.world.inside && ground
-      ? Math.max(Math.round(1.7 * dpr), Math.floor(Math.min(cw / ground.w, clear / ground.h)))
+      ? Math.max(
+          1,
+          Math.round(dpr),
+          Math.floor(Math.min((cw - (inset.left + inset.right) * dpr) / ground.w, clear / ground.h)),
+        )
       : deck && ground
         ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
         : natural(cw, ch);
@@ -539,6 +543,21 @@ export function ease(dt: number): void {
   S.cam.y += (goal.y - S.cam.y) * k;
   if (Math.abs(goal.x - S.cam.x) + Math.abs(goal.y - S.cam.y) < 0.6) goal = null;
   bound();
+}
+
+/** A trip through a wall may resize the canvas, or last through a phone turn. */
+export function rememberView(): () => void {
+  const before = steps;
+  const x = S.cam.x + S.view.w / 2,
+    y = S.cam.y + S.view.h / 2;
+  return () => {
+    setZoom(before);
+    resize();
+    look(x, y, true);
+    S.cam.x = x - S.view.w / 2;
+    S.cam.y = y - S.view.h / 2;
+    bound();
+  };
 }
 
 /** How the zoom stands, for keeping between visits. */

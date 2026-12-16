@@ -48,7 +48,7 @@ export function bindYardView(
     measure();
     if (S.world.inside) {
       const { w, h } = S.world.land;
-      look((w * TILE) / 2, (h * TILE) / 2 - 8, true);
+      look((w * TILE) / 2, (h * TILE) / 2 - 32, true);
     } else if (arrive(me, art.ground)) {
       life.hold(leave);
       track(0);

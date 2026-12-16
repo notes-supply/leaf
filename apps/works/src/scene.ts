@@ -59,7 +59,7 @@ import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
-import { BEYOND_WALL, millFloor, SCANTLING } from "./art/mill.ts";
+import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
 import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
@@ -821,7 +821,7 @@ function floorLayer(
   // the country's first draw, then lay the finished floor over the country as usual.
   lap("floor");
   if (f.w.inside) {
-    g.pic(millFloor(f.w.land, f.w.open.tier), -SCANTLING - cx, -SCANTLING - cy);
+    paintMill(g, f.w, cx, cy, S.t);
     return;
   }
   if (!deck) f.floor.prepare?.(view, hands);
