@@ -109,6 +109,7 @@ export function buildFactory(
   id: number,
   coins: number,
   version?: number,
+  price?: number,
 ): Spent {
   const source = version === 0 ? yardAt(y.home ?? y, -id)?.inside : null;
   const plan = source && source.yard === y ? anotherFactory(source) : savedFactory(y, id);
@@ -119,6 +120,7 @@ export function buildFactory(
   const changes = yardPlan(trial.floor, plan.print);
   const why = changes.why.find((v) => v !== null);
   if (why) return { ok: false, why };
+  if (price !== undefined && price !== shellPrice(y, kind) + changes.price) return { ok: false, why: priceMoved };
   if (coins < changes.price) return { ok: false, why: "Not enough Coins for the machines inside" };
   const shell = build(y, kind, x, z, dir, coins - changes.price, { interior: plan });
   if (!shell.ok) return shell;

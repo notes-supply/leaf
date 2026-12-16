@@ -9,12 +9,18 @@ import {
   BOX,
   boxOf,
   type Dir,
+  type FactoryPlan,
+  factoryPrice,
   hasClock,
+  isFactory,
   type Kind,
   LEAPFROG,
   type Leg,
   type Piece,
+  priceOf,
+  shellPrice,
   TUNNEL,
+  type Yard,
 } from "@sequoia-leaf/factory";
 
 import type { Tile } from "./hand.ts";
@@ -39,6 +45,19 @@ export function raisedOn(tool: Kind, i: number): number | undefined {
 /** For a kind in hand that is flipped (a sorter), the side it sends to. */
 export const sideInHand = (tool: Kind): { right?: boolean } => (flips(tool) ? { right: S.right } : {});
 
+/** Decode and price the held layout once per edit, not once per frame.
+ * The dock, the aim and the command all name the same price. */
+const offered = new WeakMap<Yard, { rev: number; plan: FactoryPlan | null; kind: Kind; price: number }>();
+export function factoryInHand(kind: Kind): number {
+  const y = S.world;
+  const plan = S.factoryPlan?.kind === kind ? S.factoryPlan : null;
+  const prior = offered.get(y);
+  if (prior?.kind === kind && prior.rev === y.rev && prior.plan === plan) return prior.price;
+  const price = plan ? factoryPrice(y, plan) : shellPrice(y, kind);
+  offered.set(y, { rev: y.rev, kind, plan, price });
+  return price;
+}
+
 /** Building the kind in hand on a tile, facing the way the hand faces, at the grade it would stand at there. */
 export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   do: "build",
@@ -53,6 +72,7 @@ export const buildAct = (kind: Kind, x: number, y: number): Act => ({
   ...(S.clock && hasClock(kind) ? { clock: S.clock } : {}),
   // A Factory does the design chosen for it.
   ...(kind === BOX && S.design !== null ? { design: S.design } : {}),
+  ...(isFactory(kind) ? { price: factoryInHand(kind) } : {}),
   ...(S.factoryPlan?.kind === kind ? { design: S.factoryPlan.id, version: S.factoryPlan.version } : {}),
 });
 
@@ -67,7 +87,14 @@ export function groupAct(g: Pick<Group, "as" | "tiles" | "turns">, pieces: reado
   const box = boxOf(pieces);
   return typeof g.as === "number"
     ? { do: "placeBlueprint", slot: g.as, turns: g.turns, x: box.x, y: box.y }
-    : { do: g.as, tiles: g.tiles, turns: g.turns, x: box.x, y: box.y };
+    : {
+        do: g.as,
+        tiles: g.tiles,
+        turns: g.turns,
+        x: box.x,
+        y: box.y,
+        ...(g.as === "copy" && pieces.some((p) => isFactory(p.kind)) ? { price: priceOf(S.world, pieces) } : {}),
+      };
 }
 
 /**

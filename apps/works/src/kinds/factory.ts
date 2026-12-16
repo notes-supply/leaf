@@ -27,7 +27,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { num, powerText } from "@sequoia-leaf/kit/say.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { mill, mouth } from "../art/factory.ts";
+import { mill as millArt, mouth } from "../art/factory.ts";
 import { laneLabel, roller } from "../art/fittings.ts";
 import { CLAY, IRON, STEEL, TEAL } from "../art/pal.ts";
 import { waysOutOf } from "../big.ts";
@@ -237,7 +237,7 @@ function mouthName(m: MillPrint, pick: number) {
 }
 
 function millBadge(side: number) {
-  const pic = mill(side, "wait", 0).c;
+  const pic = millArt(side, "wait", 0).c;
   const { c, g } = makeCanvas(18, 19);
   g.imageSmoothingEnabled = false;
   g.drawImage(pic, 0, 4, pic.width, pic.height - 4, 0, 0, 18, 19);
@@ -265,7 +265,7 @@ function shell(side: number, dock: number): KindPage {
     draw(art, y, at) {
       const f = at.real ? y.factories.get(at.i) : undefined;
       const state = !at.powered ? "off" : at.working || f?.ports.some((p) => p.count) ? "work" : "wait";
-      const s = mill(side, state, Math.floor(at.t * 5));
+      const s = millArt(side, state, Math.floor(at.t * 5));
       at.stand(s, at.cx, at.foot, at.z, at.a);
       if (f) {
         const ways = waysOutOf(at, y.kind[at.i] ?? NONE, at.d);

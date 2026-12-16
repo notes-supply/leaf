@@ -20,7 +20,6 @@ import {
   FACTORY2,
   FACTORY3,
   FACTORY_SIZES,
-  factoryPrice,
   factorySize,
   floorSize,
   GATHERING,
@@ -46,6 +45,7 @@ import { coinsText, shortCoins, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
+import { factoryInHand } from "../acts.ts";
 import { PAINTS } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bare } from "../art/meeting.ts";
@@ -171,13 +171,12 @@ function slotFor(art: Art, place: Kind, fresh: boolean): HTMLElement {
   const k = place === FACTORY1 && builds(S.tool) && isFactory(S.tool) ? S.tool : place;
   // At the grade chosen for it: its picture, its price, and its card.
   const grade = gradeInHand(k);
-  // A Factory costs what the design chosen for it costs: with none chosen, its slot names no price.
-  const cost =
-    S.factoryPlan?.kind === k
-      ? factoryPrice(S.world, S.factoryPlan)
-      : k === BOX
-        ? boxPrice(S.world, S.design ?? undefined)
-        : costOf(S.world, k, grade);
+  // A shell with a plan includes the machines inside.
+  const cost = isFactory(k)
+    ? factoryInHand(k)
+    : k === BOX
+      ? boxPrice(S.world, S.design ?? undefined)
+      : costOf(S.world, k, grade);
   const { stand, may } = stopsStand();
   // No more of a kind may stand: its slot is off, and says so when pressed.
   const limited = MOST[k] === "stops";
@@ -358,7 +357,7 @@ function kindLine(tool: Kind, name: string, f: boolean): string {
   const plan = S.factoryPlan?.kind === tool ? S.factoryPlan : null;
   const mill = floorSize(tool, plan?.walls);
   if (mill) {
-    const cost = plan ? factoryPrice(S.world, plan) : costOf(S.world, tool);
+    const cost = factoryInHand(tool);
     return name + " · " + mill.w + "×" + mill.h + " inside · " + price(cost) + (f ? ". " + fingerLine(false, "") : "");
   }
   const seam = seamLine(tool);
@@ -749,7 +748,7 @@ export function initDock(art: Art, life: Scope): void {
       `${openTools().join()}|${usable("select")}|${usable("paint")}|${S.tool}|${S.tool === LEAPFROG ? S.dir : 0}|${S.design}|${S.factoryPlan?.id}|${S.nudge?.tool}|${openTools()
         .map(
           (k) =>
-            `${gradeInHand(k)}:${costOf(S.world, k === FACTORY1 && builds(S.tool) && isFactory(S.tool) ? S.tool : k, gradeInHand(k))}`,
+            `${gradeInHand(k)}:${k === FACTORY1 ? factoryInHand(builds(S.tool) && isFactory(S.tool) ? S.tool : k) : costOf(S.world, k, gradeInHand(k))}`,
         )
         .join()}|${openTools().some((k) => MOST[k] === "stops") ? `${stopsStand().stand}/${stopsStand().may}` : ""}`,
     () => {

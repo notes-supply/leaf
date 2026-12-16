@@ -8,10 +8,13 @@
 import { expect, test } from "bun:test";
 
 import {
+  anotherFactory,
   BELT,
   BOX,
   build,
   CARTDOCK,
+  copyBudget,
+  copyOf,
   create,
   FACTORY1,
   FACTORY2,
@@ -32,10 +35,13 @@ import {
   UNPACKER,
   within,
 } from "@sequoia-leaf/factory";
+import { designYard, gearMill } from "@sequoia-leaf/factory/test/designed.ts";
 import { pressedTwice } from "@sequoia-leaf/kit/dom.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { aPage, press } from "@sequoia-leaf/kit/standin.ts";
 
 import { net, opened, useFakeLeaf } from "../../test/fake-leaf.ts";
+import { buildAct, groupAct } from "../acts.ts";
 import { askSaveYard, saveKey } from "../plans.ts";
 import { dockOrder, DRAWN, handSession, S } from "../state.ts";
 import { setTool } from "../tools.ts";
@@ -149,19 +155,45 @@ test("a tool unlocked later goes after the others: none moves but to let the fou
   }
 });
 
+function openFactories(): void {
+  const kinds = Uint8Array.from(S.world.open.kinds);
+  kinds[BOX] = 1;
+  S.world.open = { ...S.world.open, kinds };
+}
+
 test("Factories have one dock slot and only unlocked floor sizes in hand", async () => {
   await opened();
   for (const tier of [7, 8, 9]) {
     S.world = create({ seed: 5, tier });
-    const kinds = Uint8Array.from(S.world.open.kinds);
-    kinds[BOX] = 1;
-    S.world.open = { ...S.world.open, kinds };
+    openFactories();
     expect(openTools().filter(isFactory)).toEqual([FACTORY1]);
     expect(openTools()).not.toContain(BOX);
     setTool(FACTORY1);
     expect(handPrint().factory?.sizes).toEqual([FACTORY1, FACTORY2, FACTORY3].slice(0, tier - 6));
     setTool(null);
   }
+});
+
+test("dock, Another and group copy offer the same prices as the Factory calculator", async () => {
+  await page();
+  performance.now = () => 4000; // Past the life of a previous notice on the page.
+  S.world = designYard();
+  openFactories();
+  const mill = gearMill(S.world);
+  setTool(FACTORY1);
+  expect(line()).toContain(coinsText(60_000));
+  expect(buildAct(FACTORY1, 30, 9)).toMatchObject({ price: 60_000 });
+  S.factoryPlan = anotherFactory(mill);
+  const price = copyBudget(mill).extra(2);
+  if (!price) throw new Error("no room for a copy");
+  expect(price).toBeGreaterThan(60_000);
+  expect(line()).toContain(coinsText(price));
+  expect(buildAct(FACTORY1, 30, 9)).toMatchObject({ price, version: 0 });
+  const tiles = [mill.tile];
+  const pieces = copyOf(S.world, tiles, 0, 30, 9);
+  if (!pieces) throw new Error("no group copy");
+  expect(groupAct({ as: "copy", tiles, turns: 0 }, pieces)).toMatchObject({ price });
+  setTool(null);
 });
 
 const pieceAt = (x: number, py: number): Piece => ({ kind: BELT, x, y: py, dir: 0, grade: 1, span: 0, tint: 0 });

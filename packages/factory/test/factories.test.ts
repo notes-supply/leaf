@@ -126,7 +126,16 @@ test("ten copies each keep their own cargo. A new edition reaches only the floor
     const x = 28 + n;
     const price = F.factoryPrice(y, plan);
     expect(price).toBe(firstPrice + (2 ** n - 1) * 2 * F.FACTORY_SIZES[0].price);
-    const built = ok(y, { do: "build", kind: "factory", design: plan.id, version: plan.version, x, y: 12, dir: n % 4 });
+    const built = ok(y, {
+      do: "build",
+      kind: "factory",
+      design: plan.id,
+      price,
+      version: plan.version,
+      x,
+      y: 12,
+      dir: n % 4,
+    });
     expect(built.coins?.at(-1)?.amount).toBe(-price);
     const other = inside(y, x, 12);
     expect(other.floor.item.includes(ore)).toBeFalse();
@@ -175,7 +184,7 @@ test("ten copies each keep their own cargo. A new edition reaches only the floor
 
 test("Reaching a floor by command charges the yard, and Undo after reloading finds that same floor", () => {
   const y = designYard();
-  ok(y, { do: "build", kind: "factory", x: 38, y: 15, dir: 0 });
+  ok(y, { do: "build", kind: "factory", price: F.shellPrice(y, F.FACTORY1), x: 38, y: 15, dir: 0 });
   const f = inside(y);
   const did = ok(y, { do: "build", kind: "bench", x: 5, y: 5, dir: 0, site: f.floor.site });
   expect(did.coins?.at(-1)?.amount).toBe(-F.price(F.BENCH, 1));
@@ -248,9 +257,10 @@ test("Another and a rotated selection take the local edits and pay for them, lea
   for (const cmd of [attempt, b]) {
     const price = F.factoryPrice(y, plan);
     const before = F.encode(y);
-    expect(ask(y, cmd, price - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...cmd, price }, price - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...cmd, price: price - 1 })).toHaveProperty("refused");
     expect(F.encode(y)).toBe(before);
-    expect(ok(y, cmd).coins?.at(-1)?.amount).toBe(-price);
+    expect(ok(y, { ...cmd, price }).coins?.at(-1)?.amount).toBe(-price);
     const copy = inside(y, cmd.x, cmd.y);
     expect(copy.floor.kind).toEqual(f.floor.kind);
     expect(copy.floor.item.every((n) => n === F.NONE)).toBeTrue();
@@ -323,7 +333,7 @@ test("Undo can lift an empty copy, then Redo after a reload restores its machine
   F.setClocks(a.floor, [F.at(a.floor, 3, 5)], { n: 1, d: 2 });
   const plan = saved(y);
   const price = F.factoryPrice(y, plan);
-  ok(y, { do: "build", kind: "factory", design: plan.id, version: 1, x: 32, y: 12, dir: 0 });
+  ok(y, { do: "build", kind: "factory", design: plan.id, price, version: 1, x: 32, y: 12, dir: 0 });
   const f = inside(y, 32, 12);
   expect(ok(y, { do: "undo", entry: y.history.at(-1)?.id }).coins?.at(-1)?.amount).toBe(price);
   expect(F.yardAt(y, f.floor.site)).toBeNull();
@@ -421,8 +431,16 @@ describe("Wall power", () => {
     expect(inside(read).ports).toEqual(old.ports);
     const cost = F.factoryPrice(read, layout);
     expect(
-      ok(read, { do: "build", kind: "factory", design: layout.id, version: 1, x: 32, y: 15, dir: 0 }).coins?.at(-1)
-        ?.amount,
+      ok(read, {
+        do: "build",
+        kind: "factory",
+        design: layout.id,
+        price: cost,
+        version: 1,
+        x: 32,
+        y: 15,
+        dir: 0,
+      }).coins?.at(-1)?.amount,
     ).toBe(-cost);
     const copy = inside(read, 32);
     expect(copy.walls).toBeFalse();
@@ -517,6 +535,20 @@ describe("Factory rates", () => {
 });
 
 describe("The shell bill", () => {
+  test("a free preview or a stale quote cannot buy a shell at a new price", () => {
+    const y = designYard();
+    const first = { do: "build", kind: "factory", x: 31, y: 9, dir: 0 };
+    const price = F.shellPrice(y, F.FACTORY1);
+    expect(ask(y, first)).toHaveProperty("refused");
+    expect(ask(y, { ...first, price: 0 })).toHaveProperty("refused");
+    ok(y, { ...first, price });
+    const old = F.encode(y);
+    expect(ask(y, { ...first, x: 32, price })).toHaveProperty("refused");
+    expect(ask(y, { do: "copy", tiles: [F.at(y, 31, 9)], turns: 0, x: 32, y: 9 })).toHaveProperty("refused");
+    expect(F.encode(y)).toBe(old);
+    expect(ok(y, { ...first, x: 32, price: price * 2 }).coins?.at(-1)?.amount).toBe(-2 * price);
+  });
+
   test("a grouped copy doubles for each shell of that size. The quote uses up spares only once and a short purse changes nothing", () => {
     const y = designYard(),
       f = gearMill(y);
@@ -531,7 +563,7 @@ describe("The shell bill", () => {
     expect(less.extra(2)).toBe(F.factoryPrice(y, saved(y)));
     expect(less.extra(less.most + 1)).toBeNull();
     expect(y.spare[F.BENCH]).toBe(1);
-    const actual = ok(y, { do: "copy", tiles: [f.tile], turns: 0, x: 32, y: 15 });
+    const actual = ok(y, { do: "copy", tiles: [f.tile], price: less.extra(2), turns: 0, x: 32, y: 15 });
     expect(actual.coins?.at(-1)?.amount).toBe(-Number(less.extra(2)));
     const offer = { do: "copy", tiles: [f.tile, F.at(y, 32, 15)], turns: 0, x: 25, y: 10 };
     const pieces = F.copyOf(y, offer.tiles, 0, 25, 10);
@@ -539,9 +571,10 @@ describe("The shell bill", () => {
     const quote = F.priceOf(y, pieces);
     expect(quote).toBe(120_000 + 240_000 + price - 180_000);
     const before = F.encode(y);
-    expect(ask(y, offer, quote - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...offer, price: quote }, quote - 1)).toHaveProperty("refused");
+    expect(ask(y, { ...offer, price: quote - 1 })).toHaveProperty("refused");
     expect(F.encode(y)).toBe(before);
-    expect(ok(y, offer).coins?.at(-1)?.amount).toBe(-quote);
+    expect(ok(y, { ...offer, price: quote }).coins?.at(-1)?.amount).toBe(-quote);
     expect(F.shellPrice(y, F.FACTORY1)).toBe(480_000);
     expect(F.shellPrice(y, F.FACTORY2)).toBe(150_000);
     expect(F.worthAt(y, f.tile)).toBe(30_000);
@@ -555,7 +588,7 @@ describe("The shell bill", () => {
         z = 1 + 4 * Math.floor(j / 8);
       const price = Math.min(500_000 * 2 ** j, F.SHELL_PRICE.limit);
       expect(F.shellPrice(y, F.FACTORY3)).toBe(price);
-      const build = { do: "build", kind: "factory3", x, y: z, dir: 0 };
+      const build = { do: "build", kind: "factory3", price, x, y: z, dir: 0 };
       if (j === 14) expect(ask(y, build, price - 1)).toHaveProperty("refused");
       expect(ok(y, build).coins?.at(-1)?.amount).toBe(-price);
       spent += price;
