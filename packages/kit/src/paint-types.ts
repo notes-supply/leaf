@@ -6,6 +6,8 @@ export interface Sheet {
   readonly w: number;
   readonly h: number;
   put(c: TexImageSource, x: number, y: number): void;
+  /** Copy just this rectangle from the same place in an image of opaque pixels and transparent black. */
+  patch(c: ImageData, x: number, y: number, w: number, h: number): void;
 }
 
 export interface Layer {

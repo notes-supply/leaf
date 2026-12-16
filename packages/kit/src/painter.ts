@@ -205,7 +205,12 @@ export class Painter {
   }
 
   sheet(w: number, h: number, emptied: () => void): Sheet {
-    const sheet: Sheet = { w, h, put: (c, x, y) => this.#sheets.get(sheet)?.put(c, x, y) };
+    const sheet: Sheet = {
+      w,
+      h,
+      put: (c, x, y) => this.#sheets.get(sheet)?.put(c, x, y),
+      patch: (c, x, y, width, height) => this.#sheets.get(sheet)?.patch(c, x, y, width, height),
+    };
     this.#sheets.set(sheet, this.#brush.sheet(w, h));
     this.#emptied.set(sheet, emptied);
     return sheet;
