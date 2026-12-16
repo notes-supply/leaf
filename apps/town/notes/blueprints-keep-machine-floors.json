@@ -1,0 +1,11 @@
+{
+  "id": "blueprints-keep-machine-floors",
+  "at": "2026-12-16T19:48Z",
+  "title": "Blueprints and yard plans now keep what is inside Modular Machines",
+  "lines": [
+    "Saving a blueprint or a whole-yard plan now keeps the pieces and settings inside each Modular Machine, including edits you have not saved yet.",
+    "Placing one uses Copy's checks, your spare parts and current prices. Goods and work in progress stay behind.",
+    "Copy code is hidden for prints with floors, since a code would lose the inside."
+  ],
+  "post": "now"
+}
