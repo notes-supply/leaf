@@ -5,6 +5,7 @@ import {
   artVertex,
   pictureFragment,
   pictureVertex,
+  reducedFragment,
   sheetFragment,
   washFragment,
 } from "./picture-shader.ts";
@@ -63,11 +64,11 @@ function shader(gl: WebGL2RenderingContext, kind: number, source: string): WebGL
   return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
 }
 
-function texture(gl: WebGL2RenderingContext, w: number, h: number): WebGLTexture | null {
+function texture(gl: WebGL2RenderingContext, w: number, h: number, min: number = gl.NEAREST): WebGLTexture | null {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -159,6 +160,7 @@ export class GlPainter {
   #plain = false;
   #sheet: Program | null | undefined;
   #wash: Program | null | undefined;
+  #reduced: Program | null | undefined;
   plainFallback: ((program: "sheet" | "wash") => void) | undefined;
   readonly #atlas: Atlas<object>;
   #slots = new WeakMap<
@@ -224,7 +226,7 @@ export class GlPainter {
     }
     this.#lost = false;
     this.#fine = undefined;
-    this.#sheet = this.#wash = undefined;
+    this.#sheet = this.#wash = this.#reduced = undefined;
     this.#using = this.#made = made;
     this.#tex = this.#made.atlas;
     this.#white();
@@ -532,7 +534,7 @@ export class GlPainter {
     const gl = this.#gl;
     gl.useProgram(p.program);
     gl.uniform4f(p.view, 2 / this.#c.width, -2 / this.#c.height, -1, 1);
-    this.#box(tex, 0, 0, p === this.#wash ? 1 : w, p === this.#wash ? 1 : h, x, y, w, h, tint, a);
+    this.#box(tex, 0, 0, p === this.#wash ? 1 : tex.w, p === this.#wash ? 1 : tex.h, x, y, w, h, tint, a);
     this.#flush();
     gl.useProgram(this.#using.program);
   }
@@ -612,7 +614,23 @@ export class GlPainter {
     dh: number,
   ): void {
     const tex = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
-    if (tex) this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
+    if (!tex || this.#lost) return;
+    if (
+      !("put" in src) &&
+      !this.#onto &&
+      this.scale === 1 &&
+      this.#disc[2] < 0 &&
+      sx === 0 &&
+      sy === 0 &&
+      w === tex.w &&
+      h === tex.h &&
+      dw < w &&
+      dh < h
+    ) {
+      if (this.#reduced === undefined) this.#reduced = link(this.#gl, artVertex, reducedFragment);
+      if (this.#reduced) return this.#single(this.#reduced, tex, x, y, dw, dh, WHOLE, 1);
+    }
+    this.#box(tex, sx, sy, w, h, x, y, dw, dh, WHOLE, 1);
   }
 
   #size(l: Target, w: number, h: number): void {
@@ -621,7 +639,8 @@ export class GlPainter {
     gl.deleteFramebuffer(l.f);
     l.w = w;
     l.h = h;
-    l.t = texture(gl, w, h);
+    // Only the reduced layer program filters. All sprite and one-to-one reads use texelFetch.
+    l.t = texture(gl, w, h, gl.LINEAR);
     l.f = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, l.f);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, l.t, 0);

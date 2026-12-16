@@ -199,7 +199,22 @@ export class CanvasPainter {
     dh: number,
   ): void {
     const c = "put" in src ? this.#sheets.get(src) : this.#layers.get(src);
-    if (c?.width && c.height) this.#box(1).drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), dw, dh);
+    if (!c?.width || !c.height) return;
+    const g = this.#box(1);
+    const reduce =
+      !("put" in src) &&
+      g === this.#screen &&
+      this.scale === 1 &&
+      !this.#mask &&
+      sx === 0 &&
+      sy === 0 &&
+      w === c.width &&
+      h === c.height &&
+      dw < w &&
+      dh < h;
+    if (reduce) g.imageSmoothingEnabled = true;
+    g.drawImage(c, sx, sy, w, h, this.#pixel(x), this.#pixel(y), dw, dh);
+    if (reduce) g.imageSmoothingEnabled = false;
   }
 
   layer(): Layer {
