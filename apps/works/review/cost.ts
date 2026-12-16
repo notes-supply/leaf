@@ -79,6 +79,7 @@ const {
     dpr: { type: "string", default: "1" },
     out: { type: "string" },
     shots: { type: "boolean" },
+    buggy: { type: "boolean" },
     uncapped: { type: "boolean" },
     exclusive: { type: "boolean" },
     settle: { type: "string", default: "2.5" },
@@ -129,13 +130,14 @@ if (
     "door-floor",
     "door-city",
   ].includes(scene) ||
+  (values.buggy && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
   (values.px !== undefined && (!(Number(values.px) > 0) || !zoom)) ||
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--buggy] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -165,6 +167,10 @@ function checkHold(): void {
         mapFar(width * Number(values.dpr), height * Number(values.dpr)),
         natural(width * Number(values.dpr), height * Number(values.dpr)) + 3,
       ).length;
+  if (values.buggy) {
+    views++;
+    waits += 3000;
+  }
   if (scene === "door" && values.shots) waits += 500 + 400 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
@@ -354,9 +360,44 @@ function steps(visit: string, country: boolean): unknown[][] {
       list.push(["keyDown", "s", "KeyS"]);
       ev(frame + `measure("exit",${Math.max(ms, 800)})`);
       list.push(["keyUp", "s", "KeyS"]);
+      if (values.buggy) {
+        list.push([
+          "tapAt",
+          `(() => {
+          const p=${room}.worksScreenAt(1962.25,1816.125);
+          const r=document.querySelector(".door-frame").getBoundingClientRect();
+          return {x:p.x+r.x,y:p.y+r.y};
+        })()`,
+        ]);
+        ev(`(async () => {
+          const w=${room}, d=w.document;
+          const until=async name=>{
+            const end=Date.now()+7000;
+            while(Date.now()<end) {
+              const b=[...d.querySelectorAll(".city-walk button")].find(b=>b.offsetWidth&&b.innerText.trim()===name);
+              if(b) return b;
+              await new Promise(resolve=>w.requestAnimationFrame(resolve));
+            }
+            throw Error("No "+name+" at West Gate");
+          };
+          for(const name of ["West Gate Garage","Fit the engine","Juniper","Drive buggy"]) (await until(name)).click();
+          await until("Park");
+          window.bay=w.worksScreenAt(1976,1828.625).x;
+          return true;
+        })()`);
+        list.push(["keyDown", "w", "KeyW"]);
+        ev(frame + `measure("buggy",${Math.max(ms, 1400)})`);
+        list.push(["keyUp", "w", "KeyW"], ["wait", 750]);
+        ev(`(() => {
+          const w=${room};
+          if(w.worksScreenAt(1976,1828.625).x>window.bay-120) throw Error("Buggy stayed at the garage");
+          return true;
+        })()`);
+        shot("buggy");
+      }
       ev(`(async () => {
         const w=${room};
-        if(w.document.querySelector(".city-where span").textContent!=="Guild City") throw Error("Never exited");
+        if(w.document.querySelector(".city-where span").textContent!=="${values.buggy ? "Buggy" : "Guild City"}") throw Error("Never exited");
         const stops=w.worksRests().toReversed().map(px=>px*w.devicePixelRatio);
         const steps=stops.length;
         if(steps>80) throw Error("City measurement has too few steps");
@@ -881,7 +922,7 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       await Bun.sleep(200);
     }
     if (fixture) {
-      const world = await fixture.stageWorld(base, population);
+      const world = await fixture.stageWorld(base, population, values.buggy);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");
       await drive(world.visit, true);

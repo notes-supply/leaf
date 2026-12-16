@@ -35,10 +35,14 @@ const motion = {
   steering: 0.72,
   yaw: 4.2,
 };
+const diameter = (2 * motion.wheelbase) / Math.tan(motion.steering);
 const approach = (a: number, b: number, by: number) => a + clamp(b - a, -by, by);
 export const arc = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const facing = (angle: number) =>
   Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? (Math.cos(angle) > 0 ? 2 : 1) : Math.sin(angle) > 0 ? 0 : 3;
+
+/** A corner of the tyre rectangle sweeps this radius as the buggy turns. */
+export const tyreRadius = Math.hypot(motion.wheelbase, motion.width) / 2;
 
 export function fits(track: Track, x: number, y: number, angle: number): boolean {
   const c = Math.cos(angle),
@@ -60,12 +64,14 @@ export class Drive {
   readonly #ticks = new Ticks();
   #wheel = 0;
   #gas = 0;
+  #shunt = false;
   #bearing: number | null = null;
   goal: Point | null = null;
   parking = false;
   bumps = 0;
   clear(): void {
     this.#bearing = null;
+    this.#shunt = false;
     this.#wheel = this.#gas = 0;
     this.goal = null;
     this.parking = false;
@@ -100,15 +106,24 @@ export class Drive {
       const bearing = to ? Math.atan2(to.y - y, to.x - x) : this.#bearing;
       if (bearing !== null) {
         const error = arc(bearing - angle);
-        const reverse = Math.abs(error) > 2.35;
+        const range = to ? Math.hypot(to.x - x, to.y - y) : Infinity;
+        const reverse = Math.abs(error) > (range < 70 ? Math.PI / 2 : 2.35);
         const offset = reverse ? arc(error + Math.PI) : error;
         const limit = reverse ? motion.reverse : top;
         const bend = Math.max(0.18, Math.cos(offset));
-        const range = to ? Math.hypot(to.x - x, to.y - y) : Infinity;
-        wheel = clamp(offset * 2.5, -1, 1) * (reverse ? -1 : 1);
-        target = (reverse ? -1 : 1) * Math.min(limit * bend, Math.sqrt(2 * motion.roll * Math.max(0, range - 4)));
-        if (range < 6) {
-          this.goal = null;
+        // A tap inside the turning circle needs a three-point turn. Back out on opposite lock,
+        // then approach with enough room to straighten before coming to a stop.
+        this.#shunt = this.#shunt
+          ? range < motion.wheelbase || Math.abs(offset) > 0.2
+          : Math.abs(offset) > 0.2 && range < diameter * Math.abs(Math.sin(offset)) + 7;
+        const gear = reverse !== this.#shunt ? -1 : 1;
+        wheel = clamp(offset * 2.5, -1, 1) * gear;
+        target =
+          gear * (this.#shunt ? 45 : Math.min(limit * bend, Math.sqrt(2 * motion.roll * Math.max(0, range - 3.5))));
+        if (range < 5.2) {
+          // Let it roll the final pixel. At speed keep aiming so it can recover from an overshoot.
+          if (car.speed ** 2 < 2 * motion.roll) this.goal = null;
+          this.#shunt = false;
           target = 0;
         }
       }

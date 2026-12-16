@@ -195,11 +195,19 @@ export class Streets {
     if (terrain === 5) return 2;
     return terrain === 6 || terrain === 9 ? 0 : 1;
   }
-  growingUnder(at: Point, orders: number): boolean {
+  growingUnder(at: Point, orders: number, margin = 0): boolean {
     const next = cityStage(orders);
     return (
       next > this.stage &&
-      this.lots.some((l) => l.stage > this.stage && l.stage <= next && inside(l, at.x / T, at.y / T))
+      this.lots.some(
+        (l) =>
+          l.stage > this.stage &&
+          l.stage <= next &&
+          at.x + margin >= l.x * T &&
+          at.x - margin < (l.x + l.w) * T &&
+          at.y + margin >= l.y * T &&
+          at.y - margin < (l.y + l.h) * T,
+      )
     );
   }
   filled(orders: number, at?: Point): void {
@@ -356,11 +364,17 @@ export class Walk {
     if (this.conversation) return null;
     if (!this.room) {
       if (this.car?.driving) return { x, y, action: "park", label: this.drive.parking ? "Braking…" : "Park" };
-      if (this.car && distance(this.car.x - x, this.car.y - y) < 31) return ignition(this.car);
       if (this.seat) return { ...this.seat, label: "Stand up", action: "sit" };
       if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
       let best: Landmark | null = null,
         range = 29;
+      if (this.car) {
+        const d = distance(x - this.car.x, y - this.car.y);
+        if (d < range) {
+          best = ignition(this.car);
+          range = d;
+        }
+      }
       for (const row of [this.streets.signs, this.streets.traders])
         for (const p of row) {
           const d = distance(x - p.x, y - p.y);
@@ -369,6 +383,13 @@ export class Walk {
             range = d;
           }
         }
+      if (best?.action === "ride") {
+        const lot = this.nearby;
+        if (lot) {
+          const door = threshold(lot);
+          if (distance(door.x - x, door.y - y) < range) return entrance(lot);
+        }
+      }
       if (best) return best;
       const front = this.streets.shops.find(
         (s) => Math.abs(x - hangingX(s)) < 21 && Math.abs(y - (s.y + s.h) * T) < 27,
@@ -586,7 +607,7 @@ export class Walk {
     if (intent.action === "sit" && this.seat && this.seat.x === intent.x && this.seat.y === intent.y)
       return this.#rise();
     if (!("lot" in intent)) {
-      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" ? 0 : 13) });
+      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" || intent.action === "ride" ? 0 : 13) });
       this.#intent = intent;
       return;
     }

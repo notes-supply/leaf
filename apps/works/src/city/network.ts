@@ -198,6 +198,7 @@ export class StreetLink {
         const lag = s.movingAt
           ? Math.min(0.18, Math.max(0, ((this.#room?.serverNow() ?? s.movingAt) - s.movingAt) / 1000))
           : 0;
+        w.drive.goal = s.goal;
         w.confirm({ ...s.car }, lag);
       } else {
         const gotOut = !!w.car?.driving;

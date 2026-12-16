@@ -1,7 +1,7 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
 import { NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
-import { apron, type Motor, type Parking } from "@sequoia-leaf/country/city/buggy.ts";
+import { apron, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { collect } from "@sequoia-leaf/country/city/garage.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
@@ -146,8 +146,20 @@ export class Street {
     // All simultaneous route searches share one slice. Rotate first place so a long search cannot starve the next.
     const all = [...this.#here];
     const order = this.streets.order;
-    if (order && !all.some(([, t]) => this.streets.growingUnder(t.walk.body, order.filled)))
+    if (
+      order &&
+      !all.some(([, { walk }]) =>
+        this.streets.growingUnder(walk.body, order.filled, walk.car?.driving ? tyreRadius : 0),
+      )
+    ) {
+      // A street can fill in while its driver is indoors. Leave their keys at the garage.
+      for (const [, { walk }] of all) {
+        const car = walk.car;
+        if (car && !car.driving && this.streets.growingUnder(car, order.filled, tyreRadius))
+          walk.car = motor(apron(car.paint));
+      }
       this.streets.filled(order.filled);
+    }
     sliceBegins(2);
     const cells = new Map<number, { trip: Trip; actor: Visitor }[]>();
     const parking = new Map<number, Motor[]>();

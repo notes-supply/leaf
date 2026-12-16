@@ -62,7 +62,7 @@ export function report(
     ...(w.car ? { car: w.car } : {}),
     ...(w.car?.speed ? { movingAt: now } : {}),
     ...(w.parked.length ? { parked: w.parked } : {}),
-    goal: body.goingTo,
+    goal: w.car?.driving ? w.drive.goal : body.goingTo,
     seat: w.seat ? { x: w.seat.x, y: w.seat.y } : null,
     room: w.room?.use ?? null,
     floor: w.floor,
