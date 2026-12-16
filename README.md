@@ -184,6 +184,9 @@ revision the player saw, so an older floor cannot replace a colleague's work.
 
 ### Check a release from this checkout
 
+`./leaf ship --stats` shows the last 24 hours of verified PRs across this clone's worktrees,
+with queue, CI and rollout times in seconds.
+
 Run `./leaf status` with Python 3 and kubectl access to thasus. It reads Flux and both deployments,
 then leads with the writer's memory since the pod started. The peak time is the first reading at
 that peak. Surge and stalled heap counts include previous boots of the same pod. If capped or
