@@ -7,6 +7,7 @@ import { type Building, shop } from "@sequoia-leaf/world/city";
 
 import { arch, planks, stones } from "../art/machines.ts";
 import { CLAY, HULL, IRON, spr, type Sprite, STEEL, TEAL } from "../art/pal.ts";
+import { signOffset } from "./green.ts";
 import { hanging } from "./signs.ts";
 import { dial, line, planter, roofOf } from "./woodwork.ts";
 
@@ -153,7 +154,7 @@ export function laterFront(l: Building, age: Age): Sprite {
       R(g, 5, h - 16, end - 4, 4, HULL[1]);
       R(g, 5, h - 16, end - 4, 1, HULL[3]);
     }
-    hanging(g, 7, h - 35, l.use);
+    hanging(g, signOffset(l), h - 34, l.use);
   }
   if (age === 1) {
     for (const x of [edge + 7, edge + 16]) {
