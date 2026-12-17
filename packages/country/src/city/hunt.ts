@@ -1,5 +1,5 @@
 import type { StreetInput } from "@sequoia-leaf/core";
-import { fighting as f, quarry } from "@sequoia-leaf/core/field.ts";
+import { fighting as f, quarry, stride } from "@sequoia-leaf/core/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { aim, apart, type Creature, type FieldState, position, reaches, type Tell, towards } from "./combat.ts";
@@ -139,6 +139,21 @@ class Hunt {
   }
 }
 
+/** A tap without a direction should clear the painted ground. Step across a
+ * charge and keep to this side of its line unless the rim is in the way. */
+function sidestep(player: Fighter, place: Clearing, t: Tell) {
+  const at = player.at;
+  let angle = aim(t, at);
+  if (t.shape === "charge") {
+    angle = aim(t.from, t) + Math.PI / 2;
+    if ((at.x - t.from.x) * Math.cos(angle) + (at.y - t.from.y) * Math.sin(angle) < 0) angle += Math.PI;
+    const distance = stride[player.book.outfit.boots].distance;
+    if (edge(place, towards(at, angle, distance)) > 0 && edge(place, towards(at, angle + Math.PI, distance)) <= 0)
+      angle += Math.PI;
+  } else if (t.inner && apart(t, at) < (t.radius + t.inner) / 2) angle += Math.PI;
+  return { kind: "dodge", x: Math.cos(angle), y: Math.sin(angle) } as const;
+}
+
 /** Street runs one of these per shared country, after moving the walkers. */
 export class Field {
   readonly #hunts: Hunt[];
@@ -169,6 +184,18 @@ export class Field {
         if (!target || apart(other.at, player.at) < apart(target, player.at)) target = other.at;
       }
       this.#approach.delete(player);
+      if (
+        input.kind === "dodge" &&
+        !input.x &&
+        !input.y &&
+        player.place &&
+        m?.tell &&
+        now <= m.tell.end &&
+        reaches(m.tell, player.at)
+      ) {
+        player.act(sidestep(player, player.place, m.tell), now, target);
+        return true;
+      }
       // An untargeted press on a hunt closes the last few steps for one blow.
       // Steer to take over, or aim a manual strike. Never chase a player.
       if (

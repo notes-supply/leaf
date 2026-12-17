@@ -1,6 +1,6 @@
 import { arms, fighting, lining, type Outfit, quarry, type Weapon } from "@sequoia-leaf/core/field.ts";
 import { type Dir, POSE } from "@sequoia-leaf/core/poses.ts";
-import { type Creature, type Guard, type Hit, reaches, type Tell } from "@sequoia-leaf/country/city/combat.ts";
+import { type Creature, type Guard, type Hit, reaches, rolling, type Tell } from "@sequoia-leaf/country/city/combat.ts";
 import { CORAL, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
@@ -273,10 +273,10 @@ export function poseAt(dir: Dir, pose: number, gear: Outfit, guard: Guard | unde
     angle = dir === 1 ? -2.65 : -0.49,
     reach = 6;
   if (t?.kind === "roll") {
-    const u = clip((now - t.at) / fighting.roll);
-    const left = (1 - u) ** 2;
-    dx = -t.dx * left;
-    dy = -t.dy * left;
+    const roll = rolling(t, now);
+    const u = roll.u;
+    dx = roll.dx;
+    dy = roll.dy;
     lift = Math.sin(u * Math.PI) * 7;
     if (u < 1) pose = u < 0.8 ? POSE.air : POSE.breath;
   } else if (t) {

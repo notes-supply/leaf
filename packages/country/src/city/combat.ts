@@ -1,10 +1,17 @@
-import type { Beast, Outfit } from "@sequoia-leaf/core/field.ts";
+import { type Beast, fighting, type Outfit } from "@sequoia-leaf/core/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 /** Public combat animation. No inventories or conversations travel with it. */
 export type Motion = { at: number; angle: number } & (
   { kind: "swing"; chain: number } | { kind: "roll"; dx: number; dy: number }
 );
+/** On the server the feet have already landed. Ease the picture and the
+ * following camera from the same takeoff point on the server clock. */
+export function rolling(t: Extract<Motion, { kind: "roll" }>, now: number) {
+  const u = Math.min(1, Math.max(0, (now - t.at) / fighting.roll));
+  const left = (1 - u) ** 2;
+  return { u, dx: -t.dx * left, dy: -t.dy * left };
+}
 export interface Hit {
   at: number;
   loss: number;

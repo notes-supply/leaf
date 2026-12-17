@@ -101,6 +101,33 @@ test("each kind gives fair warning and hits only its marked ground, even after i
   }
 });
 
+test("a tap rolls across a charge, the camera follows the feet and a held direction still wins", () => {
+  const { a, b, c, field, creature } = fixture();
+  b.at.put(a.at.x, a.at.y);
+  c.at.put(550, 630);
+  field.advance(1700);
+  const tell = creature()?.tell;
+  if (!tell) throw Error("No charge");
+  field.advance(tell.impact);
+  const takeoff = a.walk.focus(360, 540);
+  const start = tell.impact + 20;
+  field.input(a, { kind: "dodge", x: 0, y: 0 }, start);
+  field.input(b, { kind: "dodge", x: -1, y: 0 }, start);
+  expect(reaches(tell, a.at)).toBeFalse();
+  expect(reaches(tell, b.at)).toBeTrue();
+  a.walk.field = field.view(a, []);
+  a.walk.clock = () => start / 1000;
+  expect(a.walk.focus(360, 540)).toEqual(takeoff);
+  a.walk.clock = () => (start + fighting.roll / 2) / 1000;
+  const halfway = a.walk.focus(360, 540);
+  a.walk.clock = () => (start + fighting.roll) / 1000;
+  const landing = a.walk.focus(360, 540);
+  expect(Math.abs(halfway.y - takeoff.y)).toBeCloseTo(Math.abs(landing.y - takeoff.y) * 0.75);
+  expect(landing.y).not.toBe(takeoff.y);
+  field.advance(tell.end);
+  expect(a.stamina).toBe(100);
+});
+
 test("one well-timed dodge avoids two swings, but returns only its own stamina", () => {
   const { a, b, c, field } = fixture("moth", true);
   b.at.put(a.at.x + 20, a.at.y);

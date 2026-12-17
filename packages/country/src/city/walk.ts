@@ -21,7 +21,7 @@ import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import { BAY, Drive, facing, garage, mechanic, type Motor, type Parking } from "./buggy.ts";
-import type { FieldState } from "./combat.ts";
+import { type FieldState, rolling } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
 import { atGarage, type Workshop } from "./garage.ts";
 import { benches, board, signOffset, underfoot, well } from "./green.ts";
@@ -378,6 +378,11 @@ export class Walk {
     }
     const street = y - Math.min(49, h * 0.18);
     const b = this.reveal;
+    const motion = this.field?.self.motion;
+    if (!b && motion?.kind === "roll" && this.clock) {
+      const { dx, dy } = rolling(motion, this.clock() * 1000);
+      return { x: x + dx, y: street + dy };
+    }
     if (!b) return { x, y: street };
     const t = this.open * this.open * (3 - 2 * this.open);
     const mid = (b.x + b.w / 2) * T,

@@ -97,6 +97,8 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     let leaving = gate !== undefined;
     if (!leaving) frameAt(streetZoom, street());
     let zoomBy = 0;
+    let chosenZoom = false;
+    let beforeFight: number | undefined;
     let beforeMap = streetZoom;
     const mapScale = () => {
       const { x, y } = walk.streets.size;
@@ -149,7 +151,13 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       },
       zoom: (by, x, y) => {
         if (walk.map) zoom(by, x ?? innerWidth / 2, y ?? innerHeight / 2);
-        else zoomBy += by;
+        else {
+          if (!walk.room) {
+            chosenZoom = true;
+            beforeFight = undefined;
+          }
+          zoomBy += by;
+        }
       },
     });
     city.end = () => visit.close();
@@ -204,6 +212,19 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         heardChime = true;
         if (heard("kit.notes"))
           for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
+      }
+      // Bring the action closer on narrow screens until the player sets
+      // their own scale. The atlas and rooms keep their separate framing.
+      if (!walk.map && !chosenZoom && !room) {
+        const fighting = walk.field?.place !== undefined || walk.field?.challenge?.kind === "spar";
+        if (fighting && beforeFight === undefined && !walk.room) {
+          const closer = fit(Math.min(24, innerWidth / 15, innerHeight / 14));
+          beforeFight = zoomSteps();
+          if (closer > beforeFight) frameZoom(closer, 0.3);
+        } else if (!fighting && beforeFight !== undefined) {
+          frameZoom(beforeFight, 0.3);
+          beforeFight = undefined;
+        }
       }
       if (walk.room !== room) {
         room = walk.room;
