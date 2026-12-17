@@ -7,6 +7,7 @@ import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, FACTORY } from "@sequoia-leaf/factory";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
+import { Schema } from "effect";
 
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -22,6 +23,15 @@ const feetOf = (p: unknown) => {
   return { x: p.x, y: p.y };
 };
 const last = (who: LiveClient) => who.texts.findLast((m) => m.t === "street")?.state;
+const fight = Schema.decodeUnknownSync(
+  Schema.Struct({
+    field: Schema.Struct({
+      self: Schema.Struct({ tag: Schema.Int, life: Schema.Number, pvp: Schema.optional(Schema.Number) }),
+      challenge: Schema.optional(Schema.Struct({ kind: Schema.String, tag: Schema.Int })),
+      place: Schema.optional(Schema.Int),
+    }),
+  }),
+);
 
 async function pair() {
   const { fetcher } = fakeBackend({
@@ -274,6 +284,86 @@ test("only the holder can set out from a yard gate, with a working road back to 
     press(one, { kind: "gate", index: 0 });
     await pass(1600);
     expect(feetOf(last(one))).toEqual(home);
+  } finally {
+    await close();
+  }
+}, 20000);
+
+test("the same two visitors can decline a duel, spar on open ground and put their weapons away", async () => {
+  const { one, two, press, pass, close } = await pair();
+  const blow = { kind: "strike", x: 0, y: 0 } as const;
+  const end = { kind: "challenge", index: 0 } as const;
+  try {
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) press(user, { kind: "begin" });
+    await pass(250);
+    const offer = { kind: "challenge", index: fight(last(two)).field.self.tag } as const;
+    const accept = { kind: "challenge", index: fight(last(one)).field.self.tag } as const;
+    press(one, offer);
+    await pass(250);
+    expect(fight(last(two)).field.challenge).toBeUndefined();
+    for (const user of [one, two]) press(user, { kind: "track", index: 0 });
+    await pass(15500);
+    expect(fight(last(one)).field.challenge).toEqual({ kind: "ask", tag: offer.index });
+    press(one, offer);
+    await pass(200);
+    expect(fight(last(two)).field.challenge).toEqual({ kind: "answer", tag: accept.index });
+    press(two, end);
+    press(one, blow);
+    await pass(400);
+    expect(fight(last(two)).field.self.life).toBe(100);
+    expect(fight(last(one)).field.challenge).toBeUndefined();
+    await pass(2200);
+    press(one, offer);
+    await pass(200);
+    press(two, accept);
+    await pass(200);
+    expect(fight(last(two)).field.challenge?.kind).toBe("spar");
+    press(one, blow);
+    await pass(1900);
+    expect(fight(last(two)).field.self.life).toBe(100);
+    press(one, blow);
+    await pass(400);
+    expect(fight(last(two)).field.self.life).toBe(82);
+    press(two, end);
+    await pass(200);
+    expect(fight(last(two)).field.self.life).toBe(100);
+    expect(fight(last(one)).field.self.pvp).toBeUndefined();
+  } finally {
+    await close();
+  }
+}, 20000);
+
+test("red flags give both arrivals time to turn back and protect the path home", async () => {
+  const { one, two, press, pass, close } = await pair();
+  const blow = { kind: "strike", x: 0, y: 0 } as const;
+  try {
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) press(user, { kind: "begin" });
+    await pass(300);
+    for (const user of [one, two]) press(user, { kind: "track", index: 2 });
+    await pass(60000);
+    for (const user of [one, two]) press(user, { kind: "use" });
+    await pass(450);
+    expect(last(two)).toMatchObject({ line: { trail: 2 } });
+    for (const user of [one, two]) press(user, { kind: "route", index: 0 });
+    await pass(1200);
+    expect(fight(last(two)).field.place).toBe(2);
+    expect(fight(last(two)).field.self.pvp).toBeDefined();
+    press(one, blow);
+    await pass(380);
+    expect(fight(last(two)).field.self.life).toBe(100);
+    await pass(2000);
+    const before = fight(last(two)).field.self.life;
+    press(one, blow);
+    await pass(340);
+    expect(fight(last(two)).field.self.life).toBe(before - 18);
+    press(two, { kind: "track", index: 2 });
+    await pass(4500);
+    expect(fight(last(two)).field.self.pvp).toBeUndefined();
+    expect(fight(last(two)).field.place).toBeUndefined();
   } finally {
     await close();
   }
