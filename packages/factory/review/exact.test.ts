@@ -3,6 +3,9 @@
  * time it is made, records the hour it ran, and any field that moves is named by yard and field.
  */
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import * as F from "../src/index.ts";
 import { staged } from "../test/yards.ts";
@@ -26,6 +29,30 @@ describe("the unchanged check", () => {
   test("a recording read back is the lines it was written from", () => {
     const back = readRecording(recording(UNCHANGED, [line])).lines.get("small");
     expect(back).toEqual(line);
+  });
+
+  test("a private replay keeps each hour with its original yard in folder order, even with the biggest last", () => {
+    const folder = mkdtempSync(join(tmpdir(), "replay-"));
+    try {
+      const mid = F.encode(staged("mid"));
+      writeFileSync(join(folder, "01.json"), text);
+      writeFileSync(join(folder, "02.json"), '{"v":1}');
+      writeFileSync(join(folder, "03.json"), mid);
+      const run = Bun.spawnSync([
+        process.execPath,
+        join(import.meta.dir, "exact.ts"),
+        "record",
+        folder,
+        "--private",
+        "--pair",
+      ]);
+      expect(run.exitCode).toBe(0);
+      expect(run.stdout.toString()).toBe(
+        recording(UNCHANGED, [{ ...line, yard: "01" }, { yard: "02", read: null }, UNCHANGED.line("03", mid)]),
+      );
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
   });
 
   test("a recording against itself has no difference; a field moved, or a yard missing, is one", () => {
