@@ -1226,7 +1226,7 @@ function readFieldBook(): Step[] {
       ...streetPress("Enter clearing"),
     );
     if (name === "field-made") {
-      const maker = 'document.querySelector(".field-return button")';
+      const maker = 'document.querySelector(".field-return:not([hidden]) button")';
       steps.push(
         until('document.querySelector(".field-strike")?.offsetHeight', "No strike button"),
         ["keyDown", "f"],
