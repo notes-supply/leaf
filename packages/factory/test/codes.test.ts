@@ -51,6 +51,9 @@ function codeIn(y: F.Yard, slot: number): string {
 /** A code for a blueprint's bytes written by hand, packed as a kept yard packs them, with their check. */
 const handCode = (bytes: readonly number[]): string => F.packedCode(Uint8Array.from(bytes));
 
+const packed = (...bytes: number[]) => F.toBase64(Uint8Array.from(bytes));
+const floorCode = (text: string) => "wb3." + F.packedCode(new TextEncoder().encode(text)).slice(F.CODE_PREFIX.length);
+
 const paste = (y: F.Yard, slot: number, code: string): ReturnType<typeof F.play> =>
   give(y, { do: "pasteBlueprint", slot, code });
 /** A code off the wire, in a command to keep it in place 0. */
@@ -165,33 +168,29 @@ describe("a blueprint's code", () => {
   test("a damaged or malformed floor never replaces a blueprint, even with a matching check", () => {
     const y = kept();
     const before = y.blueprints[0];
-    const packed = (...bytes: number[]) => F.toBase64(Uint8Array.from(bytes));
     const belt = [F.BELT, 1, 1, 0];
     const floor = { index: 0, walls: true, plan: 0, version: 0, pieces: packed(...belt) };
     const plan = { print: packed(F.FACTORY1, 0, 0, 0), interiors: [floor] };
-    const checked = (text: string) => "wb3." + F.packedCode(new TextEncoder().encode(text)).slice(F.CODE_PREFIX.length);
-    const code = checked(JSON.stringify(plan));
+    const changeFloor = (change: Record<string, unknown>) =>
+      floorCode(JSON.stringify({ ...plan, interiors: [{ ...floor, ...change }] }));
+    const code = floorCode(JSON.stringify(plan));
     expect(F.codePieces(code)?.[0]?.interior?.pieces).toHaveLength(1);
     for (const bad of [
       code.slice(0, -1),
       code + "A",
       "wb4." + code.slice(4),
-      checked("{"),
-      ...[
-        { ...plan, print: packed(F.BELT, 0, 0, 0) },
-        { ...plan, interiors: [floor, floor] },
-        ...[
-          { index: 1 },
-          { plan: 1 },
-          { goods: [1] },
-          { pieces: packed(F.BELT, 1) },
-          { pieces: packed(F.FACTORY1, 1, 1, 0) },
-          { pieces: packed(F.BOX, 2, 2, 0) },
-          { pieces: packed(...belt, ...belt) },
-          { pieces: packed(F.BELT, 1, 1, 4, 2) },
-          { pieces: packed(F.TUNNEL, 17, 1, 4, 1) },
-        ].map((change) => ({ ...plan, interiors: [{ ...floor, ...change }] })),
-      ].map((record) => checked(JSON.stringify(record))),
+      floorCode("{"),
+      floorCode(JSON.stringify({ ...plan, print: packed(F.BELT, 0, 0, 0) })),
+      floorCode(JSON.stringify({ ...plan, interiors: [floor, floor] })),
+      changeFloor({ index: 1 }),
+      changeFloor({ plan: 1 }),
+      changeFloor({ goods: [1] }),
+      changeFloor({ pieces: packed(F.BELT, 1) }),
+      changeFloor({ pieces: packed(F.FACTORY1, 1, 1, 0) }),
+      changeFloor({ pieces: packed(F.BOX, 2, 2, 0) }),
+      changeFloor({ pieces: packed(...belt, ...belt) }),
+      changeFloor({ pieces: packed(F.BELT, 1, 1, 4, 2) }),
+      changeFloor({ pieces: packed(F.TUNNEL, 17, 1, 4, 1) }),
     ]) {
       expect(F.codePrint(bad)).toBeNull();
       expect(paste(y, 0, bad)).toEqual(NOT);
