@@ -1,0 +1,21 @@
+{
+  "id": "works-hunts-and-gear",
+  "at": "2026-12-17T13:19Z",
+  "title": "Walk out of your yard gate to hunt creatures and make gear",
+  "lines": [
+    "Follow a sign from your yard to a hunt. Four creatures share the country with everyone on the street, and each warns before it hits.",
+    "Time a Dodge to get stamina back. Stay for the finish to get a sample, then take it to a maker in Guild City to make and equip gear.",
+    "Gear comes in five ranks, with four weapons, four coats and four pairs of boots. Check the Field book for what you have found."
+  ],
+  "more": [
+    {
+      "head": "Duels",
+      "points": [
+        "Other players can fight you inside red flags after an entry warning.",
+        "Elsewhere in open country a duel needs two yeses. Walking away ends it.",
+        "Towns, roads and yards stay safe. If you fall you keep your goods, Leaf, equipment and progress."
+      ]
+    }
+  ],
+  "post": "now"
+}
