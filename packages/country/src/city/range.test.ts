@@ -79,7 +79,7 @@ test("walk both ways between the city and every gate and sign without crossing t
     }
     expect([at.x, at.y]).toEqual([to.x, to.y]);
   };
-  for (const p of [...gates, ...s.places.map((p) => ({ name: p.name, ...p.post }))]) {
+  for (const p of [...gates, ...s.places.map(({ name, post }) => ({ name, x: post.x, y: post.y }))]) {
     check(p.name, walk.body, p);
     check(p.name, p, walk.body);
   }

@@ -21,7 +21,7 @@ import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
 import { SKINS } from "../figure/skins.ts";
-import { catchSample, drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
+import { beastShadow, catchSample, drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trackMark, trailSign } from "./clearing.ts";
@@ -653,7 +653,7 @@ export class CityPaint {
       for (const m of walk.field?.creatures ?? []) {
         if (!seen(m.x, m.y, 200)) continue;
         if (m.tell) paintTell(m, p, win, put, now);
-        actors.push({ y: m.y, draw: () => drawCreature(m, p, win, put, now) });
+        actors.push({ y: m.y, draw: () => drawCreature(m, p, win, put, now, this.#keep("beast-shadow", beastShadow)) });
       }
     }
     if (walk?.others.length) SKINS.frame();

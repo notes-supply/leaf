@@ -29,13 +29,12 @@ const dot = (p: Surface, v: Window, x: number, y: number, w: number, h: number, 
     a,
   );
 };
-const shadow = () => {
+export const beastShadow = () => {
   const { c, g } = makeCanvas(40, 14);
   ell(g, 20, 7, 19, 6, "#2115215e");
   ell(g, 20, 7, 15, 4, "#21152166");
   return { c, ax: 20, ay: 7 };
 };
-let shade: Sprite | undefined;
 
 /** The footprint on the ground is stamped from the very predicate Leaf uses
  * for damage. Only the pulse and the moving leading edge are animated. */
@@ -159,21 +158,22 @@ function impact(
   const age = now - hit.at;
   if (age < 0 || age > 650) return;
   const u = clip(age / 330);
-  for (let i = 0; i < 10 && u < 1; i++) {
-    const a = (hit.at % 13) + (tau * i) / 10;
-    const d = (1 - (1 - u) ** 3) * (14 + 4 * (i % 4));
-    const s = i % 2 ? 2 : 1;
-    dot(
-      p,
-      v,
-      x + Math.cos(a) * d,
-      y - h / 2 + Math.sin(a) * d * 0.67 + 10 * u * u,
-      s,
-      s,
-      i % 3 === 0 ? CREAM : own ? CORAL : GOLD[1],
-      1 - u,
-    );
-  }
+  if (u < 1)
+    for (let i = 0; i < 10; i++) {
+      const a = (hit.at % 13) + (tau * i) / 10;
+      const d = (1 - (1 - u) ** 3) * (14 + 4 * (i % 4));
+      const s = i % 2 ? 2 : 1;
+      dot(
+        p,
+        v,
+        x + Math.cos(a) * d,
+        y - h / 2 + Math.sin(a) * d * 0.67 + 10 * u * u,
+        s,
+        s,
+        i % 3 === 0 ? CREAM : own ? CORAL : GOLD[1],
+        1 - u,
+      );
+    }
   if (v.k >= 0.65)
     put(numberOf(hit, own), x + 6 * Math.sin(u * 2), y - h - 8 - 12 * clip(age / 400), clip((650 - age) / 240));
 }
@@ -221,7 +221,7 @@ export function catchSample(
     }
   }
 }
-export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: number) {
+export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: number, shade: Sprite) {
   const h = heights[m.beast];
   const rule = quarry[m.beast];
   if (!m.life && m.back) {
@@ -247,7 +247,7 @@ export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: 
   const y = m.y - recoil;
   const frame = Math.floor(now / (charging ? 58 : m.moving || m.beast === "moth" ? 85 : 173));
   const s = animal(m.beast, frame, Math.cos(m.angle) < 0, m.moving, charging);
-  put((shade ??= shadow()), m.x, m.y, 1, m.beast === "bell" ? 1.1 : m.beast === "moth" ? 0.54 : 0.82);
+  put(shade, m.x, m.y, 1, m.beast === "bell" ? 1.1 : m.beast === "moth" ? 0.54 : 0.82);
   put(s, x, y);
   if (age < 120) put(flash(s), x, y, clip(1 - age / 120) * 0.82);
   if (m.dazed && now < m.dazed)

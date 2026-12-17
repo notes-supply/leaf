@@ -159,6 +159,7 @@ test("a challenge is personal, needs two presses, and cannot follow across a roa
   field.advance(4600);
   expect(a.spar).toBeNull();
   expect(b.guard.life).toBe(100);
+  expect(field.view(a, [c.guard.tag]).challenge).toBeUndefined();
   a.at.put(1110, 500);
   field.advance(7100);
   field.input(a, invite, 7150);

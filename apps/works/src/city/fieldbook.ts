@@ -29,15 +29,33 @@ import { apart } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { hints } from "@sequoia-leaf/country/city/range.ts";
 import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { el, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
+import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { specimen } from "./clearing.ts";
 import { equipmentIcon } from "./equipment.ts";
 import { animal } from "./fauna.ts";
 
-const sections = { weapon: "Weapons", coat: "Coats", boots: "Boots", trails: "Trails", places: "Places" };
-type Page = keyof typeof sections;
+const sections = [
+  ["weapon", "Arms"],
+  ["coat", "Coats"],
+  ["boots", "Boots"],
+  ["trails", "Trails"],
+  ["places", "Stops"],
+] as const;
+type Page = (typeof sections)[number][0];
+const fitting: Partial<Record<Piece, string>> = {
+  hook: "See that little barb? I left it on. Try it on a Lamp moth. Ida can stitch the silk into shoes.",
+  pike: "A touch of silk keeps the point lit. Stand a few steps back when the hart lowers its head.",
+  hammer: "Hear that little hum? Catch a Bellwether mid-chime and you can stop the ring.",
+  shell: "I put the plates on the outside this time. Leave a breath between swings.",
+  silk: "Hold still, there's a wing caught in the collar. There. Try a few quick swings.",
+  mantle: "Feel the warmth? That's both hearts ticking in the lining. One in each pocket.",
+  reed: "Step lightly. You can dance right out of a moth's light in these.",
+  spur: "Sparks on cobbles. Give yourself room when you dodge.",
+  spring: "Left and right are wound against each other. You can dodge twice in a heartbeat.",
+};
 const rack = { weapon: weapons, coat: coats, boots };
 const subtitle = (text: string) => el("span", "fb-note", { text });
 const btn = (label: string, go: () => void, cls = "") =>
@@ -45,15 +63,15 @@ const btn = (label: string, go: () => void, cls = "") =>
 const row = (...kids: Node[]) => el("div", "fb-row", {}, ...kids);
 const seconds = (ms: number) => (ms / 1000).toFixed(2).replace(/0$/, "") + "s";
 
+const stat = (title: string, value: string | number, changed: number, lower = false) =>
+  el(
+    "div",
+    changed === 0 ? "" : changed < 0 === lower ? "fb-up" : "fb-down",
+    {},
+    el("strong", "", {}, value, changed !== 0 && el("small", "", {}, changed > 0 ? " ↑" : " ↓")),
+    subtitle(title),
+  );
 function stats(p: Piece, book: FieldBook) {
-  const stat = (title: string, value: string | number, changed: number, lower = false) =>
-    el(
-      "div",
-      changed === 0 ? "" : changed < 0 === lower ? "fb-up" : "fb-down",
-      {},
-      el("strong", "", {}, value, changed !== 0 && el("small", "", {}, changed > 0 ? " ↑" : " ↓")),
-      subtitle(title),
-    );
   const worn = book.outfit;
   if (isWeapon(p)) {
     const a = arms[p],
@@ -83,9 +101,8 @@ function rankLine(book: FieldBook) {
   const level = rankOf(book),
     rank = ranks[level],
     next = ranks[level + 1];
-  const xp = experience(book),
-    have = xp - (rank?.xp ?? 0);
-  const gain = next ? have / (next.xp - (rank?.xp ?? 0)) : 1;
+  const xp = experience(book);
+  const gain = next ? xp / next.xp : 1;
   return el(
     "div",
     "fb-rank",
@@ -103,12 +120,13 @@ function rankLine(book: FieldBook) {
 }
 export interface JournalActions {
   pause: () => void;
+  portrait: (who: string) => HTMLCanvasElement | undefined;
   model: (gear: Outfit, pose: number) => HTMLCanvasElement | undefined;
 }
 
 /** All entries are a view of Leaf's last field book. Jobs and routes are
  * presses, just like asking for a room or taking the stairs. */
-export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
+export function journal(life: Scope, root: HTMLElement, w: Walk, actions: JournalActions) {
   const panel = el("section", "field-book", {
     role: "dialog",
     "aria-label": "Field book",
@@ -122,7 +140,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
     shade.hidden = !on;
     if (on) panel.focus({ preventScroll: true });
   }
-  let changing: Piece | undefined;
+  let changing: { piece: Piece; make: boolean } | undefined;
   const pages = el("div", "fb-pages");
   const cover = el("div", "fb-cover");
   const tabs = el("div", "fb-tabs");
@@ -142,19 +160,19 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
     root.focus({ preventScroll: true });
     sfx.rustle();
   };
-  shade.addEventListener("click", (e) => {
+  life.on(shade, "click", (e) => {
     if (e.target === shade) close();
   });
-  panel.addEventListener("keydown", (e) => {
+  life.on(panel, "keydown", (e) => {
     if (e.key !== "Tab") return;
     const buttons = panel.querySelectorAll("button:not(:disabled)");
     const first = buttons[0],
-      last = buttons[buttons.length - 1];
-    if (e.shiftKey && (e.target === first || e.target === panel) && last instanceof HTMLElement) {
+      end = buttons[buttons.length - 1];
+    if (e.shiftKey && (e.target === first || e.target === panel) && end instanceof HTMLElement) {
       e.preventDefault();
-      last.focus();
+      end.focus();
     }
-    if (!e.shiftKey && e.target === last && first instanceof HTMLElement) {
+    if (!e.shiftKey && e.target === end && first instanceof HTMLElement) {
       e.preventDefault();
       first.focus();
     }
@@ -194,7 +212,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
     });
     const signposts = w.streets.places
       .filter((p) => p.beast === kind)
-      .sort((a, b) => Number(a.danger) - Number(b.danger) || apart(w.body, a) - apart(w.body, b));
+      .toSorted((a, b) => Number(a.danger) - Number(b.danger) || apart(w.body, a) - apart(w.body, b));
     pages.append(
       el("div", "fb-rack fb-beasts", {}, ...find),
       el(
@@ -278,7 +296,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       ),
     );
     const submit = (make: boolean) => {
-      changing = p;
+      changing = { piece: p, make };
       w.input({ kind: make ? "make" : "wear", index: pieces.indexOf(p) });
     };
     if (!owned && maker) {
@@ -310,11 +328,23 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       b.disabled = !!w.car?.driving;
       pages.append(b);
     } else {
-      const first = pieces.find((p) => canMake(book, p));
-      if (changing === p) {
-        pages.append(el("div", "fb-made", { role: "status" }, pic(equipmentIcon(p)), patterns[p].name + " equipped"));
+      if (changing?.piece === p) {
+        const who = changing.make && w.conversation?.who;
+        const reply = el(
+          "div",
+          "fb-made",
+          { role: "status" },
+          el("div", "fb-gift", {}, pic(equipmentIcon(p), 2)),
+          recipe.name + " equipped",
+        );
+        if (who && fitting[p]) {
+          const face = actions.portrait(who);
+          reply.append(el("p", "", {}, face ?? "", el("strong", "", { text: who + " " }), fitting[p]));
+        }
+        pages.append(reply);
         return;
       }
+      const first = pieces.find((id) => canMake(book, id));
       if (first) pages.append(btn(patterns[first].name + " ready", () => choose(slotOf(first), first), "fb-go"));
       else
         pages.append(btn(rankOf(book) ? "Choose a trail" : "Find your first Burrback", () => discover(kind), "fb-go"));
@@ -324,7 +354,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
   }
   function model() {
     if (!thumb) return;
-    const beat = Math.floor(performance.now() / 220) % 16;
+    const beat = lessMotion() ? 0 : Math.floor(performance.now() / 220) % 16;
     const pose = beat === 14 ? 8 : beat >= 7 && beat < 11 ? 7 : 0;
     if (pose === last) return;
     last = pose;
@@ -343,8 +373,8 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       () => {
         cover.replaceChildren(thumb ?? "", rankLine(w.book), btn("Close", close, "fb-close"));
         tabs.replaceChildren(
-          ...(Object.keys(sections) as Page[]).map((k) => {
-            const t = btn(sections[k], () => choose(k));
+          ...sections.map(([k, label]) => {
+            const t = btn(label, () => choose(k));
             t.setAttribute("aria-pressed", String(k === page));
             return t;
           }),

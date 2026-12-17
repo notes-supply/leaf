@@ -80,6 +80,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   parent.append(root);
   life.hold(() => root.remove());
   const field = fieldControls(life, root, links, walk, {
+    portrait: actions.portrait,
     model: (gear, pose) => actions.model?.(gear, pose),
     pause: () => {
       if (walk.map) toggleMap();
@@ -174,7 +175,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     root,
     "wheel",
     (e) => {
-      if (field.book.open || meet.contains(e.target as Node)) return;
+      if (field.book.open || (e.target instanceof Node && meet.contains(e.target))) return;
       hush(e);
       if (e.timeStamp - lastWheel > 160 || e.deltaY * wheel < 0) wheel = 0;
       lastWheel = e.timeStamp;

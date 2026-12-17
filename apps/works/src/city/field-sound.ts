@@ -201,8 +201,8 @@ export function foley(w: Walk, play = sound) {
       if (gain <= 0) continue;
       if (m.hit) once("hit" + m.id, m.hit.at, m.life ? "hit" : "fall", gain);
       if (m.tell) {
-        once("tell" + m.id, m.tell.start, ("warn-" + m.beast) as Cue, gain);
-        once("rush" + m.id, m.tell.impact, ("rush-" + m.beast) as Cue, gain);
+        once("tell" + m.id, m.tell.start, `warn-${m.beast}`, gain);
+        once("rush" + m.id, m.tell.impact, `rush-${m.beast}`, gain);
       }
     }
   };

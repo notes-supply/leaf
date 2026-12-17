@@ -72,5 +72,5 @@ export function safeWay(solid: Solid, places: readonly Clearing[], from: Point, 
     end = near(places, to);
   const avoid = places.filter((p) => p !== start && p !== end);
   if (!avoid.length) return solid;
-  return { version: solid.version, at: (x, y) => solid.at(x, y) ?? (near(avoid, { x, y }, 3) ? "wall" : null) };
+  return { version: () => solid.version(), at: (x, y) => solid.at(x, y) ?? (near(avoid, { x, y }, 3) ? "wall" : null) };
 }

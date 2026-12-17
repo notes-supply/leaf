@@ -317,7 +317,7 @@ export class StreetLink {
         creatures: animals.map((to) => {
           const was = this.#beasts.get(to.id)?.now;
           const from = was && Math.hypot(was.x - to.x, was.y - to.y) < 80 ? was : to;
-          const now = { ...to, x: from.x, y: from.y };
+          const now = Object.assign({}, to, { x: from.x, y: from.y });
           this.#beasts.set(to.id, { from, to, now, elapsed: 0 });
           return now;
         }),

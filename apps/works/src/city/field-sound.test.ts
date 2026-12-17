@@ -48,7 +48,8 @@ test("a missed swing, a moth and its hit are heard once on their own frames, eve
   advance(3050);
   expect(events.at(-1)).toBe("rank");
   // A cancelled tell has no queued impact. A late packet never replays old audio.
-  moth.tell = { ...moth.tell!, start: 3200, impact: 4200, end: 4200 };
+  if (!moth.tell) throw Error("The moth never warned us");
+  moth.tell = { ...moth.tell, start: 3200, impact: 4200, end: 4200 };
   advance(3250);
   delete moth.tell;
   advance(4250);

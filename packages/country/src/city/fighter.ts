@@ -82,6 +82,9 @@ export class Fighter {
   get duelling() {
     return this.spar?.kind === "spar";
   }
+  available(now: number) {
+    return !this.spar && now >= this.#quiet && this.free;
+  }
   tell(kind: Notice["kind"], text: string, at: number) {
     this.notice = { kind, text, at };
   }
@@ -149,7 +152,7 @@ export class Fighter {
         player.#swing = null;
         player.#chain = 0;
       }
-    } else if (!other.spar && now >= this.#quiet && now >= other.#quiet) {
+    } else if (this.available(now) && other.available(now)) {
       this.spar = { kind: "sent", other, at: now, life: 0 };
       other.spar = { kind: "answer", other: this, at: now, life: 0 };
     }

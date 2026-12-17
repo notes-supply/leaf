@@ -160,49 +160,45 @@ export class Field {
     for (const h of this.#hunts) h.forget(p);
   }
   input(player: Fighter, input: StreetInput, now: number): boolean {
-    switch (input.kind) {
-      case "strike":
-      case "dodge": {
-        const m = player.place && this.#hunts[player.place.id]?.body;
-        let target: Point | undefined = m?.life ? m : undefined;
-        for (const other of this.#members.values()) {
-          if (!player.permits(other, now)) continue;
-          if (!target || apart(other.at, player.at) < apart(target, player.at)) target = other.at;
-        }
-        this.#approach.delete(player);
-        // An untargeted press on a hunt closes the last few steps for one blow.
-        // Steer to take over, or aim a manual strike. Never chase a player.
-        if (
-          input.kind === "strike" &&
-          !input.x &&
-          !input.y &&
-          m &&
-          target === m &&
-          !player.at.steered &&
-          !player.walk.conversation &&
-          now >= player.strike &&
-          player.stamina >= player.weapon.cost &&
-          apart(m, player.at) > player.weapon.reach
-        ) {
-          this.#approach.set(player, m);
-          player.walk.go(position(m));
-        } else player.act(input, now, target);
-        return true;
+    if (input.kind === "strike" || input.kind === "dodge") {
+      const m = player.place && this.#hunts[player.place.id]?.body;
+      let target: Point | undefined = m?.life ? m : undefined;
+      for (const other of this.#members.values()) {
+        if (!player.permits(other, now)) continue;
+        if (!target || apart(other.at, player.at) < apart(target, player.at)) target = other.at;
       }
-      case "challenge": {
-        const rival = this.#members.get(input.index);
-        if (input.index === 0) player.finish(now);
-        else if (rival) player.challenge(rival, now);
-        return true;
-      }
-      case "make":
-      case "wear":
-        player.dress(input.kind, input.index, now);
-        return true;
-      default:
-        if (input.kind !== "steer" || input.x || input.y) this.#approach.delete(player);
-        return false;
+      this.#approach.delete(player);
+      // An untargeted press on a hunt closes the last few steps for one blow.
+      // Steer to take over, or aim a manual strike. Never chase a player.
+      if (
+        input.kind === "strike" &&
+        !input.x &&
+        !input.y &&
+        m &&
+        target === m &&
+        !player.at.steered &&
+        !player.walk.conversation &&
+        now >= player.strike &&
+        player.stamina >= player.weapon.cost &&
+        apart(m, player.at) > player.weapon.reach
+      ) {
+        this.#approach.set(player, m);
+        player.walk.go(position(m));
+      } else player.act(input, now, target);
+      return true;
     }
+    if (input.kind === "challenge") {
+      const rival = this.#members.get(input.index);
+      if (input.index === 0) player.finish(now);
+      else if (rival) player.challenge(rival, now);
+      return true;
+    }
+    if (input.kind === "make" || input.kind === "wear") {
+      player.dress(input.kind, input.index, now);
+      return true;
+    }
+    if (input.kind !== "steer" || input.x || input.y) this.#approach.delete(player);
+    return false;
   }
   advance(now: number) {
     const dt = Math.max(0, Math.min(0.1, (now - this.#time) / 1000));
@@ -233,10 +229,10 @@ export class Field {
       for (const h of this.#hunts) if (apart(h.place, p.at) < h.place.radius + f.preview) creatures.push(h.body);
     }
     let challenge = p.offer();
-    if (!challenge && nearby.length && p.free) {
+    if (!challenge && nearby.length && p.available(this.#time)) {
       for (const tag of nearby) {
         const r = this.#members.get(tag);
-        if (r && !r.spar && apart(p.at, r.at) <= f.inviteReach && r.free) {
+        if (r && apart(p.at, r.at) <= f.inviteReach && r.available(this.#time)) {
           challenge = { kind: "ask", tag, at: 0 };
           break;
         }

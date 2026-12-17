@@ -48,7 +48,7 @@ function wait(button: HTMLElement, remaining: number, period: number, short: boo
 /** Combat lives under the same fingers as walking. The stick stays down through
  * a dodge. Only a held strike repeats and it never carries into another fight. */
 export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement, w: Walk, actions: JournalActions) {
-  const book = journal(root, w, actions);
+  const book = journal(life, root, w, actions);
   const link = el("button", "field-open", {
     type: "button",
     text: "Field book",
@@ -92,7 +92,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
   let backAt = 0;
   function offerReturn(f: FieldState | null, now: number) {
     if (!f || f.place === undefined || f.self.pvp) return false;
-    const m = f.creatures.find((m) => m.id === f.place);
+    const m = f.creatures.find((animal) => animal.id === f.place);
     if (!m?.back) return false;
     if (m.back !== backAt) {
       backAt = m.back;
@@ -252,7 +252,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
         const at = f?.self.pvp;
         flag = !at ? "Red flags · Open PvP" : now < at ? "Open PvP in " + seconds(at - now) : "Open PvP";
       } else if (area) {
-        const m = f?.creatures.find((m) => m.id === area.id);
+        const m = f?.creatures.find((animal) => animal.id === area.id);
         const t = m?.tell;
         const tell =
           t && now < t.impact
