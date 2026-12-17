@@ -3,7 +3,7 @@ import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Challenge, FieldState } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
-import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -106,19 +106,19 @@ export function fieldControls(
       backAt = m.back;
       const piece = pieces.find((p) => patterns[p].needs?.[m.beast] && canMake(w.book, p));
       const maker = piece && patterns[piece].bench;
-      const route = (label: string, index: number) =>
+      const route = (label: string, go: () => void) =>
         el("button", "", {
           type: "button",
           text: label,
           onclick: () => {
-            w.input({ kind: "track", index });
+            go();
             sfx.tap();
           },
         });
-      after.replaceChildren(route("Back to the sign", m.id));
+      after.replaceChildren(route("Back to the sign", () => w.input({ kind: "track", index: m.id })));
       if (piece && maker) {
         const name = maker === "garage" ? mechanic : PLACES[maker].host;
-        after.prepend(route("Visit " + name + " · " + patterns[piece].name, trailTo[maker]));
+        after.prepend(route("Visit " + name + " · " + patterns[piece].name, () => book.visit(piece)));
       }
     }
     show(after, now > m.back - fighting.return + 680 && !w.body.going);

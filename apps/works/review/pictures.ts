@@ -621,6 +621,7 @@ const scenes: Record<string, Scene> = {
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-return": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-made": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "yard-gate": { page: "works", stage: "mid", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -1227,7 +1228,7 @@ function readFieldBook(): Step[] {
     tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'),
     until('document.querySelector(".fb-beasts")?.offsetHeight', "Did not open Trails"),
   );
-  if (name === "field-hunt" || name === "field-dodge" || name === "field-made") {
+  if (name === "field-hunt" || name === "field-dodge" || name === "field-made" || name === "field-return") {
     const sign = 'document.querySelector(".city-action:not([hidden])")';
     steps.push(
       tapElement('document.querySelector(".fb-go")'),
@@ -1235,13 +1236,16 @@ function readFieldBook(): Step[] {
       tapElement(sign),
       ...streetPress("Enter clearing"),
     );
-    if (name === "field-made") {
+    if (name === "field-made" || name === "field-return") {
       const maker = 'document.querySelector(".field-return:not([hidden]) button")';
       steps.push(
         until('document.querySelector(".field-strike")?.offsetHeight', "No strike button"),
         ["keyDown", "f"],
         until(maker + '?.innerText.includes("Visit Winnie")', "No sample for Winnie"),
         ["keyUp", "f"],
+      );
+      if (name === "field-return") return steps;
+      steps.push(
         tapElement(maker),
         ...streetPress("Make gear"),
         until('document.querySelector(".fb-go")?.innerText.includes("Make and equip")', "No hook pattern"),

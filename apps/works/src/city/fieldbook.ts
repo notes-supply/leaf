@@ -196,6 +196,14 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     choose("trails");
   };
   const locked = () => (w.car?.driving ? "Park the buggy first" : w.floor ? "Head downstairs first" : "");
+  let order: Piece | undefined;
+  const visit = (piece: Piece) => {
+    const maker = patterns[piece].bench;
+    if (!maker || locked()) return;
+    order = piece;
+    close();
+    w.input({ kind: "track", index: trailTo[maker] });
+  };
   const trip = (name: string, index: number, gate = false) => {
     const button = btn(
       name,
@@ -328,7 +336,11 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
           btn(missing ? "Find " + specimens[to].sample.toLowerCase() : "Earn more XP", () => discover(to), "fb-go"),
         );
       } else if (bench === maker) pages.append(btn("Make and equip", () => submit(true), "fb-go"));
-      else pages.append(trip(locked() || "Visit " + makers[maker], trailTo[maker]));
+      else {
+        const toMaker = btn(locked() || "Visit " + makers[maker], () => visit(p), "fb-go");
+        toMaker.disabled = !!locked();
+        pages.append(toMaker);
+      }
     } else if (!worn) {
       const b = btn(w.car?.driving ? "Park to change" : "Equip " + recipe.name, () => submit(false), "fb-go");
       b.disabled = !!w.car?.driving;
@@ -406,6 +418,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     } else if (at) {
       const options = pieces.filter((p) => patterns[p].bench === at);
       pick =
+        options.find((p) => p === order && canMake(w.book, p)) ??
         options.find((p) => canMake(w.book, p)) ??
         options.find((p) => !w.book.made.includes(p)) ??
         options[0] ??
@@ -427,6 +440,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
   }
   return {
     show,
+    visit,
     close,
     refresh,
     get open() {

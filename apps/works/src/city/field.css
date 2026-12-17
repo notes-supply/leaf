@@ -295,6 +295,14 @@
   justify-content: center;
   gap: var(--k-row-gap);
 }
+/* Group the return trip with the find, clear of the maker's replies on arrival. */
+@media (min-width: 781px) and (min-height: 480px) {
+  .field-return {
+    bottom: auto;
+    top: calc(var(--city-top) + 10vh);
+    max-width: 48%;
+  }
+}
 .city-walk .field-return button:first-child {
   background: #354836;
   color: #ffe09f;
