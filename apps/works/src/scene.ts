@@ -670,11 +670,11 @@ export function drawYard(art: Art, now: Moment): boolean {
     if (drawnOn.ground) letFloorGo(drawnOn.ground, floor);
     drawnOn.ground = ground;
   }
+  lit = 0;
   if (near) {
     if (w !== drawn) carry(w);
     const { land } = w;
     used = 0;
-    lit = 0;
     const f: Frame = {
       art,
       now,
@@ -763,14 +763,17 @@ export function drawYard(art: Art, now: Moment): boolean {
         lap("plan ahead");
       }
       const dusk = city.walk ? STREET_DUSK : DUSK;
-      if (inDaylight() && laid.length > 0) {
+      // The street still shows at 8–15 pixels a tile. Keep the same pools of light on its
+      // doors and lamps, scaled by the same camera as the fronts and the walker.
+      if (back) cityLights(seen, seen.w, seen.h, (x, y, r, power) => light(x * z, y * z, r * z, power));
+      if (inDaylight() && (laid.length > 0 || lit > 0)) {
         const s = duskAt(TILE * z);
-        on.dusk.begin(W, H, [dusk[0] * s, dusk[1] * s, dusk[2] * s, dusk[3] * s]);
-        g.blend("cut");
-        for (const m of laid) g.stretchFrom(m.layer, m.sx, m.sy, m.w, m.h, m.x, m.y, m.dw, m.dh);
-        g.blend("over");
-        on.dusk.end();
-        g.from(on.dusk, 0, 0, W, H, 0, 0);
+        lamplight(g, on.dusk, W, H, lights, lit, S.t, at.x * z, laid, [
+          dusk[0] * s,
+          dusk[1] * s,
+          dusk[2] * s,
+          dusk[3] * s,
+        ]);
         duskLaid = true;
       } else if (inDaylight()) g.rect(0, 0, W, H, DUSK_COLOUR, dusk[3] * duskAt(TILE * z));
       if (back)

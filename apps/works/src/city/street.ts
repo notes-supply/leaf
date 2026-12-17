@@ -672,7 +672,7 @@ export class CityPaint {
               [-rx - 16, 0],
               [rx + 16, 0],
             ]
-          : [[0, -Math.max(36 * win.k, above + 6 * pixel) - ry]];
+          : [[0, -Math.max(36 * win.k, FOOT_Y * win.k + 16 * pixel) - ry]];
         if (walk.map) {
           const first = side || (x > win.w / 2 ? -1 : 1);
           // Fan the boards out another column when a phone puts the whole high street under one sign.
@@ -683,15 +683,20 @@ export class CityPaint {
             }
         }
         for (const [dx = 0, dy = 0] of candidates) {
-          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx))),
-            ly = Math.round(y + dy);
+          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx)));
+          let ly = Math.round(y + dy);
+          // Keep the marker and body clear of the board's tappable margin. On the street, lift
+          // the board as we approach from behind. On the map, try the next position instead.
+          const top = py - above - 8 * pixel;
+          if (Math.abs(lx - px) < rx + radius && ly + ry > top && ly - ry < py + radius) {
+            if (walk.map) continue;
+            ly = Math.floor(top - ry);
+          }
           const cx = lx / win.k + win.left,
             cy = ly / win.k + win.top;
           if (lx < rx - 1 || ly < ry || lx + rx > win.w + 1 || ly + ry > win.h) continue;
           if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 124 * dpi)))
             continue;
-          // Leave both the marker and the body clear, including the board's tappable margin.
-          if (Math.abs(lx - px) < rx + radius && ly + ry > py - above - 8 * pixel && ly - ry < py + radius) continue;
           if (
             this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
           )
