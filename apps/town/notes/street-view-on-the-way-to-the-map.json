@@ -1,0 +1,10 @@
+{
+  "id": "street-view-on-the-way-to-the-map",
+  "at": "2026-12-17T09:41Z",
+  "title": "The walker, shop signs and street lights stay in view when zooming out to the map",
+  "lines": [
+    "Zooming out of the street now keeps the paving, shops, people and pools of light for longer. The walker gets a small pointer above them.",
+    "Shop signs stay clear of the walker and the buggy, and still take you to the right door.",
+    "The map dot now scales with your screen's pixel density."
+  ]
+}
