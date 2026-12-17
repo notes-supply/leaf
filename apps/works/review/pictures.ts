@@ -291,6 +291,16 @@ const roadViews = new Map([
   ["green", "Guild Town"],
 ]);
 const scenes: Record<string, Scene> = {
+  // Both banks and the transition from a straight road to a bend.
+  "river-bend": {
+    page: "tour",
+    stage: "orders",
+    open: () => `works.close();
+      const stops = worksRests();
+      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=24) - stops.length + 1);
+      worksCountryAt(1317, 2232);`,
+    visible: canvas,
+  },
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
       k,

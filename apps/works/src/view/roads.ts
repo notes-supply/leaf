@@ -1,8 +1,8 @@
 /**
  * The country's ways close in, drawn from the centre lines the graph publishes (`world.edges`), not from their road
  * tiles: each piece of a way (a straight, or an arc cut into short ones) a quad about it, its fragments half the way's
- * width either side of the line at art-pixel precision, the edge a pixel or two in by noise along it. Laid into the
- * kept tiles after the ground, which draws a road tile as the ground it was laid over (`ROAD_UNDER`), and before the
+ * width either side of the line at art-pixel precision. The worn path drifts inside this strip. Laid into the
+ * kept tiles before the ground, which fills the verges with the land they cross (`ROAD_UNDER`), and before the
  * woods and stands, in two passes so that where ways meet their edges join: every way's rim, then every surface over
  * the rims. Where ways meet a round of the widest fills the corner. A road has two ruts and a worn crown, a lane a
  * worn middle, a spur is bare earth and narrower; over water a way is a bridge of planks across it between rails. The
@@ -10,6 +10,7 @@
  */
 
 import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
+import { PAVEMENT, SETTS } from "@sequoia-leaf/world/city";
 
 import type { Camera } from "./camera.ts";
 import { INPUTS, uniforms } from "./program.ts";
@@ -69,6 +70,27 @@ function* makePieces(world: World): Generator<void, Float32Array> {
 
 const HALVES = `const float HALF[3] = float[3](${HALF.map((h) => h.toFixed(3)).join(", ")});`;
 
+/** One surface underfoot where a walking street joins a trade road. Its grain and stones line up across both draws. */
+export const STREET_SURFACE = `
+bool paved(uint b) { return b == ${PAVEMENT}u || b == ${SETTS}u; }
+vec3 streetSurface(ivec2 a, float grain, bool stones) {
+  int x = a.x, y = a.y;
+  float fx = float(x), fy = float(y), f = hash(x, y, 34);
+  vec3 c = mix(EARTH[1], EARTH[2], vnoise(fx / 23.0, fy / 10.0, 27) * 0.76);
+  c = f > 0.985 ? EARTH[0] : grain > 0.986 ? mix(STONE[2], EARTH[2], 0.48) : c + (grain - 0.5) * 0.042;
+  // Short, broken courses of setts survive along the busiest part of the track.
+  if (stones) {
+    int row = y / 5, shift = int(hash(row, 7, 82) * 8.0), col = (x + shift) / 8;
+    float laidStone = hash(col, row, 119) + vnoise(fx / 36.0, fy / 19.0, 101) * 0.95;
+    int u = (x + shift) & 7, v = y % 5;
+    if (laidStone > 1.17 && u < 7 && v < 4 && !((u == 0 || u == 6) && (v == 0 || v == 3))) {
+      vec3 face = mix(EARTH[2], STONE[2], 0.42 + hash(col, row, 141) * 0.38);
+      c = mix(c, face, 0.57) + (v == 0 ? 0.048 : v == 3 ? -0.038 : 0.0);
+    } else if (f < 0.016) c = mix(c, EARTH[0], 0.58);
+  }
+  return c;
+}`;
+
 /** Each piece's quad: about its line (a straight's ends square; an arc's chord, bulged), a round's square, in world art pixels. */
 const ROADS_V = `#version 300 es
 precision highp float;
@@ -125,12 +147,31 @@ out vec4 colour;
 const float N = ${SIZE}.0;
 ${light}
 ${GROUND_ART}
+${STREET_SURFACE}
 ${HALVES}
 uint byteAt(vec2 p) { return texelFetch(ground, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r; }
 /** Water, or a road tile laid over it: a bridge. */
 bool overWater(vec2 p) {
   uint b = byteAt(p), k = b & 15u, d = b >> 4;
   return k == 4u || k == 7u || (k == 5u && (d == 1u || d == 2u));
+}
+// A raised rail with capped posts, coach bolts and boards scuffed along the same tracks as the road.
+vec3 timber(float along, float edge, float across, int style) {
+  float post = mod(along, 30.0);
+  if (edge < 5.0 && post < 5.0) {
+    if (post < 1.0 || edge < 1.0 || post >= 4.0 || edge >= 4.0) return BARK[0];
+    return post < 2.0 || edge < 2.0 ? PAPER[0] : BARK[4];
+  }
+  if (edge < 3.0) return edge < 1.0 ? BARK[2] : edge < 2.0 ? EARTH[2] : BARK[0];
+  float u = mod(along, 6.0);
+  if (u < 1.0) return BARK[0];
+  if (u >= 3.0 && u < 4.0 && edge >= 4.0 && edge < 5.0) return STONE[2];
+  float wood = hash(int(floor(along / 6.0)), 0, 91);
+  float grain = hash(int(floor(along)), int(floor(across / 9.0)), 92);
+  vec3 c = mix(BARK[2], EARTH[2], 0.18 + wood * 0.52 + grain * 0.22);
+  if (u < 2.0) c = mix(c, PAPER[0], 0.26);
+  if (style == 2 && abs(abs(across) - 12.5) < 1.8 + grain * 1.8) c = mix(c, EARTH[2], 0.34);
+  return edge < 4.0 ? mix(c, BARK[0], 0.58) : c;
 }
 void main() {
   // The art pixel, reached for a little past the frame pixel's middle (as the ground's is), and its middle in tiles.
@@ -140,14 +181,15 @@ void main() {
   float hw = round ? g.z : HALF[style];
   // Across the line (d), the point of the line beside the pixel (on), and how far along it (along).
   float d, along = 0.0;
-  vec2 on, q = p - g.xy;
+  vec2 on, normal = vec2(0.0), q = p - g.xy;
   if (m.x == 0.0) {
     vec2 v = g.zw - g.xy;
     float len = length(v);
     vec2 u = v / max(len, 1e-6);
     float t = dot(q, u);
     if (t < 0.0 || t > len) discard;
-    d = u.x * q.y - u.y * q.x;
+    normal = vec2(-u.y, u.x);
+    d = dot(q, normal);
     on = g.xy + u * t;
     along = dot(p, u);
   } else if (m.x == 1.0) {
@@ -156,49 +198,68 @@ void main() {
     float rel = atan(dm.x * q.y - dm.y * q.x, dot(dm, q));
     if (abs(rel) > h + 1e-5) discard;
     d = r - g.z;
-    on = g.xy + q / max(r, 1e-6) * g.z;
+    normal = q / max(r, 1e-6);
+    on = g.xy + normal * g.z;
     along = (mid + rel) * g.z;
   } else {
     d = length(q);
-    on = g.xy + q / max(d, 1e-6) * hw;
+    normal = q / max(d, 1e-6);
+    on = g.xy + normal * hw;
   }
-  // The edge a pixel or two in, by noise along the line, each side its own; the surface a pixel inside the rim. More
-  // than six pixels in, a pixel is inside whatever the noise and clear of the edge's verge and rails: the rims' pass has
-  // nothing there, the surfaces' no edge to find.
-  float ad = abs(d), w = hw - (pass == 1 ? 1.0 / 16.0 : 0.0);
-  bool deep = ad < hw - 6.0 / 16.0;
+  // Sample the wheel track in world space. Projecting on the normal keeps a bend continuous
+  // where a straight meets an arc, even if the next piece was surveyed in the other direction.
+  if (pass == 0 && abs(d) < hw - 1.0) discard;
+  bool bridge = !round && overWater(on);
+  vec2 stepAlong = vec2(normal.y, -normal.x);
+  bool bank = !round && !bridge && (overWater(on - stepAlong) || overWater(on + stepAlong));
+  float margin = 0.0;
+  if (!bridge && style > 0) {
+    margin = bank ? 0.0625 : style == 2 ? 0.375 : 0.15625;
+    if (!round) {
+      vec2 drift = vec2(vnoise(on.x / 7.0, on.y / 9.0, 407), vnoise(on.x / 9.0, on.y / 7.0, 409)) - 0.5;
+      // The projection is at most sqrt(0.5). Even on the outside of a turn, stay inside the road.
+      d -= dot(normal, drift) * 1.4 * margin;
+    }
+  }
+  float ad = abs(d), w = hw - margin - (pass == 1 ? 1.0 / 16.0 : 0.0);
+  bool deep = ad < w - (pass == 0 ? 4.0 : 10.0) / 16.0;
   if (pass == 0 && deep) discard;
   if (!deep) {
-    vec2 e = on * 16.0;
-    w -= floor(vnoise(e.x / 9.0, e.y / 9.0, d < 0.0 ? 401 : 402) * 2.99) / 16.0;
+    vec2 e = margin > 0.0 ? a : on * 16.0;
+    int seed = margin == 0.0 && d >= 0.0 ? 402 : 401;
+    float fray = margin > 0.0 ? 3.99 : 2.99;
+    if (!bridge) w -= floor(vnoise(e.x / 9.0, e.y / 9.0, seed) * fray) / 16.0;
     if (ad >= w) discard;
     // The rims alone in the first pass: every surface covers the rest of its way in the second.
     if (pass == 0 && ad < w - 1.0 / 16.0) discard;
   }
-  bool bridge = !round && overWater(on);
   vec3 c;
   ivec2 ai = ivec2(a);
   float px = ad * 16.0, edge = (w - ad) * 16.0;
-  if (pass == 0) c = bridge ? BARK[0] : mix(EARTH[0], DEEP[1], 0.3);
-  else if (bridge) {
-    // Planks across the way, a dark gap between, rails along its sides with a post every tile.
-    float sx = along * 16.0, k = floor(sx / 4.0);
-    if (edge < 2.0) c = mod(sx, 16.0) < 2.0 ? BARK[4] : edge < 1.0 ? BARK[1] : BARK[2];
-    else if (sx - k * 4.0 < 1.0) c = BARK[0];
-    else c = hash(int(k), 0, 91) > 0.5 ? BARK[2] : BARK[3];
-    if (edge >= 2.0 && edge < 3.0) c = mix(c, BARK[0], 0.5);
-  } else {
-    c = vnoise(a.x / 15.0, a.y / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+  bool street = margin > 0.0 && edge < 10.0 && paved(byteAt(on + normal * (round ? 0.5 : sign(d) * (hw + 0.5))));
+  if (pass == 0 && !street) c = bridge ? BARK[0] : style == 0 ? mix(EARTH[0], DEEP[1], 0.3) : mix(EARTH[0], GREEN[1], 0.52);
+  else if (bridge) c = timber(along * 16.0, edge, d * 16.0, style);
+  else {
+    float wear = vnoise(a.x / 15.0, a.y / 8.0, 41);
+    float grain = hash(ai.x >> 1, ai.y >> 1, 44);
+    c = streetSurface(ai, grain, bank || (street && edge < 2.0 + 7.0 * wear));
     if (style == 2 && !round) {
-      // Two ruts, darker, a little wider here and there; a worn crown between, grass in its very middle.
-      float rut = hw * 16.0 * 0.45, wide = vnoise(along * 16.0 / 7.0, d < 0.0 ? 1.0 : 2.0, 47) > 0.6 ? 2.5 : 1.5;
-      if (abs(px - rut) < wide) c = mix(EARTH[0], EARTH[1], 0.3);
-      else if (px < rut - 3.0 && vnoise(a.x / 9.0, a.y / 9.0, 48) > 0.55) c = EARTH[2];
-      if (px < 2.0 && hash(ai.x >> 1, ai.y >> 1, 49) > 0.9) c = GREEN[1];
+      // A broken pair of ruts. The dry stretches lose their dark centres and the grass comes back.
+      float rut = abs(px - 11.5 - 2.0 * wear);
+      if (rut < 1.3 + wear + grain && wear < 0.72) c = mix(EARTH[0], c, 0.24 + 0.8 * wear);
+      else if (rut < 4.0 && grain > 0.42) c = mix(c, EARTH[2], 0.48);
+      else if (px < 3.0 && wear < 0.34) c = mix(c, GREEN[1], grain > 0.8 ? 0.65 : 0.28);
     } else if (style == 1 && !round && px < 4.0 && vnoise(a.x / 7.0, a.y / 7.0, 52) > 0.45) c = EARTH[2];
     else if (style == 0) c = hash(ai.x, ai.y >> 1, 44) > 0.96 ? EARTH[2] : EARTH[1];
     // The verge creeping in at the edge, a stone now and then.
-    if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
+    if (style == 0) {
+      if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
+    } else if (!street && edge < 5.0 + wear * 2.0) {
+      float grass = hash(ai.x, ai.y, 50);
+      if (edge < 1.0 + 2.0 * wear + 2.8 * grass) c = mix(c, GREEN[1], grass > 0.67 ? 0.72 : 0.38);
+      int leaf = tuft(ai.x, ai.y);
+      if (leaf != 0) c = leaf < 0 ? GREEN[0] : GREEN[3];
+    }
     if (hash(ai.x >> 1, ai.y, 43) > 0.994) c = STONE[1];
   }
   colour = vec4(c * lightAt(p), bridge ? ${MARK.bridge} : ${MARK.road});

@@ -38,7 +38,7 @@ import {
   tileOfKey,
 } from "./kept-below.ts";
 import { INPUTS, program, uniforms } from "./program.ts";
-import { layRoads, MARK, Roads, type RoadShapes } from "./roads.ts";
+import { layRoads, MARK, Roads, type RoadShapes, STREET_SURFACE } from "./roads.ts";
 import { paintStands, type StandPictures, Stands } from "./stands.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
@@ -267,6 +267,7 @@ const vec2 CROSS[SQUARES_N] = vec2[SQUARES_N](${all.map((q) => `vec2(${q.across.
     : ""
 }
 ${GROUND_ART}
+${STREET_SURFACE}
 ${SEEN}
 /** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
 uniform bool laid;
@@ -329,7 +330,7 @@ vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
 // contour, frayed at grass scale. The Works road over it still follows its original centre line.
 float trodden(vec2 p) {
   uint b = rawAt(p.x,p.y);
-  return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : 0.0;
+  return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : (b & 15u) == 5u ? 0.83 : 0.0;
 }
 float pathAt(vec2 p) {
   vec2 a = floor((p - 8.0) / 16.0) * 16.0 + 8.0;
@@ -350,7 +351,13 @@ vec3 countryAt(int x, int y, float high) {
     if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
     return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
   }
-  uint b = byteAt(jx, jy);
+  uint raw = rawAt(jx, jy);
+  uint b = seen(raw, laid);
+  // A road can run over old woodland. Where a walk reaches it, continue the paving across the
+  // exposed shoulder instead of leaving a thread of forest floor between the street and the road.
+  if (laid && (raw & 15u) == 5u && (raw >> 4) > 2u &&
+      (paved(rawAt(jx + 16.0, jy)) || paved(rawAt(jx - 16.0, jy)) ||
+       paved(rawAt(jx, jy + 16.0)) || paved(rawAt(jx, jy - 16.0)))) b = ${VERGE}u;
   uint k = b & 15u, d = b >> 4;
   if (k == 5u) { b = plain; k = plain & 15u; d = plain >> 4; }
   if (k == 4u || k == 7u) return waterAt(x, y, jx, jy, d, k == 7u);
@@ -363,21 +370,9 @@ vec3 countryAt(int x, int y, float high) {
     if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
-  if (b == ${PAVEMENT}u || b == ${SETTS}u || b == ${VERGE}u) {
+  if (paved(b) || b == ${VERGE}u) {
     float wear = pathAt(vec2(jx,jy)) + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
-    vec3 earth = mix(EARTH[1], EARTH[2], vnoise(fx/23.0,fy/10.0,27)*0.76);
-    earth = f > 0.985 ? EARTH[0] : g2 > 0.986 ? mix(STONE[2],EARTH[2],0.48) : earth + (g2-0.5)*0.042;
-    // Short, broken courses of setts survive along the busiest part of the track. Bare
-    // soil between them lets its bend and the wear at the edges do the work, even from above.
-    if (wear > 0.63) {
-      int row = y/5, shift = int(hash(row,7,82)*8.0), col=(x+shift)/8;
-      float laidStone = hash(col,row,119) + vnoise(fx/36.0,fy/19.0,101)*0.95;
-      int u=(x+shift)&7,v=y%5;
-      if (laidStone>1.17 && u<7 && v<4 && !((u==0 || u==6) && (v==0 || v==3))) {
-        vec3 face=mix(EARTH[2],STONE[2],0.42+hash(col,row,141)*0.38);
-        earth=mix(earth,face,0.57)+(v==0?0.048:v==3?-0.038:0.0);
-      } else if (f<0.016) earth=mix(earth,EARTH[0],0.58);
-    }
+    vec3 earth = streetSurface(ivec2(x, y), g2, wear > 0.63);
     return mix(grassAt(x,y,0u),earth,smoothstep(0.36,0.66,wear));
   }
   if (k == 1u) return woodsAt(x, y, d);
