@@ -96,6 +96,8 @@ export class Streets {
     { x: WEST_GATE.x * T + well[0], y: WEST_GATE.y * T + well[1], label: "Listen at the well", action: "well" },
   ];
   counter: ((id: number) => void) | null = null;
+  letter: ((id: number, box: string) => void) | null = null;
+  destination: number | null = null;
   boards: readonly CityOrder[] = [];
   order?: CityOrder;
   hall: (() => void) | null = null;
@@ -853,6 +855,7 @@ export class Walk {
             case "post":
               this.conversation = {
                 who: intent.box + " box",
+                box: intent.box,
                 object: true,
                 text:
                   "Crab Post, " +

@@ -8,6 +8,7 @@ import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
+import { city } from "./city/capital.ts";
 import { countryShown, countryWorld, joined } from "./country-behind.ts";
 import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers, otherNameplates as visitorsPlates } from "./figure/others.ts";
@@ -53,7 +54,7 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Gl
       put(frame.c, x - frame.ax, y - frame.ay, o.y + a.y);
       if (a.carrying) put(art.parcel.c, x - art.parcel.ax, y - 14 - art.parcel.ay, o.y + a.y + 0.1);
     }
-  drawYou(put, cx, cy);
+  if (!city.walk) drawYou(put, cx, cy);
   drawOthers(put, cx, cy);
   const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
   drawCrowd(put, view, seenFrom);

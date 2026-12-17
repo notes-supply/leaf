@@ -1,8 +1,16 @@
 body.city-arrival > :not(.city-walk),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter),
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter) * {
   visibility: hidden !important;
   pointer-events: none !important;
+}
+body.walking .c-root.city-counter {
+  z-index: 14;
+  background: #1b112236;
+  pointer-events: auto;
+}
+body.walking .city-counter > :not(.c-dock) {
+  display: none;
 }
 .city-walk {
   position: absolute;

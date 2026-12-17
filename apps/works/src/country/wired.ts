@@ -64,7 +64,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { youAt } from "../figure/you.ts";
+import { halt, leavingGate, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -350,6 +350,33 @@ function yardSite(w: World, claims = on.claims): Site | undefined {
   return S.site === null ? runningHome(w, claims) : w.sites.find((s) => s.id === S.site);
 }
 
+function setOut(site?: number) {
+  if (
+    city.walk ||
+    !city.streets ||
+    S.visiting ||
+    activeYard.leaving ||
+    S.inInterior ||
+    S.world.inside ||
+    firstHome.on ||
+    homeless.on
+  )
+    return;
+  halt();
+  pickCard(null);
+  draw();
+  city.start(toYard, site);
+}
+
+export function throughGate(dx: number, dy: number) {
+  if (!(dx || dy) || !on.world || !city.streets || S.visiting || S.world.inside || mapShown() || !leavingGate(dx, dy))
+    return false;
+  const site = yardSite(on.world);
+  if (!site) return false;
+  setOut(site.id);
+  return !!city.walk;
+}
+
 function placeYard(w: World): void {
   const home = yardSite(w);
   if (home === undefined) return;
@@ -392,8 +419,9 @@ function draw(): void {
       ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
       : {}),
     many: manyOf,
-    hall: hallOpens(),
-    walk: city.streets !== null && countrySites() !== undefined && !S.visiting,
+    hall: !city.dismiss && hallOpens(),
+    onFoot: !!city.dismiss,
+    walk: !city.dismiss && city.streets !== null && countrySites() !== undefined && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -539,6 +567,7 @@ function toSquare(town: Town, snap = false): void {
 
 function atSquare(w: World): Town | undefined {
   const { picked, trap } = on;
+  if (city.dismiss && picked && "town" in picked) return w.towns.find((t) => t.id === picked.town);
   if (!picked || !("town" in picked) || !("at" in trap) || !on.post || on.post.riding) return;
   return w.towns.find((t) => t.id === picked.town && t.node === trap.at);
 }
@@ -553,6 +582,7 @@ function showShop(w: World, at: MarketAt): void {
   on.shopCentre = null;
   on.market = at;
   draw();
+  if (city.dismiss) return;
   cameraHooks.remeasure();
   toSquare(town, true);
   if (at !== null) on.shopCentre = viewCentre();
@@ -659,6 +689,13 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const at = worldAt(pageX, pageY);
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
+  if (!mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
+    const yard = yardSite(w);
+    if (yard && Math.hypot(at.x - yard.gate.x - 0.5, at.y - yard.gate.y - 0.5) < 2) {
+      setOut(yard.id);
+      return true;
+    }
+  }
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
   // A sign the member sees wins the press, anywhere on it, over whatever lies under it (a home under a town's name): where
   // it stands is where the last frame drew it (`signUnder`), the one source the drawing and the picker use.
@@ -892,6 +929,7 @@ function top(p: Painter, corner: Pt): void {
   const sites = running === null ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
   drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), sites);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
+  if (city.walk) return;
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
@@ -922,6 +960,7 @@ export async function openWorldUi(
 ): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
+  city.site = () => yardSite(w)?.id;
   on.alone = alone;
   on.toHall = () => {
     if (on.thanks && hallOpens())
@@ -1009,18 +1048,66 @@ export async function openWorldUi(
   });
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
   townOrderHooks.yours = (town) => pickHooks.pays(town);
-  if (city.streets && !firstHome.on && !homeless.on && !S.visiting)
+  if (city.streets && !firstHome.on && !homeless.on && !S.visiting) {
+    // The existing order, buyer, post and Market Street controls sit over the
+    // same walk. They never move the camera or the player's delivery trap.
     city.streets.counter = (id) => {
       const town = w.towns.find((t) => t.id === id);
-      if (!town || activeYard.leaving || S.inInterior) return;
-      city.end();
+      const walk = city.walk;
+      const street = document.querySelector<HTMLElement>(".city-walk");
+      if (
+        !town ||
+        !walk ||
+        !street ||
+        walk.conversation?.counter !== id ||
+        city.dismiss ||
+        activeYard.leaving ||
+        S.inInterior
+      )
+        return;
       closeCards();
       closePanel();
-      if (!mapShown()) toMap();
-      pickCard({ town: id });
+      const hold = life.child();
+      const close = () => hold.close();
+      city.dismiss = close;
+      street.inert = true;
+      root.classList.add("city-counter");
+      hold.hold(() => {
+        city.dismiss = null;
+        street.inert = false;
+        root.classList.remove("city-counter");
+        pickCard(null);
+        draw();
+        street.focus({ preventScroll: true });
+      });
+      hold.on(root, "click", (e) => {
+        if (e.target === root) close();
+      });
+      hold.on(
+        window,
+        "keydown",
+        (e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            close();
+          }
+        },
+        { capture: true },
+      );
+      pickCard({ town: town.id });
       draw();
-      toSquare(town);
+      root.querySelector<HTMLElement>(".c-dock button")?.focus({ preventScroll: true });
     };
+    city.streets.letter = (id, box) => {
+      const run = on.post?.riding;
+      const talk = city.walk?.conversation;
+      const n = POST.boxes.findIndex((name) => name === box);
+      if (!run || w.towns[run.to]?.id !== id || talk?.counter !== id || talk.box !== box || n < 0) return;
+      city.streets?.counter?.(id);
+      void sendPost(run, { x: innerWidth / 2, y: innerHeight / 2 }, n);
+    };
+  }
   // A buyer link only shows the price. Riding and sending still take their own press.
   townBuyers.open = (place, item) => {
     const town = on.world?.towns[place];
@@ -1123,6 +1210,7 @@ export async function openWorldUi(
   let version = 0;
   function heardPost(post: Post, landed?: { town: number; box: number }): void {
     on.post = post;
+    if (city.streets) city.streets.destination = post.riding ? (w.towns[post.riding.to]?.id ?? null) : null;
     joined.posts = new Map(
       w.towns.map((t, i) => [t.id, landed?.town === i ? { landing: { start: S.t, box: landed.box } } : {}]),
     );
@@ -1130,6 +1218,14 @@ export async function openWorldUi(
   function follow(i: number): void {
     const town = w.towns[i];
     if (!town || activeYard.leaving) return;
+    if (city.dismiss && city.walk) {
+      const walk = city.walk;
+      city.dismiss();
+      walk.input({ kind: "close" });
+      const q = town.square;
+      walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: (q.y + q.h - 2) * 16 });
+      return;
+    }
     pickCard({ town: town.id });
     draw();
     if ("at" in on.trap && on.trap.at === town.node) {
@@ -1142,7 +1238,8 @@ export async function openWorldUi(
     if (sending || activeYard.leaving) return;
     const { from: origin, to, n } = run;
     const town = w.towns[point ? to : origin];
-    if (!town || !("at" in on.trap) || on.trap.at !== town.node) return;
+    const walking = city.dismiss && city.walk?.conversation?.counter === town?.id;
+    if (!town || (!walking && (!("at" in on.trap) || on.trap.at !== town.node))) return;
     const action = point ? "deliver" : "ride";
     sending = true;
     version++;
@@ -1198,6 +1295,7 @@ export async function openWorldUi(
       draw();
     },
     select: (p) => {
+      if (city.dismiss && p === null) return city.dismiss();
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
       // A card put away drops the laying it waits on.
@@ -1233,10 +1331,7 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
-    walk: () => {
-      pickCard(null);
-      city.start(toYard);
-    },
+    walk: setOut,
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),

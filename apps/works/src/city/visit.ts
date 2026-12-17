@@ -17,6 +17,7 @@ import {
   zoom,
   zoomSteps,
 } from "../camera.ts";
+import { insideGate } from "../figure/you.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
@@ -62,7 +63,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     document.body.append(waiting);
   }
   life.hold(cancel);
-  function open(returnHome?: () => void) {
+  function open(returnHome?: () => void, gate?: number) {
     if (!city.streets || city.walk || S.world.inside) return;
     const visit = life.child();
     const walk = (city.walk = new Walk(city.streets, {
@@ -71,7 +72,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       bump: () => sfx.knock(),
       aside() {},
     }));
-    streetLink.enter(walk);
+    streetLink.enter(walk, gate);
     let room = walk.room;
     let talking = walk.conversation;
     let heardChime = false;
@@ -104,6 +105,16 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     });
     const refresh = controls(visit, document.body, walk, {
       home,
+      byGate: () =>
+        !walk.room &&
+        !walk.car?.driving &&
+        walk.gates.some((g) => g.site === city.site() && Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < 33),
+      throughGate: () => {
+        visit.close();
+        insideGate();
+        returnHome?.();
+        sfx.knock();
+      },
       goHome: () => {
         visit.close();
         if (!choosing) returnHome?.();
@@ -200,6 +211,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     };
     city.tick(0);
     visit.hold(() => {
+      city.dismiss?.();
       streetLink.leave();
       city.walk = null;
       city.tick = () => {};

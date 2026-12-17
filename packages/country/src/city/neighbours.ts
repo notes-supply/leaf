@@ -35,6 +35,7 @@ export interface Line {
   readonly object?: boolean;
   readonly echo?: boolean;
   readonly counter?: number;
+  readonly box?: string;
   readonly routes?: readonly Store[];
   readonly replies?: readonly [string, () => Line][];
 }
@@ -362,5 +363,5 @@ export function cityBoard(board: CityOrder | undefined, atHall = false): Line {
     board.goods && board.left
       ? `Send ${board.left} more goods by loading dock. Any mix of ${board.goods} will do.`
       : "";
-  return { who, object: true, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
+  return { who, object: true, counter: 0, text: [change, order].filter(Boolean).join(" "), hall: !atHall };
 }

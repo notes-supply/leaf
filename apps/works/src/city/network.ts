@@ -1,6 +1,8 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
+import { beasts, isBook, isOutfit } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
-import { HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
+import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
+import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -8,22 +10,97 @@ import type { LiveRoom, LiveStatus } from "@sequoia-leaf/kit/realtime.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { type Store, STORES } from "@sequoia-leaf/world/city";
 
+import { type Attire, wardrobe } from "./attire.ts";
+
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const point = (v: unknown): v is Point => isRecord(v) && number(v.x) && number(v.y);
 const store = (v: unknown): v is Store => STORES.some((s) => s === v);
-const hat = (v: unknown) => v === null || (typeof v === "string" && Object.hasOwn(HATS, v));
+const hat = (v: unknown): v is Hat | null => v === null || (typeof v === "string" && Object.hasOwn(HATS, v));
 const dir = (v: unknown) => v === 0 || v === 1 || v === 2 || v === 3;
+const hit = (v: unknown) => v === undefined || (isRecord(v) && number(v.at) && number(v.loss));
+const maybe = (v: unknown) => v === undefined || number(v);
+const beast = (v: unknown) => beasts.some((k) => k === v);
+const motion = (v: unknown) =>
+  v === undefined ||
+  (isRecord(v) &&
+    number(v.at) &&
+    number(v.angle) &&
+    ((v.kind === "swing" && number(v.chain)) || (v.kind === "roll" && number(v.dx) && number(v.dy))));
+const guard = (v: unknown) =>
+  isRecord(v) && number(v.tag) && number(v.life) && maybe(v.pvp) && motion(v.motion) && hit(v.hit);
+const tell = (v: unknown) =>
+  v === undefined ||
+  (isRecord(v) &&
+    point(v) &&
+    point(v.from) &&
+    (v.shape === "charge" || v.shape === "pool" || v.shape === "ring") &&
+    number(v.radius) &&
+    number(v.inner) &&
+    number(v.start) &&
+    number(v.impact) &&
+    number(v.end));
+const creature = (v: unknown) =>
+  isRecord(v) &&
+  point(v) &&
+  beast(v.beast) &&
+  number(v.id) &&
+  number(v.life) &&
+  number(v.angle) &&
+  typeof v.moving === "boolean" &&
+  maybe(v.dazed) &&
+  maybe(v.back) &&
+  hit(v.hit) &&
+  tell(v.tell);
+const place = (v: unknown) =>
+  isRecord(v) &&
+  point(v) &&
+  point(v.post) &&
+  beast(v.beast) &&
+  number(v.id) &&
+  number(v.radius) &&
+  typeof v.name === "string" &&
+  typeof v.danger === "boolean";
+function field(v: unknown) {
+  if (
+    !isRecord(v) ||
+    !guard(v.self) ||
+    !number(v.stamina) ||
+    !number(v.step) ||
+    !number(v.strike) ||
+    !maybe(v.place) ||
+    !Array.isArray(v.creatures) ||
+    !v.creatures.every(creature)
+  )
+    return false;
+  const { challenge: c, notice: n } = v;
+  return (
+    (c === undefined ||
+      (isRecord(c) &&
+        number(c.tag) &&
+        number(c.at) &&
+        (c.kind === "ask" || c.kind === "sent" || c.kind === "answer" || c.kind === "spar"))) &&
+    (n === undefined ||
+      (isRecord(n) &&
+        number(n.at) &&
+        typeof n.text === "string" &&
+        typeof n.kind === "string" &&
+        ["rank", "find", "make", "rest", "win", "lose", "note"].includes(n.kind)))
+  );
+}
 function said(v: unknown): v is Spoken {
   return (
     isRecord(v) &&
     typeof v.who === "string" &&
     typeof v.text === "string" &&
+    (v.bench === undefined || v.bench === "tailor" || v.bench === "clock" || v.bench === "garage") &&
+    (v.rest === undefined || typeof v.rest === "boolean") &&
     (v.hall === undefined || typeof v.hall === "boolean") &&
     (v.garage === undefined || typeof v.garage === "boolean") &&
     (v.ride === undefined || typeof v.ride === "boolean") &&
     (v.paints === undefined || typeof v.paints === "boolean") &&
     (v.echo === undefined || typeof v.echo === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
+    (v.box === undefined || typeof v.box === "string") &&
     (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
     (v.place === undefined || store(v.place)) &&
     (v.routes === undefined || (Array.isArray(v.routes) && v.routes.every(store))) &&
@@ -37,6 +114,7 @@ function visitor(v: unknown): v is Visitor {
     point(v) &&
     typeof v.player === "string" &&
     number(v.seed) &&
+    (v.gear === undefined || (isRecord(v.gear) && isOutfit(v.gear.outfit) && guard(v.gear.guard))) &&
     dir(v.way) &&
     number(v.pose) &&
     (v.driving === undefined || (wheels(v.driving) && isRecord(v.driving) && number(v.driving.speed))) &&
@@ -48,6 +126,12 @@ export function state(v: unknown): v is StreetState {
     isRecord(v) &&
     point(v) &&
     number(v.seq) &&
+    (v.field === undefined || field(v.field)) &&
+    (v.book === undefined || isBook(v.book)) &&
+    (v.places === undefined || (Array.isArray(v.places) && v.places.every(place))) &&
+    (v.gates === undefined ||
+      (Array.isArray(v.gates) &&
+        v.gates.every((g) => isRecord(g) && point(g) && number(g.site) && typeof g.name === "string"))) &&
     dir(v.way) &&
     typeof v.stopped === "boolean" &&
     (v.goal === null || point(v.goal)) &&
@@ -83,11 +167,18 @@ export function state(v: unknown): v is StreetState {
 
 type Connection = Pick<LiveRoom, "send" | "serverNow" | "state">;
 
-interface Moving {
-  to: Visitor;
+interface Moving<T extends Point> {
+  to: T;
   from: Point;
-  now: Visitor & { x: number; y: number };
+  now: T & { x: number; y: number };
   elapsed: number;
+}
+
+function animate<T extends Point>(f: Moving<T>, dt: number) {
+  if (f.elapsed >= 1) return;
+  f.elapsed = Math.min(1, f.elapsed + dt * 15);
+  f.now.x = f.from.x + (f.to.x - f.from.x) * f.elapsed;
+  f.now.y = f.from.y + (f.to.y - f.from.y) * f.elapsed;
 }
 
 /** One live Works connection. Only directional input is coalesced, never a release, a tap or an answer. */
@@ -100,13 +191,21 @@ export class StreetLink {
   #pending: StreetInput | null = null;
   #line = "";
   #steering = false;
-  readonly #seen = new Map<string, Moving>();
+  readonly #seen = new Map<string, Moving<Visitor>>();
+  readonly #beasts = new Map<number, Moving<Creature>>();
+  readonly #wear: ((a: Attire | null) => void) | undefined;
+  #gate: number | undefined;
+  constructor(wear?: (a: Attire | null) => void) {
+    this.#wear = wear;
+  }
 
   attach(room: Connection | null): void {
     this.#room = room;
+    if (!room) this.#wear?.(null);
     if (room?.state().at === "in") this.welcome();
   }
-  enter(walk: Walk): void {
+  enter(walk: Walk, site?: number): void {
+    this.#gate = site;
     this.#walk = walk;
     walk.clock = () => (this.#room?.serverNow() ?? 0) / 1000;
     walk.send = (input) => this.#request(input);
@@ -125,6 +224,8 @@ export class StreetLink {
     this.#drive = 0;
     this.#steering = false;
     this.#seen.clear();
+    this.#beasts.clear();
+    w.field = null;
     w.others = [];
     w.parked = [];
     w.car = null;
@@ -139,10 +240,14 @@ export class StreetLink {
     this.#walk.connecting = true;
   }
   welcome(): void {
-    if (!this.#walk || !this.#room) return;
+    if (!this.#room) return;
+    if (!this.#walk) {
+      if (this.#wear) this.#send({ kind: "closet" });
+      return;
+    }
     this.#reset(this.#walk);
     this.#walk.connecting = true;
-    this.#send({ kind: "begin" });
+    this.#send(this.#gate === undefined ? { kind: "begin" } : { kind: "depart", index: this.#gate });
     this.#since = this.#seq;
   }
   #send(input: StreetInput): void {
@@ -150,6 +255,16 @@ export class StreetLink {
   }
   #request(input: StreetInput): boolean {
     if (this.#walk?.connecting || this.#room?.state().at !== "in") return false;
+    if (
+      input.kind === "strike" ||
+      input.kind === "dodge" ||
+      input.kind === "challenge" ||
+      input.kind === "wear" ||
+      input.kind === "make"
+    ) {
+      this.#send(input);
+      return true;
+    }
     if (input.kind === "steer") {
       const along = Math.hypot(input.x, input.y);
       if (along) {
@@ -177,17 +292,36 @@ export class StreetLink {
       this.#pending = null;
       this.#drive = 1 / 16;
     }
-    for (const f of this.#seen.values()) {
-      if (f.elapsed >= 1) continue;
-      f.elapsed = Math.min(1, f.elapsed + dt * 15);
-      f.now.x = f.from.x + (f.to.x - f.from.x) * f.elapsed;
-      f.now.y = f.from.y + (f.to.y - f.from.y) * f.elapsed;
-    }
+    for (const f of this.#seen.values()) animate(f, dt);
+    for (const f of this.#beasts.values()) animate(f, dt);
   }
   hear(value: unknown): void {
     const w = this.#walk;
-    if (!w || !state(value) || value.seq < this.#since) return;
+    if (!w) {
+      if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isOutfit(value.closet.outfit))
+        this.#wear?.({ hat: value.closet.hat, outfit: value.closet.outfit });
+      return;
+    }
+    if (!state(value) || value.seq < this.#since) return;
     const s = value;
+    if (s.places) w.streets.mark(s.places);
+    if (s.gates) w.gates = s.gates;
+    if (s.book) w.book = s.book;
+    if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, outfit: w.book.outfit });
+    if (s.field) {
+      const animals = s.field.creatures;
+      for (const id of this.#beasts.keys()) if (!animals.some((m) => m.id === id)) this.#beasts.delete(id);
+      w.field = {
+        ...s.field,
+        creatures: animals.map((to) => {
+          const was = this.#beasts.get(to.id)?.now;
+          const from = was && Math.hypot(was.x - to.x, was.y - to.y) < 80 ? was : to;
+          const now = { ...to, x: from.x, y: from.y };
+          this.#beasts.set(to.id, { from, to, now, elapsed: 0 });
+          return now;
+        }),
+      };
+    }
     if (s.pauses) for (const pause of s.pauses) w.streets.pauses.by.set(pause.id, pause);
     if (s.seq >= this.#seq && !this.#pending) {
       const joining = w.connecting;
@@ -206,9 +340,10 @@ export class StreetLink {
         if (joining || gotOut || s.floor !== w.floor || diff > 28 || (s.stopped && (diff > 0.25 || !w.body.standing))) {
           if (s.stopped) w.stop();
           w.place(s, s.floor);
-          if (!s.stopped && s.goal) w.body.goTo(w.solid, s.goal.x, s.goal.y);
+          if (!s.stopped && s.goal) w.go(s.goal);
         }
-        if (s.stopped) w.body.way = s.way;
+        if (s.goal && !s.stopped && !w.body.steered && !w.body.going) w.go(s.goal);
+        if (s.stopped || s.field?.self.motion) w.body.way = s.way;
       }
       w.seat = s.seat;
       w.visit.hat = s.hat;
@@ -248,4 +383,6 @@ export class StreetLink {
     });
   }
 }
-export const streetLink = new StreetLink();
+export const streetLink = new StreetLink((a) => {
+  wardrobe.worn = a;
+});

@@ -156,6 +156,7 @@ export interface Country {
   /** Whether the town hall is open. */
   readonly hall?: boolean;
   readonly walk?: boolean;
+  readonly onFoot?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -183,7 +184,7 @@ export type Does =
   | { readonly cancel: true }
   | { readonly later: true }
   | { readonly hall: true }
-  | { readonly walk: true }
+  | { readonly walk: true | number }
   | { readonly post: Run }
   | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
@@ -822,7 +823,12 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     ...card,
     lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
     question: null,
-    buttons: [...goButton(c, site.node, "Go"), ...buildHome, ...offer],
+    buttons: [
+      ...goButton(c, site.node, "Go"),
+      ...buildHome,
+      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: site.id }, tone: "plain" } as const] : []),
+      ...offer,
+    ],
   };
 }
 
@@ -889,23 +895,33 @@ function townCard(c: Country, town: Town): Card {
   const free = homes.filter((s) => !held.has(s.id)).length;
   const place = c.world.towns.indexOf(town);
   const board = c.boards?.find((b) => b.town === place);
-  const away = rideTo(c, town.node);
+  const away = c.onFoot ? 0 : rideTo(c, town.node);
   const post =
     c.post && c.claims.mine !== null && !c.homeless && !c.first
       ? postAt(c.world, town, c.post, board, c.receipt, c.plots?.(town))
       : null;
   const route = post?.route;
-  const buttons = goButton(c, town.node, "Go to the square");
+  const buttons = c.onFoot ? [] : goButton(c, town.node, "Go to the square");
   if (route?.carrying) {
     if (route.node !== town.node || away === 0 || ("ride" in c.trap && c.trap.ride.to === route.node)) {
       buttons.push({
-        label: standing(c) === route.node ? "Show boxes" : "Follow post",
+        label: c.onFoot
+          ? route.destination
+            ? "Find the boxes"
+            : "Walk to " + route.to
+          : standing(c) === route.node
+            ? "Show boxes"
+            : "Follow post",
         does: { follow: route.run.to },
         tone: "send",
       });
     }
   } else if (away === 0 && route) {
-    buttons.push({ label: `Ride to ${route.to}`, does: { post: route.run }, tone: "send" });
+    buttons.push({
+      label: c.onFoot ? `Take post to ${route.to}` : `Ride to ${route.to}`,
+      does: { post: route.run },
+      tone: "send",
+    });
   }
   return {
     title: town.name,

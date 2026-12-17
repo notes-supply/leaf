@@ -28,7 +28,7 @@ import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { cardScale, fitFloor, holdView, pan, pinchZoom, releaseRide, track, zoom } from "./camera.ts";
 import { tickPick } from "./country/pick.ts";
-import { countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
+import { countryHome, countryPress, mapShown, throughGate, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
@@ -658,6 +658,10 @@ export function stepInput(dt: number): void {
     steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
+    if (throughGate(dx, dy)) {
+      letGo();
+      return;
+    }
     lap("walk");
     track(dt);
     lap("follow");

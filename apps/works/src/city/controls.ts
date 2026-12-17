@@ -10,6 +10,8 @@ import { sample } from "./buggy.ts";
 interface Actions {
   home?: string;
   goHome?: () => void;
+  byGate?: () => boolean;
+  throughGate?: () => void;
   out?: () => void;
   zoom: (by: number, x?: number, y?: number) => void;
   overview: (open: boolean, keep: boolean) => void;
@@ -66,7 +68,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const map = button("Map", () => toggleMap(), "city-atlas");
   map.setAttribute("aria-keyshortcuts", "M");
   links.append(zoom, map);
-  const prompt = button("", () => walk.input({ kind: "use" }), "city-action");
+  const use = () => (actions.byGate?.() && !walk.prompt ? actions.throughGate?.() : walk.input({ kind: "use" }));
+  const prompt = button("", use, "city-action");
   prompt.setAttribute("aria-keyshortcuts", "E");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
   const hint = el("div", "city-hint", { hidden: true });
@@ -117,7 +120,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     } else if (k === " " || k === "enter" || k === "e") {
       if (walk.map) return toggleMap();
       if (walk.conversation) walk.input({ kind: "close" });
-      else walk.input({ kind: "use" });
+      else use();
     }
   };
   life.on(window, "keydown", keydown, { capture: true });
@@ -267,7 +270,16 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
-    const text = action?.label ?? "";
+    const text =
+      action?.label ??
+      (!walk.connecting && !walk.map && !walk.body.going && !walk.conversation && actions.byGate?.()
+        ? "Through my gate"
+        : "");
+    if (!action && text) {
+      prompt.classList.remove("city-anchor");
+      prompt.style.left = "";
+      prompt.style.bottom = "";
+    }
     if (prompt.textContent !== text) prompt.textContent = text;
     const hide = !text;
     if (prompt.hidden !== hide) prompt.hidden = hide;
@@ -311,8 +323,12 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
     if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
     const counter = line.counter;
-    if (counter !== undefined && walk.streets.counter)
-      replies.append(button("Leave walk and open on map", () => walk.streets.counter?.(counter)));
+    if (counter !== undefined && walk.streets.counter) {
+      const box = line.box;
+      if (box && walk.streets.letter && walk.streets.destination === counter)
+        replies.append(button("Post the letter", () => walk.streets.letter?.(counter, box)));
+      replies.append(button("Open the counter", () => walk.streets.counter?.(counter)));
+    }
     if (line.hall)
       route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.input({ kind: "hall" }));
     if (line.place)
