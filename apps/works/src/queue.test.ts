@@ -7,9 +7,13 @@
 import { expect, test } from "bun:test";
 
 import * as F from "@sequoia-leaf/factory";
+import { give } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { makeLane } from "./lane.ts";
+import { layout, preparePlotLane } from "./layout.ts";
 import { BUYS, dueToBuy, triedKey } from "./queue-buys.ts";
 import { clerkGoal, lineMoved, lineWith, lineWithout, mayLineUp, mayQueue, placeOf, queueView } from "./queue.ts";
+import { atOnce } from "./steps.ts";
 
 const LAND = F.LAND;
 const WORKINGS = F.plotOn(LAND, "workings");
@@ -118,4 +122,24 @@ test("the queue hands a clearing over and begins the next inside the tick; the p
   // Bought by the member's own buying, it leaves the line.
   expect(F.buyPlot(y, WORKINGS, price, price)).toMatchObject({ ok: true });
   expect(names(y)).toEqual([`clearing: ${LAND.plots[FLATS]?.name ?? ""}`]);
+});
+
+test.each(["clear", "blocked"])("the queue buys a plot with the prepared lane %s", (path) => {
+  const y = yard();
+  y.cleared.push(WORKINGS);
+  y.queueCleared.push(WORKINGS);
+  const was = F.encode(y);
+  const before = layout(y);
+  const lane = atOnce(preparePlotLane(y));
+  expect(F.encode(y)).toBe(was);
+  expect(layout(y)).toBe(before);
+  if (path === "blocked") {
+    const [x, z] = y.land.depot;
+    expect("refused" in give(y, { do: "build", kind: "crate", x, y: z + 3, dir: 0 })).toBe(false);
+  }
+  const bought = give(y, { do: "buyPlot", plot: "workings", price: F.plotPrice(y, WORKINGS) });
+  expect("refused" in bought).toBe(false);
+  const after = layout(y);
+  expect(after.lane === lane).toBe(path === "clear");
+  expect(after.lane).toEqual(makeLane(y, after.gate));
 });
