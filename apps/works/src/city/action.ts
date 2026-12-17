@@ -114,8 +114,7 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
   }
 }
 
-function numberOf(hit: Hit, own: boolean) {
-  const key = (own ? "-" : "") + hit.loss;
+function floating(key: string, colour: string) {
   const had = numbers.get(key);
   if (had) return had;
   const { c, g } = makeCanvas(34, 14);
@@ -127,7 +126,7 @@ function numberOf(hit: Hit, own: boolean) {
     [-1, 0],
   ] as const)
     write(g, key, x + dx, 2 + dy, { colour: INK });
-  write(g, key, x, 2, { colour: own ? "#ff927b" : GOLD[2] });
+  write(g, key, x, 2, { colour });
   const n = { c, ax: 17, ay: 12 };
   numbers.set(key, n);
   return n;
@@ -175,7 +174,12 @@ function impact(
       );
     }
   if (v.k >= 0.65)
-    put(numberOf(hit, own), x + 6 * Math.sin(u * 2), y - h - 8 - 12 * clip(age / 400), clip((650 - age) / 240));
+    put(
+      floating((own ? "-" : "") + hit.loss, own ? "#ff927b" : GOLD[2]),
+      x + 6 * Math.sin(u * 2),
+      y - h - 8 - 12 * clip(age / 400),
+      clip((650 - age) / 240),
+    );
 }
 function health(p: Surface, v: Window, x: number, y: number, n: number, of: number, red: boolean) {
   if (v.k < 0.7) return;
@@ -314,6 +318,7 @@ export function hand(
       py - 7 + Math.sin(pose.angle) * pose.reach,
     );
     if (t) swipe(p, v, gear.weapon, x, y, t.angle, now - t.at, t.chain === 2);
+    if (t?.chain === 3 && gear.weapon === "hook") swipe(p, v, "hook", x, y + 3, t.angle, now - t.at - 55, true);
   }
   if (t?.kind === "roll") {
     const u = clip((now - t.at) / fighting.roll);
@@ -330,6 +335,16 @@ export function hand(
         (1 - u) * 0.84,
       );
     }
+  }
+  if (guard?.evaded !== undefined) {
+    const u = clip((now - guard.evaded) / 570);
+    const shine = clip((1 - u) * 2);
+    for (let i = 0; i < 9; i++) {
+      const a = (i * tau) / 9 + u * 1.6;
+      const d = 8 + Math.sin(u * Math.PI) * 9;
+      dot(p, v, px + Math.cos(a) * d, py - 2 - 26 * u + Math.sin(a) * d * 0.42, 2, 2, i % 3 ? "#96dfc5" : CREAM, shine);
+    }
+    if (own && v.k >= 0.65) put(floating("Dodge", "#96dfc5"), px, py - 27 - u * 16, shine);
   }
   if (guard?.pvp && !own) health(p, v, px, py - 31, guard.life, lining[gear.coat].life, true);
   impact(p, v, put, now, x, y, 23, guard?.hit, true);

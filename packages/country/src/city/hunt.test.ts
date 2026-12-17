@@ -82,8 +82,11 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     field.advance(tell.impact - 150);
     expect(a.guard.life).toBe(100);
     field.input(a, { kind: "dodge", x: 0, y: 1 }, tell.end - 130);
+    expect(a.stamina).toBeLessThan(100);
     field.advance(tell.end);
     expect(a.guard.life).toBe(100);
+    expect(a.stamina).toBe(100);
+    expect(a.guard.evaded).toBe(tell.end);
     expect(c.guard.life).toBe(100);
     expect(b.guard.life).toBe(100 - quarry[beast].power);
     if (beast !== "bell") continue;
@@ -96,6 +99,25 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     field.advance(second.end);
     expect(c.guard.life).toBe(100 - quarry.bell.power);
   }
+});
+
+test("one well-timed dodge avoids two swings, but returns only its own stamina", () => {
+  const { a, b, c, field } = fixture("moth", true);
+  b.at.put(a.at.x + 20, a.at.y);
+  c.at.put(a.at.x + 22, a.at.y);
+  field.advance(3300);
+  for (const other of [b, c]) field.input(other, { kind: "strike", x: -1, y: 0 }, 3320);
+  a.stamina = 53;
+  field.input(a, { kind: "dodge", x: 0, y: 1 }, 3370);
+  field.advance(3510);
+  expect(a.guard.life).toBe(100);
+  expect(a.stamina).toBe(53);
+  expect(a.guard.evaded).toBe(3510);
+  field.advance(4500);
+  field.input(a, { kind: "dodge", x: -1, y: 0 }, 4550);
+  field.advance(4680);
+  expect(a.guard.evaded).toBeUndefined();
+  expect(a.stamina).toBeLessThan(53);
 });
 
 test("the bell hammer interrupts a windup, until the next tell", () => {

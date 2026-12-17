@@ -20,7 +20,7 @@ import { blocked } from "@sequoia-leaf/factory";
 import type { Point } from "@sequoia-leaf/world";
 
 import { facing } from "./buggy.ts";
-import { aim, apart, type Challenge, type Guard, type Motion, type Notice, towards } from "./combat.ts";
+import { aim, apart, type Challenge, type Guard, type Motion, type Notice, position, towards } from "./combat.ts";
 import { type Clearing, near, openLand } from "./range.ts";
 import type { Walk } from "./walk.ts";
 
@@ -48,6 +48,7 @@ export class Fighter {
   #open = false;
   #tile = "";
   #swing: Extract<Motion, { kind: "swing" }> | null = null;
+  #takeoff: Point | undefined;
   #chain = 0;
   #last = 0;
   #ready = 0;
@@ -210,6 +211,7 @@ export class Fighter {
     if (g.motion && now - g.motion.at > (g.motion.kind === "roll" ? f.roll + 120 : this.weapon.wind + 320))
       delete g.motion;
     if (g.hit && now - g.hit.at > 680) delete g.hit;
+    if (g.evaded !== undefined && now - g.evaded > 680) delete g.evaded;
   }
   permits(other: Fighter, at: number): boolean {
     if (other === this || (this.guard.pvp ?? Infinity) > at || (other.guard.pvp ?? Infinity) > at) return false;
@@ -246,6 +248,7 @@ export class Fighter {
       const dx = Math.cos(angle) * distance,
         dy = Math.sin(angle) * distance;
       this.guard.motion = { kind: "roll", at: now, angle, dx, dy };
+      this.#takeoff = position(this.at);
       this.at.put(this.at.x + dx, this.at.y + dy);
       this.#enter(near(w.streets.places, this.at), now);
       if (this.duelling && !this.free) this.finish(now);
@@ -275,16 +278,26 @@ export class Fighter {
       landed = true;
     }
     for (const other of targets) {
-      if (!this.permits(other, a.at) || !arcs(other.at)) continue;
-      if (other.hurt(hitPower(this.book, a.chain, true), now, this)) landed = true;
+      if (!this.permits(other, a.at)) continue;
+      if (other.hurt(hitPower(this.book, a.chain, true), now, this, arcs)) landed = true;
     }
     this.#chain = landed ? a.chain : 0;
     this.#last = now;
   }
-  hurt(power: number, now: number, attacker?: Fighter): boolean {
+  hurt(power: number, now: number, attacker?: Fighter, hits?: (p: Point) => boolean): boolean {
     const g = this.guard;
-    if (g.motion?.kind === "roll" && now - g.motion.at < f.roll) return false;
     if (!this.place && !this.duelling) return false;
+    if (g.motion?.kind === "roll" && now - g.motion.at < f.roll) {
+      // Refund the step if a blow actually crosses the spot we left.
+      // Several blows on the same beat still pay for only one dodge.
+      if (this.#takeoff && hits?.(this.#takeoff)) {
+        this.#takeoff = undefined;
+        this.stamina = Math.min(100, this.stamina + stride[this.book.outfit.boots].cost);
+        g.evaded = now;
+      }
+      return false;
+    }
+    if (hits && !hits(this.at)) return false;
     this.#ready = now + f.respite;
     g.hit = { at: now, loss: Math.min(Math.ceil(g.life), power) };
     g.life -= power;

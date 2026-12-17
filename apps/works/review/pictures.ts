@@ -620,6 +620,7 @@ const scenes: Record<string, Scene> = {
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-made": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -1220,7 +1221,7 @@ function readFieldBook(): Step[] {
     tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'),
     until('document.querySelector(".fb-beasts")?.offsetHeight', "Did not open Trails"),
   );
-  if (name === "field-hunt" || name === "field-made") {
+  if (name === "field-hunt" || name === "field-dodge" || name === "field-made") {
     const sign = 'document.querySelector(".city-action:not([hidden])")';
     steps.push(
       tapElement('document.querySelector(".fb-go")'),
@@ -2573,10 +2574,19 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
-    ...(hasBook && name === "field-hunt"
+    ...(hasBook && (name === "field-hunt" || name === "field-dodge")
       ? [
           until('document.querySelector(".field-warning")?.innerText.includes("Charge")', "No charge at the clearing"),
-          ["wait", 210],
+          ...(name === "field-dodge"
+            ? [
+                until(
+                  '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
+                  "Charge never started",
+                ),
+                ["key", "q", "KeyQ"],
+                ["wait", 340],
+              ]
+            : [["wait", 210]]),
         ]
       : []),
     ["shot", `ui-${w}x${h}`],

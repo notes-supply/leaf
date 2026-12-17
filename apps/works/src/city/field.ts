@@ -47,7 +47,14 @@ function wait(button: HTMLElement, remaining: number, period: number, short: boo
 
 /** Combat lives under the same fingers as walking. The stick stays down through
  * a dodge. Only a held strike repeats and it never carries into another fight. */
-export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement, w: Walk, actions: JournalActions) {
+export function fieldControls(
+  life: Scope,
+  root: HTMLElement,
+  links: HTMLElement,
+  where: HTMLElement,
+  w: Walk,
+  actions: JournalActions,
+) {
   const book = journal(life, root, w, actions);
   const link = el("button", "field-open", {
     type: "button",
@@ -79,7 +86,8 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     "Dodge",
   );
   hands.append(dodge, strike);
-  root.append(warning, vitals, hands, call, spar, after);
+  where.append(warning, vitals);
+  root.append(hands, call, spar, after);
   let mx = 0,
     my = 0;
   let down: number | null = null,
@@ -233,6 +241,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     if (f && (on || recovering)) {
       hp.update(f.self.life, max);
       breath.update(f.stamina, 100);
+      breath.node.classList.toggle("field-refund", f.self.evaded !== undefined && now - f.self.evaded < 420);
       if (on) {
         const a = arms[fit.weapon],
           b = stride[fit.boots];
@@ -248,10 +257,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     if (!hidden) {
       if (q?.kind === "spar")
         flag = now < q.at ? "Duel in " + seconds(q.at - now) : "Duel · " + seconds(q.at + fighting.spar - now) + "s";
-      else if (area?.danger) {
-        const at = f?.self.pvp;
-        flag = !at ? "Red flags · Open PvP" : now < at ? "Open PvP in " + seconds(at - now) : "Open PvP";
-      } else if (area) {
+      else if (area) {
         const m = f?.creatures.find((animal) => animal.id === area.id);
         const t = m?.tell;
         const tell =
@@ -264,9 +270,14 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
                   ? "Stay close"
                   : "Ring"
             : "";
-        flag =
-          specimens[area.beast].name +
-          (m?.back ? " · " + seconds(m.back - now) + "s" : !on ? " · Hunt" : tell ? " · " + tell : "");
+        if (area.danger) {
+          const at = f?.self.pvp;
+          flag = !at ? "Red flags · Open PvP" : now < at ? "Open PvP in " + seconds(at - now) : "Open PvP";
+          if (at && tell) flag += " · " + tell;
+        } else
+          flag =
+            specimens[area.beast].name +
+            (m?.back ? " · " + seconds(m.back - now) + "s" : !on ? " · Hunt" : tell ? " · " + tell : "");
       }
     }
     if (flag) {

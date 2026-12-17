@@ -120,7 +120,8 @@ class Hunt {
         m.y = t.from.y + (t.y - t.from.y) * share;
       }
       if (!this.#struck && now >= t.end) {
-        for (const p of players) if (p.place === this.place && reaches(t, p.at)) p.hurt(this.rule.power, now);
+        const hits = (at: Point) => reaches(t, at);
+        for (const p of players) if (p.place === this.place) p.hurt(this.rule.power, now, undefined, hits);
         this.#struck = true;
         this.#ready = now + this.rule.recover;
       }

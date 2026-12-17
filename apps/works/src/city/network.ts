@@ -27,7 +27,7 @@ const motion = (v: unknown) =>
     number(v.angle) &&
     ((v.kind === "swing" && number(v.chain)) || (v.kind === "roll" && number(v.dx) && number(v.dy))));
 const guard = (v: unknown) =>
-  isRecord(v) && number(v.tag) && number(v.life) && maybe(v.pvp) && motion(v.motion) && hit(v.hit);
+  isRecord(v) && number(v.tag) && number(v.life) && maybe(v.pvp) && maybe(v.evaded) && motion(v.motion) && hit(v.hit);
 const tell = (v: unknown) =>
   v === undefined ||
   (isRecord(v) &&

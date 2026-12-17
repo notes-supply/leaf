@@ -6,6 +6,8 @@ import { noise, note, tone, within } from "@sequoia-leaf/kit/sound.ts";
 type Cue =
   | Weapon
   | "roll"
+  | "evade"
+  | "third"
   | "hurt"
   | "hit"
   | "fall"
@@ -33,6 +35,18 @@ export function sound(cue: Cue, volume: number) {
         brush(1400, 0.19, 0.16, 0.34);
         brush(560, 0.084, 0.085, 0.62, 0.16);
         tap(135, 0.08, 0.04, 0.16, 0.51);
+      });
+    case "evade":
+      return within("kit.sparkles", () => {
+        brush(1850, 0.18, 0.07, 2.2);
+        chime(10, 0.19, 0.063);
+        chime(17, 0.34, 0.05, 0.085);
+      });
+    case "third":
+      return within("kit.knocks", () => {
+        brush(3640, 0.125, 0.11, 0.26);
+        brush(1210, 0.145, 0.13, 2.5, 0.052);
+        tap(1480, 0.16, 0.047, 0.06, 0.38);
       });
     case "mallet":
       return within("kit.knocks", () => {
@@ -168,9 +182,16 @@ export function foley(w: Walk, play = sound) {
   };
   const person = (g: Guard, arm: Weapon, own: boolean, level: number) => {
     const m = g.motion;
-    if (m?.kind === "swing") once("hand" + g.tag, m.at + Math.max(0, arms[arm].wind - 112), arm, level);
+    if (m?.kind === "swing")
+      once(
+        "hand" + g.tag,
+        m.at + Math.max(0, arms[arm].wind - 112),
+        arm === "hook" && m.chain === 3 ? "third" : arm,
+        level,
+      );
     else if (m) once("roll" + g.tag, m.at, "roll", level);
     if (g.hit) once("impact" + g.tag, g.hit.at, own ? "hurt" : "hit", level);
+    if (g.evaded !== undefined) once("evade" + g.tag, g.evaded, "evade", level);
   };
   return () => {
     const f = w.field;
@@ -193,7 +214,7 @@ export function foley(w: Walk, play = sound) {
     person(f.self, w.book.outfit.weapon, true, 1);
     for (const v of w.others) {
       const g = v.gear;
-      if (g && (g.guard.hit || g.guard.motion))
+      if (g && (g.guard.hit || g.guard.motion || g.guard.evaded))
         person(g.guard, g.outfit.weapon, false, 0.58 * (1 - apart(v, w.body) / 238));
     }
     for (const m of f.creatures) {

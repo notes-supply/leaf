@@ -73,7 +73,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet, hint);
   parent.append(root);
   life.hold(() => root.remove());
-  const field = fieldControls(life, root, links, walk, {
+  const field = fieldControls(life, root, links, where, walk, {
     portrait: actions.portrait,
     model: (gear, pose) => actions.model?.(gear, pose),
     pause: () => {

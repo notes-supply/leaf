@@ -141,9 +141,9 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     shade.hidden = !on;
     if (on) {
       panel.focus({ preventScroll: true });
-      void Promise.allSettled(panel.getAnimations().map((a) => a.finished)).then(() => {
-        if (!shade.hidden) guardSheet(shade);
-      });
+      void Promise.allSettled(panel.getAnimations().map((a) => a.finished)).then(() =>
+        shade.hidden ? undefined : guardSheet(shade),
+      );
     }
   }
   let changing: { piece: Piece; make: boolean } | undefined;
@@ -245,7 +245,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     }
     pages.append(
       el("p", "fb-note", {
-        text: "Red flags mean other travellers can hit you. Elsewhere in the wilds, a duel takes two yeses. You keep everything if you fall.",
+        text: "Dodge just as a blow lands to get your stamina back. Red flags mean other travellers can hit you. Elsewhere in the wilds, a duel takes two yeses. You keep everything if you fall.",
       }),
     );
   }

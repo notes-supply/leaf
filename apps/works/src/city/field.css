@@ -313,27 +313,21 @@
   top: -3px;
   right: 0;
 }
-.field-body,
-.field-warning,
 .field-hands,
 .field-call,
 .field-spar {
   position: absolute;
 }
-.field-body,
-.field-warning,
 .field-call {
   pointer-events: none;
 }
-.field-body,
-.field-warning,
 .field-spar {
   left: var(--city-side);
 }
 .field-body {
-  top: calc(var(--city-top) + 96px);
+  margin-top: 9px;
   display: grid;
-  width: min(216px, calc(100% - 154px));
+  width: min(216px, 100%);
   gap: 4px;
 }
 .field-meter {
@@ -362,9 +356,17 @@
     inset 0 3px #79b58d,
     inset 0 -3px #26494a;
 }
+.field-refund div {
+  background: #4a9e85;
+  box-shadow:
+    inset 0 3px #caf3c2,
+    inset 0 -3px #387465;
+}
 .field-warning {
-  top: calc(var(--city-top) + 56px);
-  max-width: calc(100% - 152px);
+  margin-top: 8px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
   padding: 3px 8px;
   background: #201622ef;
   color: #ffda90;
@@ -581,6 +583,9 @@
     display: none;
   }
   .field-spar {
+    max-width: calc(100% - 20px);
+  }
+  .field-hands:not([hidden]) ~ .field-spar {
     max-width: calc(100% - 190px);
   }
   .field-warning {
@@ -629,10 +634,9 @@
     font: var(--f-small);
   }
   .field-body {
-    top: calc(var(--city-top) + 80px);
-    width: 152px;
+    width: min(152px, 100%);
   }
   .field-warning {
-    top: calc(var(--city-top) + 48px);
+    margin-top: 4px;
   }
 }

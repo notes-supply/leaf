@@ -14,6 +14,7 @@ export interface Guard {
   life: number;
   motion?: Motion;
   hit?: Hit;
+  evaded?: number;
   pvp?: number;
 }
 export interface Notice {

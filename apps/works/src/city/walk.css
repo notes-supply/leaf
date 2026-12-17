@@ -77,7 +77,7 @@ body.walking .city-counter > :not(.c-dock) {
     0 2px #1a0f1e,
     1px 3px #1a0f1e;
 }
-.city-where span {
+.city-where > span {
   display: block;
   color: #ffda90;
   font: var(--f-ui);

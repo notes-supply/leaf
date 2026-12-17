@@ -59,4 +59,10 @@ test("a missed swing, a moth and its hit are heard once on their own frames, eve
   w.map = false;
   advance(4550);
   expect(events.slice(4)).toEqual(["roll", "rank", "warn-moth"]);
+  w.field.self.evaded = 4750;
+  advance(4750);
+  w.book.outfit.weapon = "hook";
+  w.field.self.motion = { kind: "swing", at: 4960, angle: 0, chain: 3 };
+  advance(4990);
+  expect(events.slice(7)).toEqual(["evade", "third"]);
 });
