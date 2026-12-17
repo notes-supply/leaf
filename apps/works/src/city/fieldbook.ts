@@ -109,8 +109,20 @@ export interface JournalActions {
 /** All entries are a view of Leaf's last field book. Jobs and routes are
  * presses, just like asking for a room or taking the stairs. */
 export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
-  const panel = el("dialog", "field-book", { "aria-label": "Field book" });
-  root.append(panel);
+  const panel = el("section", "field-book", {
+    role: "dialog",
+    "aria-label": "Field book",
+    "aria-modal": "true",
+    tabindex: -1,
+  });
+  const shade = el("div", "field-shade", { hidden: true }, panel);
+  root.append(shade);
+  function open(on: boolean) {
+    for (const node of root.children) if (node instanceof HTMLElement && node !== shade) node.inert = on;
+    shade.hidden = !on;
+    if (on) panel.focus({ preventScroll: true });
+  }
+  let changing: Piece | undefined;
   const pages = el("div", "fb-pages");
   const cover = el("div", "fb-cover");
   const tabs = el("div", "fb-tabs");
@@ -125,21 +137,30 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
 
   let glimpse: Outfit = w.book.outfit;
   const close = () => {
-    if (!panel.open) return;
-    panel.close();
+    if (shade.hidden) return;
+    open(false);
     root.focus({ preventScroll: true });
     sfx.rustle();
   };
-  panel.addEventListener("cancel", (e) => {
-    e.preventDefault();
-    close();
+  shade.addEventListener("click", (e) => {
+    if (e.target === shade) close();
   });
-  panel.addEventListener("click", (e) => {
-    if (e.target !== panel) return;
-    const rect = panel.getBoundingClientRect();
-    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+  panel.addEventListener("keydown", (e) => {
+    if (e.key !== "Tab") return;
+    const buttons = panel.querySelectorAll("button:not(:disabled)");
+    const first = buttons[0],
+      last = buttons[buttons.length - 1];
+    if (e.shiftKey && (e.target === first || e.target === panel) && last instanceof HTMLElement) {
+      e.preventDefault();
+      last.focus();
+    }
+    if (!e.shiftKey && e.target === last && first instanceof HTMLElement) {
+      e.preventDefault();
+      first.focus();
+    }
   });
   const choose = (to: Page, p?: Piece) => {
+    changing = undefined;
     page = to;
     if (to !== "trails" && to !== "places") pick = p ?? w.book.outfit[to];
     sfx.tap();
@@ -257,6 +278,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       ),
     );
     const submit = (make: boolean) => {
+      changing = p;
       w.input({ kind: make ? "make" : "wear", index: pieces.indexOf(p) });
     };
     if (!owned && maker) {
@@ -288,10 +310,11 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       b.disabled = !!w.car?.driving;
       pages.append(b);
     } else {
-      const feedback = w.field?.notice;
       const first = pieces.find((p) => canMake(book, p));
-      if (feedback?.kind === "make" || feedback?.kind === "note")
-        pages.append(el("div", "fb-made", { text: feedback.text }));
+      if (changing === p) {
+        pages.append(el("div", "fb-made", { role: "status" }, pic(equipmentIcon(p)), patterns[p].name + " equipped"));
+        return;
+      }
       if (first) pages.append(btn(patterns[first].name + " ready", () => choose(slotOf(first), first), "fb-go"));
       else
         pages.append(btn(rankOf(book) ? "Choose a trail" : "Find your first Burrback", () => discover(kind), "fb-go"));
@@ -336,8 +359,9 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
   }
   const show = (at?: Bench | "trails", beast?: Beast) => {
     if (w.connecting || !w.field || w.field.place !== undefined || w.field.challenge?.kind === "spar") return;
-    if (panel.open) return close();
+    if (!shade.hidden) return close();
     actions.pause();
+    changing = undefined;
 
     if (at === "trails") {
       kind = beast ?? kind;
@@ -352,12 +376,12 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
       page = slotOf(pick);
     } else if (page !== "places" && page !== "trails") pick = w.book.outfit[page];
     draw();
-    panel.showModal();
+    open(true);
     pages.scrollTop = 0;
     sfx.paper();
   };
   function refresh() {
-    if (!panel.open) return;
+    if (shade.hidden) return;
     if (w.connecting || w.field?.place !== undefined || w.field?.challenge?.kind === "spar") return close();
     if (before !== w.book || bench !== w.conversation?.bench) {
       draw();
@@ -369,7 +393,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
     close,
     refresh,
     get open() {
-      return panel.open;
+      return !shade.hidden;
     },
   };
 }

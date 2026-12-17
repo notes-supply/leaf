@@ -16,7 +16,7 @@ const instructions =
   "Use W to go, S to brake or reverse, and A and D to steer. Or drag towards the road. Park to get out.";
 const locked = () =>
   says(
-    "I build buggies for the ridge crew. Finish Sleepers for the ridge in Tier 7 and I’ll have a kit ready for you.",
+    "See the burrs on that hook? Bring me a shell and I’ll fit one for you. For a buggy, finish Sleepers for the ridge in Tier 7.",
   );
 const ready = (paint: Finish) => ({
   ...says("There’s your " + paint + " buggy. The keys are in it.", [["How do I drive?", () => says(instructions)]]),

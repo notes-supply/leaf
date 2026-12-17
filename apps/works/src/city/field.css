@@ -1,4 +1,21 @@
 /* Leather cover, dark cloth, brass corners. The page itself scrolls below the tabs. */
+.field-shade {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #140e1b78;
+  display: grid;
+  place-items: center;
+  cursor: default;
+}
+.fb-made {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fb-made canvas {
+  image-rendering: pixelated;
+}
 .field-book {
   --gold: #ffd68a;
   box-sizing: border-box;
@@ -20,15 +37,11 @@
   outline: none;
   cursor: default;
   touch-action: pan-y;
-}
-.field-book[open] {
   display: flex;
   flex-direction: column;
   gap: var(--k-group-gap);
 }
-.field-book::backdrop {
-  background: #140e1b78;
-}
+
 .fb-cover,
 .fb-title,
 .fb-row,
@@ -420,7 +433,7 @@
   color: #d8f6ac;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .field-book[open],
+  .field-book,
   .fb-made {
     animation: fb-in 0.15s steps(5);
   }
@@ -529,7 +542,7 @@
     height: calc(100% - 16px);
     padding: 10px;
   }
-  .field-book[open] {
+  .field-book {
     gap: 6px;
   }
   .fb-thumb {

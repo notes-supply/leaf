@@ -620,6 +620,7 @@ const scenes: Record<string, Scene> = {
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-made": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
@@ -1211,12 +1212,12 @@ function readFieldBook(): Step[] {
   const steps: Step[] = [
     until(open, "No field book"),
     tapElement(open),
-    until('document.querySelector(".field-book[open]")', "Book stayed shut"),
+    until('document.querySelector(".field-book")?.offsetHeight', "Book stayed shut"),
     ["wait", 300],
   ];
   if (name === "field-book") return [...steps, tapElement('document.querySelector(".fb-swatch:nth-child(2)")')];
   steps.push(tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'));
-  if (name === "field-hunt") {
+  if (name === "field-hunt" || name === "field-made") {
     const sign = 'document.querySelector(".city-action:not([hidden])")';
     steps.push(
       tapElement('document.querySelector(".fb-go")'),
@@ -1224,6 +1225,20 @@ function readFieldBook(): Step[] {
       tapElement(sign),
       ...streetPress("Enter clearing"),
     );
+    if (name === "field-made") {
+      const maker = 'document.querySelector(".field-return button")';
+      steps.push(
+        until('document.querySelector(".field-strike")?.offsetHeight', "No strike button"),
+        ["keyDown", "f"],
+        until(maker + '?.innerText.includes("Visit Winnie")', "No sample for Winnie"),
+        ["keyUp", "f"],
+        tapElement(maker),
+        ...streetPress("Make gear"),
+        until('document.querySelector(".fb-go")?.innerText.includes("Make and equip")', "No hook pattern"),
+        tapElement('document.querySelector(".fb-go")'),
+        until('document.querySelector(".fb-made")?.textContent.includes("Briar hook")', "No hook equipped"),
+      );
+    }
   }
   return steps;
 }
