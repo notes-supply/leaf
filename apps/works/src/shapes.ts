@@ -14,6 +14,8 @@
 import type { Land } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { atOnce } from "./steps.ts";
+
 /** A box of whole tiles: its north-west tile and its size. */
 export interface TileBox {
   readonly x: number;
@@ -83,8 +85,24 @@ function once<T>(make: (land: Land) => T): (land: Land) => T {
   };
 }
 
+const outlines = once<Shape[]>(() => []);
+
+/** One plot at a time as a neighbour comes into view. A caller that needs them all now can
+ * finish the same list. A suspended caller resumes at the first plot still missing. */
+export function* shapeSteps(land: Land): Generator<void, readonly Shape[]> {
+  const ready = outlines(land);
+  while (ready.length < land.plots.length) {
+    ready.push(shapeOf(land, ready.length));
+    yield;
+  }
+  return ready;
+}
+
 /** The shape of every plot of a land, by its place in the land's list. */
-export const shapes: (land: Land) => readonly Shape[] = once((land) => land.plots.map((_, n) => shapeOf(land, n)));
+export function shapes(land: Land): readonly Shape[] {
+  const ready = outlines(land);
+  return ready.length === land.plots.length ? ready : atOnce(shapeSteps(land));
+}
 
 /**
  * The point of each plot of a land furthest in from its edge, in tiles: where a word or a price about it

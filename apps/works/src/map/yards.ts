@@ -9,7 +9,7 @@
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 
-import type { Layout } from "../layout.ts";
+import { type Layout, layout } from "../layout.ts";
 import { paintPlan, prepareScale, type SheetPlan, sheetPlan } from "../plan.ts";
 import { onSheet, prepareSheet } from "./plan-sheet.ts";
 
@@ -71,30 +71,34 @@ export class FarYards {
     if (made) this.#trim(g);
   }
 
-  /** Spend spare time on one neighbouring yard at the next zoom step.
-   * Start only from a plan actually shown this frame. Leave room for the
-   * pictures already held so preparing a zoom never evicts a visible plan. */
-  prepare(g: Painter, shown: number, next: number, until: number): void {
-    const current = this.#hands.get(shown);
-    if (!current) return;
+  /** Prepare one neighbouring plan in spare time. At street scale we have the yards themselves.
+   * Further out, copy from the plans just drawn. Never evict a visible plan to make one ahead. */
+  prepare(g: Painter, shown: number | readonly { yard: Yard }[], next: number, until: number): void {
+    this.#painter = g;
     const plans = this.#hands.get(next) ?? new Map<Land, InHand>();
     this.#hands.set(next, plans);
-    for (const [land, source] of current) {
-      if (source.used !== this.#frame) continue;
+    const prepare = (land: Land, source: SheetPlan | Yard): boolean => {
       let hand = plans.get(land);
-      if (hand?.plan.card?.ready) continue;
-      if (performance.now() >= until) return;
+      if (hand?.plan.card?.ready) return false;
+      if (performance.now() >= until) return true;
       if (!hand) {
         let spare = SPARE_PIXELS;
         for (const hands of this.#hands.values())
           for (const held of hands.values()) if (held.used !== this.#frame) spare -= pixelsOf(held);
-        if (land.w * land.h * next * next > spare) return;
+        if (land.w * land.h * next * next > spare) return true;
         hand = { plan: sheetPlan(next, land), used: this.#frame - 1 };
         plans.set(land, hand);
       }
-      if (hand.plan.turn < 0) prepareScale(hand.plan, source.plan, until);
-      else prepareSheet(g, hand.plan);
-      return;
+      if (hand.plan.turn >= 0) prepareSheet(g, hand.plan);
+      else if ("px" in source) prepareScale(hand.plan, source, until);
+      else paintPlan(hand.plan, source, layout(source), undefined, until);
+      return true;
+    };
+    if (typeof shown === "number") {
+      for (const [land, source] of this.#hands.get(shown) ?? [])
+        if (source.used === this.#frame && prepare(land, source.plan)) break;
+    } else {
+      for (const { yard } of shown) if (prepare(yard.land, yard)) break;
     }
   }
 
