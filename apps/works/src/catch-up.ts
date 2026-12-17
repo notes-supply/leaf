@@ -9,15 +9,18 @@ import { decodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { wireSteps } from "@sequoia-leaf/factory/wire.ts";
 
 import { beginCounts, counting, noteTick } from "./counters.ts";
-import { layoutSteps } from "./layout.ts";
+import { layoutSteps, preparePlotLane } from "./layout.ts";
 
-/** The first tick needs the plumbing of the home and every outpost. Make it
- * while the read can still yield to input, then lay out just the yard in view. */
+/** The first tick needs the plumbing of the home and every outpost. The page
+ * draws the yard in view, but filled orders always arrive at the home gate. */
 export function* readForPlay(text: string, lands: Lands, site: number | null = null): Generator<void, Yard | null> {
   const home = yield* decodeSteps(text, lands);
   if (home) {
     for (const y of yardsOf(home)) if (!y.wire) yield* wireSteps(y);
-    yield* layoutSteps(yardAt(home, site) ?? home);
+    const active = yardAt(home, site) ?? home;
+    yield* layoutSteps(home);
+    if (active !== home) yield* layoutSteps(active);
+    yield* preparePlotLane(active);
   }
   return home;
 }

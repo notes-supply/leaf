@@ -4,9 +4,10 @@ import * as F from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
+import { readForPlay } from "./catch-up.ts";
 import { gateOf, prepareGate, tellGate } from "./figure/gate.ts";
 import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
-import { layout } from "./layout.ts";
+import { layout, layoutSteps } from "./layout.ts";
 import { atOnce } from "./steps.ts";
 
 const ownedOf = (y: F.Yard): boolean[] => y.land.plots.map((p) => y.plots.includes(p.plot));
@@ -299,6 +300,22 @@ function gatedTo(side: keyof typeof SIDES, tell = true): { y: F.Yard; tile: read
 }
 
 describe("the yard's gate", () => {
+  test("a read at an outpost has both the outpost and the home gate ready for filled orders", () => {
+    const home = F.create({ tier: 9, seed: 3 });
+    const land = { ...F.LAND, id: "7".repeat(64) };
+    F.addOutpost(home, land, 7);
+    F.stepTo(home, 60);
+    for (const order of home.board) order.filled.set(order.want);
+    const read = atOnce(readForPlay(F.encode(home), new Map([[land.id, land]]), 7));
+    const post = read?.outposts[0];
+    if (!read || !post) throw Error("The outpost did not read back");
+    expect(F.check(read)).toBe(F.check(home));
+    for (const y of [read, post]) {
+      expect(layoutSteps(y).next().done).toBe(true);
+      expect(layout(y).lane).toEqual(makeLane(y, gateIn(y)));
+    }
+  });
+
   test("a site supplied after opening leaves the same picture as a site known from the start", () => {
     const { y, tile } = gatedTo("east", false);
     const alone = layout(y);

@@ -836,7 +836,8 @@ export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, 
     .map((i) => `${i}:${y.kind[i]}:${y.dir[i] ?? 0}`)
     .join();
   const plots = y.plots.join();
-  const previous = had ?? recentLane.get(y.land);
+  // The next plot's lane may already have been traced during the read.
+  const previous = had?.plots === plots ? had : recentLane.get(y.land);
   // Only edits to this copy can use the off-path shortcut. Lifting a piece
   // can make tiles cheaper, but restoring the exact costs of the original
   // search always yields the same lane, even on a fresh copy.
@@ -846,7 +847,7 @@ export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, 
     previous.depot === depot &&
     previous.docks === docks &&
     previous.plots === plots &&
-    ((had ? same(had, costs) : sameSamples(previous.costs, costs)) ||
+    ((previous === had ? same(previous, costs) : sameSamples(previous.costs, costs)) ||
       (previous.traced !== previous.costs && sameSamples(previous.traced, costs)));
   lap?.("lane costs");
   const lane = reuse ? previous.lane : yield* trace(y, gate, costs, previous?.lane, lap);

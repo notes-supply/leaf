@@ -28,6 +28,7 @@ import {
   powerRoot,
   REACH,
   REACHES,
+  readyToBuy,
   redwoodAt,
   SHUTS,
   SPANS,
@@ -434,6 +435,21 @@ export function layout(y: Yard, lap?: LayoutLap): Layout {
 // Only the frame drawing its own layout reports these laps. A read or a
 // neighbour building a layout in parts already has its own time in the record.
 type LayoutLap = (part: LanePart | "piece index" | "wires" | "signs") => void;
+
+/** A cleared plot may be bought as soon as the page takes the yard. Trace
+ * its lane while the read can yield, before the Land or Map panel asks for
+ * the new layout. Only the lane cache sees this extra plot. */
+export function* preparePlotLane(y: Yard): Generator<void, Lane | undefined> {
+  const plot = y.queueCleared.find((p) => readyToBuy(y, p));
+  if (plot === undefined) return;
+  const plots = [...y.plots, plot];
+  const gate = gateOf(
+    y.land,
+    y.land.plots.map((p) => plots.includes(p.plot)),
+  );
+  // An outpost inherits its revision from home.
+  return yield* laneSteps({ ...y, rev: y.rev, plots }, gate);
+}
 
 /** A read can work out the first layout while the yard is still private. No part
  * of the layout is published until the lane, pieces, wires and fence all agree. */
