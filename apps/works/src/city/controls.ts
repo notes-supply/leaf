@@ -330,6 +330,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", line.paints ? "city-replies city-swatches" : "city-replies");
+    // Keep dialogue and dismissal in their usual row. A new service must
+    // never move the next reply under the press that opened it.
+    const services = el("div", "city-replies");
     meet.classList.toggle("city-directions", !!line.routes);
     const route = (name: string, target: Point, go: () => void) => {
       const item = button(name, go, "city-route");
@@ -349,9 +352,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       replies.append(
         button(trail.danger ? "Enter open PvP" : "Enter clearing", () => walk.input({ kind: "route", index: 0 })),
       );
-    if (bench && walk.field && !line.paints) replies.append(button("Make gear", () => field.book.show(bench)));
+    if (bench && walk.field && !line.paints) services.append(button("Make gear", () => field.book.show(bench)));
     if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))
-      replies.append(button("Hunting trails", () => field.book.show("trails", trail?.beast)));
+      services.append(button("Hunting trails", () => field.book.show("trails", trail?.beast)));
     const counter = line.counter;
     if (counter !== undefined && walk.streets.counter) {
       const box = line.box;
@@ -382,7 +385,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     );
     const face = !line.object && actions.portrait(line.who);
     if (face) meet.append(face);
-    meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }), replies);
+    meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }));
+    if (services.childElementCount) meet.append(services);
+    meet.append(replies);
   }
   refresh();
   return refresh;

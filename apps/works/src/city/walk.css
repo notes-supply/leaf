@@ -169,6 +169,9 @@ body.walking .city-counter > :not(.c-dock) {
   gap: var(--k-row-gap);
   flex-wrap: wrap;
 }
+.city-replies + .city-replies {
+  margin-top: var(--k-row-gap);
+}
 .city-replies.city-swatches {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

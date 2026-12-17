@@ -9,7 +9,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 10px;
+  gap: var(--k-label-gap) var(--k-group-gap);
   padding-inline: var(--k-inline-gap);
 }
 .fb-made p {
@@ -24,7 +24,7 @@
   float: left;
   width: 36px;
   height: 42px;
-  margin-right: 10px;
+  margin-right: var(--k-group-gap);
 }
 .fb-gift {
   position: relative;
@@ -40,11 +40,11 @@
 .field-book {
   --gold: #ffd68a;
   box-sizing: border-box;
-  width: min(558px, calc(100% - 16px));
-  height: min(596px, calc(100% - 26px));
+  width: min(calc(var(--u) * 279), calc(100% - 16px));
+  height: min(calc(var(--u) * 298), calc(100% - 26px));
   max-width: none;
   max-height: none;
-  padding: 14px;
+  padding: var(--k-gutter);
   color: #fff3cf;
   background: #30202c;
   text-shadow: inherit;
@@ -98,16 +98,16 @@
 .fb-find {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--k-row-gap);
 }
 .fb-find canvas {
   image-rendering: pixelated;
 }
 .fb-rule {
   background: #19121e;
-  padding: 2px;
+  padding: 0;
   height: 8px;
-  margin: 4px 0;
+  margin: var(--k-label-gap) 0;
   box-shadow: 0 2px #644552;
 }
 .fb-rule div {
@@ -122,7 +122,7 @@
   padding-inline: var(--k-inline-gap);
 }
 .fb-tabs {
-  gap: 4px;
+  gap: var(--k-label-gap);
 }
 .fb-tabs button {
   flex: 1 1 auto;
@@ -143,7 +143,7 @@
   touch-action: pan-y;
   scrollbar-color: #99623f #211620;
   scrollbar-width: thin;
-  padding: 3px 2px 6px;
+  padding: var(--k-label-gap) var(--k-label-gap) var(--k-row-gap);
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -162,9 +162,9 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
+  gap: var(--k-label-gap);
   background: #241724;
-  padding: 4px 1px 6px;
+  padding: var(--k-label-gap) 0 var(--k-row-gap);
   min-width: 0;
 }
 .fb-swatch canvas.k-px {
@@ -223,11 +223,11 @@
 }
 .fb-needs {
   flex-wrap: wrap;
-  gap: 4px 12px;
+  gap: var(--k-label-gap) var(--k-gutter);
   color: #ffbf91;
 }
 .fb-needs span {
-  padding-left: 12px;
+  padding-left: var(--k-gutter);
   position: relative;
 }
 .fb-needs span:before {
@@ -245,7 +245,7 @@
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 2px 8px;
+  gap: var(--k-label-gap) var(--k-inline-gap);
   background: #384a38;
   color: #fff4c9;
   min-height: 48px;
@@ -290,10 +290,10 @@
   bottom: var(--city-bottom);
   left: 50%;
   translate: -50% 0;
-  width: min(440px, calc(100% - 24px));
+  width: min(calc(var(--u) * 220), calc(100% - 24px));
   display: flex;
   justify-content: center;
-  gap: 6px;
+  gap: var(--k-row-gap);
 }
 .city-walk .field-return button:first-child {
   background: #354836;
@@ -325,18 +325,18 @@
   left: var(--city-side);
 }
 .field-body {
-  margin-top: 9px;
+  margin-top: var(--k-inline-gap);
   display: grid;
-  width: min(216px, 100%);
-  gap: 4px;
+  width: min(calc(var(--u) * 108), 100%);
+  gap: var(--k-label-gap);
 }
 .field-meter {
   position: relative;
   text-align: center;
   background: #231623;
   border: 2px solid #160c19;
-  line-height: 22px;
-  height: 22px;
+  line-height: calc(var(--u) * 11);
+  height: calc(var(--u) * 11);
   box-shadow: 0 2px #23132280;
 }
 .field-meter div {
@@ -363,11 +363,11 @@
     inset 0 -3px #387465;
 }
 .field-warning {
-  margin-top: 8px;
+  margin-top: var(--k-inline-gap);
   width: fit-content;
   max-width: 100%;
   box-sizing: border-box;
-  padding: 3px 8px;
+  padding: var(--k-label-gap) var(--k-inline-gap);
   background: #201622ef;
   color: #ffda90;
   box-shadow:
@@ -537,24 +537,18 @@
   }
 }
 @media (max-width: 510px) {
-  .field-book {
-    padding: 12px;
-  }
-  .fb-tabs {
-    gap: 2px;
-  }
   .fb-tabs button {
-    padding-inline: 1px;
+    padding-inline: 0;
   }
   .fb-rack {
-    gap: 4px;
+    gap: var(--k-label-gap);
   }
   .fb-swatch .fb-note,
   .fb-beasts .fb-swatch {
     font: var(--f-small);
   }
   .fb-row {
-    gap: 2px;
+    gap: var(--k-label-gap);
   }
   .fb-detail {
     padding: var(--k-inline-gap);
@@ -571,7 +565,7 @@
   }
   .city-walk .field-press {
     min-width: 76px;
-    padding: 4px;
+    padding: var(--k-label-gap);
   }
   .city-walk .field-strike {
     flex-direction: column;
@@ -608,7 +602,7 @@
   }
   .fb-title {
     flex-wrap: wrap;
-    gap: 2px;
+    gap: var(--k-label-gap);
   }
   .fb-thumb {
     width: 60px;
@@ -621,10 +615,8 @@
 @media (max-height: 490px) {
   .field-book {
     height: calc(100% - 16px);
-    padding: 10px;
-  }
-  .field-book {
-    gap: 6px;
+    padding: var(--k-group-gap);
+    gap: var(--k-row-gap);
   }
   .fb-thumb {
     width: 50px;
@@ -637,6 +629,6 @@
     width: min(152px, 100%);
   }
   .field-warning {
-    margin-top: 4px;
+    margin-top: var(--k-label-gap);
   }
 }
