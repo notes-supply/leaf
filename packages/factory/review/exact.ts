@@ -302,7 +302,7 @@ async function record(folder: string, jobs: number): Promise<Line[]> {
   // the other worker idle for most of that factory's hour.
   const queue = yardsIn(folder)
     .map(({ yard, file }, index) => ({ yard, file, index, size: statSync(file).size }))
-    .sort((a, b) => b.size - a.size);
+    .toSorted((a, b) => b.size - a.size);
   const lines: Line[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {
