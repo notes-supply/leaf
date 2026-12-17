@@ -1,7 +1,7 @@
 import { fighting, type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { BAY, facing, garage, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
-import type { Dressed } from "@sequoia-leaf/country/city/combat.ts";
+import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -17,6 +17,7 @@ import type { Point } from "@sequoia-leaf/world";
 import { type Building, REDWOOD, shop, type Store, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
+import { lantern } from "../art/machines.ts";
 import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
@@ -53,6 +54,25 @@ interface Item {
 // Labels appear while the street and the people on it are still visible.
 const LABELS_BELOW = 0.64;
 const PEOPLE_FROM = 0.24;
+
+function handLamp() {
+  const { c, g } = makeCanvas(7, 11);
+  lantern(g, 1, 2, GOLD[1], CREAM);
+  R(g, 2, 1, 3, 1, GOLD[0]);
+  return { c, ax: 3, ay: 6 };
+}
+/** The glass and its light hang from the same hand, including on another walker. */
+function carrying(walk: Walk, guard: Guard, x: number, y: number, dir: Dir, pose: number) {
+  if (
+    pose === POSE.sit ||
+    guard.pvp ||
+    guard.motion ||
+    (guard === walk.field?.self ? walk.field.place !== undefined : near(walk.streets.places, { x, y }))
+  )
+    return null;
+  const swing = pose === POSE.stepA || pose === POSE.runA ? 1 : pose === POSE.stepB || pose === POSE.runB ? -1 : 0;
+  return { x: x + (dir === 1 || dir === 3 ? -1 : 1) * (6 + swing), y: y - 6 - Math.abs(swing) };
+}
 
 function shadow(): Sprite {
   const { c, g } = makeCanvas(18, 9);
@@ -303,7 +323,7 @@ export class CityPaint {
     }
     return this.#onScreen;
   }
-  /** Light comes from a window, lantern or hearth. It stays there when the traveller moves. */
+  /** Place each light at the glass, flame or glowing creature that casts it. */
   lights(
     left: number,
     top: number,
@@ -339,6 +359,21 @@ export class CityPaint {
       glow(x + Math.cos(angle) * 43, y + Math.sin(angle) * 43 - 4, 38, 0.51);
     }
     if (walk && !walk.room) {
+      if (!walk.map) {
+        const cast = (g: Guard, x: number, y: number, dir: Dir, pose: number) => {
+          const at = carrying(walk, g, x, y, dir, pose);
+          if (at) glow(at.x - left, at.y - top, 42, 0.76);
+        };
+        const b = walk.body;
+        if (walk.field && !walk.car?.driving && !walk.seat)
+          cast(walk.field.self, b.drawX, b.drawY - b.lift, b.way, b.pose);
+        for (const v of walk.others) if (v.gear && !v.driving) cast(v.gear.guard, v.x, v.y, v.way, v.pose);
+      }
+      for (const g of walk.gates) {
+        const site = this.#streets.site(g.site);
+        if (site && (site.faces === "s" || site.faces === "n"))
+          glow(site.gate.x * 16 - 6 - left, site.gate.y * 16 - 15 - top, 58, 1);
+      }
       for (const q of this.#streets.places) {
         glow(q.post.x - left, q.post.y - top - 32, 56, 1);
         if (q.id === walk.field?.place) glow(q.x - left, q.y - top, q.radius * 1.52, 0.46);
@@ -397,12 +432,10 @@ export class CityPaint {
       if (coat) put(coat, px, py, opacity);
       if (wear) put(headwear(wear), px, py - hatHeight(dir, act?.pose ?? pose), opacity);
       if (guard?.hit && now - guard.hit.at < 115) put(flash(person), px, py, 0.68);
-      if (gear && act && guard && !walk?.room) {
-        const armed =
-          !!guard.motion ||
-          !!guard.pvp ||
-          (own ? walk?.field?.place !== undefined : !!walk && !!near(walk.streets.places, { x, y }));
-        hand(put, p, win, now, x, y, gear, guard, act, armed, own);
+      if (gear && act && guard && walk && !walk.room) {
+        const glass = carrying(walk, guard, x, y, dir, pose);
+        if (glass && !walk.map) put(this.#keep("hand-lamp", handLamp), glass.x, glass.y, opacity);
+        hand(put, p, win, now, x, y, gear, guard, act, !glass && pose !== POSE.sit, own);
       }
     };
     const visitor = (a: Visitor, opacity = 1) => {
