@@ -39,6 +39,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
     site: (x, y) => country.siteAt(x, y),
     stands: townStands(country.world),
     towns: country.world.towns,
+    world: country.world,
   });
   const paint = new CityPaint(streets, yourLook);
   await inSteps(paint.prepare(), held);

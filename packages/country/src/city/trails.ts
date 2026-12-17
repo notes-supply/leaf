@@ -1,0 +1,70 @@
+import type { Solid } from "@sequoia-leaf/factory";
+import { along, edgeLength, type Point, route, type World } from "@sequoia-leaf/world";
+
+import { type Clearing, near } from "./range.ts";
+
+const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
+const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
+
+/** Let the same cart roads carry walkers across a river or round the back of an estate.
+ * Endpoints at private gates aren't junctions. Keep the last leg short enough for the
+ * walker's ordinary, sliced search, including on a country phone. */
+export class Trails {
+  readonly #roads: World;
+  readonly #junctions: { at: Point; id: number }[] = [];
+  constructor(roads: World) {
+    this.#roads = roads;
+    const gates = new Set(roads.sites.map((s) => s.node));
+    roads.nodes.forEach((p, id) => {
+      if (!gates.has(id)) this.#junctions.push({ at: feet(p), id });
+    });
+  }
+
+  closest(p: Point) {
+    let best;
+    let d = Infinity;
+    for (const node of this.#junctions) {
+      const n = dist(p, node.at);
+      if (n < d) {
+        d = n;
+        best = node;
+      }
+    }
+    return best;
+  }
+  way(from: Point, to: Point): Point[] {
+    if (dist(from, to) < 120 * 16) return [to];
+    const a = this.closest(from),
+      b = this.closest(to);
+    if (!a || !b || a === b) return [to];
+    const edges = route(this.#roads, a.id, b.id);
+    if (!edges) return [to];
+    const stops: Point[] = [];
+    const add = (p: Point) => {
+      if (dist(p, stops.at(-1) ?? from) > 10 * 16) stops.push(p);
+    };
+    add(a.at);
+    let at = a.id;
+    for (const index of edges) {
+      const edge = this.#roads.edges[index];
+      if (!edge) continue;
+      const length = edgeLength(edge);
+      const n = Math.ceil(length / 42);
+      for (let i = 1; i <= n; i++) add(feet(along(edge, ((edge.a === at ? i : n - i) * length) / n)));
+      at = at === edge.a ? edge.b : edge.a;
+    }
+    while (stops.length && dist(stops.at(-1) ?? to, to) < 16 * 16) stops.pop();
+    stops.push(to);
+    return stops;
+  }
+}
+
+/** A trip to a sign, gate or shop never opts somebody into a fight. Steer freely
+ * across a boundary or deliberately tap inside it to take part. */
+export function safeWay(solid: Solid, places: readonly Clearing[], from: Point, to: Point): Solid {
+  const start = near(places, from, 6),
+    end = near(places, to);
+  const avoid = places.filter((p) => p !== start && p !== end);
+  if (!avoid.length) return solid;
+  return { version: solid.version, at: (x, y) => solid.at(x, y) ?? (near(avoid, { x, y }, 3) ? "wall" : null) };
+}

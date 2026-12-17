@@ -4,6 +4,7 @@ import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { collect } from "@sequoia-leaf/country/city/garage.ts";
+import { ranges } from "@sequoia-leaf/country/city/range.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
@@ -41,11 +42,13 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),
     towns: country.world.towns,
+    world: country.world,
   });
   // One route survey for the whole population. A passing resident is addressed by their own front door.
   for (const _ of errands(streets)) {
     /* consume the page's sliced survey at startup */
   }
+  streets.mark(ranges(streets));
   streetsGround = first.ground;
   return streets;
 }

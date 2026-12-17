@@ -1,6 +1,6 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
-import { type Point, type Rect, type Stand, type Town } from "@sequoia-leaf/world";
+import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
   type Building,
   cityStage,
@@ -40,15 +40,18 @@ import {
   wellEcho,
 } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
+import { type Clearing, trailWords } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import { boxesAt } from "./squares.ts";
 import { type Stop, STOPS } from "./stops.ts";
+import { safeWay, Trails } from "./trails.ts";
 
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
   readonly stands: readonly Stand[];
   readonly towns?: readonly Town[];
+  readonly world?: World;
 }
 const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
@@ -67,6 +70,14 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 /** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
 export class Streets {
   readonly pauses = new Pauses();
+  readonly trails: Trails | null;
+  places: readonly Clearing[] = [];
+  mark(places: readonly Clearing[]): void {
+    this.places = places;
+    for (let i = this.signs.length - 1; i >= 0; i--) if (this.signs[i]?.action === "trail") this.signs.splice(i, 1);
+    for (const p of places)
+      this.signs.push({ ...p.post, action: "trail", place: p, label: "Read the " + p.name + " sign" });
+  }
   readonly residents = new Map<number, { home: Rect & { stage: number }; resident: Errand }>();
   readonly lots: readonly Building[];
   readonly shops: readonly Shop[];
@@ -90,6 +101,7 @@ export class Streets {
     this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
     this.shops = lots.filter(shop);
     this.#land = land;
+    this.trails = land.world ? new Trails(land.world) : null;
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,
@@ -184,6 +196,33 @@ export class Streets {
     if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
     return this.#land.site(x, y) === 0 && this.clear(x, y);
   }
+  /** Even after yielding the temporary paving survey, keep the full residential
+   * frontage, alley and gardens of every stage under the protection of the city. */
+  residential(x: number, y: number): boolean {
+    for (const i of [x - 10, x + 10])
+      for (const j of [y - 10, y + 10]) {
+        if (
+          this.#blocks
+            .get(block(i, j))
+            ?.some((l) => x >= l.x - 10 && x < l.x + l.w + 10 && y >= l.y - 10 && y < l.y + l.h + 10)
+        )
+          return true;
+      }
+    return false;
+  }
+  /** Public, unbuilt land only. A future building also reserves its ground. */
+  wild(x: number, y: number): boolean {
+    const g = this.#land.ground(x, y);
+    return (
+      g !== undefined &&
+      g !== SETTS &&
+      g !== PAVEMENT &&
+      g !== VERGE &&
+      (g & 15) !== 5 &&
+      !this.ground(x, y) &&
+      this.clear(x, y)
+    );
+  }
   /** A tyre cannot cross a shop threshold, water or a private gate. */
   tyre(x: number, y: number): boolean {
     const i = Math.floor(x / T),
@@ -239,6 +278,7 @@ type Landmark =
   | (Point & { label: string } & (
         | { action: "hall" | "board" | "signpost" | "well" | "sit" | "ride" | "park" }
         | { action: "road"; town: Town }
+        | { action: "trail"; place: Clearing }
         | { action: "post"; box: string; town: Town }
       ));
 const workbench: Trader = { ...BAY, action: "garage", who: mechanic, label: "Talk to " + mechanic };
@@ -531,7 +571,9 @@ export class Walk {
     this.#intent = null;
     this.conversation = null;
     if (this.body.steered) this.body.steer(0, 0);
-    this.body.goTo(this.solid, p.x, p.y);
+    const path = safeWay(this.solid, this.streets.places, this.body, p);
+    const stops = this.streets.trails?.way(this.body, p) ?? [p];
+    this.body.goAlong(path, stops, this.streets.trails ? 12000 : 3000);
   }
   hail(resident: Errand, x: number, y: number): void {
     this.go({ x, y });
@@ -717,6 +759,11 @@ export class Walk {
                 this.enterHall?.();
               }
               break;
+            case "trail": {
+              const p = intent.place;
+              this.conversation = { who: p.name, object: true, text: trailWords(p) };
+              break;
+            }
             case "board":
               this.conversation = cityBoard(this.streets.order);
               break;
