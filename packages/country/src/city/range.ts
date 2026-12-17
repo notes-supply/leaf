@@ -17,6 +17,11 @@ export interface Gate extends Point {
   site: number;
   name: string;
 }
+/** Stop on the near side of the nest, just within reach of the shortest tool. */
+export function enterClearing(p: Clearing, from: Point = p.post): Point {
+  const a = Math.atan2(from.y - p.y, from.x - p.x);
+  return { x: p.x + 35 * Math.cos(a), y: p.y + 35 * Math.sin(a) };
+}
 
 export const hints: Record<Beast, string> = {
   burr: "Watch for the raised bristles. Step aside when it digs in.",
@@ -101,17 +106,22 @@ export function ranges(streets: Streets): Clearing[] {
         return false;
       if (Math.hypot(x - WEST_GATE.x, y - WEST_GATE.y) < r + 27) return false;
       // Check the whole clearing, the extra depth of its scallops and a safe path round it.
-      const m = Math.ceil(r * 1.16) + 3;
-      if (!streets.wild(x, y) || streets.residential(x, y)) return false;
+      const turf = Math.ceil(r * 1.16) + 1;
+      const m = turf + 2;
+      if (!streets.meadow(x, y)) return false;
       for (let j = -m; j <= m; j++) {
         const extent = Math.ceil(Math.sqrt(m * m - j * j));
-        for (let i = -extent; i <= extent; i++) if (!streets.wild(x + i, y + j)) return false;
+        for (let i = -extent; i <= extent; i++) {
+          if (i * i + j * j <= turf * turf ? !streets.meadow(x + i, y + j) : !streets.wild(x + i, y + j)) return false;
+        }
       }
-      const road = streets.trails?.closest({ x: x * 16, y: y * 16 });
-      return !road || Math.hypot(road.at.x / 16 - x, road.at.y / 16 - y) < 92;
+      return true;
     };
-    for (const r of danger ? [15, 11] : beast === "bell" ? [13, 10] : beast === "burr" ? [7, 6] : [10, 8]) {
-      for (let d = 0; d <= 180; d += 4) {
+    const sizes = danger ? [15, 11, 9] : beast === "bell" ? [13, 10] : beast === "burr" ? [6] : [10, 8];
+    for (const r of sizes) {
+      // Widen the last search instead of squeezing the fight into a garden.
+      const distance = r === sizes.at(-1) ? 300 : 180;
+      for (let d = 0; d <= distance; d += 4) {
         const checks = Math.max(1, Math.ceil(d * 1.27));
         for (let i = 0; i < checks; i++) {
           const a = (2 * Math.PI * i) / checks + 0.83;
@@ -133,6 +143,8 @@ export function ranges(streets: Streets): Clearing[] {
           };
           const away = rim(clearing, angle) + 44;
           clearing.post = { x: Math.round(cx + away * Math.cos(angle)), y: Math.round(cy + away * Math.sin(angle)) };
+          const road = streets.trails?.closest(clearing.post);
+          if (road && Math.hypot(road.at.x - clearing.post.x, road.at.y - clearing.post.y) > 72 * 16) continue;
           out.push(clearing);
           return;
         }

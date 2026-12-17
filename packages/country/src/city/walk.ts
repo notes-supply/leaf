@@ -42,7 +42,7 @@ import {
   wellEcho,
 } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
-import { type Clearing, type Gate, trailWords } from "./range.ts";
+import { type Clearing, enterClearing, type Gate, trailWords } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import { boxesAt } from "./squares.ts";
 import { type Stop, STOPS } from "./stops.ts";
@@ -227,9 +227,16 @@ export class Streets {
       g !== PAVEMENT &&
       g !== VERGE &&
       (g & 15) !== 5 &&
+      (g & 15) !== 12 &&
       !this.ground(x, y) &&
       this.clear(x, y)
     );
+  }
+  /** Trunks stay in the surrounding woods. The whole floor needs room to roll,
+   * including the shoulders of the clearing next to a future house. */
+  meadow(x: number, y: number): boolean {
+    const tile = this.#land.ground(x, y);
+    return tile !== undefined && (tile & 15) !== 1 && (tile & 15) < 11 && this.wild(x, y) && !this.residential(x, y);
   }
   /** A tyre cannot cross a shop threshold, water or a private gate. */
   tyre(x: number, y: number): boolean {
@@ -560,7 +567,7 @@ export class Walk {
       case "route": {
         if (line?.trail !== undefined && input.index === 0) {
           const c = this.streets.places[line.trail];
-          if (c) this.go({ x: c.x, y: c.y });
+          if (c) this.go(enterClearing(c));
           return;
         }
         if (line?.ride && this.car && input.index === 0) return this.act(ignition(this.car));

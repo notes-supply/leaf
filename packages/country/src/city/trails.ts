@@ -11,12 +11,13 @@ const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
  * walker's ordinary, sliced search, including on a country phone. */
 export class Trails {
   readonly #roads: World;
+  readonly #gates: { at: Point; id: number }[] = [];
   readonly #junctions: { at: Point; id: number }[] = [];
   constructor(roads: World) {
     this.#roads = roads;
     const gates = new Set(roads.sites.map((s) => s.node));
     roads.nodes.forEach((p, id) => {
-      if (!gates.has(id)) this.#junctions.push({ at: feet(p), id });
+      (gates.has(id) ? this.#gates : this.#junctions).push({ at: feet(p), id });
     });
   }
 
@@ -32,10 +33,15 @@ export class Trails {
     }
     return best;
   }
+  /** A gate has its own spur. Its junction can be hundreds of tiles away
+   * and the nearest crossing can be across a river. Follow that spur first. */
+  #join(p: Point) {
+    return this.#gates.find((g) => dist(p, g.at) < 16 * 12) ?? this.closest(p);
+  }
   way(from: Point, to: Point): Point[] {
     if (dist(from, to) < 120 * 16) return [to];
-    const a = this.closest(from),
-      b = this.closest(to);
+    const a = this.#join(from),
+      b = this.#join(to);
     if (!a || !b || a === b) return [to];
     const edges = route(this.#roads, a.id, b.id);
     if (!edges) return [to];

@@ -5,7 +5,7 @@ import type { Dressed } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { near, rim } from "@sequoia-leaf/country/city/range.ts";
+import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -261,7 +261,9 @@ export class CityPaint {
     if (target.action === "hunt") {
       const m = target.m;
       if (walk.field?.place === m.id) return walk.input({ kind: "strike", x: 0, y: 0 });
-      return walk.input({ kind: "tap", x: m.x, y: m.y });
+      const den = walk.streets.places[m.id];
+      if (den) return walk.input({ kind: "tap", ...enterClearing(den, walk.body) });
+      return;
     }
     if (target.action === "bout") {
       const dx = target.rival.x - walk.body.x,

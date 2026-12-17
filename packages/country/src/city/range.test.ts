@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { readWorld, SIZE } from "@sequoia-leaf/world";
+import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 
@@ -44,6 +44,8 @@ test("all dens fit on dry public land, with a way round the flags in every city"
       for (let j = -n; j <= n; j++)
         for (let i = -n; i <= n; i++) {
           const at = { x: p.x + i * 16, y: p.y + j * 16 };
+          if (edge(p, at) <= 0 && !s.meadow(Math.floor(at.x / 16), Math.floor(at.y / 16)))
+            throw Error("Fighting on crops, trees or a garden at " + p.name + " in " + seed);
           if (edge(p, at) <= 24 && !s.wild(Math.floor(at.x / 16), Math.floor(at.y / 16)))
             throw Error("Lost public verge at " + p.name + " in " + seed);
         }
@@ -51,25 +53,34 @@ test("all dens fit on dry public land, with a way round the flags in every city"
   }
 });
 
-test("in the shared country every gate has a public side and the road to every sign stays outside the flags", () => {
-  const s = survey();
-  for (const site of world.sites) {
+test("walk both ways between the city and every gate and sign without crossing the flags", () => {
+  const s = survey(),
+    walk = new Walk(s);
+  const gates = world.sites.map((site) => {
     const gate = approach(s, site);
     if (!gate) throw Error(site.name);
     expect(openLand(s, gate)).toBeFalse();
-  }
-  for (const place of s.places) {
-    const walk = new Walk(s);
-    const path = safeWay(walk.solid, s.places, walk.body, place.post);
-    let at = { x: walk.body.x, y: walk.body.y };
-    for (const stop of s.trails?.way(at, place.post) ?? []) {
-      const way = findWay(path, at, stop, 12000);
-      if (!way.whole) throw Error("Road to " + place.name + " stopped before " + JSON.stringify(stop));
-      for (const p of way.points) {
-        if (near(s.places, p)) throw Error("Entered a hunt going to " + place.name);
-        at = p;
+    return gate;
+  });
+  const tried = new Set<string>();
+  const check = (name: string, from: Point, to: Point) => {
+    const path = safeWay(walk.solid, s.places, from, to);
+    let at = { x: from.x, y: from.y };
+    for (const stop of s.trails?.way(at, to) ?? []) {
+      // Roads share most of their legs. Search each directed stretch once.
+      const key = [at.x, at.y, stop.x, stop.y].join(",");
+      if (!tried.has(key)) {
+        tried.add(key);
+        const way = findWay(path, at, stop, 12000);
+        if (!way.whole) throw Error("Walk for " + name + " stopped before " + JSON.stringify(stop));
+        if (way.points.some((p) => near(s.places, p))) throw Error("Entered a hunt walking to or from " + name);
       }
+      at = stop;
     }
-    expect(at).toEqual(place.post);
+    expect([at.x, at.y]).toEqual([to.x, to.y]);
+  };
+  for (const p of [...gates, ...s.places.map((p) => ({ name: p.name, ...p.post }))]) {
+    check(p.name, walk.body, p);
+    check(p.name, p, walk.body);
   }
-}, 12000);
+}, 15000);
