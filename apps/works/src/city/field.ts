@@ -118,7 +118,9 @@ export function fieldControls(
       after.replaceChildren(route("Back to the sign", () => w.input({ kind: "track", index: m.id })));
       if (piece && maker) {
         const name = maker === "garage" ? mechanic : PLACES[maker].host;
-        after.prepend(route("Visit " + name + " · " + patterns[piece].name, () => book.visit(piece)));
+        const toMaker = route("Visit " + name + " · " + patterns[piece].name, () => book.visit(piece));
+        toMaker.prepend(pic(equipmentIcon(piece)));
+        after.prepend(toMaker);
       }
     }
     show(after, now > m.back - fighting.return + 680 && !w.body.going);

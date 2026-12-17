@@ -290,7 +290,8 @@
   bottom: var(--city-bottom);
   left: 50%;
   translate: -50% 0;
-  width: min(calc(var(--u) * 220), calc(100% - 24px));
+  width: max-content;
+  max-width: calc(100% - 24px);
   display: flex;
   justify-content: center;
   gap: var(--k-row-gap);
@@ -299,9 +300,22 @@
 @media (min-width: 781px) and (min-height: 480px) {
   .field-return {
     bottom: auto;
-    top: calc(var(--city-top) + 10vh);
+    top: calc(var(--city-top) + max(74px, 9vh));
     max-width: 48%;
   }
+}
+.field-return button {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  text-wrap: balance;
+  gap: var(--k-inline-gap);
+}
+.field-return canvas.k-px {
+  flex: none;
+  width: calc(var(--u) * 16) !important;
+  height: calc(var(--u) * 16) !important;
+  image-rendering: pixelated;
 }
 .city-walk .field-return button:first-child {
   background: #354836;
