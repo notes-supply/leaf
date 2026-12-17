@@ -617,6 +617,7 @@ const scenes: Record<string, Scene> = {
   buggy: { page: "works", stage: "mid", open: () => "", visible: canvas },
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
     page: "works",
@@ -690,7 +691,13 @@ const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art
 const buggy = name === "buggy" || name === "buggy-kit";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const cityVisit =
-  buggy || cityMarket || name === "city" || name === "city-sign" || name === "city-inn" || name === "city-map";
+  buggy ||
+  cityMarket ||
+  name === "city" ||
+  name === "city-sign" ||
+  name === "city-inn" ||
+  name === "city-map" ||
+  name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
@@ -2015,6 +2022,22 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
+          ...(name === "city-streets" && i === 0
+            ? [
+                [
+                  "eval",
+                  `(() => {
+                    const px = works.view().z * 16;
+                    const stops = worksRests().map(z => z * devicePixelRatio);
+                    for (const step of stops)
+                      if (step > 9 && step <= px) document.querySelector(".city-zoom button:last-child").click();
+                    return true;
+                  })()`,
+                ],
+                until("works.view().z * 16 === 9", "Did not reach the nine-pixel street view"),
+                ["wait", 1200],
+              ]
+            : []),
           ...((name === "city-sign" || cityMarket || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],

@@ -444,9 +444,8 @@ ${LIGHT}
 /** How large a kept tile of the country close in is, in its pixels a side. */
 export const KEPT_SIDE = TILE_SIDE;
 /**
- * The country close in drawn from kept tiles (`CountryView`), each made at the step's own scale below 16 pixels
- * a tile, else at 16: each pixel takes the pixel of the tile it lies in (`index`: each tile in view, the layer of
- * `kept` it is in), the camera on the tiles' pixels where they are made at its scale (`#fromKept`). Made lit, faded as the step fades (`FADE`): a frame only reads them. A program of its own, the
+ * The country close in drawn from kept tiles (`CountryView`). Each pixel takes the pixel of the tile it lies in
+ * (`index`: each tile in view, the layer of `kept` it is in). Made lit, so a frame only reads them. A program of its own, the
  * ground's left out: a renderer that runs every branch of a shader (a software one) would otherwise make the
  * country again under it every frame.
  */
@@ -473,9 +472,8 @@ ${WORLD_HERE}
   colour = vec4(texelFetch(kept, ivec3(at.x, ${KEPT_SIDE - 1} - at.y, layer), 0).rgb, 1.0);
 }`;
 /**
- * The country below 8 pixels a tile from its kept tiles (`#keptBelow`), each made at the frame's own scale and fraction of
- * a pixel: a quad a tile (`tile`: its place, and the layer it is kept in), each pixel of the frame the pixel of its tile
- * it lies on, read once. Made with the land past the window and the marks painted in, so read everywhere as made.
+ * A quad for each finished tile. At 8 through 15 pixels a world tile, draw the same terrain as at 16
+ * in a smaller square. At 16 and below 8 the tile is read one for one, including any map marks.
  */
 const TILE_QUAD = `#version 300 es
 precision highp float;
@@ -485,22 +483,21 @@ in ivec3 tile;
 /** The frame's first pixel among the tiles' pixels, and its size. */
 uniform ivec2 first;
 uniform vec2 size;
-/** From the frame's pixel (from its foot) to the tile's, and the tile's layer. */
-flat out ivec3 shift;
+uniform float side;
+out vec3 uv;
 void main() {
-  ivec2 o = tile.xy * ${TILE_SIDE} - first;
-  vec2 p = vec2(o) + corner * ${TILE_SIDE}.0;
+  vec2 p = (vec2(tile.xy) + corner) * side - vec2(first);
   gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
-  shift = ivec3(-o.x, ${TILE_SIDE} - int(size.y) + o.y, tile.z);
+  uv = vec3(corner.x, 1.0 - corner.y, float(tile.z));
 }`;
 const TILE = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp sampler2DArray kept;
-flat in ivec3 shift;
+in vec3 uv;
 out vec4 colour;
 void main() {
-  colour = vec4(texelFetch(kept, ivec3(ivec2(gl_FragCoord.xy) + shift.xy, shift.z), 0).rgb, 1.0);
+  colour = vec4(texture(kept, uv).rgb, 1.0);
 }`;
 /**
  * A kept tile made below 16 pixels a tile: its art and trees as made (`made`, the same pixels), faded into each
@@ -586,17 +583,25 @@ export const onTiles = (c: number, size: number, at: number): number => (Math.ro
  * in a row is an exact rectangle. Join matching runs down the frame so a fresh zoom needs at most two
  * draws (the end of the row in progress, then everything below). The ring may be entirely off screen.
  */
-export function tileGaps(index: Int16Array, columns: number, x: number, y: number, w: number, h: number): Box[] {
+export function tileGaps(
+  index: Int16Array,
+  columns: number,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  side = KEPT_SIDE,
+): Box[] {
   const gaps: Box[] = [];
   for (let i = 0; i < index.length; i++) {
     if (index[i] !== -1) continue;
     const col = i % columns;
     const row = Math.floor(i / columns);
-    const left = Math.max(0, x + col * KEPT_SIDE);
-    const top = Math.max(0, y + row * KEPT_SIDE);
+    const left = Math.max(0, x + col * side);
+    const top = Math.max(0, y + row * side);
     while ((i + 1) % columns !== 0 && index[i + 1] === -1) i++;
-    const right = Math.min(w, x + ((i % columns) + 1) * KEPT_SIDE);
-    const bottom = Math.min(h, y + (row + 1) * KEPT_SIDE);
+    const right = Math.min(w, x + ((i % columns) + 1) * side);
+    const bottom = Math.min(h, y + (row + 1) * side);
     if (right <= left || bottom <= top) continue;
     const last = gaps.at(-1);
     if (last && last.x === left && last.w === right - left && last.y + last.h === top)
@@ -609,8 +614,7 @@ export function tileGaps(index: Int16Array, columns: number, x: number, y: numbe
 /** The most tiles made in a frame, as fast a card allows (`TileRate`). */
 const TILES_A_FRAME = 12;
 /**
- * Below 16 pixels a tile, a tile made holds four times the world, its ways and its fade: four a frame, so a step to a
- * new zoom costs a frame no more than it did before the ways were laid (`Roads`).
+ * A few tiles at a time drawing back. With the centre kept, a zoom usually needs just an edge.
  */
 const TILES_A_FRAME_BELOW = 4;
 
@@ -687,8 +691,17 @@ export interface SiteTiles {
 
 /** The most tiles kept: 256 of them, 64 MB. */
 const MOST_LAYERS = 256;
-const roomFor = (w: number, h: number): number =>
-  (Math.ceil((w + 2) / KEPT_SIDE) + 3) * (Math.ceil((h + 2) / KEPT_SIDE) + 3);
+/** Widest possible span, including the pixel on either side used by keptSpan. */
+const across = (size: number, scale: number) => Math.ceil((size * (16 / scale) + 2) / KEPT_SIDE) + 1;
+const roomFor = (w: number, h: number): number => (across(w, 16) + 2) * (across(h, 16) + 2);
+const reserveFor = (w: number, h: number) => across(w, 8) * across(h, 8);
+
+/** Reuse the walking view right down to the plan. If it would exceed the texture limit, make
+ * the tiles at this step's own scale. Choose by screen size so panning never changes the scale. */
+export function terrainScale(w: number, h: number, scale: number): number {
+  if (scale >= 16) return 16;
+  return Number.isInteger(scale * (KEPT_SIDE / 16)) && across(w, scale) * across(h, scale) <= MOST_LAYERS ? 16 : scale;
+}
 /** A box of kept tiles, its first and last a side. */
 interface Span {
   readonly tx0: number;
@@ -1545,10 +1558,8 @@ export class CountryView {
    * The country in view drawn from tiles kept, each tile made by the ground's shader and the woods' trees,
    * lit, the first time it is in view, into the layer of the tile longest out of view when none is free;
    * and where the view needs none made, a tile just past its edge the way the camera is going (`#next`),
-   * so a drag finds the next tiles made. Below 16 pixels a tile the tiles are made at the step's own scale,
-   * on the frame's pixels and faded as it fades: a view never wants more of them than at 16, and each is
-   * cheaper to make. Only tiles on squares the card holds are made. False where they cannot be kept, to be
-   * made as they are drawn.
+   * so a drag finds the next tiles made. Only tiles on squares the card holds are made. False where
+   * they cannot be kept, to be made as they are drawn.
    */
   #fromKept(
     cam: Camera,
@@ -1558,20 +1569,18 @@ export class CountryView {
     holds: boolean,
   ): boolean {
     const gl = this.#gl;
-    const at = Math.min(16, cam.scale);
+    const at = terrainScale(w, h, cam.scale);
     // Below 16 pixels a tile, drawn on the tiles' pixels (at most half a pixel from the camera, unseen at 8).
-    const on = at < 16 ? { ...cam, x: onTiles(cam.x, w, at), y: onTiles(cam.y, h, at) } : cam;
+    const on = cam.scale < 16 ? { ...cam, x: onTiles(cam.x, w, cam.scale), y: onTiles(cam.y, h, cam.scale) } : cam;
     const box = this.#windowBox();
     const [tx0, tx1] = keptSpan(on.x, w, on.scale, at, box.x, box.x + box.w);
     const [ty0, ty1] = keptSpan(on.y, h, on.scale, at, box.y, box.y + box.h);
     const [gw, gh] = [Math.max(1, tx1 - tx0 + 1), Math.max(1, ty1 - ty0 + 1)];
-    // Room for the view's tiles and the ring round them, where the most layers allow; else the view's. Room from the
-    // first for the most a view of this frame wants at any step close in (at 16 pixels a tile): a store made again at a
-    // step lets go of every tile kept and waits on the card.
+    // Reserve room once. Resizing the texture to keep a ring while zooming would discard the whole view.
     const ring = (gw + 2) * (gh + 2);
     const room = roomFor(w, h);
     const before = this.#store.tiles;
-    const k = this.#store.keep(ring <= MOST_LAYERS ? Math.max(ring, Math.min(room, MOST_LAYERS)) : gw * gh);
+    const k = this.#store.keep(Math.max(gw * gh, Math.min(room, MOST_LAYERS)));
     if (k !== before) lap("map textures");
     if (!k) return false;
     // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
@@ -1588,7 +1597,7 @@ export class CountryView {
     // Tiles while the frame's share lasts, as many as the card keeps up with (`TileRate`), one at least.
     const now = performance.now();
     const until = this.#rate.until(now);
-    const most = this.#rate.allow(now, at < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME, cam.scale);
+    const most = this.#rate.allow(now, cam.scale < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME, cam.scale);
     let made = 0;
     const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
@@ -1664,19 +1673,20 @@ export class CountryView {
     this.#wasAt(cam);
     // Up to 16 pixels a tile, the frame on the tiles' pixels: a quad a tile where the card holds all in view (past it,
     // the land drawn back for each pixel, `KEPT`).
-    if (at === cam.scale && holds && this.#tilesOn) {
-      const fx = Math.round(cam.x * at - w / 2);
-      const fy = Math.round(cam.y * at - h / 2);
+    if (cam.scale <= 16 && holds && this.#tilesOn) {
+      const side = (KEPT_SIDE * cam.scale) / at;
+      const fx = Math.round(cam.x * cam.scale - w / 2);
+      const fy = Math.round(cam.y * cam.scale - h / 2);
       if (!this.complete) {
         // WORLD_POINT uses the frame's size and gl_FragCoord, so a smaller viewport only clips the work.
         set(this.#tinted);
-        for (const r of tileGaps(index, gw, tx0 * KEPT_SIDE - fx, ty0 * KEPT_SIDE - fy, w, h)) {
+        for (const r of tileGaps(index, gw, tx0 * side - fx, ty0 * side - fy, w, h, side)) {
           gl.viewport(r.x, h - r.y - r.h, r.w, r.h);
           gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         }
         gl.viewport(0, 0, w, h);
       }
-      this.#drawTiles(k.tiles, fx, fy, tx0, ty0, gw, index, w, h);
+      this.#drawTiles(k.tiles, fx, fy, tx0, ty0, gw, index, w, h, side);
       return true;
     }
     if (!this.complete) {
@@ -1816,7 +1826,7 @@ export class CountryView {
   }
 
   /**
-   * Tiles kept on the frame's own pixels (each of its pixels one of theirs; `fx`, `fy`, its first pixel among theirs)
+   * Tiles on whole screen pixels (`fx`, `fy`: the first pixel of the view, `side`: a tile's width in screen pixels)
    * drawn a quad a tile (`TILE`), those of `index` made (its layer, -1 for none, rows of `gw` from `tx0`, `ty0`). The
    * list of them is sent to the card again only when the tiles in view or their layers change, and made only then.
    */
@@ -1830,6 +1840,7 @@ export class CountryView {
     index: Int16Array,
     w: number,
     h: number,
+    side = KEPT_SIDE,
   ): void {
     const gl = this.#gl;
     const listed = this.#tilesListed;
@@ -1864,6 +1875,7 @@ export class CountryView {
     const loc = uniforms(gl, p);
     gl.uniform1i(loc("kept"), 4);
     gl.uniform2i(loc("first"), fx, fy);
+    gl.uniform1f(loc("side"), side);
     gl.uniform2f(loc("size"), w, h);
     gl.bindVertexArray(this.#tileQuads);
     // Every pixel opaque, each drawn once: nothing under it read (the painter blends again after).
@@ -1996,18 +2008,16 @@ class TileStore {
     this.#gl = gl;
   }
 
-  /** Tiles kept for a view of `n` of them, and half as many again to go back to; made again larger as the view needs. Null where the card cannot keep them. */
+  /** Require n layers. When allocating, reserve for zooming out, or half as many again to pan back to. */
   keep(n: number): Kept | null {
     const gl = this.#gl;
     const had = this.tiles;
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
-    // At most 256 tiles (64 MB): a view on a 4K screen wants some 160 with the ring, at every step, its tiles made at
-    // the step's own scale below 16 pixels a tile; one wanting more has the country made as it is drawn.
     const layers = Math.min(
       Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || MOST_LAYERS,
       MOST_LAYERS,
-      n + Math.max(8, n >> 1),
+      Math.max(n + Math.max(8, n >> 1), reserveFor(gl.drawingBufferWidth, gl.drawingBufferHeight)),
     );
     if (had) {
       gl.deleteTexture(had.tiles);
@@ -2025,6 +2035,10 @@ class TileStore {
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, KEPT_SIDE, KEPT_SIDE, layers);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     const index = gl.createTexture();
     gl.activeTexture(gl.TEXTURE5);
     gl.bindTexture(gl.TEXTURE_2D, index);
