@@ -36,7 +36,7 @@
  * so the check of a yard placed on other land, compared tile by tile through a mapping of tiles, is
  * another `Check` beside it.
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 import type { Ctx } from "@sequoia-leaf/core";
@@ -298,17 +298,20 @@ async function lineApart(yard: string, file: string): Promise<Line> {
 
 /** Runs the check on each yard of a folder, `jobs` at a time; the lines in the folder's order. */
 async function record(folder: string, jobs: number): Promise<Line[]> {
-  const yards = yardsIn(folder);
+  // Start the biggest saves together. Starting a busy factory last leaves
+  // the other worker idle for most of that factory's hour.
+  const queue = yardsIn(folder)
+    .map(({ yard, file }, index) => ({ yard, file, index, size: statSync(file).size }))
+    .sort((a, b) => b.size - a.size);
   const lines: Line[] = [];
   let next = 0;
   const worker = async (): Promise<void> => {
-    const k = next++;
-    const one = yards[k];
+    const one = queue[next++];
     if (!one) return;
-    lines[k] = await lineApart(one.yard, one.file);
+    lines[one.index] = await lineApart(one.yard, one.file);
     return worker();
   };
-  await Promise.all(Array.from({ length: Math.min(jobs, yards.length) }, worker));
+  await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, worker));
   return lines;
 }
 
