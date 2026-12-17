@@ -15,6 +15,8 @@ import { freed, type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yar
 import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
+import { wardrobe } from "../city/attire.ts";
+import { clothing, hatHeight, headwear } from "../city/equipment.ts";
 import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
@@ -339,6 +341,16 @@ export function drawYou(put: Put, cx: number, cy: number): void {
   put(shadeOf(c.lift > 2), x - 4 - cx, foot - 2 - cy, c.y - 3);
   const frame = posed(y.body, c.way, c.pose);
   if (frame) put(frame, x - FOOT_X - cx, seenFrom(c.drawY - c.lift) - FOOT_Y - cy, c.y);
+  const wear = wardrobe.worn;
+  if (frame && wear) {
+    const py = seenFrom(c.drawY - c.lift) - cy;
+    const cloth = clothing(wear.outfit, c.way, c.pose);
+    if (cloth) put(cloth.c, x - cloth.ax - cx, py - cloth.ay, c.y + 0.01);
+    if (wear.hat) {
+      const cap = headwear(wear.hat);
+      put(cap.c, x - cap.ax - cx, py - cap.ay - hatHeight(c.way, c.pose), c.y + 0.02);
+    }
+  }
   for (const b of y.dust?.bits ?? []) {
     const size = Dust.sizeOf(b);
     const inset = (b.size - size) / 2;

@@ -1,8 +1,11 @@
+import { specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { BAY, facing, garage, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
+import type { Dressed } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
@@ -18,8 +21,11 @@ import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
 import { SKINS } from "../figure/skins.ts";
+import { drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
+import { litter, marker, trackMark, trailSign } from "./clearing.ts";
+import { clothing, hatHeight, headwear } from "./equipment.ts";
 import { front } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
@@ -65,20 +71,6 @@ function pointer(): Sprite {
     for (let i = 0; i < 7; i++) R(g, 9 + i, 12 + i, 15 - 2 * i, 3, INK);
     for (let i = 0; i < 6; i++) R(g, 11 + i, 13 + i, 11 - 2 * i, 1, CREAM);
     for (let i = 0; i < 3; i++) R(g, 14 + i, 14 + i, 5 - 2 * i, 1, SKY[4]);
-  });
-}
-function hat(h: Hat): Sprite {
-  return icon((g) => {
-    const tint = h === "pine" ? GREEN[2] : h === "rust" ? SKY[5] : GOLD[1];
-    const w = h === "straw" ? 8 : 6;
-    R(g, 11, 11, 10, 5, INK);
-    R(g, 12, 10, 8, 5, INK);
-    R(g, 12, 12, 8, 4, tint);
-    R(g, 13, 11, 6, 2, tint);
-    R(g, 16 - w, 15, w * 2, 3, INK);
-    R(g, 17 - w, 15, w * 2 - 2, 2, tint);
-    R(g, 12, 14, 8, 1, WOOD[1]);
-    R(g, 13, 13, 2, 2, CREAM);
   });
 }
 function small(l: Building): Sprite {
@@ -219,6 +211,26 @@ export class CityPaint {
     if (!walk.room) {
       const tag = this.#labels.find((a) => Math.abs(x - a.x) < a.rx && Math.abs(y - a.y) < a.ry);
       if (tag) return { action: "pin" as const, target: tag.target, label: "Walk to " + tag.title };
+      if (!walk.map) {
+        const m = walk.field?.creatures.find((m) => m.life && Math.abs(m.x - x) < 23 && Math.abs(m.y - 14 - y) < 24);
+        if (m)
+          return {
+            action: "hunt" as const,
+            m,
+            label: (walk.field?.place === m.id ? "Strike " : "Approach ") + specimens[m.beast].name,
+          };
+        const now = (walk.clock?.() ?? 0) * 1000;
+        const rival = walk.others.find(
+          (v) =>
+            v.gear?.guard.pvp !== undefined &&
+            v.gear.guard.pvp <= now &&
+            (walk.field?.self.pvp ?? Infinity) <= now &&
+            Math.abs(v.x - x) < 12 &&
+            Math.abs(v.y - y - 10) < 15 &&
+            (!walk.field?.challenge || walk.field.challenge.tag === v.gear.guard.tag),
+        );
+        if (rival) return { action: "bout" as const, rival, label: "Strike" };
+      }
       const who = this.#people.find((a) => Math.abs(x - a.x) < 11 && Math.abs(y - a.y + 10) < 14);
       if (who) return { ...who, label: "Talk to " + passer(who.resident.who) };
     }
@@ -231,6 +243,17 @@ export class CityPaint {
     const target = this.#hit(walk, x, y);
     if (!target) return walk.input({ kind: "tap", x, y });
     if ("resident" in target) return walk.input({ kind: "hail", index: target.resident.id });
+    if (target.action === "hunt") {
+      const m = target.m;
+      if (walk.field?.place === m.id) return walk.input({ kind: "strike", x: 0, y: 0 });
+      return walk.input({ kind: "tap", x: m.x, y: m.y });
+    }
+    if (target.action === "bout") {
+      const dx = target.rival.x - walk.body.x,
+        dy = target.rival.y - walk.body.y;
+      const d = Math.hypot(dx, dy) || 1;
+      return walk.input({ kind: "strike", x: dx / d, y: dy / d });
+    }
     if (target.action === "pin") return walk.input({ kind: "tap", x: target.target.x, y: target.target.y });
     if (target.action === "enter") {
       const door = threshold(target.lot);
@@ -298,12 +321,21 @@ export class CityPaint {
       glow(x + Math.cos(angle) * 23, y + Math.sin(angle) * 23 - 6, 23, 0.88);
       glow(x + Math.cos(angle) * 43, y + Math.sin(angle) * 43 - 4, 38, 0.51);
     }
+    if (walk && !walk.room) {
+      for (const q of this.#streets.places) glow(q.post.x - left, q.post.y - top - 32, 29, 0.64);
+      for (const m of walk.field?.creatures ?? []) {
+        if (!m.life) continue;
+        if (m.beast === "moth" || m.beast === "bell") glow(m.x - left, m.y - top - 18, 29, 0.66);
+        if (m.tell) glow(m.tell.x - left, m.tell.y - top, m.tell.radius + 16, 0.45);
+      }
+    }
     for (const hand of this.#streets.traders)
       if (hand.action === "stall") glow(hand.x - left - 24, hand.y - top - 30, 55, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) glow(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy - 18, 49, 0.96);
   }
-  #scene(p: Surface, win: Window) {
+  #scene(p: Surface, win: Window, walk: Walk | null, t: number) {
+    const now = (walk?.clock?.() ?? t) * 1000;
     const { left, top, k } = win;
     const put = (s: Sprite, x: number, y: number, a = 1, scale = 1) => {
       const u = Math.round((x - left - s.ax * scale) * k),
@@ -319,22 +351,39 @@ export class CityPaint {
       wear?: Hat | null,
       opacity = 1,
       visitor?: Body,
+      dressed?: Dressed,
     ) => {
-      const frame = posed(visitor || (name === "traveller" && this.#mine()) || this.face(name), dir, pose);
+      const own = name === "traveller";
+      const gear = own ? walk?.book.outfit : dressed?.outfit;
+      const guard = own ? walk?.field?.self : dressed?.guard;
+      const act = gear ? poseAt(dir, pose, gear, guard, now) : undefined;
+      const skin = visitor || (own && this.#mine()) || this.face(name);
+      const frame = posed(skin, dir, act?.pose ?? pose);
       if (!frame) return;
-      put(this.#keep("shade", shadow), x, y, opacity);
-      put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y, opacity);
-      if (wear)
-        put(
-          this.#keep(wear, () => hat(wear)),
-          x,
-          y - 18,
-          opacity,
-        );
+      const px = x + (act?.dx ?? 0),
+        py = y + (act?.dy ?? 0) - (act?.lift ?? 0);
+      put(this.#keep("shade", shadow), px, y + (act?.dy ?? 0), opacity);
+      const person = { c: frame, ax: FOOT_X, ay: FOOT_Y };
+      if (act && guard?.motion?.kind === "roll" && now - guard.motion.at < 180) {
+        const { dx, dy } = guard.motion;
+        put(person, px - 0.18 * dx, py - 0.18 * dy, 0.23);
+      }
+      put(person, px, py, opacity);
+      const coat = gear && clothing(gear, dir, act?.pose ?? pose);
+      if (coat) put(coat, px, py, opacity);
+      if (wear) put(headwear(wear), px, py - hatHeight(dir, act?.pose ?? pose), opacity);
+      if (guard?.hit && now - guard.hit.at < 115) put(flash(person), px, py, 0.68);
+      if (gear && act && guard && !walk?.room) {
+        const armed =
+          !!guard.motion ||
+          !!guard.pvp ||
+          (own ? walk?.field?.place !== undefined : !!walk && !!near(walk.streets.places, { x, y }));
+        hand(put, p, win, now, x, y, gear, guard, act, armed, own);
+      }
     };
     const visitor = (a: Visitor, opacity = 1) => {
       const skin = SKINS.of(a.player, a.seed) ?? SKINS.plain();
-      if (skin) person("", a.x, a.y, a.way, a.pose, a.hat, opacity, skin);
+      if (skin) person("", a.x, a.y, a.way, a.pose, a.hat, opacity, skin, a.gear);
     };
     return { put, person, visitor };
   }
@@ -346,7 +395,7 @@ export class CityPaint {
     const close = k >= LABELS_BELOW;
     const street = k >= 0.5;
     const actors: Item[] = [];
-    const { put, person, visitor } = this.#scene(p, win);
+    const { put, person, visitor } = this.#scene(p, win, walk, t);
     const seen = (x: number, y: number, r: number) => x > left - r && x < right + r && y > top - r && y < bottom + r;
     const body = walk?.body;
     const vehicle = (x: number, y: number, car: Parking | Wheels, driver?: Body | null, wear?: Hat | null) => {
@@ -395,12 +444,7 @@ export class CityPaint {
           if (driver) {
             const frame = posed(driver, facing(car.angle), POSE.sit);
             if (frame) put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y - 6 + bump);
-            if (wear)
-              put(
-                this.#keep(wear, () => hat(wear)),
-                x,
-                y - 23 + bump,
-              );
+            if (wear) put(headwear(wear), x, y - 23 + bump);
           }
           put(pieces.front, x, y + bump);
         },
@@ -562,6 +606,32 @@ export class CityPaint {
         actors.push({ y, draw: () => person(resident.who, x, y, dir, pose) });
       }
     }
+    if (walk && !light && !far) {
+      const now = (walk.clock?.() ?? t) * 1000;
+      for (const place of this.#streets.places) {
+        if (!seen(place.x, place.y, place.radius * 1.16 + 72)) continue;
+        put(
+          this.#keep("den/" + place.id, () => litter(place)),
+          place.x,
+          place.y,
+        );
+        object("trail/" + place.id, () => trailSign(place), place.post.x, place.post.y);
+        const count = Math.ceil((Math.PI * 2 * place.radius) / (place.danger ? 54 : 88));
+        for (let i = 0; i < count; i++) {
+          const a = (i * Math.PI * 2) / count,
+            r = rim(place, a);
+          const x = place.x + Math.round(r * Math.cos(a)),
+            y = place.y + Math.round(r * Math.sin(a));
+          const f = (Math.floor(t * 8) + i * 3) % 10;
+          object("flag/" + place.danger + f, () => marker(place.danger, f), x, y);
+        }
+      }
+      for (const m of walk.field?.creatures ?? []) {
+        if (!seen(m.x, m.y, 200)) continue;
+        if (m.tell) paintTell(m, p, win, put, now);
+        actors.push({ y: m.y, draw: () => drawCreature(m, p, win, put, now) });
+      }
+    }
     if (walk?.others.length) SKINS.frame();
     if (body && walk && !light && !far) {
       for (const other of walk.others) {
@@ -608,7 +678,7 @@ export class CityPaint {
 
   /** Room walls, the people indoors and their lights share one exposure, independent of the street's dusk. */
   over(p: Surface, win: Window, t: number, walk: Walk): void {
-    const { put, person, visitor } = this.#scene(p, win);
+    const { put, person, visitor } = this.#scene(p, win, walk, t);
     const { body } = walk;
     const light = walk.reveal;
     if (win.k < LABELS_BELOW) {
@@ -719,6 +789,65 @@ export class CityPaint {
             ry: ry / win.k,
           });
           break;
+        }
+      }
+      if (walk.map) {
+        const sites = [
+          ...walk.gates.map((g) => ({ target: g, title: g.name, red: false, animal: null })),
+          ...this.#streets.places.map((q) => ({
+            target: q.post,
+            title: q.name + (q.danger ? " · PvP" : ""),
+            red: q.danger,
+            animal: q.beast,
+          })),
+        ];
+        for (const site of sites) {
+          const { target, title, red, animal } = site;
+          const x = Math.round((target.x - win.left) * win.k),
+            y = Math.round((target.y - win.top) * win.k);
+          if (x < 0 || x > win.w || y < 0 || y > win.h) continue;
+          const tint = red ? SKY[5] : animal ? GOLD[2] : "#93cfd0";
+          p.rect(x - 3 * pixel, y - 3 * pixel, 7 * pixel, 7 * pixel, INK);
+          p.rect(x - 2 * pixel, y - 2 * pixel, 5 * pixel, 5 * pixel, tint);
+          const label = this.#keep("trail/" + size + title, () => {
+            const w = widthOf(makeCanvas(1, 1).g, title) + 26;
+            const { c, g } = makeCanvas(w * size, 18 * size);
+            g.scale(size, size);
+            R(g, 1, 0, w - 2, 18, INK);
+            R(g, 0, 1, w, 16, INK);
+            R(g, 2, 2, w - 4, 14, red ? "#562738" : "#2d3233");
+            R(g, 2, 1, w - 4, 1, tint);
+            if (animal) trackMark(g, animal, 10, 9, tint);
+            else {
+              R(g, 6, 6, 9, 7, tint);
+              R(g, 8, 4, 5, 3, tint);
+              R(g, 9, 9, 3, 4, INK);
+            }
+            write(g, title, 19, 4, { colour: CREAM });
+            return { c, ax: c.width / 2, ay: c.height / 2 };
+          });
+          const rx = label.ax + 3 * pixel,
+            ry = Math.max(14 * pixel, label.ay + 3 * pixel);
+          for (const side of [-1, 1]) {
+            const ly = y + side * (ry + 6 * pixel);
+            if (
+              x < rx ||
+              x + rx > win.w ||
+              ly < ry + 62 * dpi ||
+              ly + ry > win.h - 12 * dpi ||
+              (ly < 236 * dpi && x + rx > win.w - 124 * dpi)
+            )
+              continue;
+            if (Math.abs(x - px) < rx + radius && Math.abs(ly - py) < ry + radius) continue;
+            const cx = win.left + x / win.k,
+              cy = win.top + ly / win.k;
+            if (
+              this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
+            )
+              continue;
+            this.#labels.push({ target, title, label, x: cx, y: cy, rx: rx / win.k, ry: ry / win.k });
+            break;
+          }
         }
       }
       for (const a of this.#labels) put(a.label, a.x, a.y, 1, 1 / win.k);
