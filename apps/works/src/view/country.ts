@@ -288,14 +288,40 @@ bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r,
 /** A road drawn as its tile: every road where the ways keep to their tiles; laid over, a house's path alone. */
 bool road(float x, float y) { uint b = rawAt(x, y); return (b & 15u) == 5u && (!laid || (b >> 4) == 0u); }
 
+// A little comb of grass. Pick one root per patch, clump it on the lit banks
+// and break up the grass line with the occasional bud or dry seed head.
+vec3 sprig(int x, int y, float bank, vec3 base) {
+  int i = x / 15, j = y / 11;
+  uint h = hashU(i, j, 31);
+  if (float(h & 15u) > 1.0 + bank * 9.0) return base;
+  int dx = x - (i * 15 + 3 + int((h >> 4u) % 9u));
+  int dy = y - (j * 11 + 5 + int((h >> 9u) % 5u));
+  if (abs(dx) > 3 || dy > 1 || dy < -4) return base;
+  if ((h & 16384u) != 0u) dx = -dx;
+  int width = 1 + int((h >> 20u) & 1u);
+  int tip = (h & 32768u) == 0u ? -1 : -2 - int((h >> 18u) & 1u);
+  if (dy == 1 && abs(dx - 1) <= width) return mix(base, DEEP[1], 0.27);
+  if (dy == 0 && abs(dx) <= width) return mix(base, GREEN[0], 0.6);
+  if (dx == -2 && width == 1) return base;
+  if ((dx == 0 && dy < 0 && dy >= tip) || (dy == -1 && abs(dx) == 2) || (dy == -2 && dx == 3 && tip < -1))
+    return mix(base, GREEN[3], dx == 0 ? 0.7 : 0.52);
+  if (dy == tip - 1 && dx >= -1 && dx <= 0) {
+    if ((h >> 28u) == 0u) return ((h >> 16u) & 1u) == 1u ? PAPER[1] : CLAY[2];
+    return dx == -1 ? mix(base, GREEN[4], 0.56) : base;
+  }
+  return base;
+}
+
 vec3 grassAt(int x, int y, uint d) {
-  float n = vnoise(float(x) / 34.0, float(y) / 13.0, 3);
-  int idx = n > 0.7 ? 3 : n < 0.27 ? 1 : 2;
-  if (((d >> 2) & 3u) >= 2u || (d & 3u) >= 2u) idx -= 1;
-  vec3 c = tone3(clamp(idx, 0, 3) + tuft(x, y));
+  float bank = vnoise(float(x) / 80.0, float(y) / 36.0, 3);
+  float blade = vnoise(float(x) / 12.0, float(y) / 6.0, 59);
+  float n = bank * 0.62 + blade * 0.32 + hash(x >> 1, y, 60) * 0.06;
+  int idx = ((d >> 2) & 3u) >= 2u || (d & 3u) >= 2u ? 1 : 2;
+  float tint = floor((n - 0.5) * 10.0 + 0.5) * 0.18;
+  vec3 c = mix(GREEN[idx], GREEN[tint < 0.0 ? idx - 1 : idx + 1], abs(tint));
   if ((d & 3u) == 1u && hash(x >> 1, y >> 1, 61) > 0.82) return mix(c, LILAC[2], 0.45);
   if ((d & 3u) == 3u && hash(x >> 1, y, 62) > 0.97) return STONE[1];
-  return c;
+  return sprig(x, y, n, c);
 }
 
 /**

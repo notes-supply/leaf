@@ -187,6 +187,11 @@ export class Dust {
   /** A foot comes down: the step's sound, and what the floor gives at a walk or a run. */
   footfall(at: At, run: boolean): void {
     sfx.step();
+    this.scatter(at, run);
+  }
+
+  /** A movement with its own sound, such as a dodge, can still kick up the ground. */
+  scatter(at: At, run: boolean): void {
     this.#underfoot(at, (t) => (run ? t.run : t.walk));
   }
 

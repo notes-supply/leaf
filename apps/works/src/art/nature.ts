@@ -3,9 +3,9 @@
  * `ground.ts`): rocks, bushes, ferns, stumps, and the redwoods' great trunks.
  */
 
-import { BARK, GOLD, GREEN, INK, STONE } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, EARTH, GOLD, GREEN, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, paint, R } from "@sequoia-leaf/kit/pix.ts";
-import { clamp, type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Ctx, hash, makeCanvas, rng, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { DEEP, spr, type Sprite, tone } from "./pal.ts";
 
@@ -75,17 +75,84 @@ export function fern(size: number, seed: number, cols: readonly string[] = [GREE
   return { c, ax: size + 3, ay: size + 5 };
 }
 
-/** The colours of land not cleared: the deep floor's and the darker greens. */
-const WILD = [DEEP[1], DEEP[2], GREEN[0], GREEN[1], GREEN[2]] as const;
+/** The same bank of shrubs grows in the woods and on uncut plots. A low
+ * shadow joins the shoots, with light on the tips that face the clearing. */
+function briar(seed: number, height: number, fruit = false): Sprite {
+  const { c, g } = makeCanvas(26, 16);
+  const r = rng(seed);
+  const lean = r() < 0.5 ? -1 : 1;
+  ell(g, 14, 14, 9, 2, DEEP[0] + "65");
+  for (let i = 0; i < 7; i++) {
+    // Tall behind, lower and further out in front.
+    const x = 5 + Math.floor(r() * 16);
+    const spread = Math.abs(x - 13);
+    const y = 13 - Math.max(2, Math.floor((height - spread * 0.6) * (1 - i * 0.12)));
+    const width = 3 + Math.floor(r() * 3);
+    const base = 13 + Math.floor(r() * 3);
+    for (let j = y; j < base; j++) {
+      const px = x + Math.round(((13 - x - lean) * (j - y)) / (base - y));
+      R(g, px, j, 2, 1, DEEP[1]);
+      R(g, px, j, 1, 1, BARK[1]);
+    }
+    ell(g, x, y + 1, width + 1, 4, DEEP[1]);
+    ell(g, x - 1, y, width, 3, GREEN[i % 3 === 1 ? 1 : 0]);
+    for (let j = 0; j < 6; j++) {
+      const left = Math.floor(r() * width * 2) - width;
+      const top = Math.floor(r() * 5) - 3;
+      const light = left + top < -2;
+      R(g, x + left, y + top + 1, 3, 1, left + top > 1 ? DEEP[1] : GREEN[0]);
+      R(g, x + left - 1, y + top, 2, 1, GREEN[light ? 2 : 1]);
+      if (light && j === 0) R(g, x + left, y + top - 1, 1, 1, GREEN[3]);
+    }
+    if (fruit && r() < 0.5) {
+      R(g, x, y, 2, 2, BARK[2]);
+      R(g, x, y, 1, 1, CORAL);
+    }
+  }
+  return { c, ax: 13, ay: 15 };
+}
 
-/** The undergrowth of land not cleared, the yard's and the country's: three bushes and two ferns, dark. */
-export const undergrowthPictures = (): Sprite[] => [
-  bush(18, 12, 301, WILD),
-  bush(24, 15, 302, WILD),
-  bush(14, 10, 303, WILD),
-  fern(8, 321, [GREEN[1], GREEN[2], GREEN[0]]),
-  fern(10, 322, [GREEN[0], GREEN[1], GREEN[2]]),
+/** A spray of grass going to seed. The heads are quiet enough to leave the
+ * richer colours to flowers, deposits and the flags at a clearing. */
+function sedge(seed: number, high: boolean): Sprite {
+  const { c, g } = makeCanvas(22, 16);
+  const r = rng(seed);
+  ell(g, 11, 14, 8, 2, DEEP[0] + "5c");
+  for (let i = 0; i < 14; i++) {
+    const x = 6 + Math.floor(r() * 11);
+    const rise = 3 + Math.floor(r() * (high ? 10 : 5));
+    const bend = x - 10 + Math.floor(r() * 5) - 2;
+    const foot = 13 + Math.floor(r() * 3);
+    for (let dy = 0; dy < rise; dy++) {
+      const a = x + Math.round(bend * 0.68 * (dy / rise) ** 2);
+      const b = foot - dy;
+      R(g, a, b, 2, 1, dy < 3 ? DEEP[1] : GREEN[0]);
+      R(g, a, b, 1, 1, GREEN[dy < 3 ? 0 : (i % 2) + 1] ?? GREEN[1]);
+      if (dy === rise - 1 && rise > 9) {
+        R(g, a, b - 1, 2, 2, EARTH[1]);
+        R(g, a, b - 1, 1, 1, PAPER[0]);
+      }
+    }
+  }
+  return { c, ax: 11, ay: 15 };
+}
+
+const shrubs = [() => briar(300, 10), () => briar(301, 8, true), () => briar(302, 6), () => briar(303, 9)];
+const low = [
+  () => fern(8, 321, [GREEN[1], GREEN[2], GREEN[0]]),
+  () => fern(10, 322, [GREEN[0], GREEN[1], GREEN[3]]),
+  () => sedge(323, false),
+  () => sedge(324, true),
 ];
+export const undergrowthPictures = (): Sprite[] => [...shrubs, ...low].map((make) => make());
+
+/** Thickets trail off through bracken into patches of lower grass. */
+export function growthAt(x: number, y: number, thick: number): number {
+  const pick = hash(x, y, 123);
+  return thick + hash(x, y, 124) * 0.5 > 0.86
+    ? Math.floor(pick * shrubs.length)
+    : shrubs.length + Math.floor(pick * low.length);
+}
 
 // Only the two drips vary. Keep the six pictures with resin and the one without.
 const stumps = new Map<number, HTMLCanvasElement>();

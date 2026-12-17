@@ -68,8 +68,9 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
   function open(returnHome?: () => void, gate?: number, held?: ReadonlySet<string>) {
     if (!city.streets || city.walk || S.world.inside) return;
     const visit = life.child();
-    const walk = (city.walk = new Walk(city.streets, {
-      step: () => sfx.step(),
+    const feet = city.paint?.feet;
+    const walk: Walk = (city.walk = new Walk(city.streets, {
+      step: () => (feet ? feet.step(walk) : sfx.step()),
       pullUp() {},
       bump: () => sfx.knock(),
       aside() {},
@@ -194,6 +195,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       }
       streetLink.frame(dt);
       if (!walk.connecting) walk.step(dt);
+      feet?.tick(walk, dt);
       listen();
       if (driving !== !!walk.car?.driving) {
         driving = !!walk.car?.driving;
@@ -267,6 +269,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     visit.hold(() => {
       city.dismiss?.();
       streetLink.leave();
+      if (feet) feet.dust.bits.length = 0;
       city.walk = null;
       city.tick = () => {};
       city.end = () => {};
