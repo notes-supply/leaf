@@ -1962,7 +1962,8 @@ export class CountryView {
   /**
    * The next tile to make ahead of a view (`view`) the camera is moving over: of the column and the row just
    * past the view's edges the way it went since the last frame (the way it goes most first), one not made yet,
-   * nearest the middle; null when it stands still or all are made. Only those it will come to, on squares held.
+   * nearest the middle. Between the walking view and the plan, use a still frame to get ahead of
+   * the next zoom out on all four sides. The caller has already checked that the ring fits.
    */
   #next(k: Kept, cam: Camera, at: number, view: Span): { tx: number; ty: number } | null {
     const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
@@ -1970,13 +1971,21 @@ export class CountryView {
     if (dx !== 0) edges.push({ across: true, edge: dx > 0 ? view.tx1 + 1 : view.tx0 - 1 });
     if (dy !== 0) edges.push({ across: false, edge: dy > 0 ? view.ty1 + 1 : view.ty0 - 1 });
     if (Math.abs(dy) > Math.abs(dx)) edges.reverse();
+    if (!dx && !dy && at === 16 && cam.scale > 8 && cam.scale < 16 && this.#frame % 2 === 0) {
+      edges.push(
+        { across: true, edge: view.tx0 - 1 },
+        { across: true, edge: view.tx1 + 1 },
+        { across: false, edge: view.ty0 - 1 },
+        { across: false, edge: view.ty1 + 1 },
+      );
+    }
     for (const { across, edge } of edges) {
       const [from, to] = across ? [view.ty0, view.ty1] : [view.tx0, view.tx1];
       const mid = (from + to) / 2;
       let best: { tx: number; ty: number } | null = null;
       for (let n = from; n <= to; n++) {
         const [tx, ty] = across ? [edge, n] : [n, edge];
-        if (!this.#heldAt(tx, ty, at) || k.at.has(keyOf(tx, ty))) continue;
+        if (k.at.has(keyOf(tx, ty)) || !this.#heldAt(tx, ty, at)) continue;
         if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
       }
       if (best !== null) return best;
