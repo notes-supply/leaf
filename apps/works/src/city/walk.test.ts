@@ -2,7 +2,10 @@ import { expect, test } from "bun:test";
 
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
+
+import { CityPaint } from "./street.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -20,6 +23,49 @@ const street = () => new Streets([inn, later], { site: () => 0, ground: () => 0,
 function play(w: Walk, seconds = 2) {
   for (let i = 0; i < 60 * seconds; i++) w.step(1 / 60);
 }
+
+test("the inn board stays clear of the walker and still leads to the door at street and phone map scales", () => {
+  const restore = standInCanvases(new FakeCard());
+  try {
+    for (const [px, dpr] of [
+      [9, 1],
+      [2, 2],
+    ] as const) {
+      const walk = new Walk(street());
+      const paint = new CityPaint(walk.streets);
+      const d = threshold(inn);
+      walk.map = px === 2;
+      walk.body.put(d.x, d.y - 28);
+      const k = px / 16;
+      const left = walk.body.drawX - 390 / k,
+        top = walk.body.drawY - 620 / k;
+      const targets: unknown[] = [];
+      walk.send = (input) => {
+        targets.push(input);
+        return false;
+      };
+      const boards: { x: number; y: number }[] = [];
+      paint.over(
+        {
+          rect() {},
+          stretch(_, x, y, w, h) {
+            if (w > h) boards.push({ x: (x + w / 2) / k + left, y: (y + h / 2) / k + top });
+          },
+        },
+        { left, top, k, w: 780, h: 1328, dpr },
+        0,
+        walk,
+      );
+      for (const b of boards) paint.tap(walk, b.x, b.y);
+      expect(targets).toContainEqual({ kind: "tap", x: d.x, y: d.y - 8 });
+      const { drawX: x, drawY: y } = walk.body;
+      expect(paint.hint(walk, x, y)).toBe(walk.hit(x, y)?.label ?? "");
+    }
+  } finally {
+    restore();
+  }
+});
+
 test("a person walks freely in the country, through a real door, back out and round the walls", () => {
   const w = new Walk(street());
   const d = threshold(inn);

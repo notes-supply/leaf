@@ -26,12 +26,16 @@ import { atOnce, inSteps } from "../steps.ts";
 import { type Camera, toScreen } from "./camera.ts";
 import { Hedges } from "./hedge.ts";
 import {
+  anew,
   type Below,
   below,
   type Book,
   emptyBook,
+  leaveRoom,
   letGo,
   plan,
+  type Span,
+  takeOutside,
   TILE_SIDE,
   tileCamera,
   tileKey,
@@ -547,6 +551,7 @@ function texture(gl: WebGL2RenderingContext, unit: number, setup: () => void): W
 interface Kept {
   readonly tiles: WebGLTexture;
   readonly layers: number;
+  readonly map: Book;
   readonly at: Map<number, number>;
   readonly free: number[];
   readonly index: WebGLTexture;
@@ -693,7 +698,8 @@ const MOST_LAYERS = 256;
 /** Widest possible span, including the pixel on either side used by keptSpan. */
 const across = (size: number, scale: number) => Math.ceil((size * (16 / scale) + 2) / KEPT_SIDE) + 1;
 const roomFor = (w: number, h: number): number => (across(w, 16) + 2) * (across(h, 16) + 2);
-const reserveFor = (w: number, h: number) => across(w, 8) * across(h, 8);
+// Hold the visible map and the first street view together. Both borrow spare layers for panning.
+const reserveFor = (w: number, h: number) => across(w, 8) * across(h, 8) + across(w, 16) * across(h, 16);
 
 /** Reuse the walking view right down to the plan. If it would exceed the texture limit, make
  * the tiles at this step's own scale. Choose by screen size so panning never changes the scale. */
@@ -701,14 +707,6 @@ export function terrainScale(w: number, h: number, scale: number): number {
   if (scale >= 16) return 16;
   return Number.isInteger(scale * (KEPT_SIDE / 16)) && across(w, scale) * across(h, scale) <= MOST_LAYERS ? 16 : scale;
 }
-/** A box of kept tiles, its first and last a side. */
-interface Span {
-  readonly tx0: number;
-  readonly tx1: number;
-  readonly ty0: number;
-  readonly ty1: number;
-}
-
 /** A tile's box in the world, a kept tile `tx`, `ty` made `at` pixels a tile. */
 const keptBox = (tx: number, ty: number, at: number): Box => {
   const span = KEPT_SIDE / at;
@@ -1072,16 +1070,15 @@ export class CountryView {
   /** What is painted into the tiles kept below 8 pixels a tile over the ground; and whether the last draw came from them, the marks with it. */
   bake: Bake | null = null;
   baked = false;
-  /** What the tiles kept below 8 pixels a tile were made for (`kept-below.ts`); null while those kept are of 8 or more. */
-  #lowKey: string | null = null;
+  /** Scale of the map tiles, or zero when drawing the street. */
+  #mapScale = 0;
   /** The key the last frame below 8 pixels a tile wanted, and what it was made of, kept so a still frame makes none. */
   #lastKey: string | null = null;
   #keyParts = { at: Number.NaN, px: Number.NaN, py: Number.NaN, wide: false, bake: "", key: "" };
-  /** Where the last frame below 8 pixels a tile lay on its tiles, and the book of those kept (`kept-below.ts`). */
+  /** Where the last frame below 8 pixels a tile lay on its tiles. */
   readonly #below: Below = below({ x: 0, y: 0, scale: 1 }, 1, 1);
-  readonly #book: Book = emptyBook();
   readonly #quad: WebGLVertexArrayObject;
-  /** The scale the kept tiles are made at: one scale's at a time. */
+  /** Scale of the detailed terrain, including any held while the map is open. */
   #at = 16;
   /** Where the camera was at the last frame drawn from kept tiles: the way it goes says which tiles to make ahead. */
   #was: { x: number; y: number } | null = null;
@@ -1300,7 +1297,7 @@ export class CountryView {
     const e = EDGE_READ;
     this.#drop({ x: c[0] * REGION - e, y: c[1] * REGION - e, w: side + 2 * e, h: side + 2 * e });
     // Far out the far colours' smaller sizes are made again from it (`#farMipmaps`), read far from its edge: all go.
-    if (this.#lowKey !== null && this.#at < 1) this.#lowKey = null;
+    if (this.#mapScale < 1 && this.#store.tiles) this.#store.tiles.map.key = null;
     return true;
   }
 
@@ -1366,12 +1363,7 @@ export class CountryView {
     ] as const)
       gl.texParameteri(gl.TEXTURE_2D, k, v);
     gl.activeTexture(gl.TEXTURE0);
-    const k = this.#store.tiles;
-    if (k === null) return;
-    for (const key of k.at.keys()) {
-      const [tx, ty] = placeOfKey(key);
-      if (this.#country.hazeIn(keptBox(tx, ty, this.#at)) > 0) this.#let(k, key);
-    }
+    this.#invalidate((box) => this.#country.hazeIn(box) > 0);
   }
 
   /** The land past the window drawn back: its texture made over the extent the first time a view reaches past it. */
@@ -1448,7 +1440,7 @@ export class CountryView {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.activeTexture(gl.TEXTURE0);
       // Its smaller sizes made again, read wherever the view is past the window: the tiles kept below 8 go.
-      if (this.#lowKey !== null) this.#lowKey = null;
+      if (this.#store.tiles) this.#store.tiles.map.key = null;
     }
   }
 
@@ -1582,17 +1574,17 @@ export class CountryView {
     const k = this.#store.keep(Math.max(gw * gh, Math.min(room, MOST_LAYERS)));
     if (k !== before) lap("map textures");
     if (!k) return false;
-    // One scale's tiles kept at a time: a step to another scale lets go of the last one's.
-    if (this.#at !== at || this.#lowKey !== null) {
-      for (const layer of k.at.values()) k.free.push(layer);
-      k.at.clear();
+    if (this.#mapScale) {
+      anew(k.map, null);
+      this.#mapScale = 0;
+    }
+    if (this.#at !== at) {
+      leaveRoom(k.at, k.free, 0);
       this.#at = at;
-      this.#lowKey = null;
     }
     const ahead = k.layers >= ring;
-    const keep = { tx0: tx0 - 1, tx1: tx1 + 1, ty0: ty0 - 1, ty1: ty1 + 1 };
+    const view = { tx0, tx1, ty0, ty1 };
     const index = new Int16Array(gw * gh).fill(-1);
-    const detail = detailAt(at);
     // Tiles while the frame's share lasts, as many as the card keeps up with (`TileRate`), one at least.
     const now = performance.now();
     const until = this.#rate.until(now);
@@ -1601,44 +1593,14 @@ export class CountryView {
     const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
     const make = (tx: number, ty: number): number => {
-      const layer = k.free.pop() ?? this.#oldest(k, ahead ? keep : { tx0, tx1, ty0, ty1 });
+      const layer = k.free.pop() ?? takeOutside(k.at, view, ahead ? 1 : 0);
+      if (layer === undefined) throw new Error("Missing terrain layer");
       this.#rate.made();
       if (made++ === 0) {
         gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
         gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
       }
-      const c = { x: ((tx + 0.5) * KEPT_SIDE) / at, y: ((ty + 0.5) * KEPT_SIDE) / at, scale: at };
-      // Drawing back, made first on its own, then faded into its layer.
-      if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
-      else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
-      // The ways first, nearest; then the ground only where no way lies, the card shading none under them (the ground
-      // under a way is as dear as any, and hidden); then the woods and stands over both.
-      gl.enable(gl.DEPTH_TEST);
-      gl.depthMask(true);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
-      gl.depthFunc(gl.ALWAYS);
-      gl.disable(gl.BLEND);
-      this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
-      gl.depthFunc(gl.LESS);
-      gl.depthMask(false);
-      const tile = keptBox(tx, ty, at);
-      const look = this.#onSquare(tile.x, tile.y, tile.x + tile.w, tile.y + tile.h) ? this.#square : this.#close;
-      set(look, c, KEPT_SIDE, KEPT_SIDE);
-      gl.uniform1i(uniforms(gl, look)("laid"), 1);
-      gl.bindVertexArray(this.#quad);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      // The hedgerows on the ground, where no way lies.
-      this.#hedges.draw(c, KEPT_SIDE, KEPT_SIDE);
-      gl.bindVertexArray(this.#quad);
-      gl.depthMask(true);
-      gl.disable(gl.DEPTH_TEST);
-      [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
-      gl.bindVertexArray(this.#quad);
-      if (detail < 1) {
-        gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
-        this.#faded(k, c, detail, set);
-      } else if (this.#country.hazeIn(tile) > 0) this.#hazeOver(set, c, KEPT_SIDE, KEPT_SIDE);
+      this.#groundLayer(k, layer, tx, ty, at, set);
       return layer;
     };
     for (let ty = ty0; ty <= ty1; ty++)
@@ -1659,7 +1621,7 @@ export class CountryView {
     const [dx, dy] = [Math.abs(cam.x - (this.#was?.x ?? cam.x)), Math.abs(cam.y - (this.#was?.y ?? cam.y))];
     const due = made > 0 || !ahead ? 0 : Math.min(most, Math.max(1, Math.ceil(((dx * gh + dy * gw) * at) / KEPT_SIDE)));
     for (let n = 0; n < due && !spent(); n++) {
-      const next = this.#next(k, cam, at, { tx0, tx1, ty0, ty1 });
+      const next = this.#next(k, cam, at, view);
       if (next === null) break;
       k.at.set(keyOf(next.tx, next.ty), make(next.tx, next.ty));
     }
@@ -1710,6 +1672,91 @@ export class CountryView {
     return true;
   }
 
+  /** While the map is still, make one missing tile of the first street view, nearest the camera first. */
+  #streetAhead(
+    k: Kept,
+    cam: Camera,
+    w: number,
+    h: number,
+    map: Span,
+    set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+  ): void {
+    const box = this.#windowBox();
+    const [tx0, tx1] = keptSpan(onTiles(cam.x, w, 8), w, 8, 16, box.x, box.x + box.w);
+    const [ty0, ty1] = keptSpan(onTiles(cam.y, h, 8), h, 8, 16, box.y, box.y + box.h);
+    const view = { tx0, tx1, ty0, ty1 };
+    let best = Infinity,
+      x = 0,
+      y = 0;
+    for (let ty = ty0; ty <= ty1; ty++)
+      for (let tx = tx0; tx <= tx1; tx++) {
+        if (k.at.has(keyOf(tx, ty)) || !this.#heldAt(tx, ty, 16)) continue;
+        const d = (tx + 0.5 - (cam.x * 16) / KEPT_SIDE) ** 2 + (ty + 0.5 - (cam.y * 16) / KEPT_SIDE) ** 2;
+        if (d < best) {
+          best = d;
+          x = tx;
+          y = ty;
+        }
+      }
+    if (!Number.isFinite(best)) return;
+    const layer = k.free.pop() ?? takeOutside(k.at, view) ?? takeOutside(k.map.at, map);
+    if (layer === undefined) return;
+    const gl = this.#gl;
+    const was = drawingInto(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+    gl.viewport(0, 0, KEPT_SIDE, KEPT_SIDE);
+    this.#groundLayer(k, layer, x, y, 16, set);
+    k.at.set(keyOf(x, y), layer);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    gl.viewport(0, 0, w, h);
+    lap("map tiles");
+  }
+
+  /** Paint a street tile the same way whether it is on screen now or ready for the next zoom. */
+  #groundLayer(
+    k: Kept,
+    layer: number,
+    tx: number,
+    ty: number,
+    at: number,
+    set: (p: WebGLProgram, c?: Camera, w?: number, h?: number) => void,
+  ): void {
+    const gl = this.#gl;
+    const detail = detailAt(at);
+    const c = { x: ((tx + 0.5) * KEPT_SIDE) / at, y: ((ty + 0.5) * KEPT_SIDE) / at, scale: at };
+    // Drawing back, made first on its own, then faded into its layer.
+    if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
+    else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+    // The ways first, nearest; then the ground only where no way lies, the card shading none under them (the ground
+    // under a way is as dear as any, and hidden); then the woods and stands over both.
+    gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
+    gl.clear(gl.DEPTH_BUFFER_BIT);
+    gl.depthFunc(gl.ALWAYS);
+    gl.disable(gl.BLEND);
+    this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
+    gl.depthFunc(gl.LESS);
+    gl.depthMask(false);
+    const tile = keptBox(tx, ty, at);
+    const look = this.#onSquare(tile.x, tile.y, tile.x + tile.w, tile.y + tile.h) ? this.#square : this.#close;
+    set(look, c, KEPT_SIDE, KEPT_SIDE);
+    gl.uniform1i(uniforms(gl, look)("laid"), 1);
+    gl.bindVertexArray(this.#quad);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    // The hedgerows on the ground, where no way lies.
+    this.#hedges.draw(c, KEPT_SIDE, KEPT_SIDE);
+    gl.bindVertexArray(this.#quad);
+    gl.depthMask(true);
+    gl.disable(gl.DEPTH_TEST);
+    [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
+    gl.bindVertexArray(this.#quad);
+    if (detail < 1) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
+      this.#faded(k, c, detail, set);
+    } else if (this.#country.hazeIn(tile) > 0) this.#hazeOver(set, c, KEPT_SIDE, KEPT_SIDE);
+  }
+
   /**
    * Below 8 pixels a tile, the country from tiles kept (`kept-below.ts`): made at the rung's scale and the camera's own
    * fraction of a pixel, by the rung's look (`TINTED`, or `FAR` below a pixel a tile, from the land past the window where
@@ -1741,17 +1788,16 @@ export class CountryView {
     // A zoom step changes scale once. The page eases the picture with CSS at that scale. Make the visible
     // tiles in place of the first live draw, or every frame pays for the whole map again until the last
     // tile is ready. A camera moving by parts of a pixel still waits for its key to settle.
-    const still = key === this.#lowKey || key === this.#lastKey;
+    const still = key === k.map.key || key === this.#lastKey;
     this.#lastKey = key;
-    const step = this.#at !== v.at && BELOW !== "gradual";
+    const step = this.#mapScale !== v.at && BELOW !== "gradual";
     if (!still && !step) return false;
-    // A still frame, or one dragged by whole pixels within its tiles, plans nothing: the last plan, as it was.
-    const book = this.#bookOf(k);
-    const planned = plan(book, key, v.span, step ? gw * gh : most);
-    // The 8 step's own let go of these as it comes back (`#fromKept`), and these of its.
-    this.#lowKey = book.key;
-    this.#at = v.at;
-    const { index, make } = planned;
+    // The map gets its whole view first. Give it the ring as well during a drag.
+    const moved = cam.x !== this.#was?.x || cam.y !== this.#was?.y;
+    const need = moved && !step ? (gw + 2) * (gh + 2) : gw * gh;
+    leaveRoom(k.at, k.free, k.layers - need);
+    this.#mapScale = v.at;
+    const { index, make } = plan(k.map, key, v.span, step ? gw * gh : most);
     const look = v.at < 1 ? this.#far : this.#tinted;
     let was: WebGLFramebuffer | null = null;
     let made = 0;
@@ -1760,7 +1806,7 @@ export class CountryView {
       if (t === undefined) continue;
       if (!step && made > 0 && performance.now() > until) {
         // Out of the frame's time: given back, made in a later frame.
-        k.at.delete(keyOf(t.tx, t.ty));
+        k.map.at.delete(keyOf(t.tx, t.ty));
         k.free.push(t.layer);
         if (t.tx >= tx0 && t.tx <= tx1 && t.ty >= ty0 && t.ty <= ty1) index[(t.ty - ty0) * gw + t.tx - tx0] = -1;
         continue;
@@ -1791,6 +1837,8 @@ export class CountryView {
     }
     this.#wasAt(cam);
     if (index.includes(-1)) return false;
+    if (!made && !moved && cam.scale >= 1 && this.#at === 16 && terrainScale(w, h, 8) === 16)
+      this.#streetAhead(k, cam, w, h, v.span, set);
     this.#drawTiles(k.tiles, v.first[0], v.first[1], tx0, ty0, gw, index, w, h);
     this.baked = true;
     return true;
@@ -1805,14 +1853,6 @@ export class CountryView {
       p.key = `${v.at} ${v.phase[0]} ${v.phase[1]} ${wide} ${bake}`;
     }
     return p.key;
-  }
-
-  /** The book of the tiles kept below 8 pixels a tile, on the store `k` as it is now. */
-  #bookOf(k: Kept): Book {
-    const b = this.#book;
-    if (b.at !== k.at) [b.at, b.free, b.last] = [k.at, k.free, null];
-    b.key = this.#lowKey;
-    return b;
   }
 
   /** Where the camera was at the last frame drawn from kept tiles (`#next`), kept in place. */
@@ -1885,8 +1925,8 @@ export class CountryView {
   /** The map's marks changed on `boxes` of the world: the tiles kept below 8 pixels a tile on them, with a mark's edge round them, are let go. */
   letMarksGo(boxes: readonly Box[]): void {
     const k = this.#store.tiles;
-    if (k === null || this.#lowKey === null || boxes.length === 0) return;
-    letGo(this.#bookOf(k), boxes, this.#at, 4 / this.#at + 1);
+    if (k === null || !this.#mapScale || boxes.length === 0) return;
+    letGo(k.map, boxes, this.#mapScale, 4 / this.#mapScale + 1);
   }
 
   /** Whether a kept tile (`tx`, `ty`, made `at` pixels a tile) lies on a square the card holds. */
@@ -1898,19 +1938,22 @@ export class CountryView {
 
   /** Lets go of the kept tiles on a box of the world (a square sent again), to be made again from what it holds now. */
   #drop(box: Box): void {
-    const k = this.#store.tiles;
-    if (k === null) return;
-    for (const key of k.at.keys()) {
-      const t = keptBox(...placeOfKey(key), this.#at);
-      if (t.x < box.x + box.w && t.y < box.y + box.h && t.x + t.w > box.x && t.y + t.h > box.y) this.#let(k, key);
-    }
+    this.#invalidate((t) => t.x < box.x + box.w && t.y < box.y + box.h && t.x + t.w > box.x && t.y + t.h > box.y);
   }
 
-  #let(k: Kept, key: number): void {
-    const layer = k.at.get(key);
-    if (layer === undefined) return;
-    k.at.delete(key);
-    k.free.push(layer);
+  /** A change to the ground or haze affects both views, at their own scales. */
+  #invalidate(changed: (tile: Box) => boolean): void {
+    const k = this.#store.tiles;
+    if (k === null) return;
+    for (const [tiles, at] of [
+      [k.at, this.#at],
+      [k.map.at, this.#mapScale],
+    ] as const)
+      for (const [key, layer] of tiles) {
+        if (!changed(keptBox(...placeOfKey(key), at))) continue;
+        tiles.delete(key);
+        k.free.push(layer);
+      }
   }
 
   /** The tile being made, seen by `c`, from what was made of it (`made`) faded as its step fades (`FADE`). */
@@ -1962,7 +2005,8 @@ export class CountryView {
   /**
    * The next tile to make ahead of a view (`view`) the camera is moving over: of the column and the row just
    * past the view's edges the way it went since the last frame (the way it goes most first), one not made yet,
-   * nearest the middle; null when it stands still or all are made. Only those it will come to, on squares held.
+   * nearest the middle. Between the walking view and the plan, use a still frame to get ahead of
+   * the next zoom out on all four sides. The caller has already checked that the ring fits.
    */
   #next(k: Kept, cam: Camera, at: number, view: Span): { tx: number; ty: number } | null {
     const [dx, dy] = [cam.x - (this.#was?.x ?? cam.x), cam.y - (this.#was?.y ?? cam.y)];
@@ -1970,29 +2014,26 @@ export class CountryView {
     if (dx !== 0) edges.push({ across: true, edge: dx > 0 ? view.tx1 + 1 : view.tx0 - 1 });
     if (dy !== 0) edges.push({ across: false, edge: dy > 0 ? view.ty1 + 1 : view.ty0 - 1 });
     if (Math.abs(dy) > Math.abs(dx)) edges.reverse();
+    if (!dx && !dy && at === 16 && cam.scale > 8 && cam.scale < 16 && this.#frame % 2 === 0) {
+      edges.push(
+        { across: true, edge: view.tx0 - 1 },
+        { across: true, edge: view.tx1 + 1 },
+        { across: false, edge: view.ty0 - 1 },
+        { across: false, edge: view.ty1 + 1 },
+      );
+    }
     for (const { across, edge } of edges) {
       const [from, to] = across ? [view.ty0, view.ty1] : [view.tx0, view.tx1];
       const mid = (from + to) / 2;
       let best: { tx: number; ty: number } | null = null;
       for (let n = from; n <= to; n++) {
         const [tx, ty] = across ? [edge, n] : [n, edge];
-        if (!this.#heldAt(tx, ty, at) || k.at.has(keyOf(tx, ty))) continue;
+        if (k.at.has(keyOf(tx, ty)) || !this.#heldAt(tx, ty, at)) continue;
         if (best === null || Math.abs(n - mid) < Math.abs((across ? best.ty : best.tx) - mid)) best = { tx, ty };
       }
       if (best !== null) return best;
     }
     return null;
-  }
-
-  /** The layer of the tile longest out of view (none of those in `span`), let go of. */
-  #oldest(k: Kept, { tx0, tx1, ty0, ty1 }: Span): number {
-    for (const [key, layer] of k.at) {
-      const [tx, ty] = placeOfKey(key);
-      if (tx >= tx0 && tx <= tx1 && ty >= ty0 && ty <= ty1) continue;
-      k.at.delete(key);
-      return layer;
-    }
-    return 0;
   }
 }
 
@@ -2082,11 +2123,13 @@ class TileStore {
     memory.textures.tiles = layers * KEPT_SIDE * KEPT_SIDE * 4;
     memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
     memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
+    const free = Array.from({ length: layers }, (_, i) => layers - 1 - i);
     this.tiles = {
       tiles,
       layers,
       at: new Map(),
-      free: Array.from({ length: layers }, (_, i) => layers - 1 - i),
+      free,
+      map: emptyBook(free),
       index,
       into,
       made,

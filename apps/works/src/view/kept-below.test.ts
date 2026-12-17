@@ -1,7 +1,21 @@
 import { describe, expect, test } from "bun:test";
 
 import { hatchOrigin, marksMoved, type SiteMark } from "../country/marks.ts";
-import { below, type Book, letGo, plan, type Span, TILE_SIDE, tileBox, tileCamera } from "./kept-below.ts";
+import {
+  anew,
+  below,
+  type Book,
+  emptyBook,
+  leaveRoom,
+  letGo,
+  plan,
+  type Span,
+  takeOutside,
+  TILE_SIDE,
+  tileBox,
+  tileCamera,
+  tileKey,
+} from "./kept-below.ts";
 
 /** The rungs below 8 pixels a tile: the whole country (a fraction), and each step in. */
 const RUNGS = [0.203125, 0.5, 1, 2, 3, 4, 6];
@@ -75,12 +89,7 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
   });
 
   /** A store of `layers` layers, none kept. */
-  const store = (layers = 256): Book => ({
-    key: null,
-    at: new Map(),
-    free: Array.from({ length: layers }, (_, n) => layers - 1 - n),
-    last: null,
-  });
+  const store = (layers = 256): Book => emptyBook(Array.from({ length: layers }, (_, n) => layers - 1 - n));
   const SPAN: Span = { tx0: 10, tx1: 16, ty0: 4, ty1: 8 };
   const inView = (SPAN.tx1 - SPAN.tx0 + 1) * (SPAN.ty1 - SPAN.ty0 + 1);
   const withRing = (SPAN.tx1 - SPAN.tx0 + 3) * (SPAN.ty1 - SPAN.ty0 + 3);
@@ -160,6 +169,35 @@ describe("the country below 8 pixels a tile, from kept tiles", () => {
       expect(p.complete).toBe(false);
       expect(settle(book, key).reduce((a, n) => a + n, 0) + p.make.length).toBe(withRing);
     }
+  });
+
+  test("the street can borrow the whole map edge and pan back without overwriting a visible tile", () => {
+    const map = store(withRing);
+    settle(map, "6");
+    const street = new Map<number, number>();
+    for (let layer = takeOutside(map.at, SPAN); layer !== undefined; layer = takeOutside(map.at, SPAN))
+      street.set(tileKey(street.size, 0), layer);
+    expect(street.size).toBe(withRing - inView);
+    const check = (key: string, span: Span) => {
+      const { index, complete } = plan(map, key, span, withRing);
+      expect(complete).toBe(true);
+      expect(new Set(index).size).toBe(index.length);
+      expect(new Set([...street.values(), ...map.at.values(), ...map.free]).size).toBe(withRing);
+      expect(street.size + map.at.size + map.free.length).toBe(withRing);
+    };
+    check("6", SPAN);
+    const east = { ...SPAN, tx0: SPAN.tx0 + 1, tx1: SPAN.tx1 + 1 };
+    check("6", east);
+    check("6", SPAN);
+    check("4", SPAN);
+    // A taller view needs another row. The street gives it back, leaving the rest ready for the return.
+    const row = SPAN.tx1 - SPAN.tx0 + 1;
+    leaveRoom(street, map.free, withRing - inView - row);
+    check("4", { ...SPAN, ty1: SPAN.ty1 + 1 });
+    anew(map, null);
+    expect(street.size).toBe(withRing - inView - row);
+    expect(map.free.length).toBe(inView + row);
+    expect(new Set([...street.values(), ...map.free]).size).toBe(withRing);
   });
 
   test("keep no more tiles than the store has layers: with too few, the view is drawn live", () => {

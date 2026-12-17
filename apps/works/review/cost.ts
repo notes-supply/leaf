@@ -6,6 +6,7 @@
  *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
  * --scene door-city records a walk to the inn and every zoom from close up to the whole country.
+ * Add --zoom-in to start on the country map and zoom back in to street level instead.
  * --scene door --shots also captures Town and the standalone yard after recording.
  * --scene door-floor records the first jump to 16 px/tile inside Town. It seeds a slow previous
  * floor link. Firefox without parallel shader compilation then uses the CPU floor, as in play.
@@ -80,6 +81,7 @@ const {
     out: { type: "string" },
     shots: { type: "boolean" },
     buggy: { type: "boolean" },
+    "zoom-in": { type: "boolean" },
     uncapped: { type: "boolean" },
     exclusive: { type: "boolean" },
     settle: { type: "string", default: "2.5" },
@@ -130,7 +132,7 @@ if (
     "door-floor",
     "door-city",
   ].includes(scene) ||
-  (values.buggy && scene !== "door-city") ||
+  ((values.buggy || values["zoom-in"]) && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
   (values.px !== undefined && (!(Number(values.px) > 0) || !zoom)) ||
@@ -395,13 +397,15 @@ function steps(visit: string, country: boolean): unknown[][] {
         })()`);
         shot("buggy");
       }
+      const zoomIn = values["zoom-in"];
       ev(`(async () => {
         const w=${room};
         if(w.document.querySelector(".city-where span").textContent!=="${values.buggy ? "Buggy" : "Guild City"}") throw Error("Never exited");
-        const stops=w.worksRests().toReversed().map(px=>px*w.devicePixelRatio);
+        const stops=w.worksRests().map(px=>px*w.devicePixelRatio);
+        ${zoomIn ? "" : "stops.reverse();"}
         const steps=stops.length;
         if(steps>80) throw Error("City measurement has too few steps");
-        for(let i=0;i<steps;i++) w.document.querySelector(".city-zoom button:first-child").click();
+        for(let i=0;i<steps;i++) w.document.querySelector(".city-zoom button:${zoomIn ? "last" : "first"}-child").click();
         await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
         window.cityStops=stops;
         return true;
@@ -410,14 +414,14 @@ function steps(visit: string, country: boolean): unknown[][] {
         ev(`(async () => {
           if(${i} >= window.cityStops.length) return null;
           const w=${room};
-          if(${i}) w.document.querySelector(".city-zoom button:last-child").click();
+          if(${i}) w.document.querySelector(".city-zoom button:${zoomIn ? "first" : "last"}-child").click();
           const sample=await w.cost.measure("zoom",${ms});
           const px=w.works.view().z*16;
           if(Math.abs(window.cityStops[${i}]-px)>0.01)throw Error("Skipped city zoom "+window.cityStops[${i}]+" at "+px);
           return {...sample,px};
         })()`);
       }
-      shot("country");
+      shot(zoomIn ? "street" : "country");
       return list;
     }
     ev(`(() => {

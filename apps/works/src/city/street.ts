@@ -44,6 +44,10 @@ interface Item {
   readonly draw: () => void;
 }
 
+// Labels appear while the street and the people on it are still visible.
+const LABELS_BELOW = 0.64;
+const PEOPLE_FROM = 0.24;
+
 function shadow(): Sprite {
   const { c, g } = makeCanvas(18, 9);
   ell(g, 9, 4, 8, 3, "#1b0e2540");
@@ -54,6 +58,14 @@ function icon(draw: (g: Ctx) => void): Sprite {
   const { c, g } = makeCanvas(32, 32);
   draw(g);
   return { c, ax: 16, ay: 16 };
+}
+/** A point just above the walker, in the same colours as their dot on the map. */
+function pointer(): Sprite {
+  return icon((g) => {
+    for (let i = 0; i < 7; i++) R(g, 9 + i, 12 + i, 15 - 2 * i, 3, INK);
+    for (let i = 0; i < 6; i++) R(g, 11 + i, 13 + i, 11 - 2 * i, 1, CREAM);
+    for (let i = 0; i < 3; i++) R(g, 14 + i, 14 + i, 5 - 2 * i, 1, SKY[4]);
+  });
 }
 function hat(h: Hat): Sprite {
   return icon((g) => {
@@ -330,8 +342,9 @@ export class CityPaint {
     const { left, top, w, h, k } = win,
       right = left + w / k,
       bottom = top + h / k;
-    const far = k < 0.24;
-    const close = k >= 0.64;
+    const far = k < PEOPLE_FROM;
+    const close = k >= LABELS_BELOW;
+    const street = k >= 0.5;
     const actors: Item[] = [];
     const { put, person, visitor } = this.#scene(p, win);
     const seen = (x: number, y: number, r: number) => x > left - r && x < right + r && y > top - r && y < bottom + r;
@@ -472,14 +485,14 @@ export class CityPaint {
           x + 3,
           y - 1,
         );
-      if (close)
+      if (street)
         put(
           this.#keep("verge/" + (shop(l) ? l.use : l.w) + "/" + (l.look % 4), () => verge(l)),
           x,
           y,
         );
       if (l !== light) actors.push({ y, draw: facade });
-      if (!close) continue;
+      if (!street) continue;
       if (shop(l)) {
         if (l.use === "inn" || l.use === "bakery") object("crates", crates, x + 8 * l.w - 9, y + 6);
         if (l.use !== "inn") object("lamp", lamp, x - 8 * l.w + 6, y + 14);
@@ -487,7 +500,7 @@ export class CityPaint {
     }
     const a = WEST_GATE.x * 16,
       b = WEST_GATE.y * 16;
-    if (close && seen(a + 410, b, 790)) {
+    if (street && seen(a + 410, b, 790)) {
       for (const [i, [dx, dy, size]] of trees.entries()) {
         if (seen(a + dx, b + dy, 64))
           put(
@@ -512,7 +525,7 @@ export class CityPaint {
     }
     this.#people.length = 0;
     this.#labels.length = 0;
-    if (close && !light) {
+    if (street && !light) {
       const time = walk?.clock?.() ?? t;
       for (const trader of this.#streets.traders) {
         const { who, y } = trader;
@@ -598,8 +611,16 @@ export class CityPaint {
     const { put, person, visitor } = this.#scene(p, win);
     const { body } = walk;
     const light = walk.reveal;
-    if (win.k < 0.64) {
+    if (win.k < LABELS_BELOW) {
       const dpi = win.dpr ?? 1;
+      const pixel = Math.max(1, Math.round(dpi));
+      const dot = win.k < PEOPLE_FROM;
+      const xHere = walk.seat?.x ?? body.drawX;
+      const yHere = walk.seat?.y ?? body.drawY - body.lift;
+      const above = dot ? 0 : (walk.car?.driving ? 32 : FOOT_Y) * win.k + 8 * pixel;
+      const px = (xHere - win.left) * win.k;
+      const py = (yHere - win.top) * win.k;
+      const radius = Math.max(9 * pixel, walk.car?.driving && !dot ? 24 * win.k : 0);
       const size = walk.map ? (win.w >= 1080 && dpi <= 1 ? 2 : Math.max(1, Math.round(dpi))) : 1;
       const pins: { use: Store | "garage" | "buggy"; at: Point }[] = this.#streets.shops.map((l) => ({
         use: l.use,
@@ -651,7 +672,7 @@ export class CityPaint {
               [-rx - 16, 0],
               [rx + 16, 0],
             ]
-          : [[0, -36 * win.k - ry]];
+          : [[0, -Math.max(36 * win.k, FOOT_Y * win.k + 16 * pixel) - ry]];
         if (walk.map) {
           const first = side || (x > win.w / 2 ? -1 : 1);
           // Fan the boards out another column when a phone puts the whole high street under one sign.
@@ -662,8 +683,15 @@ export class CityPaint {
             }
         }
         for (const [dx = 0, dy = 0] of candidates) {
-          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx))),
-            ly = Math.round(y + dy);
+          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx)));
+          let ly = Math.round(y + dy);
+          // Keep the marker and body clear of the board's tappable margin. On the street, lift
+          // the board as we approach from behind. On the map, try the next position instead.
+          const top = py - above - 8 * pixel;
+          if (Math.abs(lx - px) < rx + radius && ly + ry > top && ly - ry < py + radius) {
+            if (walk.map) continue;
+            ly = Math.floor(top - ry);
+          }
           const cx = lx / win.k + win.left,
             cy = ly / win.k + win.top;
           if (lx < rx - 1 || ly < ry || lx + rx > win.w + 1 || ly + ry > win.h) continue;
@@ -694,7 +722,7 @@ export class CityPaint {
         }
       }
       for (const a of this.#labels) put(a.label, a.x, a.y, 1, 1 / win.k);
-      if (win.k < 0.24) {
+      if (dot) {
         const pin = this.#keep("pin", () =>
           icon((g) => {
             ell(g, 16, 16, 7, 7, INK);
@@ -702,8 +730,8 @@ export class CityPaint {
             ell(g, 16, 16, 3, 3, SKY[4]);
           }),
         );
-        put(pin, body.drawX, body.drawY, 1, 1 / win.k);
-      }
+        put(pin, xHere, yHere, 1, pixel / win.k);
+      } else put(this.#keep("pointer", pointer), xHere, yHere - above / win.k, 1, pixel / win.k);
       return;
     }
     if (!light) return;
