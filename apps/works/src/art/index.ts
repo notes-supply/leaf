@@ -25,7 +25,7 @@ import { hash, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { pageOf } from "../kinds/index.ts";
 import type { Parts } from "../kinds/kind.ts";
-import { shapes } from "../shapes.ts";
+import { shapeSteps } from "../shapes.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { arms, TILE } from "./belts.ts";
 import { BOARD, SIGN_POST, SIGN_WORDS_AT, signBoard, signPostUnder } from "./gate-sign.ts";
@@ -83,8 +83,9 @@ export interface Art {
 }
 
 /** Where the undergrowth grows on each plot, on its own tiles alone (`shapes.ts`), by the plot's place in the land's list. */
-function undergrowth(land: Land): Under[] {
-  return shapes(land).map((shape, n) => {
+function* undergrowth(land: Land): Generator<void, Under[]> {
+  const under: Under[] = [];
+  for (const [n, shape] of (yield* shapeSteps(land)).entries()) {
     const out: { x: number; y: number; pic: number }[] = [];
     for (const i of shape.tiles) {
       const tx = i % land.w;
@@ -101,12 +102,14 @@ function undergrowth(land: Land): Under[] {
       });
     }
     const sorted = out.toSorted((a, b) => a.y - b.y);
-    return {
+    under.push({
       x: Uint16Array.from(sorted, (u) => u.x),
       y: Uint16Array.from(sorted, (u) => u.y),
       pic: Uint8Array.from(sorted, (u) => u.pic),
-    };
-  });
+    });
+    yield;
+  }
+  return under;
 }
 
 /** Each redwood's trunk, drawn from its north-west tile, its foot at the bottom of its second row: a step a tree. */
@@ -295,9 +298,9 @@ function* paintArt(land: Land): Generator<void, Art> {
   };
 }
 
-/** A land's own art (its redwoods and its undergrowth), for a neighbour's yard held still (`stills/`): a step a tree. */
+/** A land's own art, one redwood or one plot of undergrowth at a time. */
 export function* landArt(land: Land): Generator<void, Pick<Art, "trunks" | "under">> {
-  return { trunks: yield* redwoods(land), under: undergrowth(land) };
+  return { trunks: yield* redwoods(land), under: yield* undergrowth(land) };
 }
 
 /** All of the art at once: for a sheet of it, or a test. */

@@ -613,10 +613,9 @@ export function tileGaps(
 
 /** The most tiles made in a frame, as fast a card allows (`TileRate`). */
 const TILES_A_FRAME = 12;
-/**
- * A few tiles at a time drawing back. With the centre kept, a zoom usually needs just an edge.
- */
-const TILES_A_FRAME_BELOW = 4;
+/** A zoom usually needs just an edge. Four detailed tiles at once can back up a software renderer. */
+const STREET_TILES_A_FRAME = 2;
+const PLAN_TILES_A_FRAME = 4;
 
 /** A frame whose interval is more than this many of the screen's frames came late: the card fell behind. */
 const LATE = 1.5;
@@ -1597,7 +1596,7 @@ export class CountryView {
     // Tiles while the frame's share lasts, as many as the card keeps up with (`TileRate`), one at least.
     const now = performance.now();
     const until = this.#rate.until(now);
-    const most = this.#rate.allow(now, cam.scale < 16 ? TILES_A_FRAME_BELOW : TILES_A_FRAME, cam.scale);
+    const most = this.#rate.allow(now, cam.scale < 16 ? STREET_TILES_A_FRAME : TILES_A_FRAME, cam.scale);
     let made = 0;
     const spent = (): boolean => made >= most || (made > 0 && performance.now() > until);
     const was = drawingInto(gl);
@@ -1737,7 +1736,7 @@ export class CountryView {
     const wide = v.at < 1 && !holds;
     const now = performance.now();
     const until = this.#rate.until(now);
-    const most = this.#rate.allow(now, TILES_A_FRAME_BELOW, cam.scale);
+    const most = this.#rate.allow(now, PLAN_TILES_A_FRAME, cam.scale);
     const key = this.#keyOf(v, wide);
     // A zoom step changes scale once. The page eases the picture with CSS at that scale. Make the visible
     // tiles in place of the first live draw, or every frame pays for the whole map again until the last

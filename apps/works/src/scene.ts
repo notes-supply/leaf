@@ -742,15 +742,15 @@ export function drawYard(art: Art, now: Moment): boolean {
       // The neighbours' yards here too, each its plan kept (`far.ts`), from the yard's own pixels in view.
       const z = S.view.z;
       const seen = { x: at.x, y: at.y, w: W / z, h: H / z };
+      const around = stillsAround(seen);
+      lap("neighbours");
       // From eight pixels per tile, the yards are their ground and what stands on it, drawn back from
       // kept pictures, your own as a neighbour's (`kept-yards.ts`); further out, each its plan.
       const back =
         TILE * z >= YARD_ART_FROM && countryShown()
-          ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen })
+          ? yardsDrawnBack({ art, floor, g, dusk: on.dusk, held: on.held, w, L, seen, around })
           : null;
       lap("yard back");
-      const around = back ? [] : stillsAround(seen);
-      lap("neighbours");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
@@ -759,7 +759,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       if (back) keptSmoke(back.stills, seen, S.t);
       lap(back ? "dusk" : "plan");
       if (!g.behind) {
-        preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), around.length > 0);
+        preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), around);
         lap("plan ahead");
       }
       const dusk = city.walk ? STREET_DUSK : DUSK;
@@ -1383,6 +1383,7 @@ function ownStill(w: Yard, art: Art): StillDrawn {
  * your land on the frame, for the marks, as `drawPlan` does.
  */
 function yardsDrawnBack(o: {
+  around: readonly StillDrawn[];
   art: Art;
   floor: GroundOnCard;
   g: Painter;
@@ -1413,8 +1414,7 @@ function yardsDrawnBack(o: {
     ty1: 0,
     steps: marchAt(w.tick),
   };
-  const stills = [ownStill(w, art), ...stillsAround(seen)];
-  lap("neighbours");
+  const stills = [ownStill(w, art), ...o.around];
   const k = S.view.z;
   layNeighbours(o.g, seen, stills, (d, part) => bakeStill(f, d, part), letStillGo, k);
   return { at: [-Math.round(seen.x * k), -Math.round(seen.y * k)], f, stills };

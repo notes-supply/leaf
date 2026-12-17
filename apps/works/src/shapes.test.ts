@@ -15,7 +15,7 @@ import { TILE } from "./art/belts.ts";
 import { makeArt } from "./art/index.ts";
 import { drawPlanBorders, drawPlotBorders } from "./borders.ts";
 import { layout } from "./layout.ts";
-import { innerPoints, meets, shapes } from "./shapes.ts";
+import { innerPoints, meets, shapes, shapeSteps } from "./shapes.ts";
 import { salesOf } from "./ui/mapprice.ts";
 
 const card = new FakeCard();
@@ -29,6 +29,19 @@ const YARD = plotOn(ELL, "yard");
 const THE_L = plotOn(ELL, "ell");
 const RING = plotOn(ELL, "ring");
 const CORNER = plotOn(ELL, "corner");
+
+test("a zoom can finish a neighbour's outlines between plots without producing duplicates", () => {
+  const land = { ...ELL };
+  const preparing = shapeSteps(land);
+  expect(preparing.next().done).toBe(false);
+  const visible = shapes(land);
+  expect(visible).toEqual(shapes(ELL));
+  const resumed = preparing.next();
+  expect(resumed.done).toBe(true);
+  expect(resumed.value).toBe(visible);
+  expect(visible).toHaveLength(land.plots.length);
+});
+
 /** A run as one word: across or down, where it starts, how long, the side the plot is on, and whether each end is an inner corner. */
 const runs = (land: Land, n: number): string[] =>
   (shapes(land)[n]?.runs ?? []).map(

@@ -208,7 +208,13 @@ const adjacent: Record<number, readonly number[]> = { 8: [6], 6: [4], 4: [3, 6],
 /** Use spare time only. At eight the yard is still a picture. Further out,
  * use the visible plans as the source for the adjacent scales. drawPlan
  * still finishes any rows the wheel overtakes and checks for changes. */
-export function preparePlan(g: Painter, y: Yard, L: Layout, until: number, neighbours = false): void {
+export function preparePlan(
+  g: Painter,
+  y: Yard,
+  L: Layout,
+  until: number,
+  neighbours: readonly StillDrawn[] = [],
+): void {
   if (!g.webgl || countryFar.now !== null || performance.now() >= until) return;
   const px = Math.round(TILE * S.view.z);
   for (const next of adjacent[px] ?? []) {
@@ -223,7 +229,7 @@ export function preparePlan(g: Painter, y: Yard, L: Layout, until: number, neigh
       prepareSheet(g, plan);
       return;
     }
-    if (neighbours) farYards.prepare(g, px, next, until);
+    if (neighbours.length) farYards.prepare(g, px === 8 ? neighbours : px, next, until);
   }
 }
 

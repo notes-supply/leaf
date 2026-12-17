@@ -897,6 +897,33 @@ describe("a plan's picture", () => {
 });
 
 describe("neighbours' plans far out", () => {
+  test("the first zoom out uses the neighbours prepared at street scale and refreshes a changed yard", () => {
+    const p = sure(Painter.open(document.createElement("canvas"), scope()), "painter");
+    const far = new FarYards();
+    const yards = [1, 2].map((seed) => ({
+      yard: create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed }),
+    }));
+    const copies = () => card.copied.filter((c) => c.w === 18 * 6).length;
+    card.clear();
+    p.begin(null);
+    far.prepare(p, yards, 6, 0);
+    expect(copies()).toBe(0);
+    for (let i = 0; i < 6; i++) far.prepare(p, yards, 6, Infinity);
+    p.end();
+    expect(copies()).toBe(2);
+    must(sure(yards[0], "first yard").yard, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
+    card.clear();
+    p.begin(null);
+    far.draw(
+      p,
+      yards.map(({ yard }, i) => ({ yard, layout: layout(yard), x: i * 120, y: 0 })),
+      6,
+      [600, 400],
+    );
+    p.end();
+    expect(copies()).toBe(1);
+  });
+
   test("twenty in view are each painted and put on the card once, not again each frame; one out of view is never drawn", () => {
     const yards = Array.from({ length: 21 }, (_, k) => {
       const y = create({ land: bareLand(18, 9, [[2, 4, "deadfall"]], [12, 4]), tier: 4, seed: k + 1 });

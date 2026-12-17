@@ -2027,14 +2027,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
                 [
                   "eval",
                   `(() => {
-                    const px = works.view().z * 16;
+                    window.streetScale = () => Math.round((worksScreenAt(1963,1816).x - worksScreenAt(1962,1816).x) * devicePixelRatio);
+                    const px = streetScale();
                     const stops = worksRests().map(z => z * devicePixelRatio);
                     for (const step of stops)
                       if (step > 9 && step <= px) document.querySelector(".city-zoom button:last-child").click();
                     return true;
                   })()`,
                 ],
-                until("works.view().z * 16 === 9", "Did not reach the nine-pixel street view"),
+                until("streetScale() === 9", "Did not reach the nine-pixel street view"),
                 ["wait", 1200],
               ]
             : []),
