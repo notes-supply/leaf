@@ -1290,16 +1290,21 @@ export async function openWorldUi(
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
   // site is kept off it too, drawn alone: never on a site it does not hold.
   if (firstHome.on || homeless.on) Object.assign(place, { x: OFF_WORLD, y: OFF_WORLD });
-  // The first claims put the country behind the yard. Finish the route
-  // from its site gate before combining that work with the first map draw.
+  // The first claims locate the yard on the map. At an outpost the home
+  // gate also changes, just as the first orders can come for collection.
   await refresh((answer) => {
     const claims = readClaims(answer);
-    const site = claims && yardSite(w, claims);
-    const { land } = S.world;
-    if (!site || !land.id || land.w !== site.w || land.h !== site.h) return;
-    return inSteps(prepareGate(S.world, site.gate.x - site.x, site.gate.y - site.y), life, (from, to) =>
-      spent.window?.between("lane", from, to),
-    );
+    if (!claims || homeless.on) return;
+    const active = [S.world, yardSite(w, claims)] as const;
+    const home = [S.home, S.site === null ? undefined : runningHome(w, claims)] as const;
+    function* gates() {
+      for (const [yard, site] of [active, home]) {
+        const { land } = yard;
+        if (!site || !land.id || land.w !== site.w || land.h !== site.h) continue;
+        yield* prepareGate(yard, site.gate.x - site.x, site.gate.y - site.y);
+      }
+    }
+    return inSteps(gates(), life, (from, to) => spent.window?.between("lane", from, to));
   });
   bindYardPlace(() => yardSite(w));
   activeYard.use((yard) => {
