@@ -113,21 +113,43 @@ export interface Book {
   last: Last | null;
 }
 
-/** A book of no tiles. */
-export const emptyBook = (): Book => ({ key: null, at: new Map(), free: [], last: null });
+/** The map and the street use different keys but draw from the same layers. */
+export const emptyBook = (free: number[]): Book => ({ key: null, at: new Map(), free, last: null });
 
 /** Lets every tile go, for tiles made for `key` from now. */
-function anew(b: Book, key: string): void {
+export function anew(b: Book, key: string | null): void {
   for (const layer of b.at.values()) b.free.push(layer);
   b.at.clear();
   b.key = key;
   b.last = null;
 }
 
+/** Reuse the oldest layer outside the visible span, protecting the ring too when drawing ahead. */
+export function takeOutside(at: Map<number, number>, { tx0, tx1, ty0, ty1 }: Span, margin = 0): number | undefined {
+  for (const [k, layer] of at) {
+    const x = keyX(k);
+    const y = keyY(k);
+    if (x >= tx0 - margin && x <= tx1 + margin && y >= ty0 - margin && y <= ty1 + margin) continue;
+    at.delete(k);
+    return layer;
+  }
+  return undefined;
+}
+
+/** Leave enough layers for the map to draw its entire view even after a resize. */
+export function leaveRoom(at: Map<number, number>, free: number[], keep: number): void {
+  if (at.size <= keep) return;
+  for (const [k, layer] of at) {
+    at.delete(k);
+    free.push(layer);
+    if (at.size <= keep) break;
+  }
+}
+
 /**
  * Plans a frame of a view's `span`: every tile let go if what they are made for changed (`key`); those in view not made
  * yet made, nearest the middle first, then the ring round the view, `most` at most; a layer from the free ones, else
- * the one least lately drawn that is neither in view nor in the ring; none where there is none.
+ * the one least lately drawn outside the view. A visible tile can reclaim a layer from the ring.
  *
  * A frame on the same key and span as the last plan, which left nothing to make, with no tile let go since, plans
  * nothing and makes nothing: it is the last plan, the same object (a still view, or one dragged by whole pixels
@@ -171,16 +193,7 @@ export function plan(b: Book, key: string, span: Span, most: number): Planned {
         by = ty;
       }
     if (best < 0) return false;
-    let layer = b.free.pop();
-    if (layer === undefined)
-      for (const k of b.at.keys()) {
-        const x = keyX(k);
-        const y = keyY(k);
-        if (x >= tx0 - 1 && x <= tx1 + 1 && y >= ty0 - 1 && y <= ty1 + 1) continue;
-        layer = b.at.get(k);
-        b.at.delete(k);
-        break;
-      }
+    const layer = b.free.pop() ?? takeOutside(b.at, span, ring ? 1 : 0);
     if (layer === undefined) return false;
     b.at.set(tileKey(bx, by), layer);
     make.push({ tx: bx, ty: by, layer });

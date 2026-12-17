@@ -58,7 +58,8 @@ test("the inn board stays clear of the walker and still leads to the door at str
       );
       for (const b of boards) paint.tap(walk, b.x, b.y);
       expect(targets).toContainEqual({ kind: "tap", x: d.x, y: d.y - 8 });
-      expect(paint.hint(walk, walk.body.drawX, walk.body.drawY)).not.toStartWith("Walk to ");
+      const { drawX: x, drawY: y } = walk.body;
+      expect(paint.hint(walk, x, y)).toBe(walk.hit(x, y)?.label ?? "");
     }
   } finally {
     restore();
