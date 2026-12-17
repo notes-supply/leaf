@@ -2077,7 +2077,8 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             'document.querySelector(".city-action")?.innerText === "Through my gate"',
             "Did not arrive outside the gate",
           ),
-          tapElement('document.querySelector(".city-action")'),
+          until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
+          ["tapAt", `worksSigns().find(s => s.of.site === ${at})`],
           until(
             '!document.body.classList.contains("walking") && !document.body.classList.contains("on-map")',
             "Did not enter my yard",

@@ -79,7 +79,7 @@ import { townOrderHooks } from "../sends/docks.ts";
 import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { spent } from "../spent.ts";
-import { S } from "../state.ts";
+import { S, toPage } from "../state.ts";
 import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
@@ -1161,7 +1161,8 @@ export async function openWorldUi(
   });
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
-    return { text: signOf(s, on.claims, yourOutposts()), held: claim !== undefined, founder: claim?.founder === true };
+    const text = city.walk ? s.name : signOf(s, on.claims, yourOutposts());
+    return { text, held: claim !== undefined, founder: claim?.founder === true };
   };
   joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
@@ -1560,14 +1561,26 @@ export async function openWorldUi(
   // For a review page: the signs over the map as the last frame drew them, each with what it names, its board's middle on
   // the page, and whether a site lies under that middle (a press there opens the sign's card, not the site's).
   Reflect.set(globalThis, "worksSigns", () =>
-    named.placed.flatMap((l) => {
-      if (l.of === undefined) return [];
-      const [bx, by, bw, bh] = l.board;
-      const [x, y] = [named.left + (bx + bw / 2) / named.kx, named.top + (by + bh / 2) / named.ky];
-      return [
-        { text: l.text, of: l.of, x, y, over: on.world !== null && siteUnder(on.world, worldAt(x, y)) !== undefined },
-      ];
-    }),
+    city.walk
+      ? named.roadside.map(({ site, box: [x, y, width, height] }) => ({
+          text: site.name,
+          of: { site: site.id },
+          ...toPage(x + width / 2 - place.x * TILE, y + height / 3 - place.y * TILE),
+        }))
+      : named.placed.flatMap((l) => {
+          if (l.of === undefined) return [];
+          const [bx, by, bw, bh] = l.board;
+          const [x, y] = [named.left + (bx + bw / 2) / named.kx, named.top + (by + bh / 2) / named.ky];
+          return [
+            {
+              text: l.text,
+              of: l.of,
+              x,
+              y,
+              over: on.world !== null && siteUnder(on.world, worldAt(x, y)) !== undefined,
+            },
+          ];
+        }),
   );
   // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
   // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.

@@ -1,3 +1,4 @@
+import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -17,6 +18,7 @@ import {
   zoom,
   zoomSteps,
 } from "../camera.ts";
+import { walkingSign } from "../country-behind.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
@@ -109,21 +111,24 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
-    const atGate = () =>
+    const atGate = (range = 33) =>
       !walk.room && !walk.car?.driving && !walk.connecting
-        ? walk.gates.find((g) => Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < 33)
+        ? walk.gates.find((g) => Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < range)
         : undefined;
+    const throughGate = () => {
+      const here = atGate();
+      if (!here) return;
+      visit.close();
+      city.enterGate(here.site);
+      sfx.knock();
+    };
+    const sign = (x: number, y: number) =>
+      !walk.map && !walk.room && !walk.conversation && !walk.car?.driving ? walkingSign(x, y) : undefined;
     const refresh = controls(visit, document.body, walk, {
       home,
       held,
-      byGate: () => !!atGate(),
-      throughGate: () => {
-        const here = atGate();
-        if (!here) return;
-        visit.close();
-        city.enterGate(here.site);
-        sfx.knock();
-      },
+      byGate: (range) => atGate(range)?.name,
+      throughGate,
       goHome: () => {
         visit.close();
         if (!choosing) returnHome?.();
@@ -139,11 +144,25 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       },
       pan,
       far: () => S.view.z / S.view.dpr < 0.75,
-      tap: (x, y) => city.paint?.tap(walk, x, y),
+      tap: (x, y) => {
+        const yard = sign(x, y);
+        if (!yard) return city.paint?.tap(walk, x, y);
+        if (atGate()?.site === yard.id) return throughGate();
+        if (walk.gates.some((g) => g.site === yard.id)) return walk.input({ kind: "gate", index: yard.id });
+        const gate = approach(walk.streets, yard);
+        if (gate) walk.input({ kind: "tap", x: gate.x, y: gate.y });
+      },
       project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
       model: (gear, pose) => city.paint?.mannequin(walk, gear, pose),
       portrait: (who) => city.paint?.portrait(walk, who),
-      hint: (x, y) => city.paint?.hint(walk, x, y) ?? "",
+      hint: (x, y) => {
+        const yard = sign(x, y);
+        return yard
+          ? atGate()?.site === yard.id
+            ? "Through my gate"
+            : "Walk to " + yard.name
+          : (city.paint?.hint(walk, x, y) ?? "");
+      },
       at: (u, v) => {
         const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
         const p = toYard(x, y);

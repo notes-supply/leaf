@@ -16,7 +16,7 @@ interface Actions {
   model?: JournalActions["model"];
   home?: string;
   goHome?: () => void;
-  byGate?: () => boolean;
+  byGate?: (range?: number) => string | undefined;
   throughGate?: () => void;
   out?: () => void;
   zoom: (by: number, x?: number, y?: number) => void;
@@ -264,11 +264,12 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     const mapText = walk.map ? "Back" : "Map";
     if (map.textContent !== mapText) map.textContent = mapText;
     if (map.hidden !== !!walk.reveal) map.hidden = !!walk.reveal;
+    const gate = actions.byGate?.(112);
     const at = walk.connecting
       ? "Joining the street…"
       : walk.map
         ? "Drag to explore"
-        : walk.destination || clearing || walk.district;
+        : walk.destination || clearing || gate || walk.district;
     const floor = walk.floor;
     const district = walk.car?.driving
       ? walk.car.speed < 0
@@ -282,9 +283,11 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
             : floor === 1
               ? PLACES[walk.room.use].upstairs
               : "The rafters"
-          : clearing || at === "Open country" || walk.roadside
-            ? "The Works"
-            : "Guild City";
+          : gate
+            ? "My gate"
+            : clearing || at === "Open country" || walk.roadside
+              ? "The Works"
+              : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
