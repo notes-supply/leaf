@@ -1,7 +1,9 @@
-import { arms, canMake, fighting, lining, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
+import { arms, canMake, fighting, lining, patterns, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
+import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Challenge, FieldState } from "@sequoia-leaf/country/city/combat.ts";
+import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
-import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -60,6 +62,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
   const vitals = el("div", "field-body", {}, hp.node, breath.node);
   const call = el("div", "field-call", { role: "status" });
   const hands = el("div", "field-hands");
+  const after = el("div", "field-return");
   const spar = el("div", "field-spar");
   const strike = el(
     "button",
@@ -76,7 +79,7 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     "Dodge",
   );
   hands.append(dodge, strike);
-  root.append(warning, vitals, hands, call, spar);
+  root.append(warning, vitals, hands, call, spar, after);
   let mx = 0,
     my = 0;
   let down: number | null = null,
@@ -86,6 +89,33 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     lastSpar = "",
     lastCall = -1;
   let gear = w.book;
+  let backAt = 0;
+  function offerReturn(f: FieldState | null, now: number) {
+    if (!f || f.place === undefined || f.self.pvp) return false;
+    const m = f.creatures.find((m) => m.id === f.place);
+    if (!m?.back) return false;
+    if (m.back !== backAt) {
+      backAt = m.back;
+      const piece = pieces.find((p) => patterns[p].needs?.[m.beast] && canMake(w.book, p));
+      const maker = piece && patterns[piece].bench;
+      const route = (label: string, index: number) =>
+        el("button", "", {
+          type: "button",
+          text: label,
+          onclick: () => {
+            w.input({ kind: "track", index });
+            sfx.tap();
+          },
+        });
+      after.replaceChildren(route("Back to the sign", m.id));
+      if (piece && maker) {
+        const name = maker === "garage" ? mechanic : PLACES[maker].host;
+        after.prepend(route("Visit " + name + " · " + patterns[piece].name, trailTo[maker]));
+      }
+    }
+    show(after, now > m.back - fighting.return + 680 && !w.body.going);
+    return true;
+  }
   const clear = () => {
     held = false;
     down = null;
@@ -176,7 +206,10 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
     const f = w.field;
     const active = live(f);
     const hidden = !!(w.map || w.conversation || w.connecting || book.open);
-    const on = active && !hidden;
+    const now = clock(w);
+    const clearGround = active && !hidden && offerReturn(f, now);
+    if (!clearGround) show(after, false);
+    const on = active && !hidden && !clearGround;
     const q = f?.challenge;
     show(link, !!f && !active && !w.connecting);
     show(hands, on);
@@ -197,7 +230,6 @@ export function fieldControls(life: Scope, root: HTMLElement, links: HTMLElement
       strike.querySelector("canvas")?.remove();
       strike.prepend(pic(equipmentIcon(fit.weapon)));
     }
-    const now = clock(w);
     if (f && (on || recovering)) {
       hp.update(f.self.life, max);
       breath.update(f.stamina, 100);

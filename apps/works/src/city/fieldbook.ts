@@ -32,6 +32,7 @@ import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
+import { specimen } from "./clearing.ts";
 import { equipmentIcon } from "./equipment.ts";
 import { animal } from "./fauna.ts";
 
@@ -183,7 +184,7 @@ export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
           "div",
           "fb-title",
           {},
-          el("strong", "", { text: sample.sample + " × " + w.book.samples[kind] }),
+          el("strong", "fb-find", {}, pic(specimen(kind).c), sample.sample + " × " + w.book.samples[kind]),
           subtitle("+" + sample.xp + " XP"),
         ),
         el("p", "", { text: hints[kind] }),

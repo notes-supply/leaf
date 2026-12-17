@@ -1,4 +1,4 @@
-import { type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
+import { fighting, type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { BAY, facing, garage, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed } from "@sequoia-leaf/country/city/combat.ts";
@@ -21,7 +21,7 @@ import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
 import { SKINS } from "../figure/skins.ts";
-import { drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
+import { catchSample, drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trackMark, trailSign } from "./clearing.ts";
@@ -339,11 +339,18 @@ export class CityPaint {
       glow(x + Math.cos(angle) * 43, y + Math.sin(angle) * 43 - 4, 38, 0.51);
     }
     if (walk && !walk.room) {
-      for (const q of this.#streets.places) glow(q.post.x - left, q.post.y - top - 32, 29, 0.64);
+      for (const q of this.#streets.places) {
+        glow(q.post.x - left, q.post.y - top - 32, 56, 1);
+        if (q.id === walk.field?.place) glow(q.x - left, q.y - top, q.radius * 1.52, 0.46);
+      }
       for (const m of walk.field?.creatures ?? []) {
         if (!m.life) continue;
         if (m.beast === "moth" || m.beast === "bell") glow(m.x - left, m.y - top - 18, 29, 0.66);
-        if (m.tell) glow(m.tell.x - left, m.tell.y - top, m.tell.radius + 16, 0.45);
+        if (m.tell) {
+          const d = m.tell;
+          glow(d.x - left, d.y - top, d.radius + 32, 0.65);
+          if (d.shape === "charge") glow(d.from.x - left, d.from.y - top - 8, 48, 0.72);
+        }
       }
     }
     for (const hand of this.#streets.traders)
@@ -718,6 +725,11 @@ export class CityPaint {
     const { put, person, visitor } = this.#scene(p, win, walk, t);
     const { body } = walk;
     const light = walk.reveal;
+    const prize = walk.field?.notice;
+    if (!light && win.k >= LABELS_BELOW && prize && (prize.kind === "find" || prize.kind === "rank")) {
+      const m = walk.field?.creatures.find((m) => m.back === prize.at + fighting.return);
+      if (m) catchSample(m, put, p, win, (walk.clock?.() ?? t) * 1000, body.drawX, body.drawY, prize.kind === "rank");
+    }
     if (win.k < LABELS_BELOW) {
       const dpi = win.dpr ?? 1;
       const pixel = Math.max(1, Math.round(dpi));

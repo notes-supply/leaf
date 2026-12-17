@@ -7,6 +7,7 @@ import { write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import type { Sprite } from "../art/pal.ts";
+import { specimen } from "./clearing.ts";
 import { weapon } from "./equipment.ts";
 import { animal } from "./fauna.ts";
 import type { Surface, Window } from "./street.ts";
@@ -183,6 +184,43 @@ function health(p: Surface, v: Window, x: number, y: number, n: number, of: numb
   if (n > 0) dot(p, v, x - 14, y + 1, Math.max(1, Math.round((28 * n) / of)), 2, red ? CORAL : GOLD[1]);
 }
 const heights = { hart: 46, burr: 25, moth: 36, bell: 44 };
+export function catchSample(
+  m: Creature,
+  put: Put,
+  p: Surface,
+  v: Window,
+  now: number,
+  x: number,
+  y: number,
+  rank: boolean,
+) {
+  if (!m.back) return;
+  const age = now - m.back + fighting.return;
+  if (age < 0 || age > 1700) return;
+  const u = clip((age - 210) / 930);
+  if (u < 1) {
+    const t = u * u * (3 - 2 * u);
+    const px = m.x + (x - m.x) * t,
+      py = m.y - 12 + (y - m.y) * t - 39 * Math.sin(Math.PI * u);
+    const alpha = clip(age / 190) * clip((1 - u) * 7);
+    put(specimen(m.beast), px, py, alpha);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * tau + u * 4;
+      dot(p, v, px + Math.cos(a) * 12, py + Math.sin(a) * 8, 1, 2, i % 2 ? GOLD[1] : CREAM, alpha);
+    }
+  }
+  if (rank && age > 920) {
+    const t = (age - 920) / 780;
+    for (let i = 0; i < 16; i++) {
+      const a = (tau * i) / 16,
+        r = 8 + Math.sin(t * 2.2) * 18;
+      const h = y - 14 + Math.sin(a) * r - 11 * t;
+      const k = x + Math.cos(a) * r;
+      dot(p, v, k - 1, h, 3, 1, GOLD[2], 1 - t);
+      dot(p, v, k, h - 1, 1, 3, CREAM, 1 - t);
+    }
+  }
+}
 export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: number) {
   const h = heights[m.beast];
   const rule = quarry[m.beast];
@@ -197,13 +235,6 @@ export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: 
           y = m.y - h * 0.35 + Math.sin(a) * d * 0.44 - 17 * Math.sin(u * Math.PI);
         dot(p, v, x, y, 2, i % 3 === 0 ? 3 : 2, i % 3 === 0 ? WATER[3] : i % 2 ? GOLD[2] : PAPER[0], 1 - u);
       }
-    const loot = clip(age / 580);
-    if (age < 2000) {
-      const y = m.y - 12 - Math.sin(loot * Math.PI) * 14;
-      const a = clip((2000 - age) / 500);
-      dot(p, v, m.x - 3, y - 1, 6, 2, GOLD[1], a);
-      dot(p, v, m.x - 1, y - 4, 2, 8, CREAM, a);
-    }
     impact(p, v, put, now, m.x, m.y, h, m.hit);
     return;
   }
