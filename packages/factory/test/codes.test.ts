@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { benchBlock, designYard, gearMill, keep, put as build } from "./designed.ts";
 import { bareLand } from "./land.ts";
 import { freshPrints, give, must, staged } from "./yards.ts";
 
@@ -50,6 +51,9 @@ function codeIn(y: F.Yard, slot: number): string {
 /** A code for a blueprint's bytes written by hand, packed as a kept yard packs them, with their check. */
 const handCode = (bytes: readonly number[]): string => F.packedCode(Uint8Array.from(bytes));
 
+const packed = (...bytes: number[]) => F.toBase64(Uint8Array.from(bytes));
+const floorCode = (text: string) => "wb3." + F.packedCode(new TextEncoder().encode(text)).slice(F.CODE_PREFIX.length);
+
 const paste = (y: F.Yard, slot: number, code: string): ReturnType<typeof F.play> =>
   give(y, { do: "pasteBlueprint", slot, code });
 /** A code off the wire, in a command to keep it in place 0. */
@@ -82,6 +86,117 @@ describe("a blueprint's code", () => {
     // Set down, it stands as the pieces it was kept from, everything they were set to with them.
     must(b, { do: "placeBlueprint", slot: 3, turns: 0, x: 2, y: 2 });
     expect(keptArea(b)).toEqual(keptArea(a));
+  });
+
+  test("keeps a Modular Machine's floor when pasted into another yard", () => {
+    const a = designYard();
+    const { tile, floor } = gearMill(a);
+    build(floor, "splitter", 2, 3, 0);
+    expect(F.setSharesAt(floor, 2, 3, F.packShares([2, 1, 0], true))).toBeNull();
+    F.setClocks(a, [tile], { n: 2, d: 3 });
+    F.setClocks(floor, [F.at(floor, 9, 7)], { n: 1, d: 2 });
+    must(a, { do: "saveFactory", site: floor.site, name: "Gears", price: 0, version: 0, update: [] });
+    expect(keep(a, benchBlock(a))).toBeNull();
+    put(a, "box", 32, 15, 0, { design: 1 });
+    must(a, { do: "saveBlueprint", slot: 0, tiles: [F.at(a, 37, 15), tile, F.at(a, 32, 15)] });
+    const code = codeIn(a, 0);
+    const b = designYard();
+    must(b, { do: "pasteBlueprint", slot: 1, code });
+    expect(b.blueprints[1]).toEqual(a.blueprints[0] ?? null);
+    expect(codeIn(b, 1)).toBe(code);
+    expect(F.decode(F.encode(b), b.land)?.blueprints[1]).toEqual(a.blueprints[0] ?? null);
+  });
+
+  test("placing a pasted floor checks both unlocks and the full price, and brings no goods", () => {
+    const a = designYard();
+    const { tile, floor } = gearMill(a);
+    build(floor, "crate", 2, 3, 0);
+    F.put(floor.holders, F.holderOf(floor, F.at(floor, 2, 3)), F.item("ore"));
+    must(a, { do: "saveBlueprint", slot: 0, tiles: [tile] });
+    const b = designYard();
+    must(b, { do: "pasteBlueprint", slot: 0, code: codeIn(a, 0) });
+    const price = F.priceOf(b, F.piecesAt(a, [tile]), true);
+    const place = { do: "placeBlueprint", slot: 0, turns: 2, x: 32, y: 12, tick: b.tick } as const;
+    const before = F.encode(b);
+    for (const kind of [F.FACTORY1, F.BENCH]) {
+      const open = b.open;
+      const kinds = Uint8Array.from(open.kinds);
+      kinds[kind] = 0;
+      b.open = { ...open, kinds };
+      expect(F.play(b, { ...place, price })).toHaveProperty("refused");
+      b.open = open;
+    }
+    expect(F.play(b, place)).toHaveProperty("refused");
+    expect(F.play(b, { ...place, price: price - 1 })).toHaveProperty("refused");
+    expect(F.play(b, { ...place, price }, price - 1)).toHaveProperty("refused");
+    expect(F.encode(b)).toBe(before);
+    const did = F.play(b, { ...place, price }, price);
+    expect("coins" in did && did.coins?.at(-1)?.amount).toBe(-price);
+    const copy = F.roomAtTile(b, F.at(b, 32, 12))?.floor;
+    if (!copy) throw new Error("Missing floor");
+    expect(copy.kind).toEqual(floor.kind);
+    expect(F.held(copy.holders, F.holderOf(copy, F.at(copy, 2, 3)), F.item("ore"))).toBe(0);
+  });
+
+  test("the largest floor fits in one paste, and a selection too large to share gets no code", () => {
+    const y = designYard();
+    const size = F.FACTORY_SIZES[2];
+    const tiles = [];
+    for (const x of [38, 32]) {
+      build(y, size.kind, x, 15, 0);
+      const tile = F.at(y, x, 15);
+      const floor = F.roomAtTile(y, tile)?.floor;
+      if (!floor) throw new Error("Missing floor");
+      for (let z = 1; z <= size.h; z++) {
+        for (let i = 1; i <= size.w; i++) build(floor, "belt", i, z, 0, 3);
+        F.paint(floor, F.at(floor, 1, z), 1);
+      }
+      tiles.push(tile);
+      must(y, { do: "saveBlueprint", slot: tiles.length - 1, tiles });
+    }
+    const code = codeIn(y, 0);
+    const request = { do: "pasteBlueprint", slot: 2, code };
+    console.log(`Full ${size.w} by ${size.h} floor: ${code.length} characters, ${command(request)} with command`);
+    expect(code.length).toBeLessThanOrEqual(F.CODE_MOST);
+    expect(command(request)).toBeLessThan(15_500);
+    must(y, request);
+    expect(y.blueprints[2]).toEqual(y.blueprints[0] ?? null);
+    expect(y.blueprints[1]?.interiors).toHaveLength(2);
+    expect(y.blueprints[1] && F.blueprintCode(y.blueprints[1])).toBeNull();
+  });
+
+  test("a damaged or malformed floor never replaces a blueprint, even with a matching check", () => {
+    const y = kept();
+    const before = y.blueprints[0];
+    const belt = [F.BELT, 1, 1, 0];
+    const floor = { index: 0, walls: true, plan: 0, version: 0, pieces: packed(...belt) };
+    const plan = { print: packed(F.FACTORY1, 0, 0, 0), interiors: [floor] };
+    const changeFloor = (change: Record<string, unknown>) =>
+      floorCode(JSON.stringify({ ...plan, interiors: [{ ...floor, ...change }] }));
+    const code = floorCode(JSON.stringify(plan));
+    expect(F.codePieces(code)?.[0]?.interior?.pieces).toHaveLength(1);
+    for (const bad of [
+      code.slice(0, -1),
+      code + "A",
+      "wb4." + code.slice(4),
+      floorCode("{"),
+      floorCode(JSON.stringify({ ...plan, print: packed(F.BELT, 0, 0, 0) })),
+      floorCode(JSON.stringify({ ...plan, interiors: [floor, floor] })),
+      changeFloor({ index: 1 }),
+      changeFloor({ plan: 1 }),
+      changeFloor({ goods: [1] }),
+      changeFloor({ pieces: packed(F.BELT, 1) }),
+      changeFloor({ pieces: packed(F.FACTORY1, 1, 1, 0) }),
+      changeFloor({ pieces: packed(F.BOX, 2, 2, 0) }),
+      changeFloor({ pieces: packed(...belt, ...belt) }),
+      changeFloor({ pieces: packed(F.BELT, 1, 1, 4, 2) }),
+      changeFloor({ pieces: packed(F.TUNNEL, 17, 1, 4, 1) }),
+    ]) {
+      expect(F.codePrint(bad)).toBeNull();
+      expect(paste(y, 0, bad)).toEqual(NOT);
+    }
+    expect(F.codePrint(code + "x".repeat(F.CODE_MOST))).toBeNull();
+    expect(y.blueprints[0]).toBe(before ?? null);
   });
 
   test("is pasted with spaces and line breaks around it or in it", () => {
