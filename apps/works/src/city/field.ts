@@ -1,12 +1,13 @@
 import { arms, canMake, fighting, lining, patterns, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
 import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
-import type { Challenge, FieldState } from "@sequoia-leaf/country/city/combat.ts";
+import { type Challenge, type FieldState, reaches, type Tell } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
+import type { Point } from "@sequoia-leaf/world";
 
 import { equipmentIcon } from "./equipment.ts";
 import { journal, type JournalActions } from "./fieldbook.ts";
@@ -43,6 +44,15 @@ function wait(button: HTMLElement, remaining: number, period: number, short: boo
     button.style.setProperty("--wait", style);
     button.setAttribute("aria-disabled", String(by > 0));
   }
+  return by === 0;
+}
+
+/** Leave a beat to react before the beat that returns stamina. A charge
+ * lands at the far end of its run. A ring can be safe right in the middle. */
+export function dodgeCue(t: Tell | undefined, at: Point, now: number) {
+  if (!t || now < t.start || now >= t.end || !reaches(t, at)) return "";
+  const left = t.end - now;
+  return left < fighting.roll ? "now" : left <= fighting.roll * 2 ? "ready" : "";
 }
 
 /** Combat lives under the same fingers as walking. The stick stays down through
@@ -249,7 +259,10 @@ export function fieldControls(
           b = stride[fit.boots];
         const ready = q?.kind === "spar" ? q.at : 0;
         wait(strike, Math.max(f.strike, ready) - now, a.wind + a.recover, a.cost > f.stamina);
-        wait(dodge, Math.max(f.step, ready) - now, b.cooldown, b.cost > f.stamina);
+        const canDodge = wait(dodge, Math.max(f.step, ready) - now, b.cooldown, b.cost > f.stamina);
+        const tell = canDodge && f.place !== undefined ? f.creatures.find((m) => m.id === f.place)?.tell : undefined;
+        const cue = dodgeCue(tell, w.body, now);
+        if (dodge.dataset.cue !== cue) dodge.dataset.cue = cue;
         if ((held || down !== null) && now >= repeat && !w.body.going) attempt(false);
       }
     }

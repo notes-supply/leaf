@@ -1,16 +1,20 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
+import type { StreetInput } from "@sequoia-leaf/core";
+import { type Beast, type Bench, type Piece, pieces, rankOf, ranks } from "@sequoia-leaf/core/field.ts";
 import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { findWay } from "../figure/way.ts";
+import { reaches } from "./combat.ts";
+import { Field } from "./hunt.ts";
 import { approach, edge, near, openLand, ranges } from "./range.ts";
 import { townStands } from "./squares.ts";
 import { stopsFor, wearAtStops } from "./stops.ts";
 import { safeWay } from "./trails.ts";
-import { Streets, Walk } from "./walk.ts";
+import { Streets, trailTo, Walk } from "./walk.ts";
 
 const data = (name: string) => readFileSync(import.meta.resolve("@sequoia-leaf/world/data/" + name).slice(7));
 const world = readWorld(data("world.json").toString());
@@ -83,4 +87,79 @@ test("walk both ways between the city and every gate and sign without crossing t
     check(p.name, walk.body, p);
     check(p.name, p, walk.body);
   }
+}, 15000);
+
+test("a lone walker can earn every pattern and wear the Warden mantle without crossing red flags", () => {
+  const s = survey(),
+    walk = new Walk(s),
+    field = new Field(s.places),
+    p = field.join(walk);
+  let frame = 0;
+  const time = () => Math.round((frame * 1000) / 30);
+  function press(key: StreetInput) {
+    if (!field.input(p, key, time())) walk.input(key, time() / 1000);
+  }
+  function tick() {
+    frame++;
+    walk.step(1 / 30);
+    field.advance(time());
+    if (p.place?.danger) throw Error("Strayed into " + p.place.name);
+    if (frame > 30 * 1800) throw Error("Walk stopped in " + walk.district);
+  }
+  function follow(key: StreetInput) {
+    press(key);
+    do tick();
+    while (p.at.going);
+  }
+  function visit(maker: Bench, ...want: Piece[]) {
+    follow({ kind: "track", index: trailTo[maker] });
+    if (walk.room) follow({ kind: "use" });
+    expect(walk.conversation?.bench).toBe(maker);
+    for (const piece of want) {
+      press({ kind: "make", index: pieces.indexOf(piece) });
+      tick();
+      expect(p.book.made).toContain(piece);
+    }
+  }
+  function hunt(beast: Beast) {
+    const place = s.places.find((c) => c.beast === beast && !c.danger);
+    if (!place) throw Error("No hunt for " + beast);
+    const count = p.book.samples[beast];
+    follow({ kind: "track", index: place.id });
+    follow({ kind: "use" });
+    expect(walk.conversation?.trail).toBe(place.id);
+    follow({ kind: "route", index: 0 });
+    const start = time();
+    while (p.book.samples[beast] === count && time() - start < 60000) {
+      if (p.place !== place) throw Error("Out of " + place.name + " " + p.notice?.text);
+      const m = field.view(p, []).creatures.find((body) => body.id === place.id);
+      if (!m) throw Error("No creature at " + place.name);
+      const t = m.tell;
+      if (t && reaches(t, p.at) && t.end >= time() && t.end - time() < 150 && p.step <= time())
+        press({ kind: "dodge", x: 0, y: 0 });
+      else if (m.life && !p.at.going && time() >= p.strike && frame % 5 === 0) press({ kind: "strike", x: 0, y: 0 });
+      tick();
+    }
+    expect(p.book.samples[beast]).toBe(count + 1);
+    // The trip back unlocks as the sample reaches the traveller.
+    for (let i = 0; i < 24; i++) tick();
+  }
+  hunt("burr");
+  visit("garage", "hook");
+  hunt("burr");
+  hunt("moth");
+  hunt("moth");
+  visit("tailor", "shell", "silk", "reed");
+  visit("clock", "pike");
+  hunt("hart");
+  hunt("hart");
+  visit("clock", "spring");
+  hunt("bell");
+  visit("garage", "spur", "hammer");
+  hunt("bell");
+  hunt("burr");
+  visit("tailor", "mantle");
+  expect(rankOf(p.book)).toBe(ranks.length - 1);
+  expect(p.book.made).toHaveLength(pieces.length);
+  expect(p.book.outfit.coat).toBe("mantle");
 }, 15000);

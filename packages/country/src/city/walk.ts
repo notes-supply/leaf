@@ -79,7 +79,12 @@ export class Streets {
     this.places = places;
     for (let i = this.signs.length - 1; i >= 0; i--) if (this.signs[i]?.action === "trail") this.signs.splice(i, 1);
     for (const p of places)
-      this.signs.push({ ...p.post, action: "trail", place: p, label: "Read the " + p.name + " sign" });
+      this.signs.push({
+        ...p.post,
+        action: "trail",
+        place: p,
+        label: "Read the " + p.name.replace(/^The /, "") + " sign",
+      });
   }
   readonly residents = new Map<number, { home: Rect & { stage: number }; resident: Errand }>();
   readonly lots: readonly Building[];
