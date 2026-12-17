@@ -19,7 +19,9 @@ import {
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
+import { BAY, Drive, facing, mechanic, type Motor, type Parking } from "./buggy.ts";
 import { type Errand, Pauses } from "./errands.ts";
+import { atGarage, type Workshop } from "./garage.ts";
 import { benches, board, signOffset, underfoot, well } from "./green.ts";
 import {
   atWork,
@@ -110,6 +112,7 @@ export class Streets {
     }
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
+    if (lots.some((l) => l.use === "garage")) this.traders.push(workbench);
     for (const [x, y] of benches) this.signs.push(seatAt(WEST_GATE.x * T + x, WEST_GATE.y * T + y));
     for (const town of land.towns ?? [])
       for (const box of boxesAt(town)) {
@@ -181,11 +184,30 @@ export class Streets {
     if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
     return this.#land.site(x, y) === 0 && this.clear(x, y);
   }
-  growingUnder(at: Point, orders: number): boolean {
+  /** A tyre cannot cross a shop threshold, water or a private gate. */
+  tyre(x: number, y: number): boolean {
+    const i = Math.floor(x / T),
+      j = Math.floor(y / T);
+    return !this.ground(i, j) && !this.at(i, j) && !underfoot(x, y);
+  }
+  surface(x: number, y: number): number {
+    const terrain = (this.#land.ground(Math.floor(x / T), Math.floor(y / T)) ?? 0) & 15;
+    if (terrain === 5) return 2;
+    return terrain === 6 || terrain === 9 ? 0 : 1;
+  }
+  growingUnder(at: Point, orders: number, margin = 0): boolean {
     const next = cityStage(orders);
     return (
       next > this.stage &&
-      this.lots.some((l) => l.stage > this.stage && l.stage <= next && inside(l, at.x / T, at.y / T))
+      this.lots.some(
+        (l) =>
+          l.stage > this.stage &&
+          l.stage <= next &&
+          at.x + margin >= l.x * T &&
+          at.x - margin < (l.x + l.w) * T &&
+          at.y + margin >= l.y * T &&
+          at.y - margin < (l.y + l.h) * T,
+      )
     );
   }
   filled(orders: number, at?: Point): void {
@@ -208,15 +230,19 @@ function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
 }
 type Action = "talk" | "up" | "down" | "enter" | "leave" | "read";
 type Trader = Point & { label: string; who: string } & (
-    { action: "work"; town: number; stop: Stop } | { action: "stall"; seller: (typeof barrows)[number] }
+    | { action: "work"; town: number; stop: Stop }
+    | { action: "garage" }
+    | { action: "stall"; seller: (typeof barrows)[number] }
   );
 type Landmark =
   | Trader
   | (Point & { label: string } & (
-        | { action: "hall" | "board" | "signpost" | "well" | "sit" }
+        | { action: "hall" | "board" | "signpost" | "well" | "sit" | "ride" | "park" }
         | { action: "road"; town: Town }
         | { action: "post"; box: string; town: Town }
       ));
+const workbench: Trader = { ...BAY, action: "garage", who: mechanic, label: "Talk to " + mechanic };
+const ignition = (car: Motor): Landmark => ({ x: car.x, y: car.y, action: "ride", label: "Drive buggy" });
 const seatAt = (x: number, y: number): Landmark => ({ x, y, label: "Sit down", action: "sit" });
 export type Prompt = { label: string; action: Action; lot: Shop } | Landmark;
 const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
@@ -250,6 +276,10 @@ export class Walk {
   landing = 1;
   conversation: Line | null = null;
   seat: Point | null = null;
+  car: Motor | null = null;
+  parked: readonly Parking[] = [];
+  readonly drive = new Drive();
+  workshop: Workshop | null = null;
   caller: (Point & { resident: Errand; spoke: boolean }) | null = null;
   /** The live page predicts the walk, but only a server step can answer a visitor. */
   others: readonly Visitor[] = [];
@@ -281,6 +311,13 @@ export class Walk {
   focus(w: number, h: number): Point {
     if (this.map) return this.streets.centre;
     const { drawX: x, drawY: y } = this.body;
+    if (this.car?.driving) {
+      const look = this.car.speed * 0.24;
+      return {
+        x: x + Math.cos(this.car.angle) * clamp(look, -w * 0.22, w * 0.22),
+        y: y - 9 + Math.sin(this.car.angle) * clamp(look, -h * 0.23, h * 0.23),
+      };
+    }
     const street = y - Math.min(49, h * 0.18);
     const b = this.reveal;
     if (!b) return { x, y: street };
@@ -326,10 +363,18 @@ export class Walk {
     const { x, y } = this.body;
     if (this.conversation) return null;
     if (!this.room) {
+      if (this.car?.driving) return { x, y, action: "park", label: this.drive.parking ? "Braking…" : "Park" };
       if (this.seat) return { ...this.seat, label: "Stand up", action: "sit" };
       if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
       let best: Landmark | null = null,
         range = 29;
+      if (this.car) {
+        const d = distance(x - this.car.x, y - this.car.y);
+        if (d < range) {
+          best = ignition(this.car);
+          range = d;
+        }
+      }
       for (const row of [this.streets.signs, this.streets.traders])
         for (const p of row) {
           const d = distance(x - p.x, y - p.y);
@@ -338,6 +383,13 @@ export class Walk {
             range = d;
           }
         }
+      if (best?.action === "ride") {
+        const lot = this.nearby;
+        if (lot) {
+          const door = threshold(lot);
+          if (distance(door.x - x, door.y - y) < range) return entrance(lot);
+        }
+      }
       if (best) return best;
       const front = this.streets.shops.find(
         (s) => Math.abs(x - hangingX(s)) < 21 && Math.abs(y - (s.y + s.h) * T) < 27,
@@ -365,9 +417,33 @@ export class Walk {
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
     const line = this.conversation;
+    if (this.car?.driving) {
+      switch (input.kind) {
+        case "wheel":
+          return this.drive.keys(input.x, input.y);
+        case "steer":
+          return this.drive.aim(input.x, input.y);
+        case "tap":
+          if (distance(this.car.x - input.x, this.car.y - input.y) < 18) return this.drive.park();
+          return this.drive.to({ x: input.x, y: input.y });
+        case "use":
+          return this.drive.park();
+        case "stop":
+          return this.stop();
+        case "begin":
+        case "end":
+        case "route":
+        case "close":
+        case "reply":
+        case "hail":
+        case "hall":
+          return;
+      }
+    }
     switch (input.kind) {
       case "begin":
       case "end":
+      case "wheel":
         return;
       case "steer":
         return this.steer(input.x, input.y, ago);
@@ -386,6 +462,8 @@ export class Walk {
         if (line?.hall) this.toHall();
         return;
       case "route": {
+        if (line?.ride && this.car && input.index === 0) return this.act(ignition(this.car));
+        if (line?.garage && input.index === line.routes?.length) return this.act(workbench);
         const to = line?.routes?.[input.index] ?? (input.index === 0 ? line?.place : undefined);
         if (to) this.follow(to);
         return;
@@ -437,6 +515,11 @@ export class Walk {
     this.body.steer(dx, dy, ago);
   }
   stop(): void {
+    this.drive.clear();
+    if (this.car?.driving) {
+      this.car.speed = 0;
+      this.car.turn = 0;
+    }
     this.#rise();
     this.caller = null;
     this.#intent = null;
@@ -476,6 +559,11 @@ export class Walk {
       }
       if (y >= (b.y + b.h) * T - 10 && !this.floor) return { action: "leave", lot: b, label: "Back outside" };
     } else {
+      if (this.car) {
+        const over = Math.abs(x - this.car.x) < 21 && y > this.car.y - 23 && y < this.car.y + 12;
+        if (this.car.driving) return over ? this.prompt : null;
+        if (over) return ignition(this.car);
+      }
       const sign = this.streets.signs.find(
         (p) => Math.abs(x - p.x) < 16 && y > p.y - (p.action === "sit" ? 14 : 31) && y < p.y + 4,
       );
@@ -487,7 +575,11 @@ export class Walk {
       const trader = this.streets.traders.find(
         (p) =>
           y < p.y + 9 &&
-          (p.action === "work" ? Math.abs(x - p.x) < 56 && y > p.y - 104 : Math.abs(x - p.x) < 32 && y > p.y - 62),
+          (p.action === "work"
+            ? Math.abs(x - p.x) < 56 && y > p.y - 104
+            : p.action === "garage"
+              ? Math.abs(x - p.x) < 48 && y > p.y - 76
+              : Math.abs(x - p.x) < 32 && y > p.y - 62),
       );
       if (trader) return trader;
       if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return hall;
@@ -515,7 +607,7 @@ export class Walk {
     if (intent.action === "sit" && this.seat && this.seat.x === intent.x && this.seat.y === intent.y)
       return this.#rise();
     if (!("lot" in intent)) {
-      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" ? 0 : 13) });
+      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" || intent.action === "ride" ? 0 : 13) });
       this.#intent = intent;
       return;
     }
@@ -546,8 +638,45 @@ export class Walk {
     this.body.put(s.x, s.y + 14);
     this.body.way = 0;
   }
+  #dx = 0;
+  #dy = 0;
+  /** Correct the actual axle immediately. Bleed small corrections out of the picture over a few frames. */
+  confirm(car: Motor, lag: number): void {
+    const { drawX, drawY } = this.body;
+    const began = !!this.car?.driving;
+    if (!began) this.stop();
+    this.car = car;
+    this.#dx = this.#dy = 0;
+    this.#ride(car, lag);
+    if (began && distance(drawX - car.x, drawY - car.y) < 54) {
+      this.#dx = drawX - car.x;
+      this.#dy = drawY - car.y;
+    }
+  }
+  #ride(car: Motor, dt: number): void {
+    this.drive.step(car, this.streets, dt);
+    const b = this.body;
+    b.put(car.x, car.y);
+    b.drawX += this.#dx *= Math.exp(-dt * 17);
+    b.drawY += this.#dy *= Math.exp(-dt * 17);
+    b.way = facing(car.angle);
+    if (this.send || !this.drive.parking || car.speed) return;
+    // Leave on a clear side of the buggy, never across a wall. The centre is always clear.
+    for (const by of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
+      const x = car.x + Math.cos(car.angle + by) * 21,
+        y = car.y + Math.sin(car.angle + by) * 21;
+      if (this.streets.tyre(x, y) && this.streets.tyre((car.x + x) / 2, (car.y + y) / 2)) {
+        b.put(x, y);
+        break;
+      }
+    }
+    car.driving = false;
+    this.drive.clear();
+    b.way = 0;
+  }
   step(dt: number, share = false): void {
     const b = this.body;
+    if (this.car?.driving) return this.#ride(this.car, dt);
     if (!share) sliceBegins();
     b.step(dt, this.solid);
     const caller = this.caller;
@@ -605,6 +734,19 @@ export class Walk {
                 this.seat = intent;
                 b.way = 0;
               }
+              break;
+            case "park":
+              break;
+            case "ride":
+              if (this.car && distance(b.x - this.car.x, b.y - this.car.y) < 29) {
+                this.stop();
+                this.car.driving = true;
+                b.put(this.car.x, this.car.y);
+                b.way = facing(this.car.angle);
+              }
+              break;
+            case "garage":
+              this.conversation = atGarage(this);
               break;
             case "work":
               this.conversation = atWork(intent.stop, intent.town, this.streets.boards[intent.town]);

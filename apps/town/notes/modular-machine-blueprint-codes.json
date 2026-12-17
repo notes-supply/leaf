@@ -1,0 +1,16 @@
+{
+  "id": "modular-machine-blueprint-codes",
+  "at": "2026-12-17T00:44Z",
+  "title": "Copy code now works for blueprints with Modular Machines",
+  "lines": [
+    "Blueprints with a Modular Machine now copy their full layout, including floors, clocks, splitter shares and box references. Paste keeps all of it.",
+    "Placing one checks your unlocks and charges the quoted price for the shell and contents. Goods stay behind."
+  ],
+  "more": [
+    {
+      "head": "Still no code",
+      "points": ["Plans of the whole yard.", "Selections too big for one paste command, such as two full 33x25 floors."]
+    }
+  ],
+  "post": "now"
+}

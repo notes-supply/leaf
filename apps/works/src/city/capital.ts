@@ -75,7 +75,7 @@ export function cityLights(
   h: number,
   light: (x: number, y: number, r: number, power: number) => void,
 ): void {
-  city.paint?.lights(corner.x + place.x * 16, corner.y + place.y * 16, w, h, light);
+  city.paint?.lights(corner.x + place.x * 16, corner.y + place.y * 16, w, h, light, city.walk);
 }
 
 export function overCapital(p: Painter, corner: Pt): void {

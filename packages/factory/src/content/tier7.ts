@@ -76,6 +76,7 @@ export const TIER_7: readonly NodeInfo[] = [
     from: "The scholars",
     say: "The scholars carry everything up the ridge by hand. They have started leaving things at the bottom.",
     want: { tarmac: 6000, sleeper: 6000 },
+    gift: { id: "buggy", line: "Build your own buggy at West Gate Garage in Guild City." },
     pay: 60000,
     unlocks: {},
   },

@@ -21,6 +21,7 @@ test("walking streets join the inn to every door without crossing a property, bl
         .toSorted(),
     ).toEqual([...STORES].toSorted());
     expect(rows.length).toBeGreaterThan(700);
+    expect(rows.filter((l) => l.use === "garage" && l.stage === 0)).toHaveLength(1);
     const open = new Set<number>();
     for (let y = 1380; y < 2330; y++)
       for (let x = 1396; x < 2346; x++) {

@@ -23,6 +23,7 @@ export function roofOf(lot: Building): Ramp {
     case "inn":
     case "books":
       return purple;
+    case "garage":
     case "clock":
     case "loft":
       return slate;

@@ -165,6 +165,21 @@ async function cityWalk(j: Journey): Promise<void> {
   await j.until("back on the ground floor", 'document.querySelector(".city-where span")?.textContent==="Ground floor"');
   await j.tap("Step out of the Nightjar", await j.point(at(1965, 1812)));
   await j.until("back outside", centre(button("Enter The Nightjar", ".city-walk button")));
+  await j.tap("Read the signpost", await j.point(at(1962.25, 1816.125)));
+  for (const choice of ["West Gate Garage", "Fit the engine", "Juniper", "Drive buggy"])
+    await j.press(choice, button(choice, ".city-replies button"));
+  const park = button("Park", ".city-action");
+  await j.until("behind the wheel", centre(park));
+  const bay = at(1976, 1828.625) + ".x";
+  const before = Number(await j.read(bay));
+  await j.input("keyDown", "w");
+  try {
+    await j.until("heading east along the road", bay + "<" + (before - 120));
+  } finally {
+    await j.input("keyUp", "w");
+  }
+  await j.press("Park", park);
+  await j.until("beside the parked buggy", centre(button("Drive buggy", ".city-action")));
   await j.press("My yard", button("My yard", ".city-walk button"));
   await welcome(j);
 }
@@ -3259,7 +3274,17 @@ if (import.meta.main) {
     starting("staging the yard and its world");
     const base = server.base;
     const tier =
-      part === "tenth" ? 9 : part === "outposts" ? 5 : plotsVisit || tunnelVisit ? 7 : commissionsVisit ? 1 : null;
+      part === "tenth"
+        ? 9
+        : cityVisit
+          ? 8
+          : part === "outposts"
+            ? 5
+            : plotsVisit || tunnelVisit
+              ? 7
+              : commissionsVisit
+                ? 1
+                : null;
     const early = lessonVisit || studyVisit || pickupVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")

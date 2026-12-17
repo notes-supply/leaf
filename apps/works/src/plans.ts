@@ -21,6 +21,7 @@ import {
   NONE,
   type Piece,
   piecesAt,
+  type Print,
   yardPlan,
   yardRefusal,
 } from "@sequoia-leaf/factory";
@@ -274,10 +275,18 @@ export function dropBlueprint(slot: number): void {
 
 // ---------- codes ----------
 
-/** The code of the blueprint in a place, to copy: none for an empty place or a plan of the whole yard, which is not shared. */
+// The dock asks on every redraw. A saved blueprint is replaced whole when it changes.
+const codes = new WeakMap<Print, string | null>();
+
+/** The code to copy, if the whole blueprint fits in one paste. */
 export function codeIn(slot: number): string | null {
   const print = S.world.blueprints[slot];
-  return print ? blueprintCode(print) : null;
+  if (!print) return null;
+  const known = codes.get(print);
+  if (known !== undefined) return known;
+  const code = blueprintCode(print);
+  codes.set(print, code);
+  return code;
 }
 
 /** Copy code, beside the bin: for a blueprint in hand but a plan of the whole yard, and whether its code was just copied. */
@@ -286,9 +295,7 @@ export interface CopyPrint {
   readonly copied: boolean;
 }
 export const copyable = (g: Group | null): CopyPrint | null =>
-  typeof g?.as === "number" && !isWhole(g.as) && !S.world.blueprints[g.as]?.interiors
-    ? { slot: g.as, copied: S.copied === g.as }
-    : null;
+  typeof g?.as === "number" && codeIn(g.as) !== null ? { slot: g.as, copied: S.copied === g.as } : null;
 
 /** Paste code, beside Save yard: with Select in hand and nothing marked, once the yard keeps blueprints. */
 export const pasteOffered = (stage: Stage | null): boolean => stage?.is === "empty" && S.world.open.blueprints > 0;
