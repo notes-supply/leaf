@@ -102,6 +102,7 @@ function said(v: unknown): v is Spoken {
     (v.object === undefined || typeof v.object === "boolean") &&
     (v.box === undefined || typeof v.box === "string") &&
     (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
+    (v.trail === undefined || (number(v.trail) && Number.isInteger(v.trail))) &&
     (v.place === undefined || store(v.place)) &&
     (v.routes === undefined || (Array.isArray(v.routes) && v.routes.every(store))) &&
     (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))

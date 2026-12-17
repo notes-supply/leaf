@@ -558,6 +558,11 @@ export class Walk {
         if (line?.hall) this.toHall();
         return;
       case "route": {
+        if (line?.trail !== undefined && input.index === 0) {
+          const c = this.streets.places[line.trail];
+          if (c) this.go({ x: c.x, y: c.y });
+          return;
+        }
         if (line?.ride && this.car && input.index === 0) return this.act(ignition(this.car));
         if (line?.garage && input.index === line.routes?.length) return this.act(workbench);
         const to = line?.routes?.[input.index] ?? (input.index === 0 ? line?.place : undefined);
@@ -817,7 +822,7 @@ export class Walk {
               break;
             case "trail": {
               const p = intent.place;
-              this.conversation = { who: p.name, object: true, text: trailWords(p) };
+              this.conversation = { who: p.name, object: true, text: trailWords(p), trail: p.id };
               break;
             }
             case "board":

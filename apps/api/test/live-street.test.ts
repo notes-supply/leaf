@@ -217,7 +217,12 @@ test("two travellers leave by the same road, hunt together, fit a hook at West G
     await pass(15500);
     expect(feetOf(last(one))).toEqual(post);
     expect(last(two)).toMatchObject({ others: [{ gear: { outfit: { weapon: "mallet" } } }] });
-    for (const user of users) press(user, { kind: "tap", ...feetOf(hollow) });
+    for (const user of users) press(user, { kind: "use" });
+    await pass(500);
+    for (const user of users) {
+      expect(last(user)).toMatchObject({ line: { trail: 0 } });
+      press(user, { kind: "route", index: 0 });
+    }
     await pass(1520);
     expect(last(one)).toMatchObject({ field: { place: 0, creatures: [{ beast: "burr" }] } });
     for (const user of users) press(user, { kind: "strike", x: 0, y: 0 });

@@ -349,12 +349,10 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
     if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
     const bench = line.bench;
-    const trail = walk.streets.places.find((p) => p.name === line.who);
+    const trail = line.trail === undefined ? undefined : walk.streets.places[line.trail];
     if (trail)
       replies.append(
-        button(trail.danger ? "Enter open PvP" : "Enter clearing", () =>
-          walk.input({ kind: "tap", x: trail.x, y: trail.y }),
-        ),
+        button(trail.danger ? "Enter open PvP" : "Enter clearing", () => walk.input({ kind: "route", index: 0 })),
       );
     if (bench && walk.field && !line.paints) replies.append(button("Make gear", () => field.book.show(bench)));
     if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))

@@ -45,10 +45,10 @@ const row = (...kids: Node[]) => el("div", "fb-row", {}, ...kids);
 const seconds = (ms: number) => (ms / 1000).toFixed(2).replace(/0$/, "") + "s";
 
 function stats(p: Piece, book: FieldBook) {
-  const stat = (title: string, value: string | number, changed: number) =>
+  const stat = (title: string, value: string | number, changed: number, lower = false) =>
     el(
       "div",
-      changed > 0 ? "fb-up" : changed < 0 ? "fb-down" : "",
+      changed === 0 ? "" : changed < 0 === lower ? "fb-up" : "fb-down",
       {},
       el("strong", "", {}, value, changed !== 0 && el("small", "", {}, changed > 0 ? " ↑" : " ↓")),
       subtitle(title),
@@ -61,8 +61,8 @@ function stats(p: Piece, book: FieldBook) {
     return row(
       stat("Power", a.power, a.power - w.power),
       stat("Reach", a.reach, a.reach - w.reach),
-      stat("Swing", seconds(cycle(a)), cycle(a) - cycle(w)),
-      stat("Stamina", a.cost, a.cost - w.cost),
+      stat("Swing", seconds(cycle(a)), cycle(a) - cycle(w), true),
+      stat("Cost", a.cost, a.cost - w.cost, true),
     );
   }
   if (isCoat(p)) {
@@ -74,8 +74,8 @@ function stats(p: Piece, book: FieldBook) {
     w = stride[worn.boots];
   return row(
     stat("Dodge", a.distance, a.distance - w.distance),
-    stat("Recovery", seconds(a.cooldown), a.cooldown - w.cooldown),
-    stat("Stamina", a.cost, a.cost - w.cost),
+    stat("Recovery", seconds(a.cooldown), a.cooldown - w.cooldown, true),
+    stat("Cost", a.cost, a.cost - w.cost, true),
   );
 }
 function rankLine(book: FieldBook) {

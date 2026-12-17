@@ -25,6 +25,7 @@ export interface Visit {
 export interface Line {
   readonly who: string;
   readonly bench?: Bench;
+  readonly trail?: number;
   readonly rest?: boolean;
   readonly text: string;
   readonly place?: Store;

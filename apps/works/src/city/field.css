@@ -438,7 +438,6 @@
     gap: 4px;
   }
   .fb-swatch .fb-note,
-  .fb-row .fb-note,
   .fb-beasts .fb-swatch {
     font: var(--f-small);
   }
@@ -483,8 +482,9 @@
     display: none;
   }
 }
-@media (max-width: 410px) {
-  .fb-tabs button {
+@media (max-width: 378px) {
+  .fb-tabs button,
+  .fb-row .fb-note {
     font: var(--f-small);
   }
   .fb-title {
