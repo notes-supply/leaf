@@ -1,4 +1,4 @@
-import { specimens } from "@sequoia-leaf/core/field.ts";
+import { type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { BAY, facing, garage, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed } from "@sequoia-leaf/country/city/combat.ts";
@@ -25,7 +25,7 @@ import { drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trackMark, trailSign } from "./clearing.ts";
-import { clothing, hatHeight, headwear } from "./equipment.ts";
+import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import { front } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
@@ -156,6 +156,21 @@ export class CityPaint {
     const made = customer(id);
     this.#bodies.set(id, made);
     return made;
+  }
+  mannequin(walk: Walk, gear: Outfit, pose: number): HTMLCanvasElement | undefined {
+    const frame = posed(this.#mine() ?? this.face("traveller"), 0, pose);
+    if (!frame) return;
+    const { c, g } = makeCanvas(34, 30);
+    const x = 12,
+      y = 27;
+    const put = (s: Sprite, px = x, py = y) => g.drawImage(s.c, px - s.ax, py - s.ay);
+    put(this.#keep("shade", shadow));
+    g.drawImage(frame, x - FOOT_X, y - FOOT_Y);
+    const coat = clothing(gear, 0, pose);
+    if (coat) put(coat);
+    if (walk.visit.hat) put(headwear(walk.visit.hat), x, y - hatHeight(0, pose));
+    put(weapon(gear.weapon, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
+    return c;
   }
   /** The person in a conversation has the same face and work clothes as on the street. */
   portrait(walk: Walk, who: string): HTMLCanvasElement | undefined {
@@ -638,7 +653,27 @@ export class CityPaint {
         if (!seen(other.x, other.y, 44)) continue;
         if (other.driving)
           vehicle(other.x, other.y, other.driving, SKINS.of(other.player, other.seed) ?? SKINS.plain(), other.hat);
-        else actors.push({ y: other.y, draw: () => visitor(other) });
+        else
+          actors.push({
+            y: other.y,
+            draw: () => {
+              visitor(other);
+              const ask = walk.field?.challenge;
+              if (!ask || ask.tag !== other.gear?.guard.tag || ask.kind === "spar") return;
+              put(
+                this.#keep("challenger", () =>
+                  icon((g) => {
+                    for (let i = 0; i < 5; i++) {
+                      R(g, 10 + i, 12 + i, 12 - i * 2, 3, INK);
+                      R(g, 11 + i, 12 + i, 10 - i * 2, 1, GOLD[2]);
+                    }
+                  }),
+                ),
+                other.x,
+                other.y - 35 + Math.round(1.5 * Math.sin(t * 5)),
+              );
+            },
+          });
       }
       for (const car of walk.parked) vehicle(car.x, car.y, car);
       if (walk.car && !walk.car.driving) vehicle(walk.car.x, walk.car.y, walk.car);

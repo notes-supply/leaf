@@ -617,6 +617,9 @@ const scenes: Record<string, Scene> = {
   buggy: { page: "works", stage: "mid", open: () => "", visible: canvas },
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
@@ -687,10 +690,13 @@ if (name === "--list") {
   process.exit(0);
 }
 const cityMarket = name === "city-market";
+const fieldVisit = name.startsWith("field-");
+const hasBook = fieldVisit && (await Bun.file(join(tree, "apps/works/src/city/fieldbook.ts")).exists());
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
 const buggy = name === "buggy" || name === "buggy-kit";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const cityVisit =
+  fieldVisit ||
   buggy ||
   cityMarket ||
   name === "city" ||
@@ -1200,6 +1206,27 @@ const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+function readFieldBook(): Step[] {
+  const open = 'document.querySelector(".field-open:not([hidden])")';
+  const steps: Step[] = [
+    until(open, "No field book"),
+    tapElement(open),
+    until('document.querySelector(".field-book[open]")', "Book stayed shut"),
+    ["wait", 300],
+  ];
+  if (name === "field-book") return [...steps, tapElement('document.querySelector(".fb-swatch:nth-child(2)")')];
+  steps.push(tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'));
+  if (name === "field-hunt") {
+    const sign = 'document.querySelector(".city-action:not([hidden])")';
+    steps.push(
+      tapElement('document.querySelector(".fb-go")'),
+      until(sign + '?.textContent.includes("Briar Hollow")', "Did not reach Briar Hollow"),
+      tapElement(sign),
+      ...streetPress("Enter clearing"),
+    );
+  }
+  return steps;
+}
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -2021,6 +2048,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       ? [
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
+          ...(hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
           ...(name === "city-streets" && i === 0
             ? [
@@ -2527,6 +2555,12 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
+    ...(hasBook && name === "field-hunt"
+      ? [
+          until('document.querySelector(".field-warning")?.innerText.includes("Charge")', "No charge at the clearing"),
+          ["wait", 210],
+        ]
+      : []),
     ["shot", `ui-${w}x${h}`],
     ...(preview || (measured && !checkUndo(w))
       ? []

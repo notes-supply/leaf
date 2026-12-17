@@ -1,0 +1,374 @@
+import {
+  arms,
+  type Beast,
+  beasts,
+  type Bench,
+  boots,
+  canMake,
+  coats,
+  experience,
+  type FieldBook,
+  isCoat,
+  isWeapon,
+  lining,
+  makers,
+  type Outfit,
+  patterns,
+  type Piece,
+  pieces,
+  rankOf,
+  ranks,
+  type Slot,
+  slotOf,
+  specimens,
+  stride,
+  weapons,
+} from "@sequoia-leaf/core/field.ts";
+import { garage } from "@sequoia-leaf/country/city/buggy.ts";
+import { apart } from "@sequoia-leaf/country/city/combat.ts";
+import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { hints } from "@sequoia-leaf/country/city/range.ts";
+import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { el, keepingFocus, pic } from "@sequoia-leaf/kit/dom.ts";
+import { sfx } from "@sequoia-leaf/kit/sound.ts";
+
+import { equipmentIcon } from "./equipment.ts";
+import { animal } from "./fauna.ts";
+
+const sections = { weapon: "Weapons", coat: "Coats", boots: "Boots", trails: "Trails", places: "Places" };
+type Page = keyof typeof sections;
+const rack = { weapon: weapons, coat: coats, boots };
+const subtitle = (text: string) => el("span", "fb-note", { text });
+const btn = (label: string, go: () => void, cls = "") =>
+  el("button", cls, { type: "button", text: label, onclick: go, "data-keep": label });
+const row = (...kids: Node[]) => el("div", "fb-row", {}, ...kids);
+const seconds = (ms: number) => (ms / 1000).toFixed(2).replace(/0$/, "") + "s";
+
+function stats(p: Piece, book: FieldBook) {
+  const stat = (title: string, value: string | number, changed: number) =>
+    el(
+      "div",
+      changed > 0 ? "fb-up" : changed < 0 ? "fb-down" : "",
+      {},
+      el("strong", "", {}, value, changed !== 0 && el("small", "", {}, changed > 0 ? " ↑" : " ↓")),
+      subtitle(title),
+    );
+  const worn = book.outfit;
+  if (isWeapon(p)) {
+    const a = arms[p],
+      w = arms[worn.weapon];
+    const cycle = (v: typeof a) => v.wind + v.recover;
+    return row(
+      stat("Power", a.power, a.power - w.power),
+      stat("Reach", a.reach, a.reach - w.reach),
+      stat("Swing", seconds(cycle(a)), cycle(a) - cycle(w)),
+      stat("Stamina", a.cost, a.cost - w.cost),
+    );
+  }
+  if (isCoat(p)) {
+    const a = lining[p],
+      w = lining[worn.coat];
+    return row(stat("Health", a.life, a.life - w.life), stat("Stamina / sec", a.recovery, a.recovery - w.recovery));
+  }
+  const a = stride[p],
+    w = stride[worn.boots];
+  return row(
+    stat("Dodge", a.distance, a.distance - w.distance),
+    stat("Recovery", seconds(a.cooldown), a.cooldown - w.cooldown),
+    stat("Stamina", a.cost, a.cost - w.cost),
+  );
+}
+function rankLine(book: FieldBook) {
+  const level = rankOf(book),
+    rank = ranks[level],
+    next = ranks[level + 1];
+  const xp = experience(book),
+    have = xp - (rank?.xp ?? 0);
+  const gain = next ? have / (next.xp - (rank?.xp ?? 0)) : 1;
+  return el(
+    "div",
+    "fb-rank",
+    {},
+    el(
+      "div",
+      "fb-title",
+      {},
+      el("strong", "", { text: rank?.title }),
+      subtitle(xp + (next ? " / " + next.xp : "") + " XP"),
+    ),
+    el("div", "fb-rule", {}, el("div", "", { style: "width:" + gain * 100 + "%" })),
+    subtitle(next ? "Next rank · " + next.title : "Top rank · +8 power on hunts"),
+  );
+}
+export interface JournalActions {
+  pause: () => void;
+  model: (gear: Outfit, pose: number) => HTMLCanvasElement | undefined;
+}
+
+/** All entries are a view of Leaf's last field book. Jobs and routes are
+ * presses, just like asking for a room or taking the stairs. */
+export function journal(root: HTMLElement, w: Walk, actions: JournalActions) {
+  const panel = el("dialog", "field-book", { "aria-label": "Field book" });
+  root.append(panel);
+  const pages = el("div", "fb-pages");
+  const cover = el("div", "fb-cover");
+  const tabs = el("div", "fb-tabs");
+  panel.append(cover, tabs, pages);
+  let page: Page = "weapon",
+    pick: Piece = "mallet",
+    kind: Beast = "burr";
+  let before: FieldBook | null = null;
+  let bench: Bench | undefined;
+  let thumb: HTMLElement | null = null,
+    last = -1;
+
+  let glimpse: Outfit = w.book.outfit;
+  const close = () => {
+    if (!panel.open) return;
+    panel.close();
+    root.focus({ preventScroll: true });
+    sfx.rustle();
+  };
+  panel.addEventListener("cancel", (e) => {
+    e.preventDefault();
+    close();
+  });
+  panel.addEventListener("click", (e) => {
+    if (e.target !== panel) return;
+    const rect = panel.getBoundingClientRect();
+    if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close();
+  });
+  const choose = (to: Page, p?: Piece) => {
+    page = to;
+    if (to !== "trails" && to !== "places") pick = p ?? w.book.outfit[to];
+    sfx.tap();
+    draw();
+    pages.scrollTop = 0;
+  };
+  const discover = (b: Beast) => {
+    kind = b;
+    choose("trails");
+  };
+  const locked = () => (w.car?.driving ? "Park the buggy first" : w.floor ? "Head downstairs first" : "");
+  const trip = (name: string, index: number, gate = false) => {
+    const button = btn(
+      name,
+      () => {
+        close();
+        w.input({ kind: gate ? "gate" : "track", index });
+      },
+      "fb-go",
+    );
+    button.disabled = !!locked();
+    return button;
+  };
+  function trails() {
+    const sample = specimens[kind];
+    const find = beasts.map((b) => {
+      const button = btn(specimens[b].name, () => discover(b), "fb-swatch");
+      button.prepend(pic(animal(b, 1).c));
+      button.setAttribute("aria-pressed", String(kind === b));
+      return button;
+    });
+    const signposts = w.streets.places
+      .filter((p) => p.beast === kind)
+      .sort((a, b) => Number(a.danger) - Number(b.danger) || apart(w.body, a) - apart(w.body, b));
+    pages.append(
+      el("div", "fb-rack fb-beasts", {}, ...find),
+      el(
+        "div",
+        "fb-detail",
+        {},
+        el(
+          "div",
+          "fb-title",
+          {},
+          el("strong", "", { text: sample.sample + " × " + w.book.samples[kind] }),
+          subtitle("+" + sample.xp + " XP"),
+        ),
+        el("p", "", { text: hints[kind] }),
+      ),
+      subtitle(locked() || "Walk to a sign. Step past the flags to fight."),
+    );
+    for (const p of signposts) {
+      const tiles = Math.round(apart(p.post, w.body) / 16);
+      const b = trip(p.name, p.id);
+      b.classList.toggle("fb-danger", p.danger);
+      b.append(subtitle((p.danger ? "Open PvP" : "Hunt") + " · " + tiles + " tiles"));
+      pages.append(b);
+    }
+    pages.append(
+      el("p", "fb-note", {
+        text: "Red flags mean other travellers can hit you. Elsewhere in the wilds, a duel takes two yeses. You keep everything if you fall.",
+      }),
+    );
+  }
+  function places() {
+    pages.append(subtitle(locked() || "Walk the cart roads. Steer to leave the path."));
+    const line = (name: string, description: string, index: number, gate = false) => {
+      const b = trip(name, index, gate);
+      b.append(subtitle(description));
+      pages.append(b);
+    };
+    if (w.car) line("My buggy", "Parked", trailTo.car);
+    for (const g of w.gates) line(g.name, "Yard gate", g.site, true);
+    line("Guild City", "West Gate", trailTo.city);
+    line(garage, "Winnie · Tools & buggies", trailTo.garage);
+    line(PLACES.tailor.name, "Ida · Coats & boots", trailTo.tailor);
+    line(PLACES.clock.name, "Bram · Clockwork", trailTo.clock);
+    line(PLACES.inn.name, "Nell · Rest", trailTo.inn);
+    line(PLACES.kitchen.name, "Pip · Supper", trailTo.kitchen);
+  }
+  function gear(slot: Slot) {
+    const p = pick,
+      book = w.book;
+    const worn = book.outfit[slot] === p;
+    const owned = book.made.includes(p);
+    const recipe = patterns[p],
+      maker = recipe.bench;
+    const piecesHere = rack[slot].map((id) => {
+      const has = book.made.includes(id),
+        fitted = book.outfit[slot] === id;
+      const b = btn("", () => choose(slot, id), "fb-swatch");
+      b.dataset.keep = id;
+      b.setAttribute("aria-label", patterns[id].name);
+      b.setAttribute("aria-pressed", String(id === p));
+      const state = fitted ? "Worn" : has ? "Made" : canMake(book, id) ? "Ready" : "Pattern";
+      b.classList.toggle("fb-ready", state === "Ready" || fitted);
+      b.append(pic(equipmentIcon(id), 2), subtitle(state));
+      return b;
+    });
+    pages.append(
+      el("div", "fb-rack", {}, ...piecesHere),
+      el(
+        "div",
+        "fb-detail",
+        {},
+        el(
+          "div",
+          "fb-title",
+          {},
+          el("strong", "", { text: recipe.name }),
+          subtitle(worn ? "Equipped" : owned ? "In your kit" : "Preview"),
+        ),
+        el("p", "", { text: recipe.detail }),
+        stats(p, book),
+      ),
+    );
+    const submit = (make: boolean) => {
+      w.input({ kind: make ? "make" : "wear", index: pieces.indexOf(p) });
+    };
+    if (!owned && maker) {
+      const rank = recipe.rank ?? 0;
+      const level = rankOf(book);
+      const needs = beasts.filter((b) => recipe.needs?.[b]);
+      const missing = needs.find((b) => book.samples[b] < (recipe.needs?.[b] ?? 0));
+      const need = el(
+        "div",
+        "fb-needs",
+        {},
+        el("span", level >= rank ? "fb-have" : "", { text: ranks[rank]?.title }),
+        ...needs.map((b) =>
+          el("span", book.samples[b] >= (recipe.needs?.[b] ?? 0) ? "fb-have" : "", {
+            text: specimens[b].sample + " " + book.samples[b] + "/" + recipe.needs?.[b],
+          }),
+        ),
+      );
+      pages.append(need, subtitle(makers[maker] + " · You keep the samples"));
+      if (missing || rank > level) {
+        const to = missing ?? needs[0] ?? "burr";
+        pages.append(
+          btn(missing ? "Find " + specimens[to].sample.toLowerCase() : "Earn more XP", () => discover(to), "fb-go"),
+        );
+      } else if (bench === maker) pages.append(btn("Make and equip", () => submit(true), "fb-go"));
+      else pages.append(trip(locked() || "Visit " + makers[maker], trailTo[maker]));
+    } else if (!worn) {
+      const b = btn(w.car?.driving ? "Park to change" : "Equip " + recipe.name, () => submit(false), "fb-go");
+      b.disabled = !!w.car?.driving;
+      pages.append(b);
+    } else {
+      const feedback = w.field?.notice;
+      const first = pieces.find((p) => canMake(book, p));
+      if (feedback?.kind === "make" || feedback?.kind === "note")
+        pages.append(el("div", "fb-made", { text: feedback.text }));
+      if (first) pages.append(btn(patterns[first].name + " ready", () => choose(slotOf(first), first), "fb-go"));
+      else
+        pages.append(btn(rankOf(book) ? "Choose a trail" : "Find your first Burrback", () => discover(kind), "fb-go"));
+      if (slot === "weapon")
+        pages.append(subtitle("Rank adds " + rankOf(book) * 2 + " power on hunts. Duels use base power."));
+    }
+  }
+  function model() {
+    if (!thumb) return;
+    const beat = Math.floor(performance.now() / 220) % 16;
+    const pose = beat === 14 ? 8 : beat >= 7 && beat < 11 ? 7 : 0;
+    if (pose === last) return;
+    last = pose;
+    const c = actions.model(glimpse, pose);
+    if (c) thumb.replaceChildren(c);
+  }
+  function draw() {
+    before = w.book;
+    bench = w.conversation?.bench;
+    glimpse = page === "places" || page === "trails" ? before.outfit : { ...before.outfit, [page]: pick };
+    thumb = el("div", "fb-thumb");
+    last = -1;
+    model();
+    keepingFocus(
+      panel,
+      () => {
+        cover.replaceChildren(thumb ?? "", rankLine(w.book), btn("Close", close, "fb-close"));
+        tabs.replaceChildren(
+          ...(Object.keys(sections) as Page[]).map((k) => {
+            const t = btn(sections[k], () => choose(k));
+            t.setAttribute("aria-pressed", String(k === page));
+            return t;
+          }),
+        );
+        pages.replaceChildren();
+        if (page === "trails") trails();
+        else if (page === "places") places();
+        else gear(page);
+      },
+      () => panel.focus({ preventScroll: true }),
+    );
+  }
+  const show = (at?: Bench | "trails", beast?: Beast) => {
+    if (w.connecting || !w.field || w.field.place !== undefined || w.field.challenge?.kind === "spar") return;
+    if (panel.open) return close();
+    actions.pause();
+
+    if (at === "trails") {
+      kind = beast ?? kind;
+      page = "trails";
+    } else if (at) {
+      const options = pieces.filter((p) => patterns[p].bench === at);
+      pick =
+        options.find((p) => canMake(w.book, p)) ??
+        options.find((p) => !w.book.made.includes(p)) ??
+        options[0] ??
+        "mallet";
+      page = slotOf(pick);
+    } else if (page !== "places" && page !== "trails") pick = w.book.outfit[page];
+    draw();
+    panel.showModal();
+    pages.scrollTop = 0;
+    sfx.paper();
+  };
+  function refresh() {
+    if (!panel.open) return;
+    if (w.connecting || w.field?.place !== undefined || w.field?.challenge?.kind === "spar") return close();
+    if (before !== w.book || bench !== w.conversation?.bench) {
+      draw();
+    }
+    model();
+  }
+  return {
+    show,
+    close,
+    refresh,
+    get open() {
+      return panel.open;
+    },
+  };
+}

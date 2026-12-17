@@ -1,0 +1,61 @@
+import { expect, test } from "bun:test";
+
+import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
+import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+
+import { foley } from "./field-sound.ts";
+
+test("a missed swing, a moth and its hit are heard once on their own frames, even between packets", () => {
+  const w = new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
+  let time = 1000;
+  w.clock = () => time / 1000;
+  const events: string[] = [];
+  const frame = foley(w, (cue) => events.push(cue));
+  const x = w.body.x,
+    y = w.body.y;
+  const moth: Creature = {
+    x,
+    y,
+    id: 0,
+    beast: "moth",
+    angle: 0,
+    life: 91,
+    moving: false,
+    tell: { shape: "pool", from: { x, y }, x, y, radius: 36, inner: 0, start: 1000, impact: 2060, end: 2060 },
+  };
+  const self = { life: 100, tag: 1 };
+  w.field = { self, stamina: 100, step: 0, strike: 0, creatures: [moth] };
+  w.field.self.motion = { kind: "swing", at: 1000, angle: 0, chain: 1 };
+  const advance = (to: number) => {
+    time = to;
+    frame();
+    frame();
+    frame();
+  };
+  advance(1010);
+  expect(events).toEqual(["warn-moth"]);
+  advance(1100);
+  advance(2015);
+  expect(events).toEqual(["warn-moth", "mallet"]);
+  advance(2061);
+  w.field.self.hit = { at: 2061, loss: 21 };
+  advance(2110);
+  expect(events).toEqual(["warn-moth", "mallet", "rush-moth", "hurt"]);
+  w.field.self.motion = { kind: "roll", at: 2350, angle: 1, dx: 0, dy: 45 };
+  advance(2360);
+  expect(events.at(-1)).toBe("roll");
+  w.field.notice = { kind: "rank", text: "", at: 3000 };
+  advance(3050);
+  expect(events.at(-1)).toBe("rank");
+  // A cancelled tell has no queued impact. A late packet never replays old audio.
+  moth.tell = { ...moth.tell!, start: 3200, impact: 4200, end: 4200 };
+  advance(3250);
+  delete moth.tell;
+  advance(4250);
+  w.field.self.hit = { at: 4000, loss: 21 };
+  w.map = true;
+  advance(4300);
+  w.map = false;
+  advance(4550);
+  expect(events.slice(4)).toEqual(["roll", "rank", "warn-moth"]);
+});

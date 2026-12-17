@@ -22,6 +22,7 @@ import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
+import { foley } from "./field-sound.ts";
 import { streetLink } from "./network.ts";
 
 const fit = (want: number, minimum = 16) => {
@@ -73,6 +74,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       aside() {},
     }));
     streetLink.enter(walk, gate);
+    const listen = foley(walk);
     let room = walk.room;
     let talking = walk.conversation;
     let heardChime = false;
@@ -132,6 +134,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       far: () => S.view.z / S.view.dpr < 0.75,
       tap: (x, y) => city.paint?.tap(walk, x, y),
       project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
+      model: (gear, pose) => city.paint?.mannequin(walk, gear, pose),
       portrait: (who) => city.paint?.portrait(walk, who),
       hint: (x, y) => city.paint?.hint(walk, x, y) ?? "",
       at: (u, v) => {
@@ -154,6 +157,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       }
       streetLink.frame(dt);
       if (!walk.connecting) walk.step(dt);
+      listen();
       if (driving !== !!walk.car?.driving) {
         driving = !!walk.car?.driving;
         if (!walk.connecting) {

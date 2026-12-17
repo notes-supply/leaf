@@ -6,8 +6,11 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { sample } from "./buggy.ts";
+import { fieldControls } from "./field.ts";
+import type { JournalActions } from "./fieldbook.ts";
 
 interface Actions {
+  model?: JournalActions["model"];
   home?: string;
   goHome?: () => void;
   byGate?: () => boolean;
@@ -76,6 +79,18 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet, hint);
   parent.append(root);
   life.hold(() => root.remove());
+  const field = fieldControls(life, root, links, walk, {
+    model: (gear, pose) => actions.model?.(gear, pose),
+    pause: () => {
+      if (walk.map) toggleMap();
+      hover = null;
+      keys.clear();
+      touches.clear();
+      press = null;
+      field.move(0, 0);
+      if (!walk.conversation && !walk.seat) walk.input({ kind: "stop" });
+    },
+  });
   const move = (dt = 0) => {
     let dx = 0,
       dy = 0;
@@ -86,6 +101,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         dy += d[1];
       }
     }
+    field.move(dx, dy);
     if (!walk.map) walk.input({ kind: walk.car?.driving ? "wheel" : "steer", x: dx, y: dy });
     else if (dt && (dx || dy)) {
       const by = (dt * -520) / Math.hypot(dx, dy);
@@ -105,6 +121,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       return;
     hush(e);
     if (e.repeat) return;
+    if (field.press(k)) return;
     if (k === "m" || (k === "escape" && walk.map)) toggleMap();
     else if (direction[k]) {
       keys.add(k);
@@ -128,6 +145,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     window,
     "keyup",
     (e) => {
+      field.release(e.key.toLowerCase());
       if (!keys.delete(e.key.toLowerCase())) return;
       hush(e);
       move();
@@ -146,6 +164,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     span = 0;
     press = null;
     keys.clear();
+    field.clear();
+    field.move(0, 0);
+    if (field.book.open && walk.conversation) return;
     walk.input({ kind: "stop" });
   };
   life.on(window, "blur", clear);
@@ -153,6 +174,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     root,
     "wheel",
     (e) => {
+      if (field.book.open || meet.contains(e.target as Node)) return;
       hush(e);
       if (e.timeStamp - lastWheel > 160 || e.deltaY * wheel < 0) wheel = 0;
       lastWheel = e.timeStamp;
@@ -214,7 +236,10 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (!press.drag && !moved) return;
     if (!walk.car?.driving && !walk.room && !walk.map && actions.far()) toggleMap(true);
     if (walk.map) actions.pan(press.drag ? mx : dx, press.drag ? my : dy);
-    else walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
+    else {
+      field.move(moved ? dx : 0, moved ? dy : 0);
+      walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
+    }
     press.drag = true;
   });
   life.on(root, "pointerleave", () => {
@@ -235,6 +260,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   });
   let before: Line | null = null;
   function refresh(dt = 0) {
+    const clearing = field.refresh();
     if (walk.map && keys.size) move(dt);
     const point = hover && !press && !walk.conversation ? actions.at(hover.x, hover.y) : null;
     const caption = point ? actions.hint(point.x, point.y) : "";
@@ -250,7 +276,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       ? "Joining the street…"
       : walk.map
         ? "Drag to explore"
-        : walk.destination || walk.district;
+        : walk.destination || clearing || walk.district;
     const floor = walk.floor;
     const district = walk.car?.driving
       ? walk.car.speed < 0
@@ -264,7 +290,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
             : floor === 1
               ? PLACES[walk.room.use].upstairs
               : "The rafters"
-          : at === "Open country" || walk.roadside
+          : clearing || at === "Open country" || walk.roadside
             ? "The Works"
             : "Guild City";
     if (label.textContent !== at) label.textContent = at;
@@ -293,7 +319,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         pin.y < innerHeight - 8 &&
         pin.x > 0 &&
         pin.x < innerWidth &&
-        (pin.y > 233 || pin.x < innerWidth - 244);
+        (pin.y > 282 || pin.x < innerWidth - 244);
       const left = anchored ? Math.round(Math.max(120, Math.min(innerWidth - 120, pin.x))) + "px" : "";
       const bottom = anchored ? innerHeight - Math.round(pin.y) + "px" : "";
       if (prompt.style.left !== left) {
@@ -322,6 +348,17 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     }
     if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
     if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
+    const bench = line.bench;
+    const trail = walk.streets.places.find((p) => p.name === line.who);
+    if (trail)
+      replies.append(
+        button(trail.danger ? "Enter open PvP" : "Enter clearing", () =>
+          walk.input({ kind: "tap", x: trail.x, y: trail.y }),
+        ),
+      );
+    if (bench && walk.field && !line.paints) replies.append(button("Make gear", () => field.book.show(bench)));
+    if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))
+      replies.append(button("Hunting trails", () => field.book.show("trails", trail?.beast)));
     const counter = line.counter;
     if (counter !== undefined && walk.streets.counter) {
       const box = line.box;

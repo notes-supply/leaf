@@ -20,7 +20,7 @@ import {
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
-import { BAY, Drive, facing, mechanic, type Motor, type Parking } from "./buggy.ts";
+import { BAY, Drive, facing, garage, mechanic, type Motor, type Parking } from "./buggy.ts";
 import type { FieldState } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
 import { atGarage, type Workshop } from "./garage.ts";
@@ -383,7 +383,12 @@ export class Walk {
     };
   }
   get destination(): string {
-    return this.#intent?.action === "enter" && this.body.going ? PLACES[this.#intent.lot.use].name : "";
+    const goal = this.body.goingTo;
+    if (!goal) return "";
+    if (this.#intent?.action === "enter") return PLACES[this.#intent.lot.use].name;
+    if (this.#intent?.action === "garage") return garage;
+    const here = (p: Point) => Math.abs(p.x - goal.x) < 1 && Math.abs(p.y - goal.y) < 1;
+    return this.streets.places.find((p) => here(p.post))?.name ?? this.gates.find(here)?.name ?? "";
   }
   get roadside(): Stop | undefined {
     const { x, y } = this.body;
