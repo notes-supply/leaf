@@ -10,6 +10,7 @@ import { townStands } from "../country/squares.ts";
 import { yourLook } from "../figure/you.ts";
 import { inSteps } from "../steps.ts";
 import { framing, place } from "../view/camera.ts";
+import { Footsteps } from "./footsteps.ts";
 import { CityPaint } from "./street.ts";
 
 interface Capital {
@@ -46,6 +47,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
     world: country.world,
   });
   const paint = new CityPaint(streets, yourLook);
+  paint.feet = new Footsteps((x, y) => country.groundAt(x, y));
   await inSteps(paint.prepare(), held);
   city.paint = paint;
   city.streets = streets;

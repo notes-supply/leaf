@@ -204,6 +204,23 @@ export function litter(p: Clearing): Sprite {
   const { c, g } = makeCanvas(2 * r, 2 * r);
   const random = rng(731 + p.id * 941);
   const [flower, pollen, stain] = tints[p.beast];
+  // The sign stands on the old approach. Let the worn centre fade into
+  // the nest, leaving the flag line and combat cues above it.
+  const approach = Math.atan2(p.post.y - p.y, p.post.x - p.x);
+  const length = Math.hypot(p.post.x - p.x, p.post.y - p.y);
+  const path = rng(327 + p.id * 283);
+  for (let d = 0; d < 72; d++) {
+    const bend = 5 * Math.sin(d / 14) + 1.5 * (path() - 0.5);
+    const x = r + Math.round((length - d) * Math.cos(approach) - bend * Math.sin(approach));
+    const y = r + Math.round((length - d) * Math.sin(approach) + bend * Math.cos(approach));
+    const width = Math.ceil((5 + path() * 4) * Math.min(1, (72 - d) / 26));
+    ell(g, x, y, width, width, "#af855314");
+    if (path() < 0.4) R(g, x + Math.floor((path() - 0.5) * 10), y, 2, 1, "#ecd09e59");
+    if (d % 8 === 0) {
+      const step = d % 16 ? 2 : -2;
+      ell(g, x - Math.round(step * Math.sin(approach)), y + Math.round(step * Math.cos(approach)), 2, 2, "#38232d47");
+    }
+  }
   const steps = Math.ceil((tau * p.radius) / 7);
   for (let i = 0; i < steps; i++) {
     const a = (i / steps) * tau;

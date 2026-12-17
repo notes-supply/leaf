@@ -293,15 +293,17 @@ bool road(float x, float y) { uint b = rawAt(x, y); return (b & 15u) == 5u && (!
 vec3 sprig(int x, int y, float bank, vec3 base) {
   int i = x / 15, j = y / 11;
   uint h = hashU(i, j, 31);
-  if (float(h & 15u) > 3.0 + bank * 9.0) return base;
+  if (float(h & 15u) > 1.0 + bank * 9.0) return base;
   int dx = x - (i * 15 + 3 + int((h >> 4u) % 9u));
   int dy = y - (j * 11 + 5 + int((h >> 9u) % 5u));
   if (abs(dx) > 3 || dy > 1 || dy < -4) return base;
   if ((h & 16384u) != 0u) dx = -dx;
-  int tip = (h & 32768u) == 0u ? -2 : -3;
-  if (dy == 1 && abs(dx - 1) < 3) return mix(base, DEEP[1], 0.48);
-  if (dy == 0 && abs(dx) <= 2) return GREEN[0];
-  if ((dx == 0 && dy >= tip) || (dy == -1 && abs(dx) == 2) || (dy == -2 && dx == 3))
+  int width = 1 + int((h >> 20u) & 1u);
+  int tip = (h & 32768u) == 0u ? -1 : -2 - int((h >> 18u) & 1u);
+  if (dy == 1 && abs(dx - 1) <= width) return mix(base, DEEP[1], 0.27);
+  if (dy == 0 && abs(dx) <= width) return mix(base, GREEN[0], 0.6);
+  if (dx == -2 && width == 1) return base;
+  if ((dx == 0 && dy < 0 && dy >= tip) || (dy == -1 && abs(dx) == 2) || (dy == -2 && dx == 3 && tip < -1))
     return mix(base, GREEN[3], dx == 0 ? 0.7 : 0.52);
   if (dy == tip - 1 && dx >= -1 && dx <= 0) {
     if ((h >> 28u) == 0u) return ((h >> 16u) & 1u) == 1u ? PAPER[1] : CLAY[2];

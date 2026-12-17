@@ -27,6 +27,7 @@ import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trackMark, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
+import type { Footsteps } from "./footsteps.ts";
 import { front } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
@@ -147,6 +148,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 /** The map and the street use the same lots. Roofs at map scale cost a tiny shared picture each.
  * The player, pedestrians, street furniture and fronts are sorted together at walking height. */
 export class CityPaint {
+  feet: Footsteps | null = null;
   readonly #sprites = new Map<string, Sprite>();
   readonly #cars = new Map<string, Axles>();
   readonly #bodies = new Map<string, Body>();
@@ -734,6 +736,7 @@ export class CityPaint {
           goal.y,
         );
       const seat = walk.seat;
+      if (close && !walk.map) this.feet?.draw(p, win);
       if (walk.car?.driving)
         vehicle(body.drawX, body.drawY, walk.car, this.#mine() ?? this.face("traveller"), walk.visit.hat);
       else
