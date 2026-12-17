@@ -16,8 +16,8 @@ interface Capital {
   streets: Streets | null;
   paint: CityPaint | null;
   walk: Walk | null;
-  start: (home?: () => void, gate?: number) => void;
-  site: () => number | undefined;
+  start: (home?: () => void, gate?: number, held?: ReadonlySet<string>) => void;
+  enterGate: (site: number) => void;
   end: () => void;
   dismiss: (() => void) | null;
   tick: (dt: number) => void;
@@ -29,7 +29,7 @@ export const city: Capital = {
   paint: null,
   walk: null,
   start: idle,
-  site: () => undefined,
+  enterGate: idle,
   end: idle,
   dismiss: null,
   tick: idle,

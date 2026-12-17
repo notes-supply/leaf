@@ -64,7 +64,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, leavingGate, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -350,7 +350,7 @@ function yardSite(w: World, claims = on.claims): Site | undefined {
   return S.site === null ? runningHome(w, claims) : w.sites.find((s) => s.id === S.site);
 }
 
-function setOut(site?: number) {
+function setOut(site?: number, held?: ReadonlySet<string>) {
   if (
     city.walk ||
     !city.streets ||
@@ -365,16 +365,31 @@ function setOut(site?: number) {
   halt();
   pickCard(null);
   draw();
-  city.start(toYard, site);
+  city.start(toYard, site, held);
 }
 
-export function throughGate(dx: number, dy: number) {
+export function throughGate(dx: number, dy: number, held: ReadonlySet<string>) {
   if (!(dx || dy) || !on.world || !city.streets || S.visiting || S.world.inside || mapShown() || !leavingGate(dx, dy))
     return false;
   const site = yardSite(on.world);
   if (!site) return false;
-  setOut(site.id);
+  setOut(site.id, held);
   return !!city.walk;
+}
+
+/** Leaf offers only our own gates. Arriving on foot puts the camera and
+ * the builder together at that sill, even when we came from the lobby. */
+async function enterGate(gate: number) {
+  const site = gate === on.claims.mine ? null : gate;
+  if (S.visiting || deckAt(site) || !yardAt(S.home, site)) return;
+  if (S.site !== site) await buildOn(site);
+  if (S.site !== site || activeYard.leaving || city.walk || S.world.inside) return;
+  insideGate();
+  const at = youAt(false);
+  if (at) {
+    frameAt(0, at);
+    holdView(true);
+  }
 }
 
 function placeYard(w: World): void {
@@ -960,7 +975,7 @@ export async function openWorldUi(
 ): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
-  city.site = () => yardSite(w)?.id;
+  city.enterGate = (site) => void enterGate(site);
   on.alone = alone;
   on.toHall = () => {
     if (on.thanks && hallOpens())

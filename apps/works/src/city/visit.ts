@@ -17,7 +17,6 @@ import {
   zoom,
   zoomSteps,
 } from "../camera.ts";
-import { insideGate } from "../figure/you.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
@@ -64,7 +63,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     document.body.append(waiting);
   }
   life.hold(cancel);
-  function open(returnHome?: () => void, gate?: number) {
+  function open(returnHome?: () => void, gate?: number, held?: ReadonlySet<string>) {
     if (!city.streets || city.walk || S.world.inside) return;
     const visit = life.child();
     const walk = (city.walk = new Walk(city.streets, {
@@ -93,7 +92,10 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       };
     };
     let streetZoom = fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
-    frameAt(streetZoom, street());
+    // Hold on the yard until Leaf places the visitor on this side of the
+    // gate. The default lobby arrival can be miles away.
+    let leaving = gate !== undefined;
+    if (!leaving) frameAt(streetZoom, street());
     let zoomBy = 0;
     let beforeMap = streetZoom;
     const mapScale = () => {
@@ -105,16 +107,19 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
+    const atGate = () =>
+      !walk.room && !walk.car?.driving && !walk.connecting
+        ? walk.gates.find((g) => Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < 33)
+        : undefined;
     const refresh = controls(visit, document.body, walk, {
       home,
-      byGate: () =>
-        !walk.room &&
-        !walk.car?.driving &&
-        walk.gates.some((g) => g.site === city.site() && Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < 33),
+      held,
+      byGate: () => !!atGate(),
       throughGate: () => {
+        const here = atGate();
+        if (!here) return;
         visit.close();
-        insideGate();
-        returnHome?.();
+        city.enterGate(here.site);
         sfx.knock();
       },
       goHome: () => {
@@ -150,6 +155,11 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     city.end = () => visit.close();
     city.tick = (dt) => {
       if (S.inInterior) return;
+      if (leaving) {
+        if (walk.connecting) return refresh(dt);
+        leaving = false;
+        frameAt(streetZoom, street());
+      }
       if (zoomBy) {
         const target = Math.max(furthestStep(), Math.min(restAt(0).closest, zoomSteps() + zoomBy));
         if (target !== zoomSteps()) frameAt(target, street());

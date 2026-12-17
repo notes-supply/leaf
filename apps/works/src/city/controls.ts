@@ -2,14 +2,17 @@ import { BAY, finish, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
+import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { WORKS_KEYS } from "../keymap.ts";
 import { sample } from "./buggy.ts";
 import { fieldControls } from "./field.ts";
 import type { JournalActions } from "./fieldbook.ts";
 
 interface Actions {
+  held?: ReadonlySet<string> | undefined;
   model?: JournalActions["model"];
   home?: string;
   goHome?: () => void;
@@ -32,16 +35,6 @@ function hush(e: Event) {
   e.stopImmediatePropagation();
   e.preventDefault();
 }
-const direction: Readonly<Record<string, readonly [number, number]>> = {
-  w: [0, -1],
-  a: [-1, 0],
-  s: [0, 1],
-  d: [1, 0],
-  arrowup: [0, -1],
-  arrowleft: [-1, 0],
-  arrowright: [1, 0],
-  arrowdown: [0, 1],
-};
 
 /** A tap walks there. Drag anywhere to steer and lift to stop. Buttons and keys use the very same walk. */
 export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: Actions) {
@@ -58,7 +51,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     b.setAttribute("aria-label", by > 0 ? "Zoom in" : "Zoom out");
     zoom.append(b);
   }
-  const keys = new Set<string>();
+  const keys = new Set(actions.held);
+  let joining = walk.connecting;
   const toggleMap = (keep = false) => {
     if (walk.room) return;
     if (!walk.map) {
@@ -93,15 +87,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     },
   });
   const move = (dt = 0) => {
-    let dx = 0,
-      dy = 0;
-    for (const key of keys) {
-      const d = direction[key];
-      if (d) {
-        dx += d[0];
-        dy += d[1];
-      }
-    }
+    const dx = +WORKS_KEYS.isDown(keys, "right") - +WORKS_KEYS.isDown(keys, "left");
+    const dy = +WORKS_KEYS.isDown(keys, "down") - +WORKS_KEYS.isDown(keys, "up");
     field.move(dx, dy);
     if (!walk.map) walk.input({ kind: walk.car?.driving ? "wheel" : "steer", x: dx, y: dy });
     else if (dt && (dx || dy)) {
@@ -122,12 +109,15 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       return;
     hush(e);
     if (e.repeat) return;
+    const act = WORKS_KEYS.of(e)?.id;
+    if (!field.book.open && (act === "up" || act === "down" || act === "left" || act === "right")) {
+      keys.add(placeOf(e));
+      move();
+      return;
+    }
     if (field.press(k)) return;
     if (k === "m" || (k === "escape" && walk.map)) toggleMap();
-    else if (direction[k]) {
-      keys.add(k);
-      move();
-    } else if (k === "escape") {
+    else if (k === "escape") {
       if (walk.conversation) walk.input({ kind: "close" });
       else actions.goHome?.();
     } else if (k === "+" || k === "=") actions.zoom(1);
@@ -147,7 +137,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     "keyup",
     (e) => {
       field.release(e.key.toLowerCase());
-      if (!keys.delete(e.key.toLowerCase())) return;
+      if (!keys.delete(placeOf(e))) return;
       hush(e);
       move();
     },
@@ -262,7 +252,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   let before: Line | null = null;
   function refresh(dt = 0) {
     const clearing = field.refresh();
-    if (walk.map && keys.size) move(dt);
+    if (keys.size && (walk.map || (joining && !walk.connecting))) move(dt);
+    joining = walk.connecting;
     const point = hover && !press && !walk.conversation ? actions.at(hover.x, hover.y) : null;
     const caption = point ? actions.hint(point.x, point.y) : "";
     if (hint.textContent !== caption) hint.textContent = caption;

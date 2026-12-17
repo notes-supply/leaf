@@ -334,7 +334,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
           "div",
           "fb-made",
           { role: "status" },
-          el("div", "fb-gift", {}, pic(equipmentIcon(p), 2)),
+          el("div", "fb-gift", {}, pic(equipmentIcon(p))),
           recipe.name + " equipped",
         );
         if (who && fitting[p]) {

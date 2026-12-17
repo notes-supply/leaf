@@ -658,7 +658,7 @@ export function stepInput(dt: number): void {
     steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
-    if (throughGate(dx, dy)) {
+    if (throughGate(dx, dy, held)) {
       letGo();
       return;
     }

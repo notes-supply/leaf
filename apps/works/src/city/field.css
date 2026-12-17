@@ -34,8 +34,8 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  width: 44px;
-  height: 44px;
+  width: 56px;
+  height: 56px;
 }
 .fb-made canvas {
   image-rendering: pixelated;
