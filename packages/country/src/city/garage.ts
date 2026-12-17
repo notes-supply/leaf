@@ -3,7 +3,7 @@ import type { Line } from "./neighbours.ts";
 import type { Walk } from "./walk.ts";
 
 /** Leaf reads the yard or an existing key. A choice in Winnie's conversation is the only way to build. */
-export type Job = "key" | "plans" | Finish;
+export type Job = "plans" | Finish;
 export type Answer = "plans" | "locked" | "retry" | Finish;
 export type Workshop = (job: Job, done: (answer: Answer) => void) => void;
 const says = (text: string, replies?: Line["replies"]): Line => ({
@@ -22,13 +22,6 @@ const ready = (paint: Finish) => ({
   ...says("There’s your " + paint + " buggy. The keys are in it.", [["How do I drive?", () => says(instructions)]]),
   ride: true,
 });
-
-export function collect(w: Walk, workshop: Workshop): void {
-  w.workshop = workshop;
-  workshop("key", (key) => {
-    if (finish(key) && !w.car) w.car = motor(apron(key));
-  });
-}
 
 function ask(w: Walk, job: "plans" | Finish): Line {
   const wait = says(job === "plans" ? "Let me find the ridge plans." : "One last turn of the wrench…");

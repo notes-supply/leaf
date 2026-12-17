@@ -142,6 +142,7 @@ class Hunt {
 export class Field {
   readonly #hunts: Hunt[];
   readonly #members = new Map<number, Fighter>();
+  readonly #approach = new Map<Fighter, Creature>();
   #serial = 0;
   #time = 0;
   constructor(places: readonly Clearing[]) {
@@ -155,6 +156,7 @@ export class Field {
   leave(p: Fighter) {
     p.finish(this.#time);
     this.#members.delete(p.guard.tag);
+    this.#approach.delete(p);
     for (const h of this.#hunts) h.forget(p);
   }
   input(player: Fighter, input: StreetInput, now: number): boolean {
@@ -167,7 +169,24 @@ export class Field {
           if (!player.permits(other, now)) continue;
           if (!target || apart(other.at, player.at) < apart(target, player.at)) target = other.at;
         }
-        player.act(input, now, target);
+        this.#approach.delete(player);
+        // An untargeted press on a hunt closes the last few steps for one blow.
+        // Steer to take over, or aim a manual strike. Never chase a player.
+        if (
+          input.kind === "strike" &&
+          !input.x &&
+          !input.y &&
+          m &&
+          target === m &&
+          !player.at.steered &&
+          !player.walk.conversation &&
+          now >= player.strike &&
+          player.stamina >= player.weapon.cost &&
+          apart(m, player.at) > player.weapon.reach
+        ) {
+          this.#approach.set(player, m);
+          player.walk.go(position(m));
+        } else player.act(input, now, target);
         return true;
       }
       case "challenge": {
@@ -181,6 +200,7 @@ export class Field {
         player.dress(input.kind, input.index, now);
         return true;
       default:
+        if (input.kind !== "steer" || input.x || input.y) this.#approach.delete(player);
         return false;
     }
   }
@@ -189,6 +209,17 @@ export class Field {
     this.#time = now;
     const players = [...this.#members.values()];
     for (const p of players) p.tick(dt, now);
+    for (const [p, m] of this.#approach) {
+      if (!m.life || p.place?.id !== m.id || !p.online || p.at.steered) {
+        this.#approach.delete(p);
+        continue;
+      }
+      const d = apart(p.at, m);
+      if (d <= p.weapon.reach - 5 || !p.at.going) {
+        this.#approach.delete(p);
+        if (d <= p.weapon.reach) p.act({ kind: "strike", x: 0, y: 0 }, now, m);
+      } else if (p.at.goingTo && apart(p.at.goingTo, m) > 20) p.walk.go(position(m));
+    }
     for (const p of players) {
       if (p.guard.motion?.kind !== "swing") continue;
       const h = p.place && this.#hunts[p.place.id];

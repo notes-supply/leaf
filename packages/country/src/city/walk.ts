@@ -1,4 +1,5 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
+import { startingGear } from "@sequoia-leaf/core/field.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
@@ -20,6 +21,7 @@ import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import { BAY, Drive, facing, mechanic, type Motor, type Parking } from "./buggy.ts";
+import type { FieldState } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
 import { atGarage, type Workshop } from "./garage.ts";
 import { benches, board, signOffset, underfoot, well } from "./green.ts";
@@ -40,12 +42,13 @@ import {
   wellEcho,
 } from "./neighbours.ts";
 import { along, plan, wall } from "./plan.ts";
-import { type Clearing, trailWords } from "./range.ts";
+import { type Clearing, type Gate, trailWords } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import { boxesAt } from "./squares.ts";
 import { type Stop, STOPS } from "./stops.ts";
 import { safeWay, Trails } from "./trails.ts";
 
+export const trailTo = { city: -1, car: -2, garage: -3, tailor: -4, clock: -5, inn: -6, kitchen: -7 };
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
@@ -173,6 +176,9 @@ export class Streets {
         else if (town) this.signs.push({ ...foot, action: "road", town, label: "Read the " + town.name + " board" });
       }
     }
+  }
+  site(id: number) {
+    return this.#land.world?.sites[id];
   }
   get towns(): readonly Town[] {
     return this.#land.towns ?? [];
@@ -323,6 +329,9 @@ export class Walk {
   caller: (Point & { resident: Errand; spoke: boolean }) | null = null;
   /** The live page predicts the walk, but only a server step can answer a visitor. */
   others: readonly Visitor[] = [];
+  gates: readonly Gate[] = [];
+  book = startingGear();
+  field: FieldState | null = null;
   connecting = false;
   send: ((input: StreetInput) => boolean) | null = null;
   clock: (() => number) | null = null;
@@ -456,6 +465,46 @@ export class Walk {
   /** The wire contains presses and destinations. Both ends resolve them against the same street. */
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
+    if (input.kind === "track" || input.kind === "gate") {
+      if (this.car?.driving || this.floor) return;
+      if (input.kind === "gate") {
+        const gate = this.gates.find((g) => g.site === input.index);
+        if (gate) this.go(gate);
+        return;
+      }
+      switch (input.index) {
+        case trailTo.city:
+          return this.go(feet(WEST_GATE.x, WEST_GATE.y));
+        case trailTo.car:
+          if (this.car) this.act(ignition(this.car));
+          return;
+        case trailTo.garage:
+          return this.act(workbench);
+        case trailTo.tailor:
+          return this.follow("tailor");
+        case trailTo.clock:
+          return this.follow("clock");
+        case trailTo.inn:
+          return this.follow("inn");
+        case trailTo.kitchen:
+          return this.follow("kitchen");
+        default: {
+          const dest = this.streets.places[input.index];
+          if (dest) this.go(dest.post);
+          return;
+        }
+      }
+    }
+    if (
+      input.kind === "strike" ||
+      input.kind === "dodge" ||
+      input.kind === "make" ||
+      input.kind === "wear" ||
+      input.kind === "challenge" ||
+      input.kind === "depart" ||
+      input.kind === "closet"
+    )
+      return;
     const line = this.conversation;
     if (this.car?.driving) {
       switch (input.kind) {

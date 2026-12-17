@@ -38,6 +38,7 @@ export class Fighter {
   readonly guard: Guard;
   book: FieldBook = startingGear();
   revision = 0;
+  online = true;
   place: Clearing | undefined;
   notice: Notice | undefined;
   spar: Spar | null = null;
@@ -66,7 +67,7 @@ export class Fighter {
     return arms[this.book.outfit.weapon];
   }
   get onFoot() {
-    return !this.walk.room && !this.walk.seat && !this.walk.car?.driving;
+    return this.online && !this.walk.room && !this.walk.seat && !this.walk.car?.driving;
   }
   get free() {
     if (!this.onFoot || this.walk.conversation || this.place) return false;

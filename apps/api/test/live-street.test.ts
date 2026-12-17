@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
+import { pieces } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
+import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, FACTORY } from "@sequoia-leaf/factory";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -178,11 +180,95 @@ test("a completed ridge, one personal buggy and another member seeing it move an
     await pass(100);
     press(one, { kind: "begin" });
     await pass(300);
-    expect(last(one)).toMatchObject({ car: { ...key, driving: false }, x, y });
+    expect(last(one)).toMatchObject({ car: { ...parked, paint: "Cherry", driving: false }, x, y });
     const rows = await leaf.query((sql) => sql`SELECT player_id AS owner,paint FROM works_buggies`);
     expect(rows).toEqual([{ owner: first, paint: "Cherry" }]);
     const old = await leaf.query((sql) => sql`SELECT state FROM play_state WHERE game='works' AND player_id=${first}`);
     expect(old).toEqual([{ state: home }]);
+  } finally {
+    await close();
+  }
+}, 20000);
+test("two travellers leave by the same road, hunt together, fit a hook at West Gate and keep their own books", async () => {
+  const { one, two, press, pass, leaf, close } = await pair();
+  const users = [one, two];
+  const hook = pieces.indexOf("hook");
+  try {
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of users) press(user, { kind: "begin" });
+    await pass(180);
+    const firstReport = one.texts.find((m) => m.t === "street")?.state;
+    if (
+      !firstReport ||
+      typeof firstReport !== "object" ||
+      !("places" in firstReport) ||
+      !Array.isArray(firstReport.places)
+    )
+      throw Error("No public trail");
+    const hollow: unknown = firstReport.places[0];
+    if (!hollow || typeof hollow !== "object" || !("post" in hollow)) throw Error("No post");
+    const post = feetOf(hollow.post);
+    for (const user of users) {
+      press(user, { kind: "wear", index: hook });
+      press(user, { kind: "make", index: hook });
+      press(user, { kind: "track", index: 0 });
+    }
+    await pass(15500);
+    expect(feetOf(last(one))).toEqual(post);
+    expect(last(two)).toMatchObject({ others: [{ gear: { outfit: { weapon: "mallet" } } }] });
+    for (const user of users) press(user, { kind: "tap", ...feetOf(hollow) });
+    await pass(1520);
+    expect(last(one)).toMatchObject({ field: { place: 0, creatures: [{ beast: "burr" }] } });
+    for (const user of users) press(user, { kind: "strike", x: 0, y: 0 });
+    await pass(605);
+    for (const user of users) press(user, { kind: "strike", x: 0, y: 0 });
+    await pass(960);
+    for (const user of users)
+      expect(last(user)).toMatchObject({ field: { notice: { kind: "rank" }, creatures: [{ life: 0 }] } });
+    press(one, { kind: "track", index: trailTo.garage });
+    await pass(17600);
+    expect(last(one)).toMatchObject({ line: { bench: "garage" } });
+    press(one, { kind: "make", index: hook });
+    await pass(300);
+    expect(last(one)).toMatchObject({ field: { notice: { kind: "make" } } });
+    for (const user of users) {
+      press(user, { kind: "end" });
+      press(user, { kind: "begin" });
+    }
+    await pass(370);
+    expect(last(one)).toMatchObject({ x, y, others: [{ player: second, gear: { outfit: { weapon: "mallet" } } }] });
+    expect(last(two)).toMatchObject({ x, y, others: [{ player: first, gear: { outfit: { weapon: "hook" } } }] });
+    const books = await leaf.query(
+      (sql) => sql`SELECT json_extract(journal,'$.book.samples.burr') AS shells,
+      json_extract(journal,'$.book.outfit.weapon') AS weapon FROM works_travellers ORDER BY player_id`,
+    );
+    expect(books).toEqual([
+      { shells: 1, weapon: "hook" },
+      { shells: 1, weapon: "mallet" },
+    ]);
+  } finally {
+    await close();
+  }
+}, 20000);
+
+test("only the holder can set out from a yard gate, with a working road back to it", async () => {
+  const { one, two, press, pass, leaf, close } = await pair();
+  try {
+    await leaf.query((sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0)`);
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) press(user, { kind: "depart", index: 0 });
+    await pass(350);
+    const home = feetOf(last(one));
+    expect(home).not.toEqual({ x, y });
+    expect(feetOf(last(two))).toEqual({ x, y });
+    press(one, { kind: "steer", x: 0, y: -1 });
+    await pass(350);
+    expect(feetOf(last(one))).not.toEqual(home);
+    press(one, { kind: "gate", index: 0 });
+    await pass(1600);
+    expect(feetOf(last(one))).toEqual(home);
   } finally {
     await close();
   }
