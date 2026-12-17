@@ -16,8 +16,10 @@ interface Capital {
   streets: Streets | null;
   paint: CityPaint | null;
   walk: Walk | null;
-  start: (home?: () => void) => void;
+  start: (home?: () => void, gate?: number, held?: ReadonlySet<string>) => void;
+  enterGate: (site: number) => void;
   end: () => void;
+  dismiss: (() => void) | null;
   tick: (dt: number) => void;
   waiting: boolean;
 }
@@ -27,7 +29,9 @@ export const city: Capital = {
   paint: null,
   walk: null,
   start: idle,
+  enterGate: idle,
   end: idle,
+  dismiss: null,
   tick: idle,
   waiting: false,
 };
@@ -39,6 +43,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
     site: (x, y) => country.siteAt(x, y),
     stands: townStands(country.world),
     towns: country.world.towns,
+    world: country.world,
   });
   const paint = new CityPaint(streets, yourLook);
   await inSteps(paint.prepare(), held);

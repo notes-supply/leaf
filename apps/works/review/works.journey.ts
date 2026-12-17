@@ -98,6 +98,7 @@ const phone = phoneVisit
           : 0),
     );
 const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
+const huntVisit = process.env.LEAF_JOURNEY_PART === "hunt";
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
 const neighbours = framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
@@ -113,7 +114,7 @@ async function enter(j: Journey): Promise<void> {
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
-  if (cityVisit) return;
+  if (cityVisit || huntVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit)
@@ -134,7 +135,7 @@ async function door(j: Journey): Promise<void> {
   );
   j.inside = true;
   await j.until("Guild City through the lobby door", centre(button("Enter The Nightjar", ".city-walk button")));
-  if (!cityVisit) await j.press("My yard", button("My yard", ".city-walk button"));
+  if (!cityVisit && !huntVisit) await j.press("My yard", button("My yard", ".city-walk button"));
 }
 
 async function cityWalk(j: Journey): Promise<void> {
@@ -180,6 +181,33 @@ async function cityWalk(j: Journey): Promise<void> {
   }
   await j.press("Park", park);
   await j.until("beside the parked buggy", centre(button("Drive buggy", ".city-action")));
+  await j.press("My yard", button("My yard", ".city-walk button"));
+  await welcome(j);
+}
+
+async function firstHunt(j: Journey): Promise<void> {
+  await j.press("Field book", button("Field book", ".field-open"));
+  await j.press("Trails", button("Trails", ".fb-tabs button"));
+  await j.press("Briar Hollow", 'document.querySelector(".fb-go")');
+  const sign = button("Read the Briar Hollow sign", ".city-action");
+  await j.until("at the sign outside Briar Hollow", centre(sign), 30000);
+  await j.press("Read the sign", sign);
+  await j.press("Enter clearing", button("Enter clearing", ".city-replies button"));
+  await j.until("inside the flags", centre('document.querySelector(".field-strike")'));
+  const home = button("Visit Winnie · Briar hook", ".field-return button");
+  await j.input("keyDown", "f");
+  try {
+    await j.until("a sample for Winnie", centre(home), 15000);
+  } finally {
+    await j.input("keyUp", "f");
+  }
+  await j.press("Visit Winnie", home);
+  const bench = button("Make gear", ".city-replies button");
+  await j.until("at West Gate Garage", centre(bench), 30000);
+  await j.press("Make gear", bench);
+  await j.press("Make and equip", button("Make and equip", ".field-book button"));
+  await j.until("hook equipped", 'document.querySelector(".fb-made")?.textContent.includes("Briar hook")');
+  await j.press("Close", button("Close", ".fb-close"));
   await j.press("My yard", button("My yard", ".city-walk button"));
   await welcome(j);
 }
@@ -2826,6 +2854,10 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
+  hunt: (j: Journey) =>
+    huntVisit
+      ? j.rows([["Follow a trail, bring back a burr and make a Briar hook", () => firstHunt(j)]])
+      : Promise.resolve(),
   city: (j: Journey) =>
     cityVisit
       ? j.rows([["Walk into the Nightjar, talk, climb the stairs and go home", () => cityWalk(j)]])
@@ -3276,7 +3308,7 @@ if (import.meta.main) {
     const tier =
       part === "tenth"
         ? 9
-        : cityVisit
+        : cityVisit || huntVisit
           ? 8
           : part === "outposts"
             ? 5

@@ -400,14 +400,30 @@ vec3 countryAt(int x, int y, float high) {
     return band == 0 ? STONE[0] * 0.8 : band == 1 ? STONE[0] : vnoise(fx / 7.0, fy / 3.0, 75) > 0.55 ? STONE[1] : STONE[0];
   }
   if (k == 11u) {
-    int u = (d & 1u) == 1u ? x : y;
-    if ((u & 3) == 3) return EARTH[0];
+    // The furrows bend with the land. Sow in tufts, leaving stubble and a
+    // little turned soil between heads rather than unbroken ruled lines.
+    bool north = (d & 1u) == 1u;
+    float along = north ? fy : fx;
+    float across = north ? fx : fy;
+    float bend = vnoise(along/65.0,across/42.0,75);
+    int u = int(floor(across + (bend-0.5)*12.0 + g2*1.6));
+    int row = u / 7;
+    float seed = hash(row,int(along)>>2,76);
+    float peak = float(u-row*7) + seed - 0.5;
+    float leaf = vnoise(fx/8.0,fy/6.0,83);
+    vec3 soil = mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
+    if (peak < 1.4 && g2 < 0.8) return soil;
     uint crop = (d >> 1) & 3u;
-    float g = hash(u >> 2, (d & 1u) == 1u ? y >> 3 : x >> 3, 76);
-    if (crop == 0u) return g > 0.5 ? GOLD[1] : GOLD[0];
-    if (crop == 1u) return mix(GOLD[1], GREEN[3], g > 0.5 ? 0.35 : 0.5);
-    if (crop == 2u) return g > 0.5 ? GREEN[3] : GREEN[2];
-    return g > 0.5 ? EARTH[2] : EARTH[1];
+    float light = clamp(leaf*0.55 + seed*0.23 + g2*0.19 + (peak>3.0?0.12:-0.17),0.0,1.0);
+    if (crop == 3u) {
+      if (seed>0.86 && peak>3.5 && g2>0.46) return GREEN[2];
+      return f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
+    }
+    if (seed<0.09 && leaf<0.44) return soil;
+    vec3 straw = mix(GOLD[0],GOLD[1],light);
+    vec3 stalk = mix(GREEN[1],GREEN[3],light);
+    if (peak>3.5 && g2>0.89) return crop==2u ? GREEN[3] : GOLD[2];
+    return crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
   }
   if (k == 12u) return greenAt(x, y);
   return grassAt(x, y, d);

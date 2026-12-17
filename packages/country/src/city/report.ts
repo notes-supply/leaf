@@ -1,10 +1,13 @@
+import type { FieldBook } from "@sequoia-leaf/core/field.ts";
 import type { Dir } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
 import type { Store } from "@sequoia-leaf/world/city";
 
 import type { Motor, Parking, Wheels } from "./buggy.ts";
+import type { Dressed, FieldState } from "./combat.ts";
 import type { Pause } from "./errands.ts";
 import type { Hat, Line } from "./neighbours.ts";
+import type { Clearing, Gate } from "./range.ts";
 import type { Walk } from "./walk.ts";
 
 /** Other people see a figure. The conversation and the trip belong to the person taking it. */
@@ -14,6 +17,7 @@ export interface Visitor extends Point {
   way: Dir;
   pose: number;
   driving?: Wheels;
+  gear?: Dressed;
   hat: Hat | null;
 }
 
@@ -26,6 +30,10 @@ export function spoken(line: Line | null): Spoken | null {
 
 export interface StreetState extends Point {
   seq: number;
+  field?: FieldState;
+  book?: FieldBook;
+  places?: readonly Clearing[];
+  gates?: readonly Gate[];
   floor: number;
   room: Store | null;
   way: Dir;

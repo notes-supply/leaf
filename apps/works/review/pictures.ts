@@ -617,6 +617,13 @@ const scenes: Record<string, Scene> = {
   buggy: { page: "works", stage: "mid", open: () => "", visible: canvas },
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-return": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-made": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "yard-gate": { page: "works", stage: "mid", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-inn": {
@@ -687,10 +694,14 @@ if (name === "--list") {
   process.exit(0);
 }
 const cityMarket = name === "city-market";
+const fieldVisit = name.startsWith("field-");
+const hasBook =
+  (fieldVisit || name === "yard-gate") && (await Bun.file(join(tree, "apps/works/src/city/fieldbook.ts")).exists());
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
 const buggy = name === "buggy" || name === "buggy-kit";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const cityVisit =
+  fieldVisit ||
   buggy ||
   cityMarket ||
   name === "city" ||
@@ -836,7 +847,10 @@ function depotYard(): F.Yard {
 }
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
-async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
+async function prepare(
+  base: string,
+  fixture: Scene["stage"] = "mid",
+): Promise<{ at: number; focus?: string; outward?: string }> {
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
@@ -1073,6 +1087,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
+  if (name === "yard-gate" && hasBook) return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
@@ -1178,7 +1193,7 @@ const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
 const button = (label: string) => {
   const selector =
-    name === "take-home"
+    name === "take-home" || name === "yard-gate"
       ? ".c-buttons button"
       : hallVisit || rideToSaltby || name === "outpost-refund"
         ? ".c-dock button"
@@ -1200,6 +1215,47 @@ const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+function readFieldBook(): Step[] {
+  const open = 'document.querySelector(".field-open:not([hidden])")';
+  const steps: Step[] = [
+    until(open, "No field book"),
+    tapElement(open),
+    until('document.querySelector(".field-book")?.offsetHeight', "Book stayed shut"),
+    ["wait", 300],
+  ];
+  if (name === "field-book") return [...steps, tapElement('document.querySelector(".fb-swatch:nth-child(2)")')];
+  steps.push(
+    tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'),
+    until('document.querySelector(".fb-beasts")?.offsetHeight', "Did not open Trails"),
+  );
+  if (name === "field-hunt" || name === "field-dodge" || name === "field-made" || name === "field-return") {
+    const sign = 'document.querySelector(".city-action:not([hidden])")';
+    steps.push(
+      tapElement('document.querySelector(".fb-go")'),
+      until(sign + '?.textContent.includes("Briar Hollow")', "Did not reach Briar Hollow"),
+      tapElement(sign),
+      ...streetPress("Enter clearing"),
+    );
+    if (name === "field-made" || name === "field-return") {
+      const maker = 'document.querySelector(".field-return:not([hidden]) button")';
+      steps.push(
+        until('document.querySelector(".field-strike")?.offsetHeight', "No strike button"),
+        ["keyDown", "f"],
+        until(maker + '?.innerText.includes("Visit Winnie")', "No sample for Winnie"),
+        ["keyUp", "f"],
+      );
+      if (name === "field-return") return steps;
+      steps.push(
+        tapElement(maker),
+        ...streetPress("Make gear"),
+        until('document.querySelector(".fb-go")?.innerText.includes("Make and equip")', "No hook pattern"),
+        tapElement('document.querySelector(".fb-go")'),
+        until('document.querySelector(".fb-made")?.textContent.includes("Briar hook")', "No hook equipped"),
+      );
+    }
+  }
+  return steps;
+}
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -1768,7 +1824,7 @@ function samplePictures(size: string): Step[] {
   return shots;
 }
 
-function steps(view: Scene, at: number, focus = ""): Step[] {
+function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
   // As in the journeys, let the yard settle for two frames before
   // looking for a new control under a second press in the same place.
   const secondTap: Step = [
@@ -1865,6 +1921,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       view.commission ||
       name.startsWith("plot-") ||
       name === "outpost" ||
+      name === "yard-gate" ||
       view === phonePlot ||
       view.lesson ||
       hallVisit ||
@@ -1916,7 +1973,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(i === 0 && (name === "cartdock" || name === "outpost" || name === "unpacker") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
     until(
-      `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
+      `[...document.querySelectorAll("${i && outward ? canvas : view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
     ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
@@ -2017,10 +2074,31 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           ["wait", 300],
         ]
       : []),
+    ...(outward && i === 0
+      ? [
+          ...press("Walk out of the gate"),
+          until(
+            'document.querySelector(".city-action")?.innerText === "Through my gate"',
+            "Did not arrive outside the gate",
+          ),
+          until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
+          ["tapAt", `worksSigns().find(s => s.of.site === ${at})`],
+          until(
+            '!document.body.classList.contains("walking") && !document.body.classList.contains("on-map")',
+            "Did not enter my yard",
+          ),
+          ["wait", 340],
+          ["keyDown", outward],
+          until('document.querySelector("body.walking .field-open")?.offsetHeight', "Could not walk out of my yard"),
+          ["wait", 450],
+          ["keyUp", outward],
+        ]
+      : []),
     ...(hasCity
       ? [
           until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
+          ...(hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
           ...(name === "city-streets" && i === 0
             ? [
@@ -2527,6 +2605,21 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
+    ...(hasBook && (name === "field-hunt" || name === "field-dodge")
+      ? [
+          until('document.querySelector(".field-warning")?.innerText.includes("Charge")', "No charge at the clearing"),
+          ...(name === "field-dodge"
+            ? [
+                until(
+                  '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
+                  "Charge never started",
+                ),
+                ["key", "q", "KeyQ"],
+                ["wait", 340],
+              ]
+            : [["wait", 210]]),
+        ]
+      : []),
     ["shot", `ui-${w}x${h}`],
     ...(preview || (measured && !checkUndo(w))
       ? []
@@ -2649,12 +2742,12 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
         : [];
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
-    const { at, focus } = await prepare(base, view.stage);
+    const { at, focus, outward } = await prepare(base, view.stage);
     if (hallVisit) await stageThanks(base);
     await take(
       browser,
       `${base}/sign-in?return_to=${encodeURIComponent(base + path + (hasCity ? "?at=city" : view === phonePlot ? "?designs" : ""))}`,
-      steps(view, at, focus),
+      steps(view, at, focus, outward),
     );
   } finally {
     await stop();

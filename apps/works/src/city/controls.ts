@@ -2,14 +2,22 @@ import { BAY, finish, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
+import { placeOf } from "@sequoia-leaf/kit/keyboard.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { WORKS_KEYS } from "../keymap.ts";
 import { sample } from "./buggy.ts";
+import { fieldControls } from "./field.ts";
+import type { JournalActions } from "./fieldbook.ts";
 
 interface Actions {
+  held?: ReadonlySet<string> | undefined;
+  model?: JournalActions["model"];
   home?: string;
   goHome?: () => void;
+  byGate?: (range?: number) => string | undefined;
+  throughGate?: () => void;
   out?: () => void;
   zoom: (by: number, x?: number, y?: number) => void;
   overview: (open: boolean, keep: boolean) => void;
@@ -27,16 +35,6 @@ function hush(e: Event) {
   e.stopImmediatePropagation();
   e.preventDefault();
 }
-const direction: Readonly<Record<string, readonly [number, number]>> = {
-  w: [0, -1],
-  a: [-1, 0],
-  s: [0, 1],
-  d: [1, 0],
-  arrowup: [0, -1],
-  arrowleft: [-1, 0],
-  arrowright: [1, 0],
-  arrowdown: [0, 1],
-};
 
 /** A tap walks there. Drag anywhere to steer and lift to stop. Buttons and keys use the very same walk. */
 export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: Actions) {
@@ -53,7 +51,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     b.setAttribute("aria-label", by > 0 ? "Zoom in" : "Zoom out");
     zoom.append(b);
   }
-  const keys = new Set<string>();
+  const keys = new Set(actions.held);
+  let joining = walk.connecting;
   const toggleMap = (keep = false) => {
     if (walk.room) return;
     if (!walk.map) {
@@ -66,23 +65,31 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const map = button("Map", () => toggleMap(), "city-atlas");
   map.setAttribute("aria-keyshortcuts", "M");
   links.append(zoom, map);
-  const prompt = button("", () => walk.input({ kind: "use" }), "city-action");
+  const use = () => (actions.byGate?.() && !walk.prompt ? actions.throughGate?.() : walk.input({ kind: "use" }));
+  const prompt = button("", use, "city-action");
   prompt.setAttribute("aria-keyshortcuts", "E");
   const meet = el("div", "city-talk", { "aria-live": "polite" });
   const hint = el("div", "city-hint", { hidden: true });
   const root = el("div", "city-walk", { tabindex: "-1" }, where, links, prompt, meet, hint);
   parent.append(root);
   life.hold(() => root.remove());
+  const field = fieldControls(life, root, links, where, walk, {
+    portrait: actions.portrait,
+    model: (gear, pose) => actions.model?.(gear, pose),
+    pause: () => {
+      if (walk.map) toggleMap();
+      hover = null;
+      keys.clear();
+      touches.clear();
+      press = null;
+      field.move(0, 0);
+      if (!walk.conversation && !walk.seat) walk.input({ kind: "stop" });
+    },
+  });
   const move = (dt = 0) => {
-    let dx = 0,
-      dy = 0;
-    for (const key of keys) {
-      const d = direction[key];
-      if (d) {
-        dx += d[0];
-        dy += d[1];
-      }
-    }
+    const dx = +WORKS_KEYS.isDown(keys, "right") - +WORKS_KEYS.isDown(keys, "left");
+    const dy = +WORKS_KEYS.isDown(keys, "down") - +WORKS_KEYS.isDown(keys, "up");
+    field.move(dx, dy);
     if (!walk.map) walk.input({ kind: walk.car?.driving ? "wheel" : "steer", x: dx, y: dy });
     else if (dt && (dx || dy)) {
       const by = (dt * -520) / Math.hypot(dx, dy);
@@ -102,11 +109,15 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       return;
     hush(e);
     if (e.repeat) return;
-    if (k === "m" || (k === "escape" && walk.map)) toggleMap();
-    else if (direction[k]) {
-      keys.add(k);
+    const act = WORKS_KEYS.of(e)?.id;
+    if (!field.book.open && (act === "up" || act === "down" || act === "left" || act === "right")) {
+      keys.add(placeOf(e));
       move();
-    } else if (k === "escape") {
+      return;
+    }
+    if (field.press(k)) return;
+    if (k === "m" || (k === "escape" && walk.map)) toggleMap();
+    else if (k === "escape") {
       if (walk.conversation) walk.input({ kind: "close" });
       else actions.goHome?.();
     } else if (k === "+" || k === "=") actions.zoom(1);
@@ -117,7 +128,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     } else if (k === " " || k === "enter" || k === "e") {
       if (walk.map) return toggleMap();
       if (walk.conversation) walk.input({ kind: "close" });
-      else walk.input({ kind: "use" });
+      else use();
     }
   };
   life.on(window, "keydown", keydown, { capture: true });
@@ -125,7 +136,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     window,
     "keyup",
     (e) => {
-      if (!keys.delete(e.key.toLowerCase())) return;
+      field.release(e.key.toLowerCase());
+      if (!keys.delete(placeOf(e))) return;
       hush(e);
       move();
     },
@@ -143,6 +155,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     span = 0;
     press = null;
     keys.clear();
+    field.clear();
+    field.move(0, 0);
+    if (field.book.open && walk.conversation) return;
     walk.input({ kind: "stop" });
   };
   life.on(window, "blur", clear);
@@ -150,6 +165,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     root,
     "wheel",
     (e) => {
+      if (field.book.open || (e.target instanceof Node && meet.contains(e.target))) return;
       hush(e);
       if (e.timeStamp - lastWheel > 160 || e.deltaY * wheel < 0) wheel = 0;
       lastWheel = e.timeStamp;
@@ -211,7 +227,10 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     if (!press.drag && !moved) return;
     if (!walk.car?.driving && !walk.room && !walk.map && actions.far()) toggleMap(true);
     if (walk.map) actions.pan(press.drag ? mx : dx, press.drag ? my : dy);
-    else walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
+    else {
+      field.move(moved ? dx : 0, moved ? dy : 0);
+      walk.input({ kind: "steer", x: moved ? dx : 0, y: moved ? dy : 0 });
+    }
     press.drag = true;
   });
   life.on(root, "pointerleave", () => {
@@ -232,7 +251,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   });
   let before: Line | null = null;
   function refresh(dt = 0) {
-    if (walk.map && keys.size) move(dt);
+    const clearing = field.refresh();
+    if (keys.size && (walk.map || (joining && !walk.connecting))) move(dt);
+    joining = walk.connecting;
     const point = hover && !press && !walk.conversation ? actions.at(hover.x, hover.y) : null;
     const caption = point ? actions.hint(point.x, point.y) : "";
     if (hint.textContent !== caption) hint.textContent = caption;
@@ -243,11 +264,12 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     const mapText = walk.map ? "Back" : "Map";
     if (map.textContent !== mapText) map.textContent = mapText;
     if (map.hidden !== !!walk.reveal) map.hidden = !!walk.reveal;
+    const gate = actions.byGate?.(112);
     const at = walk.connecting
       ? "Joining the street…"
       : walk.map
         ? "Drag to explore"
-        : walk.destination || walk.district;
+        : walk.destination || clearing || gate || walk.district;
     const floor = walk.floor;
     const district = walk.car?.driving
       ? walk.car.speed < 0
@@ -261,13 +283,24 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
             : floor === 1
               ? PLACES[walk.room.use].upstairs
               : "The rafters"
-          : at === "Open country" || walk.roadside
-            ? "The Works"
-            : "Guild City";
+          : gate
+            ? "My gate"
+            : clearing || at === "Open country" || walk.roadside
+              ? "The Works"
+              : "Guild City";
     if (label.textContent !== at) label.textContent = at;
     if (area.textContent !== district) area.textContent = district;
     const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
-    const text = action?.label ?? "";
+    const text =
+      action?.label ??
+      (!walk.connecting && !walk.map && !walk.body.going && !walk.conversation && actions.byGate?.()
+        ? "Through my gate"
+        : "");
+    if (!action && text) {
+      prompt.classList.remove("city-anchor");
+      prompt.style.left = "";
+      prompt.style.bottom = "";
+    }
     if (prompt.textContent !== text) prompt.textContent = text;
     const hide = !text;
     if (prompt.hidden !== hide) prompt.hidden = hide;
@@ -281,7 +314,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
         pin.y < innerHeight - 8 &&
         pin.x > 0 &&
         pin.x < innerWidth &&
-        (pin.y > 233 || pin.x < innerWidth - 244);
+        (pin.y > 282 || pin.x < innerWidth - 244);
       const left = anchored ? Math.round(Math.max(120, Math.min(innerWidth - 120, pin.x))) + "px" : "";
       const bottom = anchored ? innerHeight - Math.round(pin.y) + "px" : "";
       if (prompt.style.left !== left) {
@@ -297,6 +330,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     meet.replaceChildren();
     if (!line) return;
     const replies = el("div", line.paints ? "city-replies city-swatches" : "city-replies");
+    // Keep dialogue and dismissal in their usual row. A new service must
+    // never move the next reply under the press that opened it.
+    const services = el("div", "city-replies");
     meet.classList.toggle("city-directions", !!line.routes);
     const route = (name: string, target: Point, go: () => void) => {
       const item = button(name, go, "city-route");
@@ -310,9 +346,22 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     }
     if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
     if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
+    const bench = line.bench;
+    const trail = line.trail === undefined ? undefined : walk.streets.places[line.trail];
+    if (trail)
+      replies.append(
+        button(trail.danger ? "Enter open PvP" : "Enter clearing", () => walk.input({ kind: "route", index: 0 })),
+      );
+    if (bench && walk.field && !line.paints) services.append(button("Make gear", () => field.book.show(bench)));
+    if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))
+      services.append(button("Hunting trails", () => field.book.show("trails", trail?.beast)));
     const counter = line.counter;
-    if (counter !== undefined && walk.streets.counter)
-      replies.append(button("Leave walk and open on map", () => walk.streets.counter?.(counter)));
+    if (counter !== undefined && walk.streets.counter) {
+      const box = line.box;
+      if (box && walk.streets.letter && walk.streets.destination === counter)
+        replies.append(button("Post the letter", () => walk.streets.letter?.(counter, box)));
+      replies.append(button("Open the counter", () => walk.streets.counter?.(counter)));
+    }
     if (line.hall)
       route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.input({ kind: "hall" }));
     if (line.place)
@@ -336,7 +385,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     );
     const face = !line.object && actions.portrait(line.who);
     if (face) meet.append(face);
-    meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }), replies);
+    meet.append(el("strong", "", { text: line.who }), el("p", "", { text: line.text }));
+    if (services.childElementCount) meet.append(services);
+    meet.append(replies);
   }
   refresh();
   return refresh;

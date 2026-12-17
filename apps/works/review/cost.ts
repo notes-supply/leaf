@@ -3,8 +3,9 @@
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
  * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
- *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--size 1920x953] [--px 3] [--dpr 1|2]
+ *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
+ * --scene door-hunt times the first trail, warning, fight and pickup through the Town door.
  * --scene door-city records a walk to the inn and every zoom from close up to the whole country.
  * Add --zoom-in to start on the country map and zoom back in to street level instead.
  * --scene door --shots also captures Town and the standalone yard after recording.
@@ -131,6 +132,7 @@ if (
     "door-zoom",
     "door-floor",
     "door-city",
+    "door-hunt",
   ].includes(scene) ||
   ((values.buggy || values["zoom-in"]) && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
@@ -139,7 +141,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city] [--buggy] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt] [--buggy] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -162,6 +164,10 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
+  if (scene === "door-hunt") {
+    views = 3;
+    waits += 22500;
+  }
   if (scene === "door-city")
     views =
       5 +
@@ -334,6 +340,43 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
+    if (scene === "door-hunt") {
+      const room = "document.querySelector('.door-frame').contentWindow";
+      const field = (action: string) =>
+        ev(`(async () => {
+        const w=${room}, d=w.document;
+        const wait=async(selector,words="")=>{
+          const end=Date.now()+25000;
+          while(Date.now()<end) {
+            const b=[...d.querySelectorAll(selector)].find(b=>b.offsetWidth && b.innerText.includes(words));
+            if(b) return b;
+            await new Promise(resolve=>w.requestAnimationFrame(resolve));
+          }
+          throw Error("No "+selector+" "+words);
+        };
+        ${action}
+      })()`);
+      field(`
+        document.querySelector(".door-frame").focus();
+        (await wait(".field-open")).click();
+        (await wait(".fb-tabs button","Trails")).click();
+        (await wait(".fb-go","Briar Hollow")).click();
+        return w.cost.measure("trail",${Math.max(ms, 12500)});
+      `);
+      field(`
+        (await wait(".city-action","Briar Hollow")).click();
+        (await wait(".city-replies button","Enter clearing")).click();
+        return w.cost.measure("clearing",${Math.max(1800, ms)});
+      `);
+      shot("charge");
+      field('await wait(".field-strike"); return true;');
+      list.push(["keyDown", "f", "KeyF"]);
+      ev(frame + `measure("fight",${Math.max(5300, ms)})`);
+      list.push(["keyUp", "f", "KeyF"]);
+      field('await wait(".field-return button","Visit Winnie"); return true;');
+      shot("pickup");
+      return list;
+    }
     if (scene === "door-city") {
       const room = "document.querySelector('.door-frame').contentWindow";
       ev(`(() => {

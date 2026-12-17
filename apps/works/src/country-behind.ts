@@ -132,6 +132,7 @@ const bakeJoined: Bake = {
 export const named: {
   placed: readonly Placed[];
   posts: { readonly of: Named; readonly box: Box }[];
+  roadside: { readonly site: Site; readonly box: Box }[];
   left: number;
   top: number;
   kx: number;
@@ -139,6 +140,7 @@ export const named: {
 } = {
   placed: [],
   posts: [],
+  roadside: [],
   left: 0,
   top: 0,
   kx: 1,
@@ -148,6 +150,12 @@ export const named: {
 /** Whether box `b` (left, top, width, height) holds the point (`x`, `y`). */
 const holds = (b: Box | null, x: number, y: number): boolean =>
   b !== null && x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3];
+
+// On foot we aim in world pixels, including during a zoom. The builder's
+// labels live in screen coordinates and stay out of the walking view.
+export function walkingSign(x: number, y: number): Site | undefined {
+  return named.roadside.findLast((post) => holds(post.box, x, y))?.site;
+}
 
 /**
  * The name placed under a point of the page (CSS pixels), board or post, as the last frame drew it: the one drawn last
@@ -302,6 +310,7 @@ export function standSignposts(
   view: { readonly w: number; readonly h: number },
   lay: Lay,
 ): void {
+  named.roadside.length = 0;
   if (shown.view?.ready() === true && joined.behind()) signposts(corner, z, view, lay);
 }
 
@@ -349,6 +358,14 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
     const s = gateSign(text, true, founder);
     const at = signpostAt(site, (s.ax * by) / fk / TILE);
     put(s, at.x, at.y, by, OVER_ALL + (at.y - place.y) * TILE);
+    if (city.walk) {
+      const k = by / fk;
+      named.roadside.push({
+        site,
+        box: [at.x * TILE - s.ax * k, at.y * TILE - s.ay * k, s.c.width * k, s.c.height * k],
+      });
+      continue;
+    }
     // Where it stands, for a press on it (`signUnder`).
     const [fx, fy] = [((at.x - place.x) * TILE - corner.x) * fk, ((at.y - place.y) * TILE - corner.y) * fk];
     named.posts.push({ of: { site: site.id }, box: [fx - s.ax * by, fy - s.ay * by, s.c.width * by, s.c.height * by] });

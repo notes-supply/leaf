@@ -1,3 +1,4 @@
+import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -17,10 +18,12 @@ import {
   zoom,
   zoomSteps,
 } from "../camera.ts";
+import { walkingSign } from "../country-behind.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
+import { foley } from "./field-sound.ts";
 import { streetLink } from "./network.ts";
 
 const fit = (want: number, minimum = 16) => {
@@ -62,7 +65,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     document.body.append(waiting);
   }
   life.hold(cancel);
-  function open(returnHome?: () => void) {
+  function open(returnHome?: () => void, gate?: number, held?: ReadonlySet<string>) {
     if (!city.streets || city.walk || S.world.inside) return;
     const visit = life.child();
     const walk = (city.walk = new Walk(city.streets, {
@@ -71,7 +74,8 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       bump: () => sfx.knock(),
       aside() {},
     }));
-    streetLink.enter(walk);
+    streetLink.enter(walk, gate);
+    const listen = foley(walk);
     let room = walk.room;
     let talking = walk.conversation;
     let heardChime = false;
@@ -90,8 +94,13 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       };
     };
     let streetZoom = fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
-    frameAt(streetZoom, street());
+    // Hold on the yard until Leaf places the visitor on this side of the
+    // gate. The default lobby arrival can be miles away.
+    let leaving = gate !== undefined;
+    if (!leaving) frameAt(streetZoom, street());
     let zoomBy = 0;
+    let chosenZoom = false;
+    let beforeFight: number | undefined;
     let beforeMap = streetZoom;
     const mapScale = () => {
       const { x, y } = walk.streets.size;
@@ -102,8 +111,24 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
+    const atGate = (range = 33) =>
+      !walk.room && !walk.car?.driving && !walk.connecting
+        ? walk.gates.find((g) => Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < range)
+        : undefined;
+    const throughGate = () => {
+      const here = atGate();
+      if (!here) return;
+      visit.close();
+      city.enterGate(here.site);
+      sfx.knock();
+    };
+    const sign = (x: number, y: number) =>
+      !walk.map && !walk.room && !walk.conversation && !walk.car?.driving ? walkingSign(x, y) : undefined;
     const refresh = controls(visit, document.body, walk, {
       home,
+      held,
+      byGate: (range) => atGate(range)?.name,
+      throughGate,
       goHome: () => {
         visit.close();
         if (!choosing) returnHome?.();
@@ -119,10 +144,25 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       },
       pan,
       far: () => S.view.z / S.view.dpr < 0.75,
-      tap: (x, y) => city.paint?.tap(walk, x, y),
+      tap: (x, y) => {
+        const yard = sign(x, y);
+        if (!yard) return city.paint?.tap(walk, x, y);
+        if (atGate()?.site === yard.id) return throughGate();
+        if (walk.gates.some((g) => g.site === yard.id)) return walk.input({ kind: "gate", index: yard.id });
+        const gate = approach(walk.streets, yard);
+        if (gate) walk.input({ kind: "tap", x: gate.x, y: gate.y });
+      },
       project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
+      model: (gear, pose) => city.paint?.mannequin(walk, gear, pose),
       portrait: (who) => city.paint?.portrait(walk, who),
-      hint: (x, y) => city.paint?.hint(walk, x, y) ?? "",
+      hint: (x, y) => {
+        const yard = sign(x, y);
+        return yard
+          ? atGate()?.site === yard.id
+            ? "Through my gate"
+            : "Walk to " + yard.name
+          : (city.paint?.hint(walk, x, y) ?? "");
+      },
       at: (u, v) => {
         const { x, y } = framedPoint(u * innerWidth, v * innerHeight);
         const p = toYard(x, y);
@@ -130,12 +170,23 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       },
       zoom: (by, x, y) => {
         if (walk.map) zoom(by, x ?? innerWidth / 2, y ?? innerHeight / 2);
-        else zoomBy += by;
+        else {
+          if (!walk.room) {
+            chosenZoom = true;
+            beforeFight = undefined;
+          }
+          zoomBy += by;
+        }
       },
     });
     city.end = () => visit.close();
     city.tick = (dt) => {
       if (S.inInterior) return;
+      if (leaving) {
+        if (walk.connecting) return refresh(dt);
+        leaving = false;
+        frameAt(streetZoom, street());
+      }
       if (zoomBy) {
         const target = Math.max(furthestStep(), Math.min(restAt(0).closest, zoomSteps() + zoomBy));
         if (target !== zoomSteps()) frameAt(target, street());
@@ -143,6 +194,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
       }
       streetLink.frame(dt);
       if (!walk.connecting) walk.step(dt);
+      listen();
       if (driving !== !!walk.car?.driving) {
         driving = !!walk.car?.driving;
         if (!walk.connecting) {
@@ -180,6 +232,19 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
         if (heard("kit.notes"))
           for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
       }
+      // Bring the action closer on narrow screens until the player sets
+      // their own scale. The atlas and rooms keep their separate framing.
+      if (!walk.map && !chosenZoom && !room) {
+        const fighting = walk.field?.place !== undefined || walk.field?.challenge?.kind === "spar";
+        if (fighting && beforeFight === undefined && !walk.room) {
+          const closer = fit(Math.min(24, innerWidth / 15, innerHeight / 14));
+          beforeFight = zoomSteps();
+          if (closer > beforeFight) frameZoom(closer, 0.3);
+        } else if (!fighting && beforeFight !== undefined) {
+          frameZoom(beforeFight, 0.3);
+          beforeFight = undefined;
+        }
+      }
       if (walk.room !== room) {
         room = walk.room;
         const b = walk.room;
@@ -200,6 +265,7 @@ export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leav
     };
     city.tick(0);
     visit.hold(() => {
+      city.dismiss?.();
       streetLink.leave();
       city.walk = null;
       city.tick = () => {};

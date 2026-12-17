@@ -11,15 +11,18 @@ import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
  * you each frame, and draw you among what stands. On a yard on its site you are out of your gate
  * (`out.ts`, handed in by `goesOut`): walked, stepped and drawn by that instead.
  */
-import { type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid } from "@sequoia-leaf/factory";
+import { freed, type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid } from "@sequoia-leaf/factory";
 import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
+import { wardrobe } from "../city/attire.ts";
+import { clothing, hatHeight, headwear } from "../city/equipment.ts";
 import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
 import { notYou } from "./found.ts";
+import { gateOf, siteGateOf, siteSolids } from "./gate.ts";
 import type { Ground } from "./reins.ts";
 import { squaresOf } from "./way.ts";
 
@@ -69,13 +72,47 @@ export const doorOf = (land: Land): Place => ({ x: land.depot[0] * TILE_PX + 8, 
 
 /** What is solid in each yard the page has held, read from it as it stands now (`yardSolid`). */
 const solids = new WeakMap<Yard, Solid>();
+const sites = new WeakMap<Yard, Solid>();
+const border: Solid = { at: () => "edge", version: () => 0 };
+const nobody = () => empty;
+const empty = Object.freeze([]);
 function solidOf(y: Yard): Solid {
+  // A property lane runs beyond the plots owned by the factory. Only walking
+  // uses this surface. Building still asks the factory for the owned plots.
+  if (siteGateOf(y.land) && !y.inside) {
+    let ground = sites.get(y);
+    if (!ground) {
+      ground = siteSolids(() => y, border, nobody).you;
+      sites.set(y, ground);
+    }
+    return ground;
+  }
   let s = solids.get(y);
   if (!s) {
     s = yardSolid(y);
     solids.set(y, s);
   }
   return s;
+}
+
+/** Crossing the mouth of a site is the hand-off to Leaf's public walker. */
+export function leavingGate(dx: number, dy: number): boolean {
+  const { land } = S.world;
+  const c = you();
+  if (!c || !siteGateOf(land)) return false;
+  const g = gateOf(land, []);
+  return Math.hypot(c.x - g.x, c.y - g.y) < 15 && dx * g.out[0] + dy * g.out[1] > 0;
+}
+export function insideGate() {
+  const { land } = S.world;
+  const c = you();
+  if (!c || !siteGateOf(land)) return;
+  const g = gateOf(land, []);
+  const at = freed(solidOf(S.world), g.x - g.out[0] * 22, g.y - g.out[1] * 22);
+  halt();
+  c.put(at.x, at.y);
+  c.way = g.out[0] > 0 ? 1 : g.out[0] < 0 ? 2 : g.out[1] > 0 ? 3 : 0;
+  if (here.you) here.you.plot = plotAt(land, at);
 }
 
 /** The plot a place is on, as a place in the land's list; `NONE` off the map. */
@@ -304,6 +341,16 @@ export function drawYou(put: Put, cx: number, cy: number): void {
   put(shadeOf(c.lift > 2), x - 4 - cx, foot - 2 - cy, c.y - 3);
   const frame = posed(y.body, c.way, c.pose);
   if (frame) put(frame, x - FOOT_X - cx, seenFrom(c.drawY - c.lift) - FOOT_Y - cy, c.y);
+  const wear = wardrobe.worn;
+  if (frame && wear) {
+    const py = seenFrom(c.drawY - c.lift) - cy;
+    const cloth = clothing(wear.outfit, c.way, c.pose);
+    if (cloth) put(cloth.c, x - cloth.ax - cx, py - cloth.ay, c.y + 0.01);
+    if (wear.hat) {
+      const cap = headwear(wear.hat);
+      put(cap.c, x - cap.ax - cx, py - cap.ay - hatHeight(c.way, c.pose), c.y + 0.02);
+    }
+  }
   for (const b of y.dust?.bits ?? []) {
     const size = Dust.sizeOf(b);
     const inset = (b.size - size) / 2;
