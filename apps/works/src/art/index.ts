@@ -33,7 +33,7 @@ import { type Ground, makeGround } from "./ground.ts";
 import { type ItemArt, makeItems, makePlain } from "./items.ts";
 import { type Machines, makeMachines } from "./machines.ts";
 import { headsOn, meeting } from "./meeting.ts";
-import { trunk, undergrowthPictures } from "./nature.ts";
+import { growthAt, trunk, undergrowthPictures } from "./nature.ts";
 import { bm, spr, type Sprite } from "./pal.ts";
 
 /**
@@ -92,13 +92,13 @@ function* undergrowth(land: Land): Generator<void, Under[]> {
       const ty = (i - tx) / land.w;
       if (land.water[i] === 1 || (land.tree[i] ?? -1) >= 0) continue;
       // What lies in the ground shows through here and there, so a plot says what it holds.
-      const thick = vnoise(tx / 2.6, ty / 2.6, 130 + n);
-      const keep = (land.deposit[i] === NONE ? 0.62 : 0.3) + (thick - 0.5) * 0.7;
+      const thick = vnoise(tx / 5.2, ty / 3.8, 130 + n);
+      const keep = (land.deposit[i] === NONE ? 0.58 : 0.19) + (thick - 0.5) * 0.96;
       if (hash(tx, ty, 120 + n) > keep) continue;
       out.push({
         x: tx * TILE + 3 + Math.floor(hash(tx, ty, 121) * 10),
         y: ty * TILE + 8 + Math.floor(hash(tx, ty, 122) * 8),
-        pic: Math.floor(hash(tx, ty, 123) * 5),
+        pic: growthAt(tx, ty, thick),
       });
     }
     const sorted = out.toSorted((a, b) => a.y - b.y);
