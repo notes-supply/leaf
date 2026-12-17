@@ -30,6 +30,7 @@ import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { hints } from "@sequoia-leaf/country/city/range.ts";
 import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
+import { guardSheet } from "@sequoia-leaf/kit/repeat.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
@@ -133,12 +134,17 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     "aria-modal": "true",
     tabindex: -1,
   });
-  const shade = el("div", "field-shade", { hidden: true }, panel);
+  const shade = el("div", "k-scrim field-shade", { hidden: true }, panel);
   root.append(shade);
   function open(on: boolean) {
     for (const node of root.children) if (node instanceof HTMLElement && node !== shade) node.inert = on;
     shade.hidden = !on;
-    if (on) panel.focus({ preventScroll: true });
+    if (on) {
+      panel.focus({ preventScroll: true });
+      void Promise.allSettled(panel.getAnimations().map((a) => a.finished)).then(() => {
+        if (!shade.hidden) guardSheet(shade);
+      });
+    }
   }
   let changing: { piece: Piece; make: boolean } | undefined;
   const pages = el("div", "fb-pages");
@@ -346,10 +352,11 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
       }
       const first = pieces.find((id) => canMake(book, id));
       if (first) pages.append(btn(patterns[first].name + " ready", () => choose(slotOf(first), first), "fb-go"));
-      else
-        pages.append(btn(rankOf(book) ? "Choose a trail" : "Find your first Burrback", () => discover(kind), "fb-go"));
-      if (slot === "weapon")
+      else if (!rankOf(book)) pages.append(btn("Find your first Burrback", () => discover("burr"), "fb-go"));
+      else pages.append(btn("Choose a trail", () => discover(kind), "fb-go"));
+      if (slot === "weapon" && rankOf(book))
         pages.append(subtitle("Rank adds " + rankOf(book) * 2 + " power on hunts. Duels use base power."));
+      else if (!rankOf(book)) pages.append(subtitle("Bring a burr shell to Winnie at West Gate Garage."));
     }
   }
   function model() {

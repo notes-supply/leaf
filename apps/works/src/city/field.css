@@ -1,11 +1,8 @@
 /* Leather cover, dark cloth, brass corners. The page itself scrolls below the tabs. */
-.field-shade {
-  position: absolute;
-  inset: 0;
+.k-scrim.field-shade {
+  padding: 0;
   z-index: 2;
   background: #140e1b78;
-  display: grid;
-  place-items: center;
   cursor: default;
 }
 .fb-made {

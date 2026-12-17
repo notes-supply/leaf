@@ -1216,7 +1216,10 @@ function readFieldBook(): Step[] {
     ["wait", 300],
   ];
   if (name === "field-book") return [...steps, tapElement('document.querySelector(".fb-swatch:nth-child(2)")')];
-  steps.push(tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'));
+  steps.push(
+    tapElement('document.querySelector(".fb-tabs button:nth-child(4)")'),
+    until('document.querySelector(".fb-beasts")?.offsetHeight', "Did not open Trails"),
+  );
   if (name === "field-hunt" || name === "field-made") {
     const sign = 'document.querySelector(".city-action:not([hidden])")';
     steps.push(

@@ -45,7 +45,7 @@ interface Pattern {
   needs?: Partial<Samples>;
 }
 export const patterns: Record<Piece, Pattern> = {
-  mallet: { name: "Yard mallet", detail: "A broad swing. Good against a pack." },
+  mallet: { name: "Yard mallet", detail: "A broad swing. Hold Strike to keep swinging." },
   hook: {
     name: "Briar hook",
     detail: "Quick cuts. Land three in a row for a deep cut.",
