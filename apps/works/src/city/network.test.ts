@@ -117,3 +117,65 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
   link.status("closed");
   expect(page.car).toBeNull();
 });
+
+test("the gate and kit are Leaf's, a strike cannot lose the next release, and changes come home", () => {
+  const sent: StreetRequest[] = [];
+  const changes: unknown[] = [];
+  const link = new StreetLink((a) => changes.push(a));
+  const page = walk(),
+    server = walk();
+  link.attach({
+    state: () => ({ at: "in" }),
+    serverNow: () => 1000,
+    send: (m) => {
+      if (m.t === "street") sent.push(m);
+    },
+  });
+  expect(sent[0]?.input.kind).toBe("closet");
+  const outfit = { weapon: "mallet", coat: "canvas", boots: "work" };
+  link.hear({ closet: { outfit, hat: "pine" } });
+  expect(changes[0]).toEqual({ outfit, hat: "pine" });
+  link.enter(page, 6);
+  expect(sent[1]?.input).toEqual({ kind: "depart", index: 6 });
+  const arrived = report(server, 2, false, []);
+  arrived.gates = [{ site: 6, x: 600, y: 860, name: "Lane" }];
+  arrived.places = [
+    {
+      id: 0,
+      x: 620,
+      y: 600,
+      beast: "burr",
+      name: "Briar Hollow",
+      radius: 120,
+      danger: false,
+      post: { x: 620, y: 764 },
+    },
+  ];
+  arrived.book = server.book;
+  arrived.field = {
+    self: { life: 100, tag: 1 },
+    stamina: 100,
+    step: 0,
+    strike: 0,
+    creatures: [{ id: 0, x: 620, y: 600, life: 66, beast: "burr", angle: 0, moving: false }],
+  };
+  link.hear(structuredClone(arrived));
+  page.input({ kind: "steer", x: 1, y: 0 });
+  page.input({ kind: "strike", x: 0, y: 0 });
+  page.input({ kind: "steer", x: 0, y: 0 });
+  expect(sent.at(-1)?.input).toEqual({ kind: "steer", x: 0, y: 0 });
+  page.input({ kind: "make", index: 1 });
+  expect(page.book.outfit.weapon).toBe("mallet");
+  server.book.outfit.weapon = "hook";
+  server.book.made.push("hook");
+  const changed = report(server, 6, false, []);
+  changed.book = server.book;
+  changed.hat = "rust";
+  link.hear(changed);
+  expect(page.book.outfit.weapon).toBe("hook");
+  expect(page.gates[0]?.site).toBe(6);
+  expect(page.streets.places[0]?.name).toBe("Briar Hollow");
+  expect(page.field?.creatures[0]?.life).toBe(66);
+  link.leave();
+  expect(changes.at(-1)).toMatchObject({ outfit: { weapon: "hook" }, hat: "rust" });
+});

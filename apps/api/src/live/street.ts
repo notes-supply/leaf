@@ -1,9 +1,12 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
-import { NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
+import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
+import { startingGear } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
-import { apron, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
+import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
-import { collect } from "@sequoia-leaf/country/city/garage.ts";
+import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
+import { Field } from "@sequoia-leaf/country/city/hunt.ts";
+import { approach, ranges } from "@sequoia-leaf/country/city/range.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
@@ -17,6 +20,7 @@ import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
 import { garageBook } from "./garage.ts";
 import type { Player } from "./player.ts";
+import { remember, travellers } from "./travellers.ts";
 
 /** A private drawing copy is needed only during the survey. WorldRegions keeps its immutable ground. */
 export function survey(regions: WorldRegions["Service"]): Streets | null {
@@ -41,17 +45,23 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),
     towns: country.world.towns,
+    world: country.world,
   });
   // One route survey for the whole population. A passing resident is addressed by their own front door.
   for (const _ of errands(streets)) {
     /* consume the page's sliced survey at startup */
   }
+  streets.mark(ranges(streets));
   streetsGround = first.ground;
   return streets;
 }
 
 interface Trip {
   walk: Walk;
+  fighter: Fighter;
+  saved: string;
+  sentBook: number;
+  ready: boolean;
   seed: number;
   seq: number;
   at: number;
@@ -62,6 +72,12 @@ interface Trip {
   presses: { input: StreetInput; at: number }[];
 }
 
+// No SQL while walking or fighting. Only a discovery, conversation, changed
+// outfit or parked vehicle needs a new record.
+function stamp(t: Trip): string {
+  const { visit: v, car: c } = t.walk;
+  return [t.fighter.revision, v.hat, v.met.size, v.supper, v.tune, c?.x, c?.y, c?.angle].join("/");
+}
 const HEAR = 128 * 16;
 const block = (x: number, y: number) => Math.floor(x / HEAR) + 65536 * Math.floor(y / HEAR);
 const pulse = 1000 / 15;
@@ -74,7 +90,16 @@ export class Street {
   readonly refresh: Effect.Effect<void>;
   #turn = 0;
   readonly #garage: Effect.Success<typeof garageBook>;
-  constructor(streets: Streets, refresh: Effect.Effect<void>, book: Effect.Success<typeof garageBook>) {
+  readonly #travel: Effect.Success<typeof travellers>;
+  readonly #field: Field;
+  constructor(
+    streets: Streets,
+    refresh: Effect.Effect<void>,
+    book: Effect.Success<typeof garageBook>,
+    travel: Effect.Success<typeof travellers>,
+  ) {
+    this.#travel = travel;
+    this.#field = new Field(streets.places);
     this.#garage = book;
     this.streets = streets;
     this.refresh = refresh;
@@ -85,9 +110,55 @@ export class Street {
   walking(p: Player): boolean {
     return this.#here.has(p);
   }
+  #keep(p: Player, t: Trip, leaving = false) {
+    if (!t.ready || (!leaving && t.walk.car?.driving)) return;
+    const mark = stamp(t);
+    if (mark === t.saved) return;
+    t.saved = mark;
+    this.#travel({ player: p.identity.playerId, journal: remember(t.fighter) });
+  }
+  #open(p: Player, t: Trip, site: number | undefined) {
+    const { walk, fighter } = t;
+    walk.workshop = this.#garage(p.identity.playerId);
+    this.#travel({
+      player: p.identity.playerId,
+      open: (entry) => {
+        if (this.#here.get(p) !== t) return;
+        if (!entry) {
+          this.leave(p);
+          p.pipe?.close(CLOSE.restart, "field book unavailable");
+          return;
+        }
+        const { journal, paint, sites } = entry;
+        if (journal) {
+          const { hat, met, tune, supper, book } = journal;
+          fighter.load(book);
+          Object.assign(walk.visit, { hat, met: new Set(met), tune, supper });
+        }
+        walk.book = fighter.book;
+        if (paint) {
+          const parked = journal?.parking;
+          walk.car = motor(
+            parked && fits(this.streets, parked.x, parked.y, parked.angle) ? { ...parked, paint } : apron(paint),
+          );
+        }
+        walk.gates = sites.flatMap((id) => {
+          const lot = this.streets.site(id);
+          const gate = lot && approach(this.streets, lot);
+          return gate ? [gate] : [];
+        });
+        const gate = walk.gates.find((g) => g.site === site);
+        if (gate) walk.place(gate, 0);
+        t.saved = stamp(t);
+        t.ready = true;
+      },
+    });
+  }
   leave(p: Player): void {
     const old = this.#here.get(p);
     if (!old) return;
+    this.#keep(p, old, true);
+    this.#field.leave(old.fighter);
     old.walk.stop();
     this.#here.delete(p);
     if (p.place.at === "room") p.place.room.abroad(p.place.occupant.member.id, false);
@@ -96,6 +167,8 @@ export class Street {
     const trip = this.#here.get(p);
     if (!trip) return;
     trip.presses.length = 0;
+    trip.fighter.online = false;
+    trip.fighter.finish(trip.at);
     trip.walk.stop();
   }
   take(p: Player, m: StreetRequest, now: number): void {
@@ -103,9 +176,32 @@ export class Street {
     if (place.at !== "room" || place.room.kindName !== visitRoom("works", p.identity.playerId)) return;
     const { input, seq } = m;
     const old = this.#here.get(p);
-    if (input.kind === "begin") {
-      const trip = old ?? {
-        walk: new Walk(this.streets),
+    if (input.kind === "closet") {
+      if (!old)
+        this.#travel({
+          player: p.identity.playerId,
+          open: (entry) => {
+            if (!entry || this.#here.has(p) || p.place !== place) return;
+            p.send(
+              JSON.stringify({
+                t: "street",
+                state: {
+                  closet: { outfit: (entry.journal?.book ?? startingGear()).outfit, hat: entry.journal?.hat ?? null },
+                },
+              }),
+            );
+          },
+        });
+      return;
+    }
+    if (input.kind === "begin" || input.kind === "depart") {
+      const walk = old?.walk ?? new Walk(this.streets);
+      const trip: Trip = old ?? {
+        walk,
+        fighter: this.#field.join(walk),
+        saved: "",
+        sentBook: -1,
+        ready: false,
         seed: seedOf(p.identity.username),
         seq,
         at: now,
@@ -115,6 +211,8 @@ export class Street {
         presses: [],
         revision: 0,
       };
+      trip.fighter.online = true;
+      trip.sentBook = -1;
       trip.seq = seq;
       trip.last = "";
       trip.revision = 0;
@@ -123,8 +221,8 @@ export class Street {
       trip.walk.enterHall = () => {
         trip.hall = true;
       };
-      if (!old) collect(trip.walk, this.#garage(p.identity.playerId));
       this.#here.set(p, trip);
+      if (!old) this.#open(p, trip, input.kind === "depart" ? input.index : undefined);
       place.room.abroad(place.occupant.member.id, true);
       return;
     }
@@ -133,7 +231,11 @@ export class Street {
     old.seq = seq;
     // The target may be a distant shop. A direction is only a unit vector, and neither can set a position.
     if (input.kind === "tap" && (Math.abs(input.x) > 65536 * 16 || Math.abs(input.y) > 65536 * 16)) return;
-    if ((input.kind === "steer" || input.kind === "wheel") && (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)) return;
+    if (
+      (input.kind === "steer" || input.kind === "wheel" || input.kind === "strike" || input.kind === "dodge") &&
+      (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)
+    )
+      return;
     old.presses.push({ input, at: now });
   }
 
@@ -166,16 +268,26 @@ export class Street {
     for (let i = 0; i < all.length; i++) {
       const pair = all[(this.#turn + i) % all.length];
       if (!pair) continue;
-      const [player, trip] = pair;
+      const [, trip] = pair;
+      if (!trip.ready) continue;
       const { walk, at } = trip;
       trip.at = now;
       const dt = Math.max(0, Math.min(0.1, (now - at) / 1000));
       // A quick key tap can start and finish between two ticks. Keep both edges on Leaf's clock.
-      for (const press of trip.presses)
+      for (const press of trip.presses) {
+        if (this.#field.input(trip.fighter, press.input, now)) continue;
         walk.input(press.input, press.at / 1000, Math.max(0, Math.min(dt, (now - press.at) / 1000)));
+        if (press.input.kind === "reply" && walk.conversation?.rest) trip.fighter.rest(now);
+      }
       trip.presses.length = 0;
       walk.step(dt, true);
+    }
+    this.#field.advance(now);
+    for (const [player, trip] of all) {
+      if (!trip.ready) continue;
+      this.#keep(player, trip);
       if (!player.pipe) continue;
+      const { walk, fighter } = trip;
       const { x, y } = walk.seat ?? walk.body;
       const { way, pose } = walk.body;
       const car = walk.car;
@@ -195,6 +307,7 @@ export class Street {
         trip,
         actor: {
           player: player.identity.playerId,
+          gear: { outfit: fighter.book.outfit, guard: { ...fighter.guard, life: Math.ceil(fighter.guard.life) } },
           seed: trip.seed,
           x,
           y,
@@ -209,7 +322,7 @@ export class Street {
     this.#turn = (this.#turn + 1) % all.length;
     pauses.release(now / 1000, (id) => all.some(([, t]) => t.walk.caller?.resident.id === id));
     for (const [p, trip] of all) {
-      if (!p.pipe || (trip.last && now - trip.sent < pulse - 3)) continue;
+      if (!trip.ready || !p.pipe || (trip.last && now - trip.sent < pulse - 3)) continue;
       const { walk } = trip;
       const { x, y } = walk.body;
       const id = block(x, y);
@@ -241,13 +354,21 @@ export class Street {
       walk.parked = parked.length > NEAREST ? parked.toSorted((a, b) => d(a) - d(b)).slice(0, NEAREST) : parked;
       others.sort((a, b) => d(a) - d(b));
       if (others.length > NEAREST) others.length = NEAREST;
-      const frame = JSON.stringify({
-        t: "street",
-        state: report(walk, trip.seq, trip.hall, others, trip.revision, now),
-      });
+      const state = report(walk, trip.seq, trip.hall, others, trip.revision, now);
+      if (!trip.last) {
+        state.places = this.streets.places;
+        state.gates = walk.gates;
+      }
+      if (trip.sentBook !== trip.fighter.revision) state.book = trip.fighter.book;
+      state.field = this.#field.view(
+        trip.fighter,
+        others.map((o) => o.gear?.guard.tag ?? 0),
+      );
+      const frame = JSON.stringify({ t: "street", state });
       if (frame === trip.last && now - trip.sent < alive) continue;
       if (p.send(frame)) {
         trip.last = frame;
+        trip.sentBook = trip.fighter.revision;
         trip.revision = pauses.revision;
         trip.sent = now;
         trip.hall = false;
@@ -269,5 +390,5 @@ export const sharedStreet = Effect.gen(function* () {
     if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
-  return new Street(streets, refresh, yield* garageBook);
+  return new Street(streets, refresh, yield* garageBook, yield* travellers);
 });

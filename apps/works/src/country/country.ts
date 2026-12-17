@@ -62,7 +62,7 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** Enter the town hall. */
   hall(): void;
-  walk(): void;
+  walk(site?: number): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
   readonly plots: (town: Town) => number;
@@ -408,7 +408,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else if ("walk" in d) out.walk();
+    else if ("walk" in d) out.walk(d.walk === true ? undefined : d.walk);
     else if ("hall" in d) out.hall();
     else if ("post" in d) out.post(d.post);
     else if ("follow" in d) out.follow(d.follow);
@@ -620,7 +620,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     if (card?.town) {
       // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
       const { away, riding, ...town } = card.town;
-      const label = away === 0 ? "Your trap" : riding ? "On the way" : "Away";
+      const label = s.onFoot ? "On foot" : away === 0 ? "Your trap" : riding ? "On the way" : "Away";
       const time = away === 0 ? "Here" : `${whole(away)} s`;
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;

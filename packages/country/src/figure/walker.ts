@@ -93,6 +93,8 @@ export class Walker extends Figure {
   /** The land its ways are looked for over: the country's, whose solid it waits for; all there in a yard. */
   land: LandAsk = ALL_LAND;
   #most = WAY_MOST;
+  // A planned route may avoid more land than is blocked to a freely steered walker.
+  #path: Solid | null = null;
   #lost = 0;
   /** How near the end of its way it has come, for `#lost`. */
   #nearest = Number.POSITIVE_INFINITY;
@@ -176,6 +178,7 @@ export class Walker extends Figure {
    */
   goFind(solid: Solid, stops: Search<readonly Place[]>, most: number, to: Place | null): boolean {
     this.#most = most;
+    this.#path = solid;
     [this.#going, this.#stop, this.#lost, this.#nearest] = [null, null, 0, Number.POSITIVE_INFINITY];
     const search = (function* (w: Walker): Search<Found | null> {
       const found = yield* stops;
@@ -296,7 +299,7 @@ export class Walker extends Figure {
     [this.#vx, this.#vy] = [(this.x - x) / STEP, (this.y - y) / STEP];
     this.speed = gone / STEP;
     this.#arriveAt(solid);
-    if (this.#going !== null) this.#keepGoing(solid, gone);
+    if (this.#going !== null) this.#keepGoing(this.#path ?? solid, gone);
   }
 
   /**

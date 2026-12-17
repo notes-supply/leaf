@@ -1,8 +1,16 @@
 body.city-arrival > :not(.city-walk),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter),
+body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter) * {
   visibility: hidden !important;
   pointer-events: none !important;
+}
+body.walking .c-root.city-counter {
+  z-index: 14;
+  background: #1b112236;
+  pointer-events: auto;
+}
+body.walking .city-counter > :not(.c-dock) {
+  display: none;
 }
 .city-walk {
   position: absolute;
@@ -69,7 +77,7 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
     0 2px #1a0f1e,
     1px 3px #1a0f1e;
 }
-.city-where span {
+.city-where > span {
   display: block;
   color: #ffda90;
   font: var(--f-ui);
@@ -160,6 +168,9 @@ body.walking > :not(#view, .city-walk, #meter, .k-scrim, .t-hall) * {
   display: flex;
   gap: var(--k-row-gap);
   flex-wrap: wrap;
+}
+.city-replies + .city-replies {
+  margin-top: var(--k-row-gap);
 }
 .city-replies.city-swatches {
   display: grid;
