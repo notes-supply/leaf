@@ -559,6 +559,16 @@ function keptFloor([index, f]: readonly [number, Interior]) {
   return { index, walls: f.walls, plan: f.plan, version: f.version, ...layout };
 }
 
+/** A blueprint as kept by its owner, including the floor of each Modular Machine. */
+export function ownerPrint(print: Print) {
+  const outer = keptPrint(print);
+  if (!print.interiors) return outer;
+  return {
+    ...(typeof outer === "string" ? { print: outer } : outer),
+    interiors: print.interiors.map(keptFloor),
+  };
+}
+
 // A single place can hold a plan of a whole factory. Do not have a
 // neighbour's first picture repack every plan on one turn.
 function* printSteps(y: Yard, owner: boolean): Steps<{ blueprints?: unknown[] }> {
@@ -568,14 +578,8 @@ function* printSteps(y: Yard, owner: boolean): Steps<{ blueprints?: unknown[] }>
   const blueprints = [];
   for (const print of y.blueprints.slice(0, Math.max(BLUEPRINTS_BEFORE, end))) {
     if (print) yield;
-    const outer = print && keptPrint(print);
-    // Keep the old shell readable on rollback. A visit never gets private floor snapshots.
-    if (owner && print?.interiors)
-      blueprints.push({
-        ...(typeof outer === "string" ? { print: outer } : outer),
-        interiors: print.interiors.map(keptFloor),
-      });
-    else blueprints.push(outer);
+    // A visit never gets private floor snapshots.
+    blueprints.push(print && (owner ? ownerPrint(print) : keptPrint(print)));
   }
   return { blueprints };
 }
@@ -957,6 +961,11 @@ function blueprint(
     ...planSite(print),
     ...(boxes.length > 0 ? { boxes } : {}),
   };
+}
+
+/** Read a current blueprint from its owner's record without moving it or upgrading old grades. */
+export function readOwnerPrint(text: string): Print | null {
+  return blueprint(keptBlueprint(parsed(text)), false, false, [0, 0]);
 }
 
 function keptAway(v: unknown): Away | null {

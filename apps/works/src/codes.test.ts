@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { blueprintCode, create, play, readCommand, within, type Yard } from "@sequoia-leaf/factory";
+import { designYard, gearMill } from "@sequoia-leaf/factory/test/designed.ts";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { codeOfRow } from "@sequoia-leaf/factory/test/yards.ts";
 import { asking, pressedTwice } from "@sequoia-leaf/kit/dom.ts";
@@ -45,6 +46,23 @@ const sent = (leaf: { commands: unknown[] }): unknown[] =>
   leaf.commands.map((c) => (typeof c === "object" && c !== null && "do" in c ? c.do : null));
 
 describe("Copy code", () => {
+  test("a pasted Modular Machine can be copied again with its floor on the page and on Leaf", async () => {
+    const from = designYard();
+    const { tile } = gearMill(from);
+    must(from, { do: "saveBlueprint", slot: 0, tiles: [tile] });
+    const print = from.blueprints[0];
+    const code = print && blueprintCode(print);
+    if (!code) throw new Error("Missing machine code");
+    const fake = await opened(yard(9));
+    setTool("select");
+    expect(pasteIn(1, code)).toBeNull();
+    hold(1);
+    expect(handPrint().copy).toEqual({ slot: 1, copied: false });
+    expect(codeIn(1)).toBe(code);
+    await until(() => fake.leaf.posts >= 1);
+    expect(fake.leaf.yard.blueprints[1]).toEqual(print);
+  });
+
   test("is offered for a blueprint of an area in hand, and not for a plan of the whole yard", async () => {
     await opened(yard(), 1000);
     setTool("select");
