@@ -2617,7 +2617,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ["key", "q", "KeyQ"],
                 ["wait", 340],
               ]
-            : [["wait", 210]]),
+            : [["wait", 610]]),
         ]
       : []),
     ["shot", `ui-${w}x${h}`],

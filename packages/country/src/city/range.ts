@@ -24,10 +24,10 @@ export function enterClearing(p: Clearing, from: Point = p.post): Point {
 }
 
 export const hints: Record<Beast, string> = {
-  burr: "Watch for the raised bristles. Step aside when it digs in.",
-  moth: "The light gathers where you stood. Keep moving.",
-  hart: "Wait for the antlers to dip, then dodge across the charge.",
-  bell: "Count two chimes. Watch the second ring.",
+  burr: "When its bristles rise, dodge sideways.",
+  moth: "When the wings fold, step out of the pool of light.",
+  hart: "Watch the antlers dip. Dodge across its path.",
+  bell: "Dodge the first ring. Get close for the second.",
 };
 export function trailWords(p: Clearing): string {
   const beast = specimens[p.beast];

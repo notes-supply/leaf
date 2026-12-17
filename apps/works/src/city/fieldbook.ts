@@ -36,7 +36,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
 import { specimen } from "./clearing.ts";
 import { equipmentIcon } from "./equipment.ts";
-import { animal } from "./fauna.ts";
+import { animal, study } from "./fauna.ts";
 
 const sections = [
   ["weapon", "Arms"],
@@ -160,6 +160,8 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     last = -1;
 
   let glimpse: Outfit = w.book.outfit;
+  let preview: ReturnType<typeof study> | undefined;
+  let opened = 0;
   const close = () => {
     if (shade.hidden) return;
     open(false);
@@ -220,7 +222,13 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
     const sample = specimens[kind];
     const find = beasts.map((b) => {
       const button = btn(specimens[b].name, () => discover(b), "fb-swatch");
-      button.prepend(pic(animal(b, 1).c));
+      const icon = pic(animal(b, 1).c);
+      if (kind === b) {
+        preview = study(b, icon);
+        opened = performance.now();
+        preview(0, lessMotion());
+      }
+      button.prepend(icon);
       button.setAttribute("aria-pressed", String(kind === b));
       return button;
     });
@@ -242,7 +250,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
         ),
         el("p", "", { text: hints[kind] }),
       ),
-      subtitle(locked() || "Walk to a sign. Step past the flags to fight."),
+      subtitle(locked() || "Read the sign at the flags. Tap Dodge when it lights up."),
     );
     for (const p of signposts) {
       const tiles = Math.round(apart(p.post, w.body) / 16);
@@ -373,7 +381,10 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
   }
   function model() {
     if (!thumb) return;
-    const beat = lessMotion() ? 0 : Math.floor(performance.now() / 220) % 16;
+    const still = lessMotion(),
+      now = performance.now();
+    preview?.(now - opened, still);
+    const beat = still ? 0 : Math.floor(now / 220) % 16;
     const pose = beat === 14 ? 8 : beat >= 7 && beat < 11 ? 7 : 0;
     if (pose === last) return;
     last = pose;
@@ -382,6 +393,7 @@ export function journal(life: Scope, root: HTMLElement, w: Walk, actions: Journa
   }
   function draw() {
     before = w.book;
+    preview = undefined;
     bench = w.conversation?.bench;
     glimpse = page === "places" || page === "trails" ? before.outfit : { ...before.outfit, [page]: pick };
     thumb = el("div", "fb-thumb");

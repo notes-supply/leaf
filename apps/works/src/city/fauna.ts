@@ -1,6 +1,6 @@
 /** Field guide and country share the same small, jointed figures. The feet are
  * the origin, even for the moth. The shadow therefore stays on the grass. */
-import type { Beast } from "@sequoia-leaf/core/field.ts";
+import { type Beast, quarry } from "@sequoia-leaf/core/field.ts";
 import { BARK, CORAL, CREAM, GOLD, GREEN, INK, LEAF, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlineInPlace, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -221,6 +221,27 @@ function bell(g: Ctx, n: number, run: boolean, charge: boolean) {
 }
 
 const art = { burr, moth, hart, bell };
+export function animalFrame(beast: Beast, ms: number, moving: boolean, charging: boolean) {
+  return Math.floor(ms / (charging ? 58 : moving || beast === "moth" ? 85 : 173));
+}
+
+/** Rehearse the tell next to the instructions. The selected animal alone
+ * moves, in the same poses and at the same pace as the one on the trail. */
+export function study(beast: Beast, icon: HTMLCanvasElement) {
+  const g = icon.getContext("2d");
+  const { wind } = quarry[beast];
+  let last: HTMLCanvasElement | undefined;
+  return (elapsed: number, still: boolean) => {
+    if (!g) return;
+    const time = still ? 0 : elapsed % (wind + 1840);
+    const charging = time < wind;
+    const pose = animal(beast, animalFrame(beast, time, false, charging), false, false, charging).c;
+    if (pose === last) return;
+    last = pose;
+    g.clearRect(0, 0, icon.width, icon.height);
+    g.drawImage(pose, 0, 0);
+  };
+}
 const kept = new Map<string, Sprite>();
 export function animal(beast: Beast, frame: number, left = false, run = false, charge = false): Sprite {
   const n = frame & 7;

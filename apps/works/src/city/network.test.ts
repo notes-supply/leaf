@@ -6,6 +6,7 @@ import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
+import { dodgeCue } from "./field.ts";
 import { StreetLink } from "./network.ts";
 
 const walk = () => new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
@@ -178,4 +179,53 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(page.field?.creatures[0]?.life).toBe(66);
   link.leave();
   expect(changes.at(-1)).toMatchObject({ outfit: { weapon: "hook" }, hat: "rust" });
+});
+
+test("a hart crosses the marked ground on the same beat as Dodge, even between packets", () => {
+  const link = new StreetLink();
+  const page = walk();
+  let time = 1500;
+  link.attach({ state: () => ({ at: "in" }), send: () => {}, serverNow: () => time });
+  link.enter(page);
+  const start = { x: 620, y: 600 };
+  const tell = {
+    shape: "charge",
+    from: start,
+    x: 740,
+    y: 600,
+    radius: 19,
+    inner: 0,
+    start: 1000,
+    impact: 1680,
+    end: 1920,
+  } as const;
+  const msg = report(walk(), 1, false, []);
+  msg.field = {
+    self: { life: 100, tag: 1 },
+    stamina: 90,
+    strike: 0,
+    step: 0,
+    place: 0,
+    creatures: [{ ...start, id: 0, beast: "hart", life: 142, moving: false, angle: 0, tell }],
+  };
+  link.hear(msg);
+  const body = page.field?.creatures[0];
+  if (!body) throw Error("No hart");
+  const feet = { x: 669, y: 604 };
+  link.frame(1 / 60);
+  expect(body.x).toBe(start.x);
+  expect(dodgeCue(body.tell, feet, time)).toBe("ready");
+  time = 1800;
+  link.frame(1 / 60);
+  expect(body.x).toBe(680);
+  expect(dodgeCue(body.tell, feet, time)).toBe("now");
+  expect(dodgeCue(body.tell, { x: 669, y: 630 }, time)).toBe("");
+  time = tell.end;
+  link.frame(1 / 60);
+  expect(body.x).toBe(tell.x);
+  expect(dodgeCue(body.tell, feet, time)).toBe("");
+  expect(page.field?.self.life).toBe(100);
+  const ring = { ...tell, shape: "ring", radius: 110, inner: 48 } as const;
+  expect(dodgeCue(ring, ring, ring.end - 120)).toBe("");
+  expect(dodgeCue(ring, feet, ring.end - 120)).toBe("now");
 });

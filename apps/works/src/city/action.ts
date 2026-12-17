@@ -9,7 +9,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Sprite } from "../art/pal.ts";
 import { specimen } from "./clearing.ts";
 import { weapon } from "./equipment.ts";
-import { animal } from "./fauna.ts";
+import { animal, animalFrame } from "./fauna.ts";
 import type { Surface, Window } from "./street.ts";
 
 export type Put = (s: Sprite, x: number, y: number, a?: number, scale?: number) => void;
@@ -95,20 +95,41 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
       dot(p, v, t.x + Math.cos(a) * r, t.y + Math.sin(a) * r, 2, 2, u > 0.8 ? CREAM : GOLD[1], alpha);
     }
   }
-  if (now >= t.impact) {
-    const u = clip((now - t.impact) / 220);
+  if (now >= t.impact && now < t.end) {
+    // The hooves throw dirt behind them. The burst belongs where they land.
+    const dx = t.x - t.from.x,
+      dy = t.y - t.from.y;
+    const run = (now - t.impact) / (t.end - t.impact);
+    for (let i = 0; i < 12; i++) {
+      const step = i / 12,
+        age = run - step;
+      if (age < 0 || age > 0.6) continue;
+      const kick = (i % 2 ? 1 : -1) * (0.03 + age * 0.19);
+      dot(
+        p,
+        v,
+        t.from.x + dx * step - dy * kick,
+        t.from.y + dy * step + dx * kick - Math.sin(age * 5) * 5,
+        2,
+        2,
+        i % 3 ? PAPER[0] : GOLD[2],
+        0.9 - age * 1.5,
+      );
+    }
+  }
+  if (now >= t.end) {
     for (let i = 0; i < 18; i++) {
       const a = (tau * i) / 18;
-      const r = t.radius * (0.62 + u * 0.55);
+      const r = t.radius * (0.62 + after * 0.55);
       dot(
         p,
         v,
         t.x + Math.cos(a) * r,
-        t.y + Math.sin(a) * r - 7 * Math.sin(Math.PI * u),
+        t.y + Math.sin(a) * r - 7 * Math.sin(Math.PI * after),
         2,
         2,
         i % 2 ? GOLD[2] : CREAM,
-        1 - u,
+        1 - after,
       );
     }
   }
@@ -249,8 +270,11 @@ export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: 
   const shake = charging && t && t.impact - now < 305 ? Math.round(Math.sin(now / 19)) : 0;
   const x = m.x + shake - Math.cos(m.angle) * recoil;
   const y = m.y - recoil;
-  const frame = Math.floor(now / (charging ? 58 : m.moving || m.beast === "moth" ? 85 : 173));
-  const s = animal(m.beast, frame, Math.cos(m.angle) < 0, m.moving, charging);
+  const rushing = !!t && now >= t.impact && now < t.end;
+  const frame = rushing
+    ? Math.floor(((now - t.impact) * 8) / (t.end - t.impact))
+    : animalFrame(m.beast, now, m.moving, charging);
+  const s = animal(m.beast, frame, Math.cos(m.angle) < 0, m.moving || rushing, charging);
   put(shade, m.x, m.y, 1, m.beast === "bell" ? 1.1 : m.beast === "moth" ? 0.54 : 0.82);
   put(s, x, y);
   if (age < 120) put(flash(s), x, y, clip(1 - age / 120) * 0.82);

@@ -294,7 +294,21 @@ export class StreetLink {
       this.#drive = 1 / 16;
     }
     for (const f of this.#seen.values()) animate(f, dt);
-    for (const f of this.#beasts.values()) animate(f, dt);
+    for (const f of this.#beasts.values()) {
+      // Leaf already gave us both ends of a charge. Blending the next two
+      // positions would have its feet arrive a packet after the impact.
+      const t = f.to.tell;
+      if (t?.shape === "charge" && t.end > t.impact && this.#room) {
+        const now = this.#room.serverNow();
+        if (now >= t.impact) {
+          const u = Math.min(1, (now - t.impact) / (t.end - t.impact));
+          f.now.x = t.from.x + (t.x - t.from.x) * u;
+          f.now.y = t.from.y + (t.y - t.from.y) * u;
+          continue;
+        }
+      }
+      animate(f, dt);
+    }
   }
   hear(value: unknown): void {
     const w = this.#walk;

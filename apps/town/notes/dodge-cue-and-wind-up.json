@@ -1,0 +1,11 @@
+{
+  "id": "dodge-cue-and-wind-up",
+  "at": "2026-12-17T14:29Z",
+  "title": "Dodge lights up as a blow nears, and the field book shows the wind-up",
+  "lines": [
+    "Dodge now lights when you stand inside an incoming blow and the step is ready. It changes again for the last-moment dodge that returns stamina.",
+    "The field book animates the selected animal's warning, and the trail hints now say which way to move.",
+    "Charging animals kick up dirt as they run and throw sparks only when they land."
+  ],
+  "post": "now"
+}
