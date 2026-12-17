@@ -188,3 +188,31 @@ export function hitPower(book: FieldBook, chain: number, againstPlayer: boolean)
   const base = arms[weapon].power + (weapon === "hook" && chain === 3 ? 10 : 0);
   return base + (againstPlayer ? 0 : 2 * rankOf(book));
 }
+
+/** One shared clock in milliseconds. Reach and movement are measured in art pixels. */
+export const fighting = {
+  grace: 2200,
+  invite: 12000,
+  inviteReach: 90,
+  sparReach: 202,
+  ready: 1750,
+  spar: 90000,
+  roll: 220,
+  dodgeRecovery: 240,
+  recover: 440,
+  respite: 5300,
+  heal: 8,
+  chain: 940,
+  stagger: 1050,
+  regather: 6500,
+  return: 18000,
+  help: 12500,
+  preview: 720,
+  reward: 4400,
+};
+export const quarry = {
+  burr: { life: 66, pace: 44, reach: 57, wind: 790, travel: 210, radius: 17, recover: 1280, power: 18 },
+  moth: { life: 91, pace: 39, reach: 114, wind: 1060, travel: 0, radius: 36, recover: 1000, power: 21 },
+  hart: { life: 142, pace: 63, reach: 108, wind: 680, travel: 240, radius: 19, recover: 1110, power: 32 },
+  bell: { life: 216, pace: 49, reach: 76, wind: 1010, travel: 0, radius: 63, recover: 1570, power: 25 },
+};

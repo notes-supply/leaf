@@ -5,8 +5,15 @@ const Street = Schema.Struct({
   seq: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff })),
   input: Schema.Union([
     Schema.Struct({ kind: Schema.Literals(["begin", "end", "stop", "close", "use", "hall"]) }),
-    Schema.Struct({ kind: Schema.Literals(["tap", "steer", "wheel"]), x: Schema.Finite, y: Schema.Finite }),
-    Schema.Struct({ kind: Schema.Literals(["reply", "route", "hail"]), index: Schema.Int }),
+    Schema.Struct({
+      kind: Schema.Literals(["tap", "steer", "wheel", "strike", "dodge"]),
+      x: Schema.Finite,
+      y: Schema.Finite,
+    }),
+    Schema.Struct({
+      kind: Schema.Literals(["reply", "route", "hail", "make", "wear", "track", "challenge", "depart", "gate"]),
+      index: Schema.Int,
+    }),
   ]),
 });
 const ToServerJson = Schema.fromJsonString(

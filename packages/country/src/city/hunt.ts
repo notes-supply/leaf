@@ -1,0 +1,225 @@
+import type { StreetInput } from "@sequoia-leaf/core";
+import { fighting as f, quarry } from "@sequoia-leaf/core/field.ts";
+import type { Point } from "@sequoia-leaf/world";
+
+import { aim, apart, type Creature, type FieldState, position, reaches, type Tell, towards } from "./combat.ts";
+import { Fighter } from "./fighter.ts";
+import { type Clearing, edge } from "./range.ts";
+import type { Walk } from "./walk.ts";
+
+/** Each clearing has one creature for everybody. Its shape, target and impact time
+ * are fixed before it strikes. Anyone who helped bring it down gets the sample. */
+class Hunt {
+  readonly place: Clearing;
+  readonly body: Creature;
+  readonly #helpers = new Map<Fighter, number>();
+  #ready = 0;
+  #last = 0;
+  #engaged = false;
+  #struck = false;
+  #echo = false;
+  constructor(place: Clearing) {
+    this.place = place;
+    const { id, x, y, beast } = place;
+    this.body = { id, x, y, beast, angle: aim(place, place.post), life: quarry[beast].life, moving: false };
+  }
+  get rule() {
+    return quarry[this.place.beast];
+  }
+  forget(fighter: Fighter) {
+    this.#helpers.delete(fighter);
+  }
+  wound(player: Fighter, amount: number, stun: boolean, now: number) {
+    const m = this.body;
+    if (!m.life) return;
+    const loss = Math.min(amount, m.life);
+    m.hit = { at: now, loss };
+    this.#helpers.set(player, now);
+    m.life -= loss;
+    if (!m.life) {
+      m.moving = false;
+      m.back = now + f.return;
+      delete m.tell;
+      delete m.dazed;
+      for (const [helper, last] of this.#helpers)
+        if (last + f.help >= now && helper.place === this.place) helper.earn(m.beast, now);
+      this.#helpers.clear();
+    } else if (stun && m.tell && now < m.tell.impact) {
+      delete m.tell;
+      m.dazed = now + f.stagger;
+      this.#ready = m.dazed;
+    }
+  }
+  #reset() {
+    const m = this.body;
+    Object.assign(m, position(this.place), {
+      life: this.rule.life,
+      moving: false,
+      angle: aim(this.place, this.place.post),
+    });
+    delete m.tell;
+    delete m.hit;
+    delete m.back;
+    delete m.dazed;
+    this.#helpers.clear();
+    this.#ready = 0;
+    this.#engaged = false;
+  }
+  #warn(target: Point, now: number, echo = false): Tell {
+    const m = this.body;
+    const { radius, wind, travel } = this.rule;
+    this.#struck = false;
+    this.#echo = echo;
+    const start = now,
+      impact = start + (echo ? 680 : wind);
+    const base = { from: position(m), start, impact, end: impact + travel, radius, inner: 0 };
+    if (m.beast === "moth") return { ...base, shape: "pool", ...position(target) };
+    if (m.beast === "bell")
+      return { ...base, shape: "ring", ...position(m), radius: echo ? 110 : radius, inner: echo ? 48 : 0 };
+    let d = this.rule.reach + 20;
+    while (d > 0 && edge(this.place, towards(m, m.angle, d)) > -7) d -= 3;
+    return { ...base, shape: "charge", ...towards(m, m.angle, Math.max(0, d)) };
+  }
+  #move(where: Point, d: number) {
+    const m = this.body;
+    m.angle = aim(m, where);
+    const next = towards(m, m.angle, Math.min(d, apart(m, where)));
+    if (edge(this.place, next) < -5) Object.assign(m, next);
+    m.moving = true;
+  }
+  tick(players: readonly Fighter[], dt: number, now: number) {
+    const m = this.body;
+    if (m.back) {
+      if (now < m.back) return;
+      this.#reset();
+    }
+    if (m.hit && m.hit.at + 750 < now) delete m.hit;
+    if (m.dazed && m.dazed <= now) delete m.dazed;
+    let prey: Fighter | undefined;
+    for (const p of players) if (p.place === this.place && (!prey || apart(p.at, m) < apart(prey.at, m))) prey = p;
+    if (!prey) {
+      if (!this.#engaged) return;
+      delete m.tell;
+      if (now - this.#last > f.regather) this.#reset();
+      else if (apart(m, this.place) > 2) this.#move(this.place, this.rule.pace * dt);
+      else m.moving = false;
+      return;
+    }
+    if (!this.#engaged) {
+      this.#ready = now + 600;
+      this.#engaged = true;
+    }
+    this.#last = now;
+    m.moving = false;
+    const t = m.tell;
+    if (t) {
+      if (now < t.impact) return;
+      if (t.shape === "charge") {
+        const share = Math.min(1, (now - t.impact) / (t.end - t.impact));
+        m.x = t.from.x + (t.x - t.from.x) * share;
+        m.y = t.from.y + (t.y - t.from.y) * share;
+      }
+      if (!this.#struck && now >= t.end) {
+        for (const p of players) if (p.place === this.place && reaches(t, p.at)) p.hurt(this.rule.power, now);
+        this.#struck = true;
+        this.#ready = now + this.rule.recover;
+      }
+      if (now >= t.end + 200) {
+        if (m.beast === "bell" && !this.#echo) m.tell = this.#warn(m, now, true);
+        else delete m.tell;
+      }
+      return;
+    }
+    if (now < this.#ready) return;
+    const target = prey.at;
+    m.angle = aim(m, target);
+    if (apart(m, target) > this.rule.reach) this.#move(target, this.rule.pace * dt);
+    else m.tell = this.#warn(target, now);
+  }
+}
+
+/** Street runs one of these per shared country, after moving the walkers. */
+export class Field {
+  readonly #hunts: Hunt[];
+  readonly #members = new Map<number, Fighter>();
+  #serial = 0;
+  #time = 0;
+  constructor(places: readonly Clearing[]) {
+    this.#hunts = places.map((p) => new Hunt(p));
+  }
+  join(walk: Walk) {
+    const p = new Fighter(walk, ++this.#serial);
+    this.#members.set(p.guard.tag, p);
+    return p;
+  }
+  leave(p: Fighter) {
+    p.finish(this.#time);
+    this.#members.delete(p.guard.tag);
+    for (const h of this.#hunts) h.forget(p);
+  }
+  input(player: Fighter, input: StreetInput, now: number): boolean {
+    switch (input.kind) {
+      case "strike":
+      case "dodge": {
+        const m = player.place && this.#hunts[player.place.id]?.body;
+        let target: Point | undefined = m?.life ? m : undefined;
+        for (const other of this.#members.values()) {
+          if (!player.permits(other, now)) continue;
+          if (!target || apart(other.at, player.at) < apart(target, player.at)) target = other.at;
+        }
+        player.act(input, now, target);
+        return true;
+      }
+      case "challenge": {
+        const rival = this.#members.get(input.index);
+        if (input.index === 0) player.finish(now);
+        else if (rival) player.challenge(rival, now);
+        return true;
+      }
+      case "make":
+      case "wear":
+        player.dress(input.kind, input.index, now);
+        return true;
+      default:
+        return false;
+    }
+  }
+  advance(now: number) {
+    const dt = Math.max(0, Math.min(0.1, (now - this.#time) / 1000));
+    this.#time = now;
+    const players = [...this.#members.values()];
+    for (const p of players) p.tick(dt, now);
+    for (const p of players) {
+      if (p.guard.motion?.kind !== "swing") continue;
+      const h = p.place && this.#hunts[p.place.id];
+      p.swing(now, players, h?.body.life ? h.body : undefined, (power, stun) => h?.wound(p, power, stun, now));
+    }
+    for (const h of this.#hunts) h.tick(players, dt, now);
+  }
+  view(p: Fighter, nearby: readonly number[]): FieldState {
+    const creatures: Creature[] = [];
+    if (!p.walk.room) {
+      for (const h of this.#hunts) if (apart(h.place, p.at) < h.place.radius + f.preview) creatures.push(h.body);
+    }
+    let challenge = p.offer();
+    if (!challenge && nearby.length && p.free) {
+      for (const tag of nearby) {
+        const r = this.#members.get(tag);
+        if (r && !r.spar && apart(p.at, r.at) <= f.inviteReach && r.free) {
+          challenge = { kind: "ask", tag, at: 0 };
+          break;
+        }
+      }
+    }
+    return {
+      self: { ...p.guard, life: Math.ceil(p.guard.life) },
+      stamina: Math.floor(p.stamina),
+      step: p.step,
+      strike: p.strike,
+      creatures,
+      ...(p.place ? { place: p.place.id } : {}),
+      ...(p.notice ? { notice: p.notice } : {}),
+      ...(challenge ? { challenge } : {}),
+    };
+  }
+}

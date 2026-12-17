@@ -8,6 +8,7 @@ export type Answer = "plans" | "locked" | "retry" | Finish;
 export type Workshop = (job: Job, done: (answer: Answer) => void) => void;
 const says = (text: string, replies?: Line["replies"]): Line => ({
   who: mechanic,
+  bench: "garage",
   text,
   ...(replies ? { replies } : {}),
 });

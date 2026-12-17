@@ -1,3 +1,4 @@
+import type { Bench } from "@sequoia-leaf/core/field.ts";
 import { CITY_STAGES, type Store } from "@sequoia-leaf/world/city";
 
 import type { Neighbour } from "./errands.ts";
@@ -23,6 +24,8 @@ export interface Visit {
 }
 export interface Line {
   readonly who: string;
+  readonly bench?: Bench;
+  readonly rest?: boolean;
   readonly text: string;
   readonly place?: Store;
   readonly hall?: boolean;
@@ -55,7 +58,12 @@ export function meet(visit: Visit, store: Store, floor: number, stage: number): 
   const who = hostName(store, floor);
   const again = visit.met.has(who);
   visit.met.add(who);
-  const say = (text: string, replies?: Line["replies"]): Line => ({ who, text, ...(replies ? { replies } : {}) });
+  const say = (text: string, replies?: Line["replies"]): Line => ({
+    who,
+    text,
+    ...(!floor && (store === "clock" || store === "tailor") ? { bench: store } : {}),
+    ...(replies ? { replies } : {}),
+  });
   if (floor === 2) {
     if (store === "inn")
       return say(
@@ -84,6 +92,7 @@ export function meet(visit: Visit, store: Store, floor: number, stage: number): 
               "Rooms on the first flight. Another flight up and you'll find Bea in the rafters. She's listening for a bell.",
             ),
         ],
+        ["Rest by the fire", () => ({ ...say("Put those boots up. I'll mind the door."), rest: true })],
         ["Where can I eat?", () => say("Turn right outside. Five Seats has room for six if Pip likes you.")],
         [
           "What's being built?",
@@ -127,7 +136,7 @@ export function meet(visit: Visit, store: Store, floor: number, stage: number): 
             "Stay for supper",
             () => {
               visit.supper = true;
-              return say("Scoot up. The window sticks, but you've got the best view.");
+              return { ...say("Scoot up. The window sticks, but you've got the best view."), rest: true };
             },
           ],
         ],
