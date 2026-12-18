@@ -46,6 +46,7 @@ import { drawnFrom } from "./big.ts";
 import { gateOf, siteGateOf } from "./figure/gate.ts";
 import { pageOf } from "./kinds/index.ts";
 import { type Gate, type Lane, type LanePart, laneSteps } from "./lane.ts";
+import { layoutRevision } from "./layout-revision.ts";
 import { sharedEdges, type Stretch } from "./shapes.ts";
 import { draws, type Group } from "./state.ts";
 import { atOnce } from "./steps.ts";
@@ -428,7 +429,7 @@ function indexTiles(y: Yard) {
  */
 export function layout(y: Yard, lap?: LayoutLap): Layout {
   const had = kept.get(y);
-  if (had?.rev === y.rev && had.site === siteGateOf(y.land)) return had;
+  if (had?.rev === layoutRevision(y) && had.site === siteGateOf(y.land)) return had;
   return atOnce(layoutSteps(y, lap));
 }
 
@@ -456,7 +457,7 @@ export function* preparePlotLane(y: Yard): Generator<void, Lane | undefined> {
 export function* layoutSteps(y: Yard, lap?: LayoutLap): Generator<void, Layout> {
   const had = kept.get(y);
   const site = siteGateOf(y.land);
-  const same = had?.rev === y.rev ? had : null;
+  const same = had?.rev === layoutRevision(y) ? had : null;
   if (same && same.site === site) return same;
   const { land } = y;
   const owned = same?.owned ?? land.plots.map((p) => y.plots.includes(p.plot));
@@ -475,7 +476,7 @@ export function* layoutSteps(y: Yard, lap?: LayoutLap): Generator<void, Layout> 
   const made: Layout = {
     ...(same ?? {
       yard: y,
-      rev: y.rev,
+      rev: layoutRevision(y),
       ...tiles,
       waterTiles: water.tiles,
       waterRows: water.rows,

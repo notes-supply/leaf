@@ -72,7 +72,6 @@ import {
   LEAD,
   MILLI,
   type News,
-  play,
   readAnswer,
   readCommand,
   readNotes,
@@ -107,6 +106,7 @@ import { attachLive, detachLive, onLiveJoined, onLiveLeft, onLiveStatus, onLiveW
 import { beyondReach } from "./figure/reach.ts";
 import { type Follow, followTo, tell, unfollowed, VISIT_HOLD, VISIT_SLACK } from "./following.ts";
 import { fetchLands, holdsLands, lands, ownLands } from "./lands.ts";
+import { playCopy } from "./layout-revision.ts";
 import { activeYard } from "./outposts/active.ts";
 import { buildsOn } from "./outposts/builds-on.ts";
 import { spent } from "./spent.ts";
@@ -402,7 +402,7 @@ export async function openYard(
     return opened.trouble;
   }
   // A yard on a land of its own is read with its land's record: fetched first (`lands.ts`).
-  const landed = await fetchLands(opened.state.yard);
+  const landed = await fetchLands(opened.state);
   if (landed) await prepareRead(opened.state);
   go({ do: "open", leaf: opened });
   shown = 0;
@@ -503,8 +503,8 @@ export function hearDid(rev: number, did: readonly unknown[], answer: unknown, i
  * page holds the record of the land it names, if any (`lands.ts`).
  */
 function read(): void {
-  const text = leafOf(link)?.state.yard ?? "";
-  if (holdsLands(text)) {
+  const view = leafOf(link)?.state;
+  if (!view || holdsLands(view)) {
     delete rejoining.landing;
     took();
     return;
@@ -513,7 +513,7 @@ function read(): void {
   // yard is to replace. A land that does not come leaves the copy giving way: Leaf's yard is asked
   // for again in a moment (`ask`), and its land with it.
   giveWay();
-  rejoining.landing = takeWhenLanded(text);
+  rejoining.landing = takeWhenLanded(view);
 }
 
 // A prepared read belongs only to that reply. The kit can still discard it
@@ -521,7 +521,7 @@ function read(): void {
 const prepared = new WeakMap<View, { yard: Yard | null; cost: ReadCost }>();
 
 async function prepareRead(view: View): Promise<void> {
-  if (!holdsLands(view.yard)) return;
+  if (!holdsLands(view)) return;
   const reading = scope().child();
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
@@ -543,8 +543,8 @@ async function prepareRead(view: View): Promise<void> {
 }
 
 /** Takes Leaf's yard once the land it names has come, if the copy is still giving way for it. */
-async function takeWhenLanded(text: string): Promise<void> {
-  if (!(await fetchLands(text)) || link.is !== "givingWay" || link.leaf.state.yard !== text) return;
+async function takeWhenLanded(requested: View): Promise<void> {
+  if (!(await fetchLands(requested)) || link.is !== "givingWay" || link.leaf.state.yard !== requested.yard) return;
   const view = link.leaf.state;
   await prepareRead(view);
   if (link.is === "givingWay" && link.leaf.state === view) took();
@@ -599,7 +599,7 @@ function take(): boolean {
   // The yard you stand in stays the one you build in (`S.site`), where Leaf's yard still has it.
   S.home = yard;
   // The records it names are held, and one it names no more (an outpost given up) given back.
-  ownLands(view.yard);
+  ownLands(view);
   // A press waiting for a second was for the yard it was shown on (`pressKey`).
   unask();
   reads.count++;
@@ -770,7 +770,7 @@ export function doNow(act: Act): Did {
   // One Leaf would not read is refused here, in words, rather than shown done and taken back unread.
   const sending = writeCommand(command);
   if (!fitsBody(sending) || readCommand(sending) === null) return { refused: "too_large", why: TOO_MUCH };
-  const done = play(home, command, balance().coins);
+  const done = playCopy(home, command, balance().coins);
   if ("refused" in done) return done;
   commanded(home);
   // A review page's own yard (`S.alone`) sends nothing: what is done is all there is.

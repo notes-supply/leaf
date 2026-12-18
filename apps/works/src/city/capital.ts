@@ -5,6 +5,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { unpackCity } from "@sequoia-leaf/world/city";
 
+import { prepareLandmarks } from "../country/landmarks.ts";
 import type { Country } from "../country/regions.ts";
 import { townStands } from "../country/squares.ts";
 import { yourLook } from "../figure/you.ts";
@@ -29,6 +30,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
   const paint = new CityPaint(streets, yourLook);
   paint.feet = new Footsteps((x, y) => country.groundAt(x, y));
   await inSteps(paint.prepare(), held);
+  await inSteps(prepareLandmarks(streets), held);
   city.paint = paint;
   streets.mark(streetLink.places);
   city.streets = streets;

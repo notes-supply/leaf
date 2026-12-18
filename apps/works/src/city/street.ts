@@ -63,6 +63,10 @@ interface Item {
 const LABELS_BELOW = 0.64;
 const PEOPLE_FROM = 0.24;
 
+function streetTree(i: number, size: number) {
+  return i % 4 === 0 ? giant(size + 6, 319 + i) : i % 4 === 1 ? birch(size + 4, 319 + i) : tree(size, 319 + i);
+}
+
 function handLamp() {
   const { c, g } = makeCanvas(7, 11);
   lantern(g, 1, 2, GOLD[1], CREAM);
@@ -250,6 +254,10 @@ export class CityPaint {
       yield;
     }
     yield* errands(this.#streets);
+    for (const [i, [, , size]] of trees.entries()) {
+      this.#keep("tree" + i, () => streetTree(i, size));
+      yield;
+    }
     for (const l of this.#streets.lots) {
       this.#house(l, true);
       this.#shade(l);
@@ -618,12 +626,7 @@ export class CityPaint {
             a + dx,
             b + dy,
           );
-        object(
-          "tree" + i,
-          () => (i % 4 === 0 ? giant(size + 6, 319 + i) : i % 4 === 1 ? birch(size + 4, 319 + i) : tree(size, 319 + i)),
-          a + dx,
-          b + dy,
-        );
+        object("tree" + i, () => streetTree(i, size), a + dx, b + dy);
         object("bush" + (i % 4), () => bush(17 + (i % 4) * 3, 11 + (i % 4), 385 + (i % 4)), a + dx - 12, b + dy + 4);
         object("fern" + (i % 3), () => fern(10 + (i % 3) * 2, 53 + (i % 3)), a + dx + 14, b + dy + 6);
       }

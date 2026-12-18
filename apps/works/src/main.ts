@@ -59,7 +59,7 @@ import { streetLink } from "./city/network.ts";
 import { cityDoor } from "./city/visit.ts";
 import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
 import { enterHall } from "./country/town-hall.ts";
-import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
+import { drawCountryHud, firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, parcelArrived, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
 import { onTheWay } from "./figure/you.ts";
@@ -930,13 +930,17 @@ async function boot(): Promise<Page | null> {
     // The frame's beginning: one start for all that is made ahead in it, the floor's and the far map's (`aheadUntil`).
     tickCountry();
     lap("map tick");
-    if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
-    if (city.controls) {
-      forgetWords();
-      city.controls.draw(ctx, wordPx);
-    } else drawWords(ctx, wordPx, inset.top * S.view.dpr);
-    lap("words");
-    return true;
+    const pictured = drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
+    if (pictured) {
+      if (city.controls) {
+        forgetWords();
+        city.controls.draw(ctx, wordPx);
+      } else drawWords(ctx, wordPx, inset.top * S.view.dpr);
+      lap("words");
+    }
+    drawCountryHud();
+    lap("map tick");
+    return pictured;
   }
 
   // With `?meter` in the address, a corner says how the screen is keeping up: the frames a second

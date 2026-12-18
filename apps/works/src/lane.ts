@@ -40,6 +40,7 @@ import {
 } from "@sequoia-leaf/factory";
 import { vnoise } from "@sequoia-leaf/kit/util.ts";
 
+import { layoutRevision } from "./layout-revision.ts";
 import { atOnce } from "./steps.ts";
 
 /** Art pixels between the field's points. */
@@ -842,7 +843,7 @@ export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, 
   const had = kept.get(y);
   const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()},${gate.half ?? 0}`;
   const depot = y.land.depot.join();
-  if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
+  if (had && had.rev === layoutRevision(y) && had.gate === gateKey) return had.lane;
   const desire = yield* desireSteps(y, gate);
   const costs = yield* costSteps(y, desire);
   const docks = docksOf(y)
@@ -866,7 +867,7 @@ export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, 
   const lane = reuse ? previous.lane : yield* trace(y, gate, costs, previous?.lane, lap);
   if (!reuse) lap?.("lane field");
   const traced = reuse ? previous.traced : costs;
-  const made = { lane, rev: y.rev, gate: gateKey, depot, docks, plots, costs, traced };
+  const made = { lane, rev: layoutRevision(y), gate: gateKey, depot, docks, plots, costs, traced };
   kept.set(y, made);
   recentLane.set(y.land, made);
   return lane;

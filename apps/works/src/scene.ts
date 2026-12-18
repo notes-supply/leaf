@@ -88,6 +88,7 @@ import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
+import { layoutRevision } from "./layout-revision.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import {
   CLEARS,
@@ -522,10 +523,10 @@ function inHand(f: Frame, grp: Group): void {
   const box = heldBox(w, grp);
   const wide = box.w * TILE + ROOM.side * 2;
   const high = box.h * TILE + ROOM.top + ROOM.bottom;
-  if (held.for !== grp.at || held.yard !== w || held.rev !== w.rev || held.lost !== lost) {
+  if (held.for !== grp.at || held.yard !== w || held.rev !== layoutRevision(w) || held.lost !== lost) {
     held.for = grp.at;
     held.yard = w;
-    held.rev = w.rev;
+    held.rev = layoutRevision(w);
     held.lost = lost;
     f.held.begin(wide, high);
     const ox = ROOM.side - box.x * TILE;
@@ -1372,7 +1373,7 @@ const yardsHeld: { n: number } = { n: 0 };
 function ownStill(w: Yard, art: Art): StillDrawn {
   let id = yardIds.get(w);
   if (id === undefined) yardIds.set(w, (id = ++yardsHeld.n));
-  const tag = `own:${id}:${w.rev}#${w === S.home ? signTag(homeSign()) : ""}`;
+  const tag = `own:${id}:${layoutRevision(w)}#${w === S.home ? signTag(homeSign()) : ""}`;
   const had = ownStills.get(w);
   if (had?.tag === tag) return had;
   const o = origin();
