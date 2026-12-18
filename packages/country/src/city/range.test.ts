@@ -18,9 +18,10 @@ import {
   ranks,
   vehicles,
 } from "@sequoia-leaf/factory/field.ts";
-import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
-import { buildCity, unpackCity, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Point, SIZE } from "@sequoia-leaf/world";
+import { buildCity, streetsOf, surfaceStreets, unpackCity, WEST_GATE } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
+import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 
 import { findWay } from "../figure/way.ts";
 import { apron, motor } from "./buggy.ts";
@@ -35,7 +36,8 @@ import { safeWay } from "./trails.ts";
 import { Streets, trailTo, Walk } from "./walk.ts";
 
 const data = (name: string) => readFileSync(import.meta.resolve("@sequoia-leaf/world/data/" + name).slice(7));
-const world = readWorld(data("world.json").toString());
+const first = firstRegion(data("world.json").toString());
+const world = joinCountry([first]);
 const ground = readGrey(data("ground.png")).bytes,
   sites = readGrey(data("sites.png")).bytes;
 const bridges = crossings(ground, sites);
@@ -43,6 +45,7 @@ function survey(seed?: number) {
   const tiles = ground.slice();
   const lots = unpackCity(buildCity(tiles, sites, seed));
   wearAtStops(tiles, sites, stopsFor(world.towns));
+  surfaceStreets(streetsOf(first), tiles, sites, SIZE);
   const s = new Streets(lots, {
     bridges,
     ground: (x, y) => tiles[y * SIZE + x],

@@ -5,6 +5,11 @@ export const resin = store("resin", {
   address: 1,
   districts: ["wood-edge", "open"],
   name: "Amber & Wax",
+  directions: [
+    "Follow your nose to the candle shop. Bess has been boiling pine resin since breakfast.",
+    "Flint keeps a spare bed upstairs. If you've just come in from the trails you'll want it.",
+    "I found a candle with a bee still stuck in it. Bess swears it'll fly away when the wax melts.",
+  ],
   site: [16, 0, 8, 8],
   front: {
     roof: "moss",

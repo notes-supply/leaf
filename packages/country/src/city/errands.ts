@@ -232,7 +232,12 @@ export function* errands(streets: Streets, first = 0): Generator<void> {
       lane,
       (n, visited) => {
         const dest = doors.get(n);
-        if (!dest || dest.stage > home.stage || visits.get(address(home))?.has(n) || (visits.get(n)?.size ?? 0) >= 2)
+        if (
+          !dest ||
+          dest.stage > home.stage ||
+          visits.get(address(home))?.has(n) ||
+          (visits.get(n)?.size ?? 0) >= (shop(dest) ? 1 + dest.floors : 2)
+        )
           return false;
         return visited >= (highStreet ? 300 : 110) || shop(dest) ? "finish" : true;
       },

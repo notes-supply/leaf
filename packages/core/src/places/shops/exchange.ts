@@ -5,6 +5,11 @@ export const exchange = store("exchange", {
   address: 0,
   districts: [],
   name: "Parcel House",
+  directions: [
+    "We all know the sound of the scales next door. A clink for a letter, a thud for a load of bricks.",
+    "If you're sending a cart, Ludo at Parcel House can tell you what we need most.",
+    "They still have the map from when this was just a stop on the road. It's upstairs in Parcel House.",
+  ],
   site: [4, -7, 8, 8],
   front: {
     masonry: true,

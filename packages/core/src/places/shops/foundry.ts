@@ -5,6 +5,11 @@ export const foundry = store("foundry", {
   address: 1,
   districts: ["hills"],
   name: "The Red Anvil",
+  directions: [
+    "Hear the hammer? There's a griddle over the forge. Last one up the stairs does the washing up.",
+    "Tess puts enough jam on those pancakes to stick your mouth shut. Ask for one at the top of the stairs.",
+    "Cole taught me to listen to the iron. So far all it's told me is that I hit my thumb.",
+  ],
   site: [-17, -2, 8, 8],
   front: {
     wing: "left",

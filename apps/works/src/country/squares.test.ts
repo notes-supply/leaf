@@ -3,12 +3,13 @@ import { expect, test } from "bun:test";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { along, edgeLength, readWorld, SIZE, STAND, type Stand } from "@sequoia-leaf/world";
+import { along, edgeLength, SIZE, STAND, type Stand } from "@sequoia-leaf/world";
+import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 
 import { hidesFolk, squaresOf, townStands, waysThrough } from "./squares.ts";
 
 const text = await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text();
-const world = readWorld(text);
+const world = joinCountry([firstRegion(text)]);
 /** A square's stands as a line of text, from its corner. */
 const layout = (stands: readonly Stand[], at: { x: number; y: number }): string =>
   stands.map((s) => `${s.kind}@${s.x - at.x},${s.y - at.y}`).join(" ");
@@ -29,7 +30,7 @@ test("through every town the ways keep their whole-tile samples in order, even r
 });
 
 test("each town's square is laid out from its own number: the same every time, and no two towns alike", () => {
-  const again = squaresOf(readWorld(text));
+  const again = squaresOf(joinCountry([firstRegion(text)]));
   const seen = new Set<string>();
   for (const [i, sq] of squaresOf(world).entries()) {
     const at = sq.town.square;

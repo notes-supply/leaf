@@ -161,6 +161,7 @@ export interface Shop {
   site: readonly [cx: number, foot: number, width: number, depth: number];
   address: number;
   districts?: readonly string[];
+  directions?: readonly string[];
   front: Front;
   sign: { offset: number; words: string; emblem: readonly string[] };
   mirror?: boolean;

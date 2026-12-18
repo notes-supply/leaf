@@ -2,8 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { playerId } from "@sequoia-leaf/core";
-import type { Streets } from "@sequoia-leaf/country/city/walk.ts";
+import { playerId, type StreetInput } from "@sequoia-leaf/core";
+import { actorAt } from "@sequoia-leaf/core/places.ts";
+import { hostAt, shopTrail, stairs, type Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
 import { townLots } from "@sequoia-leaf/world/city";
@@ -198,7 +199,54 @@ describe("the world as it grows", () => {
     expect(await taken.json()).toEqual({ site: site.id });
   });
 
-  it("follows a ride from Guild Town's square to a gate on a grown region", async () => {
+  it("takes the local shop signs to both floors and reads the order for the right town", async () => {
+    const { streets, before } = extension;
+    const world = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world)));
+    if (!world) throw Error("No country");
+    const shops = streets.shops.filter((l) => l.town !== undefined && l.town >= before);
+    expect(shops.length).toBeGreaterThanOrEqual(2);
+    const orders = new Set<number>();
+    for (const shop of shops) {
+      const town = shop.town === undefined ? undefined : world.towns[shop.town];
+      const start = town && world.nodes[town.node];
+      if (!town || !start) throw Error("Shop with no town");
+      const visitor = new Walk(streets, undefined, start);
+      const press = (input: StreetInput) => {
+        visitor.input(input);
+        for (let i = 0; i < 1800; i++) {
+          visitor.step(1 / 40);
+          if (!visitor.body.going && i >= 14) break;
+        }
+        for (let i = 0; i < 12; i++) visitor.step(1 / 40);
+      };
+      press({ kind: "track", index: shopTrail(shop.use, shop.town) });
+      expect(visitor.room).toBe(shop);
+      press({ kind: "tap", ...hostAt(shop) });
+      const conversation = visitor.conversation;
+      expect(conversation?.who).toBe(actorAt(shop.use, 0).name);
+      for (const [index] of (conversation?.choices ?? []).entries()) {
+        press({ kind: "reply", index });
+        const receipt = visitor.conversation?.choices.find((c) => c.link?.id === "orders");
+        if (receipt) {
+          expect(receipt.link?.index).toBe(town.id);
+          orders.add(town.id);
+          break;
+        }
+      }
+      press({ kind: "close" });
+      press({ kind: "tap", ...stairs(shop) });
+      expect(visitor.floor).toBe(1);
+      press({ kind: "tap", ...hostAt(shop, 1) });
+      expect(visitor.conversation?.who).toBe(actorAt(shop.use, 1).name);
+      press({ kind: "close" });
+      press({ kind: "travel", x: start.x * 16, y: start.y * 16 });
+      expect(visitor.room).toBeNull();
+      expect(Math.hypot(visitor.body.x - start.x * 16, visitor.body.y - start.y * 16)).toBeLessThan(8);
+    }
+    expect(orders.size).toBe(world.towns.length - before);
+  });
+
+  it("follows a ride from Guild City to a gate on a grown region", async () => {
     const country = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
     const world = country?.world;
     const gate = country?.regions[1]?.file.sites[0]?.node;

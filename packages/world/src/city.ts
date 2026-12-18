@@ -385,8 +385,8 @@ export function streetsOf(file: RegionFile): StreetPlan[] {
     lanes: town.district ? [] : approachRoads(file, town).lanes,
   }));
 }
-export function surfaceStreets(plan: readonly StreetPlan[], ground: Uint8Array, sites: Uint8Array, size: number) {
-  for (const street of plan) {
+export function surfaceStreets(routes: readonly StreetPlan[], ground: Uint8Array, sites: Uint8Array, size: number) {
+  for (const street of routes) {
     const { town, left, top } = street;
     if (!town.district) marketLanes(street, ground, sites, size, left, top);
     else
@@ -538,14 +538,14 @@ export function layTown(
       if (edge && woods < 28) land[k] = 0;
     }
   const paths: number[] = [];
+  const visible = (i: number) => land[i] !== original[i] || (land[i] !== 0 && !plots[i]);
   for (let y = 1; y < ACROSS - 1; y++)
     for (let i = y * ACROSS + 1; i < (y + 1) * ACROSS - 1; i++) {
       const g = land[i];
       const colour = paving.findIndex((b) => b === g || (b === ROAD && groundKind(g) === ROAD));
-      if (colour < 0 || (g === original[i] && (g === 0 || plots[i]))) continue;
+      if (colour < 0 || !visible(i)) continue;
       let n = 1;
-      while (i + n < (y + 1) * ACROSS - 1 && land[i + n] === g && (g !== original[i + n] || (g !== 0 && !plots[i + n])))
-        n++;
+      while (i + n < (y + 1) * ACROSS - 1 && land[i + n] === g && visible(i + n)) n++;
       paths.push(i | (n << 16) | (colour << 24));
       i += n - 1;
     }
@@ -751,10 +751,10 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
             const score = cost + Math.hypot(dx, dy) * 1.24 + Math.abs(dx) * 0.45;
             if ((best && score >= best.cost) || !free(p.x, p.y)) continue;
             let clear = true;
-            const n = Math.max(Math.abs(dx), Math.abs(dy), 1);
-            for (let j = 0; j <= n; j++) {
-              const u = x + Math.round((j * dx) / n),
-                v = y + Math.round((j * dy) / n);
+            const span = Math.max(Math.abs(dx), Math.abs(dy), 1);
+            for (let j = 0; j <= span; j++) {
+              const u = x + Math.round((j * dx) / span),
+                v = y + Math.round((j * dy) / span);
               if (!free(u, v) || taken[key(u, v)] === 2 || (v < y && Math.abs(u - x) < w / 2)) {
                 clear = false;
                 break;
@@ -766,9 +766,9 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       }
       if (!best || !add(best.x, best.y, w, h, use, floors)) return false;
       const { x, y, reach } = best;
-      const n = Math.ceil(Math.hypot(x - reach.x, y - reach.y));
-      for (let j = 0; j < n; j++) {
-        const t = j / n;
+      const span = Math.ceil(Math.hypot(x - reach.x, y - reach.y));
+      for (let j = 0; j < span; j++) {
+        const t = j / span;
         const u = x + (reach.x + 0.5 - x) * t,
           v = y + 0.5 + (reach.y - y) * t;
         pave(u, v, 1.18, false);
@@ -776,10 +776,11 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       }
       return true;
     };
-    for (const shop of shopsOf(town.kind)) {
-      const [x, y, w, h] = shop.site;
+    for (const shopfront of shopsOf(town.kind)) {
+      const [x, y, w, h] = shopfront.site;
       const to = { x: x + Math.round(roll() * 6 - 3), y: y + Math.round(roll() * 4 - 2) };
-      if (!frontDoor(shop.id, w, h, shop.rooms.length, to, 11)) frontDoor(shop.id, w, h, shop.rooms.length, to, 33);
+      if (!frontDoor(shopfront.id, w, h, shopfront.rooms.length, to, 11))
+        frontDoor(shopfront.id, w, h, shopfront.rooms.length, to, 33);
     }
     let skyline = false;
     for (let i = 0; i < 32; i++) {

@@ -11,6 +11,7 @@ export const shopTrail = (store: Store, town?: number) =>
   town === undefined
     ? (PLACES[store].guide?.trail ?? -1000 - PLACES[store].order)
     : -100000 - town * 256 - PLACES[store].order;
+export const shopAddress = (shop: Shop) => (shop.town === undefined ? shop.use : shop.town + "/" + shop.use);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
 export const threshold = (b: Building) => feet(door(b).x, door(b).y);
 export function hostAt(b: Shop, floor = 0): Point {
@@ -29,7 +30,7 @@ export const doors = activity({
       sign = { x: shop.x * T + signOffset(shop), y: d.y };
     const place = PLACES[shop.use];
     const trail = shopTrail(shop.use, shop.town);
-    const address = shop.town === undefined ? shop.use : shop.town + "/" + shop.use;
+    const address = shopAddress(shop);
     add(
       target(d, {
         action: "enter",

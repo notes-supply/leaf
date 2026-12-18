@@ -697,7 +697,7 @@ export class Walk {
         caller.spoke = true;
         b.halt();
         b.way = Math.abs(b.x - caller.x) > Math.abs(b.y - caller.y) ? (b.x > caller.x ? 1 : 2) : b.y > caller.y ? 3 : 0;
-        if (!this.send) this.say({ above: offset(caller, 0, -29) }, greet(this, caller.resident.who));
+        if (!this.send) this.say({ above: offset(caller, 0, -29) }, greet(this, caller.resident));
       } else if (!b.going) this.caller = null;
     }
     if (caller?.spoke && !this.conversation) this.caller = null;

@@ -5,6 +5,11 @@ export const ferry = store("ferry", {
   address: 1,
   districts: ["harbour", "crossing"],
   name: "The Oarsman",
+  directions: [
+    "Chowder's ready when you see the steam. Cas never needs to ring the bell.",
+    "Edda knows every cart on the road. She's up in the lookout with a list as long as my arm.",
+    "I'm taking this bowl back to the Oarsman. Borrowed it two winters ago.",
+  ],
   site: [-16, 0, 8, 8],
   front: {
     roof: "slate",

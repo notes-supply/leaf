@@ -6,8 +6,18 @@ import { readGrey } from "../tools/png.ts";
 import { door, layTown, paveTown, replacedStand, shop, townLots } from "./city.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
-import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
-import { along, edgeLength, ESTATE_YARD, GREAT, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
+import { cellsOf, endOf, firstRegion, joinCountry, joinRegions, REGION } from "./regions.ts";
+import {
+  along,
+  edgeLength,
+  ESTATE_YARD,
+  GREAT,
+  groundOf,
+  HEIGHT_STEP,
+  reach,
+  readWorld,
+  roadLengths,
+} from "./world.ts";
 
 // The first region as data/ holds it, and two regions grown from it as Leaf grows them.
 const DATA = join(import.meta.dir, "../data");
@@ -43,6 +53,39 @@ const steepest = (r: RegionData): number => {
 };
 
 describe("the world grown past the first region", () => {
+  it("carries traffic across each town without a ring and keeps freight quotes unchanged from every gate", () => {
+    const current = joinCountry(made.map((m) => m.file));
+    const roads = current.highStreets ?? [];
+    expect(roads).toHaveLength(world.towns.length);
+    for (const { town, lanes } of roads) {
+      const points = new Set(lanes.flatMap((e) => [e.a, e.b]));
+      expect(points.has(town.node)).toBe(true);
+      expect(lanes.length).toBe(points.size - 1);
+      const near = new Set([town.node]);
+      for (let i = 0; i < lanes.length; i++)
+        for (const e of lanes) {
+          if (near.has(e.a)) near.add(e.b);
+          if (near.has(e.b)) near.add(e.a);
+        }
+      expect(near).toEqual(points);
+      for (const e of lanes) {
+        const d = edgeLength(e);
+        expect(d).toBeGreaterThan(0);
+        for (const [p, n] of [
+          [along(e, 0), e.a],
+          [along(e, d), e.b],
+        ] as const) {
+          expect(p.x).toBeCloseTo(current.nodes[n]?.x ?? NaN, 4);
+          expect(p.y).toBeCloseTo(current.nodes[n]?.y ?? NaN, 4);
+        }
+      }
+    }
+    for (const s of world.sites) {
+      const after = roadLengths(current, s.node),
+        before = roadLengths(world, s.node);
+      for (const town of current.towns) expect(after(town.node)).toBe(before(town.node));
+    }
+  });
   it("raises homes along the roads of each outer town without obstructing the new routes or entering any site", () => {
     for (const { file, ground, sites } of grown) {
       const initial = Bun.hash(ground);
