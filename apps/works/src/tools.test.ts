@@ -315,7 +315,7 @@ describe("what is worked out from the yard and kept", () => {
     expect(layout(S.world)).not.toBe(before);
   });
 
-  test("is worked out again for every change the rules count, and kept while the yard only runs on", async () => {
+  test("is kept through running and paying in, then replaced with the server's yard", async () => {
     const y = yardAt(2);
     for (let dx = -6; dx < -2; dx++) build(y, BELT, ...xy(dx, -5), 0, Infinity);
     y.till = 3 * MILLI;
@@ -326,7 +326,8 @@ describe("what is worked out from the yard and kept", () => {
     const rev = S.world.rev;
     expect("refused" in doNow(act({ do: "collect" }))).toBe(false);
     expect(S.world.rev).toBe(rev + 1);
-    expect(layout(S.world)).not.toBe(before);
+    expect(S.world.till).toBeLessThan(MILLI);
+    expect(layout(S.world)).toBe(before);
     // Leaf's yard taken is another yard.
     const kept = layout(S.world);
     await until(() => fake.leaf.posts >= 1);
