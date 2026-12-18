@@ -1,3 +1,4 @@
+import { crossings } from "@sequoia-leaf/country/city/crossings.ts";
 import { wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 /**
  * The page's country-files worker, built beside the page as `country-files.worker.js`: reads a region's three pictures
@@ -11,7 +12,7 @@ import { wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
  * Asked: `["heights", id, height]`. Answers: `["heights", id, height]`, or `["heights", id]`.
  */
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
-import { HEIGHT_STEP } from "@sequoia-leaf/world";
+import { HEIGHT_STEP, SIZE } from "@sequoia-leaf/world";
 import { buildCity } from "@sequoia-leaf/world/city";
 
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
@@ -29,13 +30,14 @@ async function files(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
+    const bridges = side === SIZE ? crossings(ground, sites) : [];
     const city = buildCity(ground, sites);
     if (stops) wearAtStops(ground, sites, stops);
     const far = blockColours(ground, side, tints, FAR_BLOCK);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
     const read = [ground, height, sites, far, wide, blockSites(sites, side, WIDE_BLOCK), city];
-    return [["files", id, ...read], read.map((b) => b.buffer)];
+    return [["files", id, ...read, bridges], read.map((b) => b.buffer)];
   } catch (error) {
     // Answered with none, so the page knows; said, so it is seen.
     console.error("The country-files worker could not read a region's pictures", error);

@@ -1,5 +1,7 @@
 import { type Piece, ROAD_HALF, type World } from "@sequoia-leaf/world";
 
+import type { Crossing } from "./crossings.ts";
+
 interface Stretch {
   piece: Piece;
   half: number;
@@ -24,8 +26,11 @@ function on(piece: Piece, x: number, y: number, r: number) {
 
 export class Roadbed {
   readonly #blocks = new Map<number, Stretch[]>();
-  constructor(world: World) {
-    for (const edge of world.edges) {
+  constructor(world: World, bridges: readonly Crossing[] = []) {
+    const links = bridges.map(
+      ({ land, isle }) => ({ kind: "road", pieces: [{ line: [land.x, land.y, isle.x, isle.y] }] }) as const,
+    );
+    for (const edge of [...world.edges, ...links]) {
       const half = ROAD_HALF[edge.kind];
       if (!half) continue;
       for (const piece of edge.pieces) {

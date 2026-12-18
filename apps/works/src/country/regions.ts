@@ -1,3 +1,4 @@
+import { type Crossing, crossings, isCrossing } from "@sequoia-leaf/country/city/crossings.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 // The country by region on the page (`view/country.ts` draws it): the first region from the page's own files, each
 // region grown since from Leaf by its tag (`/v1/game/world/regions`), the world joined from them all, and each region's
@@ -33,6 +34,7 @@ import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./c
  */
 export interface Pictures {
   readonly city?: Int16Array;
+  readonly bridges?: readonly Crossing[];
   readonly ground: Uint8Array;
   readonly height: Uint8Array;
   readonly sites: Uint8Array;
@@ -144,8 +146,18 @@ export function picturesOf(said: readonly unknown[] | null): Pictures | null {
   if (said === null || said[0] !== "files") return null;
   const [ground, height, sites, far, wide, blocks] = said.slice(2).map(bytes);
   const city = said[8];
+  const bridges = said[9];
   return ground && height && sites && far && wide && blocks
-    ? { ground, height, sites, far, wide, blocks, ...(city instanceof Int16Array ? { city } : {}) }
+    ? {
+        ground,
+        height,
+        sites,
+        far,
+        wide,
+        blocks,
+        ...(city instanceof Int16Array ? { city } : {}),
+        ...(Array.isArray(bridges) && bridges.every(isCrossing) ? { bridges } : {}),
+      }
     : null;
 }
 
@@ -503,11 +515,12 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 export async function readPictures(urls: readonly string[], tints: Uint8Array, stops?: Int16Array): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
+  const bridges = crossings(ground, sites);
   const city = buildCity(ground, sites);
   if (stops) wearAtStops(ground, sites, stops);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
   const blocks = blockSites(sites, side, WIDE_BLOCK);
-  return { city, ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
+  return { city, bridges, ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
 }

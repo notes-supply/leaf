@@ -12,6 +12,7 @@ const bridge = road | (roadOver(GROUNDS.indexOf("water")) << 4);
 
 test("roads leave dust, wood and stone stay clean and looking at the map leaves no tracks", () => {
   expect(footing(bridge)).toBe("wood");
+  expect(footing(GROUNDS.indexOf("marsh"))).toBe("reeds");
   expect(footing(SETTS)).toBe("stone");
   expect(footing(PAVEMENT)).toBe("stone");
   const w = walk();

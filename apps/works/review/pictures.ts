@@ -314,7 +314,15 @@ const OFFICE_WINGS = [
 ] as const;
 
 const scenes: Record<string, Scene> = {
-  // Both banks and the transition from a straight road to a bend.
+  "island-bridge": {
+    page: "tour",
+    stage: "orders",
+    open: (phone) => `works.close();
+      const stops = worksRests();
+      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 12 : 24}) - stops.length + 1);
+      worksCountryAt(1104.5, 1648.5);`,
+    visible: canvas,
+  },
   "river-bend": {
     page: "tour",
     stage: "orders",

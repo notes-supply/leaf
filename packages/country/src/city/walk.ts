@@ -22,6 +22,7 @@ import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
 import { Drive, facing, type Key, type Motor, type Parking } from "./buggy.ts";
 import { type FieldState, rolling } from "./combat.ts";
+import type { Crossing } from "./crossings.ts";
 import { type Errand, Pauses } from "./errands.ts";
 import type { Fighter } from "./fighter.ts";
 import { underfoot } from "./green.ts";
@@ -51,6 +52,7 @@ export interface Land {
   readonly stands: readonly Stand[];
   readonly towns?: readonly Town[];
   readonly world?: World;
+  readonly bridges?: readonly Crossing[];
 }
 const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
@@ -105,7 +107,7 @@ export class Streets {
     this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
     this.shops = lots.filter(shop);
     this.#land = land;
-    this.trails = land.world ? new Trails(land.world, this) : null;
+    this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,
@@ -226,8 +228,8 @@ export class Streets {
   }
   surface(x: number, y: number): number {
     const terrain = (this.#land.ground(Math.floor(x / T), Math.floor(y / T)) ?? 0) & 15;
-    if (terrain === 5) return 2;
-    return terrain === 6 || terrain === 9 ? 0 : 1;
+    if (terrain === 5 || ((terrain === 4 || terrain === 7) && this.trails?.bed.covers(x / T, y / T))) return 2;
+    return terrain === 6 || terrain === 8 || terrain === 9 ? 0 : 1;
   }
   growingUnder(at: Point, orders: number, margin = 0): boolean {
     const next = cityStage(orders);
@@ -259,7 +261,7 @@ export class Streets {
       (site !== 0 && (!crossing || !this.#claimed || this.#claimed.has(site - 1)))
     )
       return "estate";
-    if ((g & 15) === 4 || (g & 15) === 7 || (g & 15) === 8 || (g & 15) === 10) return "bank";
+    if ((g & 15) === 4 || (g & 15) === 7 || (!crossing && (g & 15) === 8) || (g & 15) === 10) return "bank";
     return this.#stands.has(x + y * 65536) ? "wall" : null;
   }
 }

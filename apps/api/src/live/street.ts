@@ -2,6 +2,7 @@
 import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
+import { crossings } from "@sequoia-leaf/country/city/crossings.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import { Field } from "@sequoia-leaf/country/city/hunt.ts";
@@ -42,6 +43,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     return sites && n ? part.from.sites + n : n;
   };
   const streets = new Streets(lots, {
+    bridges: crossings(first.ground, first.sites),
     ground: (x, y) => tile(x, y, false),
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),

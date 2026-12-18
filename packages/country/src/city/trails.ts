@@ -1,6 +1,7 @@
 import type { Solid } from "@sequoia-leaf/factory";
 import { along, edgeLength, pieceLength, type Point, route, type World } from "@sequoia-leaf/world";
 
+import { type Crossing, islandAt } from "./crossings.ts";
 import { type Clearing, near } from "./range.ts";
 import { Roadbed } from "./roadbed.ts";
 import type { Streets } from "./walk.ts";
@@ -13,14 +14,16 @@ const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
  * walker's ordinary, sliced search, including on a country phone. */
 export class Trails {
   readonly #roads: World;
+  readonly #bridges: readonly Crossing[];
   readonly #streets: Streets;
   readonly bed: Roadbed;
   readonly #gates: { at: Point; id: number }[] = [];
   readonly #junctions: { at: Point; id: number }[] = [];
-  constructor(roads: World, streets: Streets) {
+  constructor(roads: World, streets: Streets, bridges: readonly Crossing[] = []) {
+    this.#bridges = bridges;
     this.#streets = streets;
     this.#roads = roads;
-    this.bed = new Roadbed(roads);
+    this.bed = new Roadbed(roads, bridges);
     const gates = new Set(roads.sites.map((s) => s.node));
     roads.nodes.forEach((p, id) => {
       (gates.has(id) ? this.#gates : this.#junctions).push({ at: feet(p), id });
@@ -67,6 +70,15 @@ export class Trails {
     return first;
   }
   way(from: Point, to: Point): Point[] {
+    const a = islandAt(this.#bridges, from),
+      b = islandAt(this.#bridges, to);
+    if (a && a === b) return [to];
+    const path = this.#mainland(a ? feet(a.land) : from, b ? feet(b.land) : to);
+    if (a) path.unshift(feet(a.isle), feet(a.land));
+    if (b) path.push(feet(b.isle), to);
+    return path;
+  }
+  #mainland(from: Point, to: Point): Point[] {
     if (dist(from, to) < 120 * 16 && !this.#separated(from, to)) return [to];
     const a = this.#join(from),
       b = this.#join(to);
