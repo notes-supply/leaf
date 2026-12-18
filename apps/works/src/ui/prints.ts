@@ -67,7 +67,9 @@ import {
   isRaw,
   type Item,
   ITEM_INFO,
+  JOINABLE,
   JOINER,
+  joinTiles,
   type Kind,
   kindsMaking,
   landPriceLine,
@@ -77,8 +79,10 @@ import {
   lineUpRefusal,
   LOADING,
   locked,
+  machineAt,
   type MachineRate,
   machineRate,
+  machineRow,
   MADE_BY,
   makeable,
   makersOf,
@@ -88,6 +92,7 @@ import {
   NODES,
   NONE,
   orderAt,
+  PACE,
   padRockets,
   type Plot,
   plotPrice,
@@ -104,6 +109,7 @@ import {
   RIGHT,
   routeAt,
   RULES,
+  sameClock,
   sharesAt,
   SORTER,
   SPANS,
@@ -408,6 +414,8 @@ function deliveryAt(w: Yard, i: number) {
 
 function standingPrint(i: number, k: Kind): StandingPrint {
   const w = S.world;
+  const g = w.joined.get(i);
+  if (g) i = machineAt(w, i);
   const x = i % w.land.w;
   const y = Math.floor(i / w.land.w);
   // How it stands, held steady (`steady.ts`): its words, its trouble and what its buttons are of do not change with the ticks.
@@ -416,13 +424,25 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const flow = flowOf(w, i, saysNumbers(w), st);
   const rate = machineRate(w, i);
   const h = w.holders;
-  const r = holderOf(w, i);
+  const r = machineRow(w, i);
   const atOutlet = k === CRATE && r >= 0 ? asItem(h.out[r] ?? NONE) : null;
   const making = aim(w, i);
   const grade = w.grade[i] ?? 0;
   const set = asItem(w.set[i] ?? NONE);
+  const canJoin = w.open.joining && JOINABLE[k] && !g && joinTiles(w, i).length > 1;
+  const mixed = g && g.tiles.some((t) => !sameClock(clockAt(h, holderOf(w, t)), clockAt(h, holderOf(w, i))));
+  const pace = g
+    ? g.tiles.reduce((sum, t) => sum + (PACE[w.grade[t] ?? 1] ?? 0) * clockShare(w, t), 0) / (PACE[grade] ?? 1)
+    : clockShare(w, i);
+  const ready = new Map<Item, number>();
+  if (g)
+    for (const t of g.tiles) {
+      const row = holderOf(w, t);
+      const n = asItem(h.out[row] ?? NONE);
+      if (n !== null) ready.set(n, (ready.get(n) ?? 0) + 1 + (h.more[row] ?? 0));
+    }
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
-  const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
+  const raise = !g && isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
   // A sorter or arm is told one thing the yard can make or has at the depot.
   const arm = sets(k, "hop");
   const can = arm || sets(k, "sort") ? new Set(makeable(w)) : null;
@@ -469,7 +489,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const outletNamed = cause && !st?.missing?.length;
   const made =
     !own && isMaker(k)
-      ? FRONT_INPUTS[k] || outletNamed
+      ? g || FRONT_INPUTS[k] || outletNamed
         ? makingAt(k, flow?.out)
         : recipeAt(w, i, k, flow?.out, !!cause)
       : null;
@@ -496,11 +516,13 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       : null;
   return {
     card: "standing",
+    ...(g ? { joined: { w: g.w, h: g.h, ready: [...ready] } } : canJoin ? { canJoin: true } : {}),
     x,
     y,
     // A placed shell shows its own receipt. Only the tool quotes the next shell.
     machine: {
-      ...machinePrint(k, Math.max(1, grade), w.span[i], clockShare(w, i)),
+      ...machinePrint(k, Math.max(1, grade), w.span[i], pace),
+      ...(g ? { price: g.tiles.reduce((n, t) => n + worthAt(w, t), 0), graded: false } : {}),
       facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
       ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
@@ -573,8 +595,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     mix: mixAt(k, r),
     counted: countedAt(w, i),
     launch,
-    clock: clocks(i, k) ? { ref: clockRef(i), says: `${shown(percentAt(w, i))}%` } : null,
-    clocked: clockedPrint(i, k),
+    clock: clocks(i, k) ? { ref: clockRef(i), says: mixed ? "mixed" : `${shown(percentAt(w, i))}%` } : null,
+    clocked: g ? { draws: rate.draw, gives: null } : clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
     ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck } } : {}),

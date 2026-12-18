@@ -264,7 +264,7 @@ export { type Reach, reachOf, unworkedPlots, workedIn } from "./reach.ts";
 export { type Leg, legKind, legPiece, legSpan, route } from "./route.ts";
 export * from "./status.ts";
 export * from "./stoppage.ts";
-export { joinTiles, machineAt, machineRow, type Joined } from "./joined.ts";
+export { joinedTiles, joinTiles, machineAt, machineRow, type Joined } from "./joined.ts";
 export * from "./tables.ts";
 export * from "./floors.ts";
 export { FACTORY_SIZES } from "./content/machines.ts";
