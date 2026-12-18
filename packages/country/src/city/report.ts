@@ -1,5 +1,5 @@
-import type { FieldBook } from "@sequoia-leaf/core/field.ts";
 import type { Dir } from "@sequoia-leaf/core/poses.ts";
+import type { FieldBook } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 import type { Store } from "@sequoia-leaf/world/city";
 

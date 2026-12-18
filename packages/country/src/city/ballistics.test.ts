@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { arms, collectPiece, fighting, type Piece, quarry } from "@sequoia-leaf/core/field.ts";
+import { arms, collectPiece, fighting, type Piece, quarry } from "@sequoia-leaf/factory/field.ts";
 
 import { Field } from "./hunt.ts";
 import type { Clearing } from "./range.ts";

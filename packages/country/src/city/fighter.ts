@@ -1,12 +1,13 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { blocked } from "@sequoia-leaf/factory";
 import {
   arms,
   type Beast,
   beasts,
+  dressed,
   type FieldBook,
   fighting as f,
   hitPower,
-  lining,
   patterns,
   pieces,
   rankOf,
@@ -14,10 +15,8 @@ import {
   showSample,
   specimens,
   startingGear,
-  stride,
   wearPiece,
-} from "@sequoia-leaf/core/field.ts";
-import { blocked } from "@sequoia-leaf/factory";
+} from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { facing } from "./buggy.ts";
@@ -63,10 +62,10 @@ export class Fighter {
     return this.walk.body;
   }
   get coat() {
-    return lining[this.book.outfit.coat];
+    return dressed(this.book.outfit).stats;
   }
   get weapon() {
-    return arms[this.book.outfit.weapon];
+    return arms[dressed(this.book.outfit).attack];
   }
   get onFoot() {
     return this.online && !this.walk.room && !this.walk.seat && !this.walk.car?.driving;
@@ -235,7 +234,7 @@ export class Fighter {
       this.#swing = { kind: "swing", at: now, angle, chain: this.#last + f.chain < now ? 1 : (this.#chain % 3) + 1 };
       this.guard.motion = this.#swing;
     } else if (input.kind === "dodge") {
-      const roll = stride[this.book.outfit.boots];
+      const roll = dressed(this.book.outfit).stats;
       if (now < this.step || this.stamina < roll.cost) return;
       let distance = 0;
       for (let d = 3; d <= roll.distance; d += 3) {
@@ -284,7 +283,7 @@ export class Fighter {
       !blocked(this.walk.solid, this.at.x, this.at.y, p.x, p.y);
     let landed = false;
     if (this.place && quarry && arcs(quarry)) {
-      wound(hitPower(this.book, a.chain, false), this.book.outfit.weapon === "hammer");
+      wound(hitPower(this.book, a.chain, false), !!weapon.stagger);
       landed = true;
     }
     for (const other of targets) {
@@ -302,7 +301,7 @@ export class Fighter {
       // Several blows on the same beat still pay for only one dodge.
       if (this.#takeoff && hits?.(this.#takeoff)) {
         this.#takeoff = undefined;
-        this.stamina = Math.min(100, this.stamina + stride[this.book.outfit.boots].cost);
+        this.stamina = Math.min(100, this.stamina + dressed(this.book.outfit).stats.cost);
         g.evaded = now;
       }
       return true;

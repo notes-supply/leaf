@@ -1,4 +1,9 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { garage } from "@sequoia-leaf/country/city/buggy.ts";
+import { apart } from "@sequoia-leaf/country/city/combat.ts";
+import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
+import { type Goal, goal, item, KIND_INFO, RECIPE } from "@sequoia-leaf/factory";
 import {
   type Beast,
   beasts,
@@ -8,6 +13,7 @@ import {
   hasLesson,
   isPiece,
   makers,
+  mounts,
   patterns,
   type Piece,
   pieces,
@@ -17,14 +23,11 @@ import {
   ranks,
   type Slot,
   slotOf,
+  slots as positions,
   specimens,
   startingGear,
-} from "@sequoia-leaf/core/field.ts";
-import { garage } from "@sequoia-leaf/country/city/buggy.ts";
-import { apart } from "@sequoia-leaf/country/city/combat.ts";
-import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
-import { type Goal, goal, item, KIND_INFO, RECIPE } from "@sequoia-leaf/factory";
+  vehicles,
+} from "@sequoia-leaf/factory/field.ts";
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -53,11 +56,7 @@ const option = (text: string, go: () => void, active = false) => {
   b.setAttribute("aria-pressed", String(active));
   return b;
 };
-const slots: readonly [Slot, string][] = [
-  ["weapon", "Weapon"],
-  ["coat", "Coat"],
-  ["boots", "Boots"],
-];
+const slots = positions.map((s) => [s.id, s.title] as const);
 const benches: readonly Bench[] = ["garage", "clock", "tailor"];
 const catalogue = products.toSorted((a, b) => patterns[a].tier - patterns[b].tier);
 const empty = startingGear();
@@ -74,7 +73,7 @@ export function equipment(
 ) {
   const walk = city.walk;
   let page = first,
-    type: Slot = "weapon";
+    type: Slot = positions[0]!.id;
   let book = wardrobe.worn?.book ?? empty;
   let preview: ReturnType<typeof study> | undefined, avatar: HTMLCanvasElement | undefined;
   let seen = "",
@@ -127,12 +126,7 @@ export function equipment(
     const equipped = stack(
       ...slots.map(([key, title]) => {
         const current = book.outfit[key];
-        return line(
-          hint(title),
-          isPiece(current)
-            ? goods(current)
-            : name(key === "weapon" ? "Bare hands" : key === "coat" ? "Shirt" : "Shoes"),
-        );
+        return line(hint(title), isPiece(current) ? goods(current) : name(mounts[key].label));
       }),
     );
     body.append(
@@ -200,7 +194,7 @@ export function equipment(
         ),
       );
     }
-    const choices = catalogue.filter((p): p is Piece => p !== "buggy" && slotOf(p) === type && !book.made.includes(p));
+    const choices = catalogue.filter((p): p is Piece => isPiece(p) && slotOf(p) === type && !book.made.includes(p));
     const available = choices.filter((p) => patterns[p].tier <= S.home.open.tier);
     const upNext = choices.find((p) => patterns[p].tier > S.home.open.tier);
     const designs = [...available, ...(upNext ? [upNext] : [])];
@@ -293,10 +287,10 @@ export function equipment(
           PLACES[key].host + (key === "inn" ? " · Rest" : " · Supper"),
         ),
       );
-    if (!walk?.car)
+    for (const vehicle of vehicles)
       body.append(
         section(
-          line(goods("buggy"), research("buggy")),
+          line(goods(vehicle), research(vehicle)),
           hint("Deliver one to your depot. Pick a paint at " + garage + "."),
         ),
       );

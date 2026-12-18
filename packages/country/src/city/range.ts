@@ -1,4 +1,4 @@
-import { type Beast, circuit, firstBeast, grounds, specimens } from "@sequoia-leaf/core/field.ts";
+import { type Beast, circuit, firstBeast, grounds, specimens } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Site } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 

@@ -9,7 +9,8 @@ import {
   hasLesson,
   pieces,
   quarry,
-} from "@sequoia-leaf/core/field.ts";
+  wearPiece,
+} from "@sequoia-leaf/factory/field.ts";
 
 import { reaches } from "./combat.ts";
 import { Field } from "./hunt.ts";
@@ -196,8 +197,8 @@ test("one well-timed dodge avoids two swings, but returns only its own stamina",
 
 test("the bell hammer interrupts a windup, until the next tell", () => {
   const { a, field, creature } = fixture("bell");
-  a.book.made.push("hammer");
-  a.book.outfit.weapon = "hammer";
+  collectPiece(a.book, "hammer");
+  expect(wearPiece(a.book, "hammer")).toBe(true);
   field.advance(1800);
   expect(creature()?.tell).toBeDefined();
   field.input(a, strike, 1810);

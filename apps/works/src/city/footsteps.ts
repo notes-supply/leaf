@@ -1,5 +1,5 @@
-import { fighting } from "@sequoia-leaf/core/field.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { fighting } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { EARTH, GREEN, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";

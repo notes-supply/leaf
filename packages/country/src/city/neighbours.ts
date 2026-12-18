@@ -1,4 +1,4 @@
-import type { Bench } from "@sequoia-leaf/core/field.ts";
+import type { Bench } from "@sequoia-leaf/factory/field.ts";
 import { CITY_STAGES, type Store } from "@sequoia-leaf/world/city";
 
 import type { Neighbour } from "./errands.ts";

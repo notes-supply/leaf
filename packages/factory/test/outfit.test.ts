@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { gearName, lessonKey, patterns, products } from "@sequoia-leaf/core/field.ts";
+import { gearName, lessonKey, patterns, products } from "@sequoia-leaf/factory/field.ts";
 
 import * as F from "../src/index.ts";
 import { wireOf } from "../src/wire.ts";

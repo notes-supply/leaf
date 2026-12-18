@@ -1,4 +1,3 @@
-import { gearName, patterns } from "@sequoia-leaf/core/field.ts";
 /**
  * Each card drawn from its print (`prints.ts`), and from nothing else: what a card shows of the
  * yard and the purse is in its print, and this module reaches neither (it imports nothing of the
@@ -78,6 +77,7 @@ import {
   TUNNEL,
   type Unlock,
 } from "@sequoia-leaf/factory";
+import { gearName, patterns } from "@sequoia-leaf/factory/field.ts";
 import {
   type Action,
   type Block,
@@ -507,7 +507,7 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
-  const product = info?.equipment;
+  const product = info?.equipment?.id;
   const sources = madeRows(p);
   if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
   const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];

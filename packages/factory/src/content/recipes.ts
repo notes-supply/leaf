@@ -1,10 +1,10 @@
+import { designs, gearName } from "./gear/index.ts";
 /**
  * How each thing is made. Every item that does not come from the ground has exactly one recipe:
  * what goes in and how many of each, which machine does it, and how long that machine takes to make
  * one. A recipe may make one thing more beside it, one with each (`also`): steel's slag.
  */
 import type { ItemName, Wants } from "./items.ts";
-import { GEAR_RECIPES } from "./outfit.ts";
 
 /**
  * The machines that make things: one thing in, two in, three in; the cracker, which turns one of a
@@ -96,5 +96,5 @@ export const RECIPES: readonly RecipeInfo[] = [
   { out: "steelhull", from: { hull: 1, girder: 1 }, by: "bench", ticks: 40 },
   // The reactor (`reactor.ts`): a fuel rod, of star crystal in a steel can.
   { out: "rod", from: { crystal: 4, steel: 1 }, by: "workshop", ticks: 80 },
-  ...GEAR_RECIPES,
+  ...designs.map(({ id, make }) => ({ out: gearName(id), ...make })),
 ];

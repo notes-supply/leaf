@@ -1,7 +1,7 @@
+import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
 /** Choose a study without starting it. Only the Study button changes the line.
  * Moving around the tree never reconstructs the list of all the yard's studies. */
-import { hasLesson, makers, patterns, specimens } from "@sequoia-leaf/core/field.ts";
-import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
+import { hasLesson, makers, patterns, specimens } from "@sequoia-leaf/factory/field.ts";
 import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, when } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";

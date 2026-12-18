@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 
 import type { StreetRequest } from "@sequoia-leaf/core";
-import { collectPiece } from "@sequoia-leaf/core/field.ts";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { collectPiece, wearPiece } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { dodgeCue } from "./field.ts";
@@ -168,8 +168,8 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(sent.at(-1)?.input).toEqual({ kind: "steer", x: 0, y: 0 });
   page.input({ kind: "wear", index: 1 });
   expect(page.book.outfit.weapon).toBe("mallet");
-  server.book.outfit.weapon = "hook";
-  server.book.made.push("hook");
+  collectPiece(server.book, "hook");
+  expect(wearPiece(server.book, "hook")).toBe(true);
   const changed = report(server, 6, false, []);
   changed.book = server.book;
   changed.hat = "rust";

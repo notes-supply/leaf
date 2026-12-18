@@ -1,5 +1,3 @@
-import { hasLesson } from "@sequoia-leaf/core/field.ts";
-
 /**
  * Goals and orders. The depot pays a hundredth of a thing's worth for everything it takes in
  * (`ARRIVAL`); goals and orders are where the rest is. Each thing taken in goes toward the node in
@@ -28,6 +26,7 @@ import { NODES, QUEUE } from "./content/nodes.ts";
 import { LINE } from "./content/research.ts";
 import { CLERK_WAS } from "./content/tier8.ts";
 import { TIERS } from "./content/tiers.ts";
+import { hasLesson } from "./field.ts";
 import { LAND, type Land } from "./land.ts";
 import { yardsOf } from "./outposts.ts";
 import {

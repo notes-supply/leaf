@@ -3,7 +3,7 @@
  * and an ingredient names every recipe it goes into. The names and pictures are always the
  * entries' own. A tier the player has not reached has a number, never a list of its contents.
  */
-import { patterns } from "@sequoia-leaf/core/field.ts";
+
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -620,10 +620,7 @@ export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {
     const depot = machineMention(DEPOT);
     return {
       what: "Choose one on a " + (bench?.name ?? "machine") + " and send it to the " + depot.name + ".",
-      next:
-        patterns[product].detail +
-        " " +
-        (product === "buggy" ? "Meet Winnie at West Gate Garage for your keys." : "Wear it from Equipment."),
+      next: product.detail + ("vehicle" in product ? "" : " Wear it from Equipment."),
       mentions: bench ? [bench, depot] : [depot],
     };
   }

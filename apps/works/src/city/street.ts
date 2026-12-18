@@ -1,4 +1,3 @@
-import { fighting, type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { facing, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
@@ -8,6 +7,7 @@ import { type Hat, hostName, passer } from "@sequoia-leaf/country/city/neighbour
 import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { dressed as wearing, fighting, isPiece, type Outfit, specimens } from "@sequoia-leaf/factory/field.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
@@ -186,7 +186,8 @@ export class CityPaint {
     const coat = clothing(gear, 0, pose);
     if (coat) put(coat);
     if (hat) put(headwear(hat), x, y - hatHeight(0, pose));
-    if (gear.weapon !== "hands") put(weapon(gear.weapon, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
+    const held = wearing(gear).attack;
+    if (isPiece(held)) put(weapon(held, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
     return c;
   }
   /** The person in a conversation has the same face and work clothes as on the street. */

@@ -1,4 +1,6 @@
 import type { PlayerId } from "@sequoia-leaf/core";
+import { FINISHES } from "@sequoia-leaf/country/city/buggy.ts";
+import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import {
   collectPiece,
   type FieldBook,
@@ -8,9 +10,7 @@ import {
   readBook,
   startingGear,
   wearPiece,
-} from "@sequoia-leaf/core/field.ts";
-import { FINISHES } from "@sequoia-leaf/country/city/buggy.ts";
-import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
+} from "@sequoia-leaf/factory/field.ts";
 import { Cause, Effect, Queue, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 

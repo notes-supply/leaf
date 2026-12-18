@@ -1,4 +1,3 @@
-import { gearName, patterns } from "@sequoia-leaf/core/field.ts";
 /**
  * What each card prints of the yard and the purse, worked out from them as they are: plain values,
  * each as the card shows it (a rate rounded as it is printed, the exact Coins short). A card is drawn
@@ -127,6 +126,7 @@ import {
   worthAt,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { gearName, patterns } from "@sequoia-leaf/factory/field.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { asking } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -259,7 +259,7 @@ function itemPrint(k: Item): ItemPrint {
       .map((r) => r.by),
   );
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
-  const id = ITEM_INFO[k]?.equipment;
+  const id = ITEM_INFO[k]?.equipment?.id;
   return {
     card: "item",
     ...(id && researchOpen() && patterns[id].tier <= w.open.tier

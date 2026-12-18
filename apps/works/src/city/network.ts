@@ -1,11 +1,11 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
-import { beasts, isBook, isOutfit, isWeapon, shapes } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { beasts, isBook, isOutfit, isWeapon, shapes } from "@sequoia-leaf/factory/field.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { LiveRoom, LiveStatus } from "@sequoia-leaf/kit/realtime.ts";
 import type { Point } from "@sequoia-leaf/world";

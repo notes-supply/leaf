@@ -1,6 +1,15 @@
-import { arms, type Beast, beasts, fighting, quarry, type Weapon } from "@sequoia-leaf/core/field.ts";
 import { apart, type Guard, type Notice } from "@sequoia-leaf/country/city/combat.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import {
+  arms,
+  type Beast,
+  beasts,
+  dressed,
+  fighting,
+  isWeapon,
+  quarry,
+  type Weapon,
+} from "@sequoia-leaf/factory/field.ts";
 import { noise, note, tone, within } from "@sequoia-leaf/kit/sound.ts";
 
 type Cue =
@@ -35,7 +44,7 @@ export function sound(cue: Cue, volume: number) {
     tone(note(n), dur, { type: "sine", vol: level * volume, at });
     tone(note(n) * 2.02, dur * 0.52, { type: "sine", vol: level * 0.23 * volume, at });
   };
-  const voice = voices.get(cue);
+  const voice = isWeapon(cue) ? arms[cue].voice : voices.get(cue);
   if (voice) return within(voice.bus, () => voice.play({ tap, brush, chime }));
   switch (cue) {
     case "roll":
@@ -55,69 +64,6 @@ export function sound(cue: Cue, volume: number) {
         brush(3640, 0.125, 0.11, 0.26);
         brush(1210, 0.145, 0.13, 2.5, 0.052);
         tap(1480, 0.16, 0.047, 0.06, 0.38);
-      });
-    case "hands":
-      return within("kit.steps", () => brush(660, 0.115, 0.11, 0.44));
-    case "sling":
-    case "bow":
-      return within("kit.steps", () => {
-        brush(1850, 0.12, 0.1, 0.38);
-        tap(cue === "bow" ? 417 : 235, 0.115, 0.061, 0.009, 0.46);
-        if (cue === "bow") tap(763, 0.08, 0.028, 0.021, 0.34);
-      });
-    case "pistol":
-    case "blunderbuss":
-    case "rifle":
-      return within("kit.knocks", () => {
-        const heavy = cue === "blunderbuss";
-        brush(heavy ? 1340 : 3610, heavy ? 0.205 : 0.13, 0.165, 0.14);
-        tap(heavy ? 145 : 230, 0.136, 0.105, 0, 0.24);
-        if (cue === "rifle") brush(2300, 0.168, 0.044, 0.46, 0.115);
-        tap(972, 0.054, 0.03, 0.146, 0.72);
-      });
-    case "arc":
-    case "sabre":
-    case "rail":
-      return within("kit.sparkles", () => {
-        const rail = cue === "rail";
-        tap(rail ? 1660 : 1110, rail ? 0.275 : 0.158, 0.071, 0, 0.14);
-        brush(rail ? 4130 : 2350, 0.174, 0.098, 0.25);
-        tap(650, 0.13, 0.033, 0.021, 1.69);
-      });
-    case "pitchgun":
-    case "plasma":
-      return within("kit.knocks", () => {
-        tap(107, 0.245, 0.096, 0, 0.44);
-        tap(320, 0.31, 0.05, 0, 0.26);
-        brush(710, 0.24, 0.14, cue === "plasma" ? 2.45 : 0.38);
-      });
-    case "prism":
-    case "nova":
-      return within("kit.sparkles", () => {
-        chime(cue === "nova" ? 5 : 10, 0.17, 0.045);
-        tap(1480, 0.108, 0.042, 0, 0.42);
-        brush(1790, 0.13, 0.074, 0.54);
-      });
-    case "mallet":
-      return within("kit.knocks", () => {
-        brush(480, 0.18, 0.18, 2.4);
-        tap(132, 0.13, 0.048, 0, 0.7);
-      });
-    case "hook":
-      return within("kit.knocks", () => {
-        brush(3450, 0.11, 0.14, 0.27);
-        tap(970, 0.096, 0.029, 0, 0.47);
-      });
-    case "pike":
-      return within("kit.knocks", () => {
-        brush(820, 0.16, 0.12, 3.8);
-        tap(541, 0.19, 0.042, 0.037, 1.56);
-      });
-    case "hammer":
-      return within("kit.knocks", () => {
-        brush(430, 0.28, 0.21, 0.33);
-        tap(119, 0.28, 0.11, 0, 0.46);
-        chime(-18, 0.35, 0.052, 0.1);
       });
     case "hit":
       return within("kit.knocks", () => {
@@ -193,7 +139,7 @@ export function foley(w: Walk, play = sound) {
         once(
           "hand" + g.tag,
           m.at + Math.max(0, arms[arm].wind - 112),
-          arm === "hook" && m.chain === 3 ? "third" : arm,
+          arms[arm].third && m.chain === 3 ? "third" : arm,
           level,
         );
     } else if (m) once("roll" + g.tag, m.at, "roll", level);
@@ -218,7 +164,7 @@ export function foley(w: Walk, play = sound) {
       once("ready", start - (q?.kind === "spar" ? fighting.ready : fighting.grace), "ready");
       once("go", start, "go");
     }
-    person(f.self, w.book.outfit.weapon, true, 1);
+    person(f.self, dressed(w.book.outfit).attack, true, 1);
     // One report for each release. Pellets and paired stars share one
     // muzzle, while a repeater sends three actual releases.
     for (const s of f.shots ?? []) {
@@ -228,7 +174,7 @@ export function foley(w: Walk, play = sound) {
     for (const v of w.others) {
       const g = v.gear;
       if (g && (g.guard.hit || g.guard.motion || g.guard.evaded))
-        person(g.guard, g.outfit.weapon, false, 0.58 * (1 - apart(v, w.body) / 238));
+        person(g.guard, dressed(g.outfit).attack, false, 0.58 * (1 - apart(v, w.body) / 238));
     }
     for (const m of f.creatures) {
       const gain = Math.min(1, (320 - apart(m, w.body)) / 180);

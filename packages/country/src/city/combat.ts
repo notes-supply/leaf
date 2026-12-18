@@ -1,4 +1,4 @@
-import { type Beast, fighting, type Outfit, type Shape, type Weapon } from "@sequoia-leaf/core/field.ts";
+import { type Beast, fighting, type Outfit, type Shape, type Weapon } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 /** Public combat animation. No inventories or conversations travel with it. */

@@ -1,6 +1,6 @@
 import type { StreetInput } from "@sequoia-leaf/core";
-import type { Beast, Bench } from "@sequoia-leaf/core/field.ts";
 import type { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import type { Beast, Bench } from "@sequoia-leaf/factory/field.ts";
 
 import type { controls } from "./controls.ts";
 import type { CityPaint } from "./street.ts";

@@ -1,5 +1,5 @@
-import { fighting, hitPower, quarry, type Shot } from "@sequoia-leaf/core/field.ts";
 import { blocked } from "@sequoia-leaf/factory";
+import { dressed, fighting, hitPower, quarry, type Shot } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { aim, apart, type Creature, type Motion, position, type Projectile, towards } from "./combat.ts";
@@ -78,11 +78,12 @@ class Round {
     this.#power = hitPower(owner.book, swing.chain, true);
     this.#hunting = hitPower(owner.book, swing.chain, false);
     this.#left = shot.distance ?? owner.weapon.reach;
-    const spread = shot.spread && shot.count ? (i / (shot.count - 1) - 0.5) * shot.spread : 0;
-    const born = swing.at + owner.weapon.wind + i * (shot.interval ?? 0);
+    const fan = shot.pattern;
+    const spread = fan.count > 1 ? (i / (fan.count - 1) - 0.5) * fan.spread : 0;
+    const born = swing.at + owner.weapon.wind + i * fan.interval;
     this.trace = {
       id,
-      weapon: owner.book.outfit.weapon,
+      weapon: dressed(owner.book.outfit).attack,
       angle: swing.angle + spread,
       ...position(owner.at),
       born,
@@ -101,7 +102,7 @@ class Round {
   }
   #clear(a: Point, b: Point) {
     if (this.#hunt ? edge(this.#hunt.place, b) > 0 : !openLand(this.#owner.walk.streets, b)) return false;
-    return !blocked(this.#owner.walk.solid, a.x, a.y, b.x, b.y, Math.min(3, this.#shot.radius));
+    return !blocked(this.#owner.walk.solid, a.x, a.y, b.x, b.y, Math.min(3, this.#shot.flight.radius));
   }
   #targets(players: readonly Fighter[]) {
     const targets: Target[] = [];
@@ -137,7 +138,7 @@ class Round {
   #stop(reason: NonNullable<Projectile["end"]>, now: number, targets: Target[]) {
     const r = this.trace;
     r.end = reason;
-    const radius = this.#shot.burst;
+    const radius = this.#shot.impact.burst;
     if (!radius) return;
     const hits = (p: Point) => apart(r, p) <= radius && this.#clear(r, p);
     for (const t of targets) if (hits(at(t))) this.#strike(t, now, 0.65, hits);
@@ -157,16 +158,16 @@ class Round {
       Object.assign(r, position(this.#owner.at));
     }
     const targets = this.#targets(players);
-    const travel = ((now - r.at) * s.speed) / 1000;
+    const travel = ((now - r.at) * s.flight.speed) / 1000;
     let distance = travel;
     r.at = now;
     while (distance > 0 && !r.end) {
       const advance = Math.min(distance, this.#left, 8);
-      if (s.turn) {
+      if (s.flight.turn) {
         const target = this.#nearest(targets, this.#left + 13);
         if (target) {
           const d = aim(r, at(target)) - r.angle;
-          const turn = (advance / s.speed) * s.turn;
+          const turn = (advance / s.flight.speed) * s.flight.turn;
           r.angle += Math.max(-turn, Math.min(turn, Math.atan2(Math.sin(d), Math.cos(d))));
         }
       }
@@ -181,7 +182,7 @@ class Round {
       let d = advance;
       for (const t of targets) {
         if (this.#hit.has(t)) continue;
-        const rad = size(t) + s.radius;
+        const rad = size(t) + s.flight.radius;
         if (!("body" in t) && t.evade(now, (p) => contact(r, dx, dy, p, rad) <= advance)) continue;
         const touch = crossing(r, dx, dy, at(t), this.#last.get(t), distance, travel, rad);
         if (touch <= d && this.#clear(r, at(t))) {
@@ -195,16 +196,16 @@ class Round {
       this.#left -= d;
       if (hit) {
         if (!this.#strike(hit, now, 1, () => true)) return false;
-        if (s.jump && !this.#jumps) {
-          const target = this.#nearest(targets, s.jump);
+        if (s.impact.jump && !this.#jumps) {
+          const target = this.#nearest(targets, s.impact.jump);
           if (target) {
             r.angle = aim(r, at(target));
-            this.#left = s.jump;
+            this.#left = s.impact.jump;
             this.#jumps++;
             continue;
           }
         }
-        if (this.#hit.size >= (s.hits ?? 1)) this.#stop("hit", now, targets);
+        if (this.#hit.size >= s.impact.hits) this.#stop("hit", now, targets);
       }
       if (!r.end && this.#left <= 0) this.#stop("spent", now, targets);
     }
@@ -219,7 +220,7 @@ export class Ballistics {
   #serial = 0;
   readonly #rounds = new Set<Round>();
   release(p: Fighter, hunt: Hunt | undefined, shot: Shot, motion: Extract<Motion, { kind: "swing" }>) {
-    for (let i = 0; i < (shot.count ?? 1); i++) this.#rounds.add(new Round(++this.#serial, p, hunt, shot, motion, i));
+    for (let i = 0; i < shot.pattern.count; i++) this.#rounds.add(new Round(++this.#serial, p, hunt, shot, motion, i));
   }
   leave(p: Fighter) {
     for (const round of this.#rounds) if (round.belongsTo(p)) this.#rounds.delete(round);

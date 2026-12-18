@@ -2,17 +2,61 @@ import { expect, test } from "bun:test";
 
 import {
   collectPiece,
+  dressed,
+  gearName,
   hasLesson,
   hitPower,
   isBook,
+  mounts,
+  patterns as designs,
   patterns,
   pieces,
+  products,
   rankOf,
   readBook,
   showSample,
+  slotOf,
+  slots,
   startingGear,
+  vehicles,
   wearPiece,
-} from "./field.ts";
+} from "../src/field.ts";
+
+test("all fittings belong to a real slot or a vehicle and have stable names and distinct wire positions", () => {
+  const old = [
+    "mallet",
+    "hook",
+    "pike",
+    "hammer",
+    "canvas",
+    "shell",
+    "silk",
+    "mantle",
+    "work",
+    "reed",
+    "spur",
+    "spring",
+  ];
+  expect(old).toEqual(pieces.slice(0, old.length));
+  expect(new Set(products.map((p) => gearName(p))).size).toBe(products.length);
+  expect(new Set(products.map((p) => designs[p].order)).size).toBe(products.length);
+  expect(vehicles.length + pieces.length).toBe(products.length);
+  const fresh = startingGear();
+  const empty = dressed(fresh.outfit);
+  for (const slot of slots) {
+    expect(fresh.outfit[slot.id]).toBe(mounts[slot.id].empty);
+  }
+  for (const p of pieces) {
+    const b = startingGear();
+    collectPiece(b, p);
+    expect(b.outfit[slotOf(p)]).toBe(p);
+    expect(dressed(b.outfit).stats.life).toBeGreaterThan(0);
+    expect(Object.entries(b.outfit).filter(([id, val]) => val !== Reflect.get(fresh.outfit, id))).toEqual([
+      [slotOf(p), p],
+    ]);
+  }
+  expect(dressed(fresh.outfit)).toEqual(empty);
+});
 
 test("old journals keep their worn and made gear and every sample when the roster grows", () => {
   const old = {
@@ -63,7 +107,7 @@ test("each workshop pattern has a path from a fresh book to a wearable piece", (
     expect(isBook(JSON.parse(JSON.stringify(b)))).toBe(true);
   }
   const b = startingGear();
-  b.outfit.weapon = "hammer";
+  b.outfit = { ...b.outfit, weapon: "hammer" };
   expect(isBook(b)).toBe(false);
   expect(isBook({ ...startingGear(), samples: { burr: -1 } })).toBe(false);
 });

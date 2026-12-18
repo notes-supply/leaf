@@ -1,6 +1,5 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
 import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
-import { pieces, startingGear } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
@@ -12,6 +11,7 @@ import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
+import { pieces, startingGear } from "@sequoia-leaf/factory/field.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";

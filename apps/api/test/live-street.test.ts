@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
-import { beasts, lessonKey, pieces } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, deliver, FACTORY, item } from "@sequoia-leaf/factory";
+import { beasts, lessonKey, pieces } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 

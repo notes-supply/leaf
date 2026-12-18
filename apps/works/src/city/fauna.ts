@@ -1,5 +1,5 @@
 /** The animal on a trail and in the Works guide shares its feet, its poses and its clock. */
-import { type Beast, quarry } from "@sequoia-leaf/core/field.ts";
+import { type Beast, quarry } from "@sequoia-leaf/factory/field.ts";
 import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { outlineInPlace } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";

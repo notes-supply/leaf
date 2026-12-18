@@ -1,5 +1,5 @@
 import type { StreetInput } from "@sequoia-leaf/core";
-import { fighting as f, quarry, stride } from "@sequoia-leaf/core/field.ts";
+import { dressed, fighting as f, quarry } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { Ballistics } from "./ballistics.ts";
@@ -172,7 +172,7 @@ function sidestep(player: Fighter, place: Clearing, t: Tell) {
   if (swept(t)) {
     angle = aim(t.from, t) + Math.PI / 2;
     if ((at.x - t.from.x) * Math.cos(angle) + (at.y - t.from.y) * Math.sin(angle) < 0) angle += Math.PI;
-    const distance = stride[player.book.outfit.boots].distance;
+    const distance = dressed(player.book.outfit).stats.distance;
     if (edge(place, towards(at, angle, distance)) > 0 && edge(place, towards(at, angle + Math.PI, distance)) <= 0)
       angle += Math.PI;
   } else if (t.inner && apart(t, at) < (t.radius + t.inner) / 2) angle += Math.PI;

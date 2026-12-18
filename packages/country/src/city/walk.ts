@@ -1,6 +1,6 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import { startingGear } from "@sequoia-leaf/core/field.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
+import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
   type Building,

@@ -13,7 +13,7 @@ import {
   products,
   rankOf,
   ranks,
-} from "@sequoia-leaf/core/field.ts";
+} from "@sequoia-leaf/factory/field.ts";
 import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";

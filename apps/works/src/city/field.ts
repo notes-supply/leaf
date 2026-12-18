@@ -1,9 +1,9 @@
-import { arms, fighting, hasLesson, lining, patterns, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
 import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Challenge, type FieldState, reaches, type Tell } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
 import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { arms, dressed, fighting, hasLesson, patterns, pieces, specimens } from "@sequoia-leaf/factory/field.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -142,7 +142,8 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
     const f = w.field;
     if (!f || !live(f) || w.map || w.conversation || w.connecting || S.panel) return;
     const now = clock(w);
-    const budget = step ? stride[w.book.outfit.boots].cost : arms[w.book.outfit.weapon].cost;
+    const equipped = dressed(w.book.outfit);
+    const budget = step ? equipped.stats.cost : arms[equipped.attack].cost;
     if (f.stamina < budget || now < (step ? f.step : f.strike)) return;
     if (f.challenge?.kind === "spar" && now < f.challenge.at) return;
     if (step) w.input({ kind: "dodge", x: mx, y: my });
@@ -215,7 +216,8 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
     show(spar, !!q && !hidden);
     invite(q);
     const fit = w.book.outfit;
-    const max = lining[fit.coat].life;
+    const { stats, attack } = dressed(fit);
+    const max = stats.life;
     const recovering = !!f && f.self.life < max;
     show(vitals, on || (!hidden && recovering));
     const key = on && f ? (q?.kind === "spar" ? "s" + q.at : "h" + f.place) : undefined;
@@ -223,19 +225,19 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
       clear();
       lastFight = key;
     }
-    if (lastWeapon !== fit.weapon) {
-      lastWeapon = fit.weapon;
-      const arm = arms[fit.weapon];
-      const label = arm.arc ? "Strike" : fit.weapon === "sling" ? "Throw" : "Fire";
-      strike.replaceChildren(pic(equipmentIcon(fit.weapon)), el("kbd", "", { text: "F" }), label);
+    if (lastWeapon !== attack) {
+      lastWeapon = attack;
+      const arm = arms[attack];
+      const label = arm.arc ? "Strike" : arm.shot?.flight.lift ? "Throw" : "Fire";
+      strike.replaceChildren(pic(equipmentIcon(attack)), el("kbd", "", { text: "F" }), label);
     }
     if (f && (on || recovering)) {
       hp.update(f.self.life, max);
       breath.update(f.stamina, 100);
       breath.node.classList.toggle("field-refund", f.self.evaded !== undefined && now - f.self.evaded < 420);
       if (on) {
-        const a = arms[fit.weapon],
-          b = stride[fit.boots];
+        const a = arms[attack],
+          b = stats;
         const ready = q?.kind === "spar" ? q.at : 0;
         wait(strike, Math.max(f.strike, ready) - now, a.wind + a.recover, a.cost > f.stamina);
         const canDodge = wait(dodge, Math.max(f.step, ready) - now, b.cooldown, b.cost > f.stamina);

@@ -1,5 +1,5 @@
-import type { FieldBook } from "@sequoia-leaf/core/field.ts";
 import type { Hat } from "@sequoia-leaf/country/city/neighbours.ts";
+import type { FieldBook } from "@sequoia-leaf/factory/field.ts";
 
 /** Leaf sends these on joining the yard and after a change in town. */
 export interface Attire {

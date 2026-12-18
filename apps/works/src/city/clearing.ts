@@ -1,5 +1,5 @@
-import { type Beast, quarry } from "@sequoia-leaf/core/field.ts";
 import { type Clearing, rim } from "@sequoia-leaf/country/city/range.ts";
+import { type Beast, quarry } from "@sequoia-leaf/factory/field.ts";
 import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import * as colours from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlineInPlace, R } from "@sequoia-leaf/kit/pix.ts";
