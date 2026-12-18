@@ -2,7 +2,10 @@
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
+import type { StreetInput } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
+import { approach } from "@sequoia-leaf/country/city/range.ts";
+import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import {
   deckAt,
   hearTownOrder,
@@ -47,6 +50,8 @@ import {
   restAt,
   restsShown,
   takeTo,
+  zoom,
+  zoomSteps,
 } from "../camera.ts";
 import { city } from "../city/capital.ts";
 import {
@@ -58,13 +63,14 @@ import {
   countryWorld,
   joined,
   named,
+  placedUnder,
   signUnder,
   streetOf,
 } from "../country-behind.ts";
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, insideGate, leavingGate, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -85,9 +91,9 @@ import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
-import { $, button } from "../ui/parts.ts";
+import { $, button, yardIcon } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
-import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import { inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { doNow, yardReadCost, yardReads } from "../yard.ts";
@@ -124,6 +130,7 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
+import { landmarks } from "./landmarks.ts";
 import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
@@ -171,6 +178,8 @@ const NONE: Claims = {
 const clock = (): number => Date.now() / 1000;
 
 const on: {
+  beforeMap: number;
+  nextStep: StreetInput | null;
   world: World | null;
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
@@ -203,6 +212,8 @@ const on: {
   /** Whether a free home has room for the member's yard as the move lays it, measured in the same worker; none till then. */
   room: Room | null;
 } = {
+  beforeMap: 0,
+  nextStep: null,
   world: null,
   claims: NONE,
   boards: [],
@@ -253,7 +264,7 @@ export const homeless = { on: false, alone: false };
  */
 export function mapShown(): boolean {
   if (on.world === null || homeless.alone || S.world.inside || deckAt(S.site)) return false;
-  return firstHome.on || homeless.on || TILE * S.view.z < YARD_TOOLS_FROM;
+  return (!city.walk && (firstHome.on || homeless.on)) || TILE * S.view.z < YARD_TOOLS_FROM;
 }
 
 const readClaim = (v: unknown): Claim | null =>
@@ -350,7 +361,7 @@ function yardSite(w: World, claims = on.claims): Site | undefined {
   return S.site === null ? runningHome(w, claims) : w.sites.find((s) => s.id === S.site);
 }
 
-function setOut(site?: number, held?: ReadonlySet<string>) {
+function setOut(site: number) {
   if (
     city.walk ||
     !city.streets ||
@@ -363,17 +374,63 @@ function setOut(site?: number, held?: ReadonlySet<string>) {
   )
     return;
   halt();
+  setTool(null);
+  closeCards();
   pickCard(null);
+  city.start(site);
   draw();
-  city.start(toYard, site, held);
 }
 
-export function throughGate(dx: number, dy: number, held: ReadonlySet<string>) {
+/** One journey, including the stretch from wherever you stand to your own gate. */
+function leaveByGate(next?: StreetInput) {
+  const site = on.world && yardSite(on.world);
+  if (!site || !city.streets || S.visiting || S.inInterior || activeYard.leaving || firstHome.on || homeless.on) return;
+  setTool(null);
+  closeCards();
+  pickCard(null);
+  draw();
+  const here = youAt();
+  if (!here) return;
+  if (mapShown() || S.view.z < 1)
+    takeTo(
+      restAt(on.beforeMap).scale >= 16 ? on.beforeMap : 0,
+      () => youAt() ?? here,
+      () => holdView(true),
+    );
+  else holdView(false);
+  const blocked = () => feed(`I can’t get to the gate at ${site.name}. Leave a path to the road.`);
+  if (
+    !walkOut((reached) => {
+      if (!reached) return blocked();
+      setOut(site.id);
+      if (next && city.walk) {
+        if (city.walk.connecting) on.nextStep = next;
+        else city.walk.input(next);
+      }
+    })
+  )
+    blocked();
+}
+
+/** A gate belongs to the player only when Leaf included it in the current walk. */
+export function crossGate(dx: number, dy: number): boolean {
+  const walk = city.walk;
+  if (!walk || walk.room || walk.car?.driving || !(dx || dy) || walk.conversation || !on.world) return false;
+  const near = walk.gates.find((g) => Math.hypot(walk.body.x - g.x, walk.body.y - g.y) < 16);
+  if (!near) return false;
+  const site = on.world.sites[near.site];
+  if (!site || !{ n: dy > 0, s: dy < 0, e: dx < 0, w: dx > 0 }[site.faces]) return false;
+  city.end();
+  void enterGate(near.site);
+  return true;
+}
+
+export function throughGate(dx: number, dy: number) {
   if (!(dx || dy) || !on.world || !city.streets || S.visiting || S.world.inside || mapShown() || !leavingGate(dx, dy))
     return false;
   const site = yardSite(on.world);
   if (!site) return false;
-  setOut(site.id, held);
+  setOut(site.id);
   return !!city.walk;
 }
 
@@ -387,7 +444,7 @@ async function enterGate(gate: number) {
   insideGate();
   const at = youAt(false);
   if (at) {
-    frameAt(0, at);
+    if (mapShown()) frameAt(0, at);
     holdView(true);
   }
 }
@@ -434,9 +491,10 @@ function draw(): void {
       ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
       : {}),
     many: manyOf,
-    hall: !city.dismiss && hallOpens(),
+    hall: !city.walk && hallOpens(),
+    travelling: !!city.walk && !city.dismiss,
     onFoot: !!city.dismiss,
-    walk: !city.dismiss && city.streets !== null && countrySites() !== undefined && !S.visiting,
+    walk: !city.walk && city.streets !== null && countrySites() !== undefined && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -609,7 +667,36 @@ function leaveMarket(): void {
   draw();
 }
 
+function walkToNode(w: World, node: number) {
+  const town = w.towns.find((t) => t.node === node);
+  if (town?.kind === "capital") return walkThere({ kind: "track", index: trailTo.city });
+  const site = w.sites.find((s) => s.node === node);
+  if (site && city.walk?.gates.some((g) => g.site === site.id)) return walkThere({ kind: "gate", index: site.id });
+  const d =
+    site && city.streets
+      ? approach(city.streets, site)
+      : town
+        ? { x: (town.square.x + town.square.w / 2) * TILE, y: (town.square.y + town.square.h / 2) * TILE }
+        : null;
+  if (d) walkThere({ kind: "tap", x: d.x, y: d.y });
+}
+
+export function walkThere(input: StreetInput) {
+  const walk = city.walk;
+  if (!walk) return leaveByGate(input);
+  if (walk.car?.driving || walk.floor) {
+    feed(walk.floor ? "Go downstairs to head out." : "Park the buggy to set off on foot.");
+    return;
+  }
+  pickCard(null);
+  draw();
+  if (walk.connecting) on.nextStep = input;
+  else walk.input(input);
+  backToMe();
+}
+
 function rideToNode(w: World, node: number): void {
+  if (city.walk) return walkToNode(w, node);
   if (activeYard.leaving) return;
   on.market = null;
   on.trap = { ride: go(w, from(on.trap), node, clock()) };
@@ -623,6 +710,28 @@ function rideToNode(w: World, node: number): void {
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
  * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
  */
+const mapName = () => (on.view === "map" ? (city.walk ? "Back" : "Yard") : "Map");
+
+function backToMe() {
+  if (!city.walk) return toYard();
+  pickCard(null);
+  draw();
+  const here = youAt();
+  if (!here) return;
+  if (mapShown()) {
+    const near = restAt(on.beforeMap).scale >= 16 ? on.beforeMap : 0;
+    takeTo(
+      near,
+      () => youAt() ?? here,
+      () => holdView(true),
+    );
+  } else holdView(true);
+}
+function toggleMap() {
+  if (mapShown()) backToMe();
+  else toMap();
+}
+
 const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = { now: null, words: null };
 
 /**
@@ -637,8 +746,11 @@ export function toMap(): void {
     return;
   }
   leaveMarket();
+  if (!mapShown()) on.beforeMap = zoomSteps();
+  halt();
+  closePanel();
   setTool(null);
-  takeTo(furthestStep(), () => ({ x: (w.size / 2 - place.x) * TILE, y: (w.size / 2 - place.y) * TILE }));
+  takeTo(furthestStep(), () => ({ x: worldBox.x + worldBox.w / 2, y: worldBox.y + worldBox.h / 2 }));
 }
 
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
@@ -646,8 +758,8 @@ function stepped(to: View): void {
   on.view = to;
   // The corner's one button: Map in the yard, Yard on the map, in the same place.
   if (mapButton.now !== null && mapButton.words !== null) {
-    mapButton.words.textContent = to === "map" ? "Yard" : "Map";
-    mapButton.now.setAttribute("aria-label", to === "map" ? "Yard" : "Map");
+    mapButton.words.textContent = mapName();
+    mapButton.now.setAttribute("aria-label", mapName());
   }
   document.body.classList.toggle("on-map", to === "map");
   if (to === "map") {
@@ -662,6 +774,26 @@ function stepped(to: View): void {
 
 /** Back to the yard, eased: the size that suits the screen over your figure, which the view takes hold of again; in a visit, where you have none, over the yard's depot. */
 function toYard(): void {
+  if (!city.walk && !mapShown() && !S.world.inside && S.site === null && youAt()) {
+    holdView(true);
+    return;
+  }
+  if (city.walk) {
+    city.end();
+    if (on.world && (firstHome.on || homeless.on)) {
+      suggestFirst(on.world);
+      draw();
+      return;
+    }
+    pickCard(null);
+    draw();
+    const at = youAt(false);
+    if (at) {
+      frameAt(city.homeZoom, at);
+      holdView(true);
+      return;
+    }
+  }
   if (firstHome.on) return;
   leaveMarket();
   const [dx, dy] = S.world.land.depot;
@@ -675,6 +807,11 @@ function toYard(): void {
 
 /** Space past the yard's own close steps brings you back to your yard (`toYard`); false close in, where it is the yard's. */
 export function countryHome(): boolean {
+  if (city.walk && mapShown()) {
+    backToMe();
+    return true;
+  }
+  if (city.walk) return false;
   if (on.world !== null && firstHome.on) return true;
   if (homeless.alone) return false;
   if (on.world === null || S.view.z >= 1) return false;
@@ -699,6 +836,12 @@ function townAt(w: World, at: Pt): number | null {
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
+  const route = placedUnder(pageX, pageY)?.walk;
+  if (route && !picking() && !city.walk?.room) {
+    walkThere(route);
+    return true;
+  }
+  if (city.walk && !mapShown()) return false;
   // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
@@ -707,7 +850,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   if (!mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
     const yard = yardSite(w);
     if (yard && Math.hypot(at.x - yard.gate.x - 0.5, at.y - yard.gate.y - 0.5) < 2) {
-      setOut(yard.id);
+      leaveByGate();
       return true;
     }
   }
@@ -728,6 +871,10 @@ export function countryPress(pageX: number, pageY: number): boolean {
   }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at) : null;
+  if (!site && town === null && !mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
+    leaveByGate({ kind: "tap", x: at.x * TILE, y: at.y * TILE });
+    return true;
+  }
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
   if (town !== null) on.ui?.clearSign(pageX, pageY);
@@ -755,7 +902,14 @@ export function tickCountry(): void {
   on.began = performance.now();
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
-  if (view !== on.view) stepped(view);
+  const walk = city.walk;
+  if (walk && on.nextStep && !walk.connecting) {
+    walk.input(on.nextStep);
+    on.nextStep = null;
+  }
+  if (!walk) on.nextStep = null;
+  if (walk) walk.map = view === "map";
+  if (view !== on.view || (mapButton.words && mapButton.words.textContent !== mapName())) stepped(view);
   if (w !== null) {
     if (on.picked !== null || picking()) keepClaims(on.began);
     // Taking an outpost can deliver the yard's land after the map card opened.
@@ -855,7 +1009,6 @@ const marksSentTo = new WeakSet<Painter>();
 
 /** The marks and the picked site, over the country. */
 function over(p: Painter, corner: Pt): void {
-  if (city.walk) return;
   const w = on.world;
   if (w === null) return;
   const sites = countrySites();
@@ -935,7 +1088,6 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 
 /** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
 function top(p: Painter, corner: Pt): void {
-  if (city.walk?.map) return;
   const w = on.world;
   if (w === null) return;
   // Everyone's carts on the roads, under the traps; then other members' traps, yours over them. The running state's own
@@ -988,7 +1140,10 @@ export async function openWorldUi(
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
   joined.behind = () =>
-    !homeless.alone && !S.world.inside && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
+    !homeless.alone &&
+    !S.world.inside &&
+    !deckAt(S.site) &&
+    (!!city.walk || mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
   // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
@@ -997,14 +1152,37 @@ export async function openWorldUi(
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
     const picks = picking() ? pickInputs() : [];
+    const car = city.walk?.car;
+    const streets = city.streets;
     const outposts = yourOutposts();
     // A market card already names the town.
     const browsing = on.market !== null && scale >= YARD_ART_FROM;
     return keptLabels(
-      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, browsing, picking(), outposts.join(), ...picks],
+      [
+        world,
+        on.claims,
+        on.picked,
+        scale >= PLATES_FROM,
+        signs,
+        browsing,
+        picking(),
+        outposts.join(),
+        streets?.places,
+        scale >= 0.6,
+        scale >= 1.5,
+        scale >= 10.24,
+        car?.driving,
+        car?.driving ? 0 : car?.x,
+        car?.driving ? 0 : car?.y,
+        ...picks,
+      ],
       () => {
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) {
+          if (streets && !S.visiting && !firstHome.on && !homeless.on) {
+            const free = all.findIndex((l) => l.room);
+            all.splice(free < 0 ? all.length : free, 0, ...landmarks(streets, car ?? null, scale));
+          }
           const inside = browsing ? atSquare(world) : undefined;
           return inside ? all.filter((l) => l.text !== inside.name) : all;
         }
@@ -1021,9 +1199,8 @@ export async function openWorldUi(
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
   // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
   joined.bake = {
-    key: () => (city.walk ? "street" : String(S.view.dpr)),
+    key: () => String(S.view.dpr),
     draw: (gl, cam, fw, fh) => {
-      if (city.walk) return;
       const sites = countrySites();
       const world = on.world;
       if (sites === undefined || world === null) return;
@@ -1031,7 +1208,6 @@ export async function openWorldUi(
     },
   };
   joined.before = () => {
-    if (city.walk) return;
     const world = on.world;
     if (world === null) return;
     const { baked } = marksNow(world);
@@ -1164,29 +1340,49 @@ export async function openWorldUi(
     const text = city.walk ? s.name : signOf(s, on.claims, yourOutposts());
     return { text, held: claim !== undefined, founder: claim?.founder === true };
   };
-  joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
   const life = scope();
   life.hold(onClaims(claimed));
   life.hold(onTitlesChanged(() => void refresh()));
+  const choosing = firstHome.on || homeless.on;
+  const title = choosing ? "Choose a yard" : "My yard";
+  const returnHome = button("wood way-home", [yardIcon("home"), el("span", "words", { text: title })], () => {
+    if (S.site === null || choosing) return toYard();
+    if (city.walk) city.end();
+    void buildOn(null);
+  });
+  returnHome.setAttribute("aria-label", title);
+  tip(returnHome, title, () =>
+    choosing ? "Pick a place to live." : "Return to your home yard. At home, find your feet.",
+  );
+  returnHome.classList.toggle("choosing", choosing);
+  $("corner").prepend(returnHome);
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {
-    const words = el("span", "", { text: on.view === "map" ? "Yard" : "Map" });
-    const map = button("wood map-out", [words], () => (on.view === "map" ? toYard() : toMap()));
-    map.setAttribute("aria-label", on.view === "map" ? "Yard" : "Map");
+    const words = el("span", "", { text: mapName() });
+    const map = button("wood map-out", [words], toggleMap);
+    map.setAttribute("aria-label", mapName());
     const key = WORKS_KEYS.name("map");
-    tip(
-      map,
-      () => (on.view === "map" ? "Yard" : "Map"),
-      () =>
-        on.view === "map"
-          ? "Back to your yard, close in."
-          : `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard, here, brings you back.`,
+    tip(map, mapName, () =>
+      on.view === "map"
+        ? "Back to you, close in."
+        : `The whole country, your home marked.${key ? ` Key ${key}.` : ""} Yard, here, brings you back.`,
     );
     $("corner").prepend(map);
     [mapButton.now, mapButton.words] = [map, words];
   }
+  // #corner is display:contents in the phone column. Keep signs clear of the actual buttons.
+  const rail = Array.from(document.querySelectorAll<HTMLElement>("#corner > *, #purse, #power"));
+  joined.clear = () => {
+    const rects = on.ui?.clear() ?? [];
+    if (mapShown())
+      for (const e of rail) {
+        const r = e.getBoundingClientRect();
+        if (r.width) rects.push(r);
+      }
+    return rects;
+  };
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
   // A home the yard stood on is asked with the box it left with (`world_stood`), as the move asks it.
@@ -1242,7 +1438,7 @@ export async function openWorldUi(
       walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: (q.y + q.h - 2) * 16 });
       return;
     }
-    pickCard({ town: town.id });
+    pickCard({ town: town.id, viaPost: true });
     draw();
     if ("at" in on.trap && on.trap.at === town.node) {
       cameraHooks.remeasure();
@@ -1328,6 +1524,18 @@ export async function openWorldUi(
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
+    frame: (target) => {
+      if (target === "far" || target === "near") {
+        zoom(target === "far" ? -1 : 1, innerWidth / 2, innerHeight / 2);
+        return;
+      }
+      const site = runningHome(w);
+      const q = target === "home" ? site : capital?.square;
+      if (!q) return;
+      const at = target === "home" && site ? site.gate : { x: q.x + q.w / 2, y: q.y + q.h / 2 };
+      const index = restsShown().findIndex((z) => z >= (target === "home" ? 3 : 1.5));
+      takeTo(furthestStep() + Math.max(0, index), () => yardPx(at));
+    },
     map: () => {
       const home = w.sites.find((s) => s.id === on.claims.mine);
       if (home !== undefined) overHome(w, home);
@@ -1347,7 +1555,10 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
-    walk: setOut,
+    walk: (target) => {
+      if (target === undefined) leaveByGate();
+      else walkToNode(w, target);
+    },
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),
@@ -1566,7 +1777,7 @@ export async function openWorldUi(
   // For a review page: the signs over the map as the last frame drew them, each with what it names, its board's middle on
   // the page, and whether a site lies under that middle (a press there opens the sign's card, not the site's).
   Reflect.set(globalThis, "worksSigns", () =>
-    city.walk
+    city.walk && !city.walk.map
       ? named.roadside.map(({ site, box: [x, y, width, height] }) => ({
           text: site.name,
           of: { site: site.id },

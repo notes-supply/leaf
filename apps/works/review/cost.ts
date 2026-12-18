@@ -388,11 +388,11 @@ function steps(visit: string, country: boolean): unknown[][] {
       ev(frame + `measure("city",${ms})`);
       shot("city");
       ev(
-        `(() => {const w=${room}; w.document.querySelector(".city-atlas").click(); return w.cost.measure("streets",${ms})})()`,
+        `(() => {const w=${room}; w.document.querySelector("#corner .map-out").click(); return w.cost.measure("streets",Math.max(2600,${ms}))})()`,
       );
       shot("streets");
       ev(
-        `(() => {const w=${room}; w.document.querySelector(".city-atlas").click(); return w.cost.measure("return",${ms})})()`,
+        `(() => {const w=${room}; w.document.querySelector("#corner .map-out").click(); return w.cost.measure("return",Math.max(2600,${ms}))})()`,
       );
       const enter = `(() => {const w=${room}; w.document.querySelector(".city-action").click(); return w.cost.measure("entry",${Math.max(ms, 1600)})})()`;
       ev(enter);
@@ -448,7 +448,7 @@ function steps(visit: string, country: boolean): unknown[][] {
         ${zoomIn ? "" : "stops.reverse();"}
         const steps=stops.length;
         if(steps>80) throw Error("City measurement has too few steps");
-        for(let i=0;i<steps;i++) w.document.querySelector(".city-zoom button:${zoomIn ? "last" : "first"}-child").click();
+        for(let i=0;i<steps;i++) w.document.querySelector("#words").dispatchEvent(new w.WheelEvent("wheel",{deltaY:${zoomIn ? 100 : -100},clientX:w.innerWidth/2,clientY:w.innerHeight/2}));
         await new Promise(resolve=>w.requestAnimationFrame(()=>w.requestAnimationFrame(resolve)));
         window.cityStops=stops;
         return true;
@@ -457,7 +457,7 @@ function steps(visit: string, country: boolean): unknown[][] {
         ev(`(async () => {
           if(${i} >= window.cityStops.length) return null;
           const w=${room};
-          if(${i}) w.document.querySelector(".city-zoom button:${zoomIn ? "first" : "last"}-child").click();
+          if(${i}) w.document.querySelector("#words").dispatchEvent(new w.WheelEvent("wheel",{deltaY:${zoomIn ? -100 : 100},clientX:w.innerWidth/2,clientY:w.innerHeight/2}));
           const sample=await w.cost.measure("zoom",${ms});
           const px=w.works.view().z*16;
           if(Math.abs(window.cityStops[${i}]-px)>0.01)throw Error("Skipped city zoom "+window.cityStops[${i}]+" at "+px);
@@ -468,7 +468,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       return list;
     }
     ev(`(() => {
-      const home=document.querySelector('.door-frame').contentDocument.querySelector(".city-walk .city-home");
+      const home=document.querySelector('.door-frame').contentDocument.querySelector("#corner .way-home");
       home?.click();
       return true;
     })()`);

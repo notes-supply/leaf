@@ -68,7 +68,46 @@ body.c-picking #corner > .map-out * {
   gap: var(--k-label-gap) var(--k-inline-gap);
   padding: var(--k-label-gap) var(--k-inline-gap);
 }
-/* The key's own button, on a narrow screen only (below), where the key opens from it. */
+/* Leave the country clear. The land key, outpost links and mail ride together. */
+.c-compass {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: var(--k-label-gap);
+  width: max-content;
+  max-width: calc(100% - var(--edge) * 2);
+}
+.c-mail:empty,
+.c-compass[hidden] {
+  display: none;
+}
+.c-compass .k-btn {
+  min-width: calc(var(--u) * 17);
+}
+.c-root:has(.c-compass:not([hidden])) > .c-key {
+  bottom: calc(var(--bottom) + var(--u) * 29);
+}
+@media (max-width: 510px) {
+  .c-mail {
+    position: absolute;
+    bottom: calc(100% + var(--k-row-gap));
+    right: 0;
+  }
+  .c-compass .k-btn {
+    padding-inline: var(--k-inline-gap);
+    min-height: 40px;
+  }
+}
+@media (max-height: 620px) {
+  .c-root:has(.c-extra:not([hidden])) > .c-key {
+    left: auto;
+    right: var(--edge);
+  }
+}
+/* A member choosing a first home has the key in the status line. */
 .c-status > .c-keyed {
   display: none;
 }

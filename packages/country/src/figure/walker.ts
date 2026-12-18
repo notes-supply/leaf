@@ -1,6 +1,5 @@
 /**
- * You on foot, by the new model: in the country always, and in a yard alone once `WALKS.yards` is on
- * (`feel.ts`); until then a yard alone walks as it always has (`character.ts`).
+ * You on foot, from the depot to the street and through each door.
  *
  * - **Fixed steps** (`ticks.ts`): moving is worked out a 120th of a second at a time, and what is drawn
  *   (`drawX`, `drawY`) lies between the last two steps. Places are kept as they are, not rounded.

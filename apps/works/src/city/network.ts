@@ -3,6 +3,7 @@ import { beasts, isBook, isOutfit } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
 import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
+import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
@@ -11,6 +12,7 @@ import type { Point } from "@sequoia-leaf/world";
 import { type Store, STORES } from "@sequoia-leaf/world/city";
 
 import { type Attire, wardrobe } from "./attire.ts";
+import { city } from "./state.ts";
 
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const point = (v: unknown): v is Point => isRecord(v) && number(v.x) && number(v.y);
@@ -51,7 +53,7 @@ const creature = (v: unknown) =>
   maybe(v.back) &&
   hit(v.hit) &&
   tell(v.tell);
-const place = (v: unknown) =>
+const place = (v: unknown): v is Clearing =>
   isRecord(v) &&
   point(v) &&
   point(v.post) &&
@@ -184,6 +186,7 @@ function animate<T extends Point>(f: Moving<T>, dt: number) {
 
 /** One live Works connection. Only directional input is coalesced, never a release, a tap or an answer. */
 export class StreetLink {
+  places: readonly Clearing[] = [];
   #room: Connection | null = null;
   #walk: Walk | null = null;
   #seq = 0;
@@ -319,8 +322,13 @@ export class StreetLink {
   hear(value: unknown): void {
     const w = this.#walk;
     if (!w) {
+      if (isRecord(value) && Array.isArray(value.places) && value.places.every(place)) {
+        this.places = value.places;
+        city.streets?.mark(this.places);
+      }
       if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isBook(value.closet.book))
         this.#wear?.({ hat: value.closet.hat, book: value.closet.book });
+
       return;
     }
     if (!state(value) || value.seq < this.#since) return;

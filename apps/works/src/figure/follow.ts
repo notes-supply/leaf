@@ -26,38 +26,6 @@ export function within(look: Place, half: { readonly w: number; readonly h: numb
 const capped = (v: number, half: number): number =>
   Math.max(-half * VIEW.ahead.most, Math.min(half * VIEW.ahead.most, v));
 
-/** Keep the last screen pixel through a half-pixel tie. */
-const steady = (had: number, exact: number): number =>
-  Math.max(Math.ceil(exact - 0.75), Math.min(had, Math.floor(exact + 0.75)));
-
-/** The snapped figure and the eased view must both travel forward as their separation grows. */
-class FollowAxis {
-  apart = 0;
-  phase = 0;
-  grid = 0;
-  ideal = 0;
-  pixel = 0;
-
-  origin(figure: number, origin: number, grid: number, steering: boolean): number {
-    const ideal = origin * grid;
-    const foot = Math.round(figure * grid);
-    let pixel = Math.round((origin + this.phase) * grid);
-    if (steering) {
-      pixel = foot - steady(this.apart, figure * grid - ideal);
-      if (this.grid === grid) {
-        if (ideal >= this.ideal) pixel = Math.max(pixel, this.pixel);
-        if (ideal <= this.ideal) pixel = Math.min(pixel, this.pixel);
-      }
-      this.apart = foot - pixel;
-      this.phase = (pixel - ideal) / grid;
-    }
-    this.ideal = ideal;
-    this.pixel = pixel;
-    this.grid = grid;
-    return steering ? pixel / grid : origin + this.phase;
-  }
-}
-
 /**
  * One rounding, for everything moved by the new model: the view's corner on the screen's grid (`grid`
  * of its pixels to an art pixel), worked out from the mover it goes with, so that the mover drawn at
@@ -99,8 +67,6 @@ export class Follow {
   #lag: Place = NOWHERE;
   /** What is left to close between the view and where it goes with the figure. */
   #gather: Place = NOWHERE;
-  readonly #x = new FollowAxis();
-  readonly #y = new FollowAxis();
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
@@ -127,13 +93,11 @@ export class Follow {
     this.#at = null;
     [this.#lead, this.#lag, this.#gather] = [NOWHERE, NOWHERE, NOWHERE];
     this.#homing = false;
-    this.#x.grid = this.#y.grid = 0;
   }
 
   /** The view is dragged, or sent somewhere: it lets go of the figure. */
   letGo(): void {
     this.following = false;
-    this.#x.grid = this.#y.grid = 0;
     this.#homing = false;
   }
 
@@ -155,21 +119,9 @@ export class Follow {
     if (goes !== null) this.#gather = { x: mid.x - goes.x, y: mid.y - goes.y };
   }
 
-  /**
-   * The view was moved under the figure it goes with, about the figure (a step of zoom): it goes on
-   * with the figure from its middle now (`mid`), nothing moving at the next frame. With `keep` (the new
-   * model) only what is left to gather is set, so a figure on its way keeps its lag and is not jolted,
-   * and a middle the view already has changes nothing. Without it (today's walk), it takes hold afresh.
-   */
-  rebase(mid: Place, keep = false): void {
-    if (!this.following) return;
-    this.#x.grid = this.#y.grid = 0;
-    if (keep) {
-      this.#gatherTo(mid);
-      return;
-    }
-    this.following = false;
-    this.hold(mid);
+  /** A zoom around the walker keeps its lag and gathers from the new centre. */
+  rebase(mid: Place): void {
+    if (this.following) this.#gatherTo(mid);
   }
 
   /**
@@ -186,7 +138,6 @@ export class Follow {
   moved(dx: number, dy: number): void {
     const at = this.#at;
     if (at !== null) this.#at = { x: at.x + dx, y: at.y + dy };
-    this.#x.grid = this.#y.grid = 0;
   }
 
   /** The player asks for the view back: it takes hold, and closes on the figure whether or not the figure walks. */
@@ -233,14 +184,6 @@ export class Follow {
       this.#lag = { x: x - at.x - near.x, y: y - at.y - near.y };
     }
     return this.#middle();
-  }
-
-  /** Snap the figure first, then put the origin a whole number of screen pixels from that pixel. */
-  origin(x: number, y: number, mid: Place, centre: Place, z: number, steering: boolean): Place {
-    return {
-      x: this.#x.origin(x, mid.x - centre.x, z, steering),
-      y: this.#y.origin(y, mid.y - centre.y, z, steering),
-    };
   }
 
   /**

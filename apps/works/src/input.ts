@@ -2,9 +2,8 @@
  * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
  * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
  * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
- * view; one finger drawn over the ground with nothing in hand steers you as the walking keys do,
- * where you walk by the new walk and the view is on you (`figure/finger.ts`), and otherwise moves
- * the view. So building is never done by accident: a tap aims, and a second tap (or the Build
+ * view. Drag from your figure to walk, from anywhere else to pan. A buggy can be steered
+ * from either side of the screen. So building is never done by accident: a tap aims, and a second tap (or the Build
  * button) builds; an area is marked by tapping two opposite corners.
  *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
@@ -27,20 +26,21 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { cardScale, fitFloor, holdView, pan, pinchZoom, releaseRide, track, zoom } from "./camera.ts";
+import { city } from "./city/state.ts";
 import { tickPick } from "./country/pick.ts";
-import { countryHome, countryPress, mapShown, throughGate, toMap } from "./country/wired.ts";
+import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
-import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
+import { halt, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
 import { lap, spent } from "./spent.ts";
-import { S, tileAt, toYard } from "./state.ts";
+import { S, tileAt, toPage, toYard } from "./state.ts";
 import {
   aimAt,
   cancel,
@@ -100,6 +100,7 @@ const held = new Set<string>();
  * and pressed again.
  */
 const presses = { n: 0 };
+const last = { dx: 0, dy: 0, wheel: false, visitor: null as typeof city.walk };
 
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
@@ -189,7 +190,7 @@ const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
 const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
-const building = (): boolean => !isBare() && !outOfGate() && !beyondYard();
+const building = (): boolean => !city.walk && !isBare() && !outOfGate() && !beyondYard();
 /**
  * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
  * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
@@ -208,7 +209,11 @@ const READING: ReadonlySet<WorksAction> = new Set([
 ]);
 /** Whether a key's action is done: under a letter only looking about; a visitor only looks about, and so does anyone with the building stepped back. */
 const takes = (id: WorksAction): boolean =>
-  (!inputHooks.reading() || READING.has(id)) && (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
+  (!inputHooks.reading() || READING.has(id)) &&
+  (!S.visiting || LOOKS.has(id)) &&
+  (building() ||
+    BARE.has(id) ||
+    (!!city.walk && (id === "orders" || id === "board" || id === "tier" || id === "research")));
 
 interface Down {
   id: number;
@@ -255,6 +260,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   if (!S.world.inside && countryPress(pageX, pageY)) return;
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
+  if (city.controls) return city.controls.tap(pageX, pageY);
   S.brought = null;
   const p = toYard(pageX, pageY);
   if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
@@ -389,14 +395,16 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   else mouseDown(e, d, t);
 }
 
-/**
- * Whether one finger drawn over the ground steers you rather than moving the view: with nothing in
- * hand and the interface up, by the new walk, at a near step, or up in the trap at the rungs it is
- * driven at (the Site rung and nearer). Further out a drag looks about the map, at the Town and Country
- * rungs in the trap too (`atMap`), and with a tool in hand, in a visit or with today's walk it moves the view.
- */
-const steering = (): boolean =>
-  byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
+/** An empty hand can pick up the walker by its feet or its head. Leave the rest of the ground free to scroll. */
+function steering(d: Down): boolean {
+  if (S.hand.is !== "idle" || isBare() || S.visiting || mapShown()) return false;
+  if (city.walk?.car?.driving) return true;
+  const at = youAt();
+  if (!at) return false;
+  const feet = toPage(at.x, at.y);
+  const height = (16 * S.view.z) / S.view.dpr;
+  return Math.hypot(d.x - feet.x, Math.max(0, d.y - feet.y, feet.y - height - d.y)) <= 32;
+}
 
 /**
  * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as
@@ -419,10 +427,11 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering()) {
+  if (steering(d)) {
     d.steer = new Finger(d.x, d.y, when);
     presses.n++;
   }
+  if (city.walk) return;
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(
     LONG_PRESS,
@@ -437,7 +446,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */
 function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void {
-  if (mapShown()) {
+  if (city.walk || mapShown()) {
     d.doing = "pan";
     return;
   }
@@ -588,6 +597,18 @@ export function initInput(canvas: InputSurface): void {
     unlock();
     // Enter or Space on a button is the button's, whatever the player has put on them.
     if (S.inInterior || typing(e) || inputHooks.settingsUp() || forControl(e)) return;
+    if (
+      !S.panel &&
+      !inputHooks.reading() &&
+      !e.altKey &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.defaultPrevented &&
+      city.controls?.key(e.key.toLowerCase(), e.repeat)
+    ) {
+      e.preventDefault();
+      return;
+    }
     const act = WORKS_KEYS.of(e);
     // Enter, as Escape does, puts away the letter.
     if (act === undefined && e.key === "Enter") escape(e, true);
@@ -595,6 +616,7 @@ export function initInput(canvas: InputSurface): void {
     else if (act !== undefined && !act.again && takes(act.id)) DOES[act.id](e, act.nth);
   });
   onInput(window, "keyup", (e) => {
+    city.controls?.release(e.key.toLowerCase());
     held.delete(placeOf(e));
   });
   onInput(window, "blur", letGo);
@@ -621,6 +643,7 @@ function escape(e: KeyboardEvent, enter: boolean): void {
   // What it puts away, it puts away: the mouse resting where it is opens no card of what is under it.
   stillPointer(mouse);
   if (foldLadder()) return;
+  if (!S.panel && mapShown() && countryHome()) return;
   if (shown()) closeCard();
   else if (S.panel) closePanel();
   else if (S.hand.is !== "idle") cancel();
@@ -654,14 +677,31 @@ function dropPresses(): void {
  */
 export function stepInput(dt: number): void {
   const { dx, dy } = wayHeld();
-  if (you()) {
+  const walking = city.walk;
+  if (last.visitor !== walking || walking?.connecting || walking?.map)
+    Object.assign(last, { visitor: walking, dx: 0, dy: 0, wheel: false });
+  if (walking) {
+    if (walking.map) {
+      if (dx || dy) pan(-dx * dt * 620, -dy * dt * 620);
+    } else if (!walking.connecting && !city.controls?.busy && !S.inInterior) {
+      const touch = [...downs.values()].some((d) => d.steer && (d.steer.held.dx || d.steer.held.dy));
+      city.controls?.move(dx, dy);
+      if (dx || dy) holdView(false);
+      if (!crossGate(dx, dy)) {
+        const wheel = !!walking.car?.driving && !touch;
+        if (dx !== last.dx || dy !== last.dy || (wheel !== last.wheel && !!(dx || dy))) {
+          walking.input({ kind: wheel ? "wheel" : "steer", x: dx, y: dy });
+          Object.assign(last, { dx, dy, wheel });
+        }
+      }
+    }
+    city.tick(dt);
+    if (city.walk) track(dt);
+  } else if (you() && !mapShown()) {
     steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
-    if (throughGate(dx, dy, held)) {
-      letGo();
-      return;
-    }
+    if (throughGate(dx, dy)) return;
     lap("walk");
     track(dt);
     lap("follow");
@@ -678,8 +718,14 @@ const pointed = { on: false };
 export function pointInFrame(): void {
   // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
   tickPick(mouse);
+  if (city.controls) {
+    const can = city.controls.hover(downs.size || isBare() ? null : mouse);
+    const cursor = can ? "pointer" : "";
+    const overlay = document.getElementById("words");
+    if (overlay && overlay.style.cursor !== cursor) overlay.style.cursor = cursor;
+  }
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
-  if (!mouse || isBare()) {
+  if (city.walk || !mouse || isBare()) {
     if (!S.hover && !pointed.on) return;
     pointed.on = false;
     if (S.hover && !running() && !S.finger && S.hand.is !== "idle") unaim();

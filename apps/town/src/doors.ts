@@ -41,7 +41,7 @@ function shutDoor(root: HTMLElement): void {
   window.focus();
 }
 
-function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" }>, asks: Asks): void {
+function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" | "arriving" }>, asks: Asks): void {
   if (msg.town === "purse") fromLeaf(msg.purse);
   else if (msg.town === "open") void openOutside(msg.url);
   else asks.news(msg.text, msg.tone ?? "gold");
@@ -59,17 +59,25 @@ export function goIn(game: Game, asks: Asks): Visit {
 
   let state: ReturnType<Visit["state"]> = "knocking";
   let ready = false;
+  let arriving = false;
   let hopeless = false;
   let spot: Pt | null = null;
   let waited = 0;
+  function clearWaiting() {
+    window.clearTimeout(waited);
+    window.clearTimeout(signIn);
+  }
+  function waitForDoor(limit: number) {
+    window.clearTimeout(waited);
+    waited = window.setTimeout(shut, limit);
+  }
   let signIn = 0;
   let left: Extract<ToTown, { town: "leave" }> = { town: "leave" };
 
   function open(): void {
     if ((state !== "knocking" && state !== "shut") || !spot || !ready) return;
     state = "inside";
-    window.clearTimeout(waited);
-    window.clearTimeout(signIn);
+    clearWaiting();
     sign.hidden = true;
     root.querySelector(".door-note")?.remove();
     frame.inert = false;
@@ -112,8 +120,7 @@ export function goIn(game: Game, asks: Asks): Visit {
     if (state === "leaving") return;
     const was = state;
     state = "leaving";
-    window.clearTimeout(waited);
-    window.clearTimeout(signIn);
+    clearWaiting();
     toGame(frame, { town: "closing" });
     if (was !== "inside" || !spot) {
       window.setTimeout(putAway, was === "shut" ? 0 : SAVING);
@@ -135,7 +142,14 @@ export function goIn(game: Game, asks: Asks): Visit {
     toGame(frame, { town: "purse", purse: word });
   });
   const stop = fromGame(frame, (msg) => {
-    if (msg.town === "ready") {
+    if (msg.town === "arriving") {
+      // The factory has painted, but we are about to step onto its street.
+      // Keep the door over Town until the destination itself has a picture.
+      if (arriving || state !== "knocking" || ready) return;
+      arriving = true;
+      sign.textContent = "Guild City…";
+      waitForDoor(READY_WAIT * 2);
+    } else if (msg.town === "ready") {
       ready = true;
       purse.ready();
       open();
@@ -146,7 +160,7 @@ export function goIn(game: Game, asks: Asks): Visit {
   });
 
   void fetch(game.url, { method: "HEAD" }).then((res) => (res.ok ? null : shut()), shut);
-  waited = window.setTimeout(shut, READY_WAIT);
+  waitForDoor(READY_WAIT);
 
   return {
     arrived(at) {

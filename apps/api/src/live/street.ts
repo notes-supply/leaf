@@ -187,6 +187,7 @@ export class Street {
               JSON.stringify({
                 t: "street",
                 state: {
+                  places: this.streets.places,
                   closet: { book: entry.journal?.book ?? startingGear(), hat: entry.journal?.hat ?? null },
                 },
               }),

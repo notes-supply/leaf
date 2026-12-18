@@ -18,7 +18,7 @@ REVIEW = ROOT / "apps/works/review"
 PLAN = REVIEW / "pictures.ts"
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "leaf-pictures"
 SIZES = {"360x800": 2, "360x640": 2, "390x664": 2, "390x610": 2, "390x690": 2, "412x915": 2,
-         "1440x900": 1, "1920x1080": 1, "2000x749": 1, "2048x1006": 2, "3440x1305": 1}
+         "906x526": 1, "1440x900": 1, "1920x1080": 1, "2000x749": 1, "2048x1006": 2, "3440x1305": 1}
 # Keep the original --widths choices. A width alone takes its first height.
 DEFAULTS = {}
 for size in SIZES:

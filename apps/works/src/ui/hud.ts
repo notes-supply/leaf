@@ -36,6 +36,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
+import { city } from "../city/state.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { callTrap, out } from "../figure/out.ts";
 import { BANNERS, type BenchPlan, benchStep, firstLine, showLine } from "../first-line.ts";
@@ -271,11 +272,13 @@ function tracker(): () => void {
   // On a short screen (a phone on its side) there is no room under the top bar for the card open:
   // it is folded until the player chooses, and turning the phone folds or opens it with it.
   const sideways = window.matchMedia("(max-height: 500px)");
+  let outside = !!city.walk;
   const fold = foldedCard(
     () => title,
     full,
     $("study"),
     () => !S.world.inside && !sideways.matches,
+    () => !!city.walk,
   );
   scope().on(sideways, "change", fold.again);
   activeYard.use(() => fold.again());
@@ -316,6 +319,10 @@ function tracker(): () => void {
     fold.named();
   });
   return () => {
+    if (outside !== !!city.walk) {
+      outside = !!city.walk;
+      fold.again();
+    }
     draw();
     rows?.update();
   };

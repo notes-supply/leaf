@@ -51,13 +51,6 @@ export const STRIDE = {
   round: 6,
 } as const;
 
-/**
- * Which walk a yard alone has: today's (`character.ts`, false) until the game's owner has played the
- * new one (`walker.ts`) on the preview and it is turned on here. The country has the new one already.
- * A review page may turn it on for itself.
- */
-export const WALKS = { yards: false };
-
 /** How the pony trap is driven (`trap.ts`, `reins.ts`). Leaf allows a trap its road pace (core's `PACE`). */
 export const DRIVE = {
   /** Its paces, in pixels a second: on a road between towns and in a lane or a town's square (core's `PACES`, which Leaf's allowance reads), and off both. */

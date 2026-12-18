@@ -135,12 +135,16 @@ async function door(j: Journey): Promise<void> {
   );
   j.inside = true;
   await j.until("Guild City through the lobby door", centre(button("Enter The Nightjar", ".city-walk button")));
-  if (!cityVisit && !huntVisit) await j.press("My yard", button("My yard", ".city-walk button"));
+  if (!cityVisit && !huntVisit) await j.press("My yard", button("My yard", "#corner .way-home"));
 }
 
 async function cityWalk(j: Journey): Promise<void> {
-  await j.press("Map", button("Map", ".city-atlas"));
-  await j.until("Guild City map", centre(button("Back", ".city-atlas")));
+  await j.press("Map", button("Map", "#corner .map-out"));
+  await j.until(
+    "Guild City and my yard on one map",
+    `${centre(button("Back", "#corner .map-out"))} && win.worksSigns().some(s=>s.of.town!==undefined) && win.worksSigns().some(s=>s.of.site!==undefined)`,
+  );
+  await steadyCamera(j, "the shared map");
   const from = await j.point("({x:Math.round(win.innerWidth*0.32),y:Math.round(win.innerHeight*0.63)})");
   const pin = "win.worksScreenAt(1965,1816)";
   const gate = await j.point(pin);
@@ -149,10 +153,11 @@ async function cityWalk(j: Journey): Promise<void> {
   await j.input("up", from.x + 63, from.y);
   await j.until(
     "the street stays where it was dragged",
-    `${pin}.x > ${gate.x + 40} && ${centre(button("Back", ".city-atlas"))}`,
+    `${pin}.x > ${gate.x + 40} && ${centre(button("Back", "#corner .map-out"))}`,
   );
-  await j.press("Back", button("Back", ".city-atlas"));
+  await j.press("Back", button("Back", "#corner .map-out"));
   await j.until("the walker at the West Gate", centre(button("Enter The Nightjar", ".city-action")));
+  await steadyCamera(j, "through the gate");
   await j.tap("Read the signpost", await j.point("win.worksScreenAt(1962.25,1816.125)"));
   await j.press("The Nightjar", button("The Nightjar", ".city-replies button"));
   await j.press("Talk to Nell");
@@ -181,7 +186,7 @@ async function cityWalk(j: Journey): Promise<void> {
   }
   await j.press("Park", park);
   await j.until("beside the parked buggy", centre(button("Drive buggy", ".city-action")));
-  await j.press("My yard", button("My yard", ".city-walk button"));
+  await j.press("My yard", button("My yard", "#corner .way-home"));
   await welcome(j);
 }
 
@@ -208,7 +213,7 @@ async function firstHunt(j: Journey): Promise<void> {
   await j.press("Make and equip", button("Make and equip", ".field-book button"));
   await j.until("hook equipped", 'document.querySelector(".fb-made")?.textContent.includes("Briar hook")');
   await j.press("Close", button("Close", ".fb-close"));
-  await j.press("My yard", button("My yard", ".city-walk button"));
+  await j.press("My yard", button("My yard", "#corner .way-home"));
   await welcome(j);
 }
 
@@ -3262,7 +3267,7 @@ if (import.meta.main) {
       };
     }`,
     );
-    const output = pictures ?? site;
+    const output = pictures ?? process.env.LEAF_JOURNEY_EVIDENCE ?? site;
     const screen = framesVisit ? frameScreen(engine) : null;
     const size = screen?.size ?? viewport;
     const args =

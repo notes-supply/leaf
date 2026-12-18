@@ -10,8 +10,9 @@
 import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { city } from "./city/state.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
-import { byNewWalk, seenOf, you, youAt } from "./figure/you.ts";
+import { seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
 import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
@@ -37,13 +38,22 @@ import {
 /** The view going with the member's figure. */
 const follow = new Follow();
 /** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), the view's size then, the figure it went with, and where that was drawn. */
-const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | null; drawn: Pt | null } = {
+const edges: {
+  at: Pt | null;
+  w: number;
+  h: number;
+  z: number;
+  figure: object | null;
+  drawn: Pt | null;
+  building: boolean;
+} = {
   at: null,
   w: 0,
   h: 0,
   z: 0,
   figure: null,
   drawn: null,
+  building: false,
 };
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
@@ -64,10 +74,11 @@ let steps = 0;
 /** How a view opens. Keep the last fitted yard zoom too, since Firefox
  * can already have removed the frame at pagehide. A floor stays fitted
  * across a phone turn only until the member moves the view. */
-const opening: { steps: number | null; fitted: number; wholeFloor: boolean } = {
+const opening: { steps: number | null; fitted: number; wholeFloor: boolean; wholeMap: boolean } = {
   steps: null,
   fitted: 0,
   wholeFloor: false,
+  wholeMap: false,
 };
 let canvas: Picture | null = null;
 /** Where the camera is easing to, if it has been sent somewhere. */
@@ -121,6 +132,12 @@ function bound(still = false): void {
     const { w, h } = S.world.land;
     S.cam.x = clamp(S.cam.x, 8 - m.x, w * 16 - 8 - m.x);
     S.cam.y = clamp(S.cam.y, 8 - m.y, h * 16 - 8 - m.y);
+  } else if (framing.map && S.view.z < YARD_AT_FURTHEST) {
+    // At the last stop the whole region fits. Keep the centre on the
+    // country, but let a drag bring even a coastal gate to that centre.
+    const m = middle();
+    S.cam.x = clamp(S.cam.x, ground.x - m.x, ground.x + ground.w - m.x);
+    S.cam.y = clamp(S.cam.y, ground.y - m.y, ground.y + ground.h - m.y);
   } else {
     S.cam.x = boundCorner(S.cam.x, ground.x, ground.w, S.view.w, inset.left * k, inset.right * k);
     S.cam.y = boundCorner(S.cam.y, ground.y, ground.h, S.view.h, inset.top * k, inset.bottom * k);
@@ -188,19 +205,28 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
 }
 
 /** Fits the picture to the window, keeping the middle of the view where it was. */
-export function resize(): void {
+export function resize(windowChanged = false): void {
   if (!canvas || !ground) return;
   const { dpr, cw, ch, base, clear, rests, at } = screen();
-  const mx = S.cam.x + S.view.w / 2;
-  const my = S.cam.y + S.view.h / 2;
+  const mapResize = windowChanged && framing.map && !S.world.inside && S.view.z < YARD_AT_FURTHEST;
+  const was = mapResize ? middle() : { x: S.view.w / 2, y: S.view.h / 2 };
+  const mx = S.cam.x + was.x;
+  const my = S.cam.y + was.y;
+  // A phone turn changes the number of stops on either side of the base.
+  // Keep the whole country fitted, or keep the same patch under the centre.
+  if (mapResize) {
+    steps = opening.wholeMap ? -at : keptStep(rests, at, (S.view.z * dpr) / S.view.dpr);
+    goal = null;
+  }
   if (opening.steps !== null) {
     steps = countryStepFor(rests, at, base, opening.steps, yardFar(cw, clear), framing.map ? YARD_AT_FURTHEST : 0);
     opening.steps = null;
   }
   const i = clamp(at + steps, 0, rests.length - 1);
   steps = i - at;
+  opening.wholeMap = framing.map && !S.world.inside && i === 0;
   const z = rests[i] ?? 1;
-  if (!S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
+  if (!city.walk && !S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     opening.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
@@ -216,8 +242,9 @@ export function resize(): void {
     opening.wholeFloor = true;
     return;
   }
-  S.cam.x = mx - S.view.w / 2;
-  S.cam.y = my - S.view.h / 2;
+  const next = mapResize ? middle() : { x: S.view.w / 2, y: S.view.h / 2 };
+  S.cam.x = mx - next.x;
+  S.cam.y = my - next.y;
   bound();
 }
 
@@ -233,7 +260,7 @@ export function rest(): void {
   const { rests, at } = screen();
   // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
   if (S.world.inside && opening.wholeFloor) return fitFloor();
-  steps = keptStep(rests, at, S.view.z);
+  steps = opening.wholeMap ? -at : keptStep(rests, at, S.view.z);
   if (rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
   else bound();
 }
@@ -404,16 +431,17 @@ function takeStep(): void {
   const seen =
     p.x > inset.left && p.x < innerWidth - inset.right && p.y > inset.top && p.y < innerHeight - inset.bottom;
   const mid = { x: innerWidth / 2, y: innerHeight / 2 };
-  // Group the finer building stops on a long trip. Map transitions still
-  // get a step of their own, and the final stop is always the one requested.
+  // A long journey skips intermediate raster sizes. Each animation spans at
+  // most a doubling, so wheel steps and short journeys still land precisely.
   const distance = seen || t.step === steps ? t.step - steps : -1;
   let by = Math.sign(distance);
-  if (by !== 0 && S.view.z >= YARD_AT_FURTHEST) {
+  if (by !== 0) {
     const { rests, at } = screen();
-    const limit = seen ? Math.min(3, Math.abs(distance)) : 3;
+    const limit = seen ? Math.abs(distance) : at + steps;
     while (Math.abs(by) < limit) {
       const next = by + Math.sign(by);
-      if ((rests[at + steps + next] ?? 0) < YARD_AT_FURTHEST) break;
+      const z = rests[at + steps + next];
+      if (!z || z > S.view.z * 2 || z < S.view.z / 2) break;
       by = next;
     }
   }
@@ -422,7 +450,9 @@ function takeStep(): void {
   // There, or as far out as the view goes with the point still out of view: the rest is a look, eased.
   const at = t.at();
   look(at.x, at.y);
-  if (t.there === "ride") return;
+  // A drag at the last stop may have left the destination off-screen.
+  // Centre it before continuing in, instead of ending the trip on the map.
+  if (t.there === "ride" || (!seen && opening.wholeMap && t.step > steps)) return;
   taken.now = null;
   t.there();
 }
@@ -450,7 +480,7 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   S.cam.y = wy - about.y * k1;
   goal = null;
   bound(true);
-  if (withYou) follow.rebase(middleAt(), byNewWalk());
+  if (withYou) follow.rebase(middleAt());
   return S.view.z !== before;
 }
 
@@ -529,12 +559,12 @@ export function inView(x: number, y: number, pad = 24): boolean {
 export function track(dt: number): void {
   const figure = you();
   if (!figure) return;
-  // Another figure is taken hold of afresh, never as a move of the one before.
-  if (figure !== edges.figure) {
-    follow.forget();
-    edges.figure = figure;
-    edges.drawn = null;
-  }
+  // Taking out a tool can change the height of both bars. A stationary
+  // builder must keep the tile they just picked under the same finger.
+  const building = !city.walk && S.hand.is !== "idle";
+  if (building && !edges.building && !figure.moving) follow.letGo();
+  edges.building = building;
+
   // The interface's edges moved the middle of what it leaves clear: the yard stays where it is on the
   // screen, so nothing moves under a finger between two taps.
   const m = middle();
@@ -547,17 +577,20 @@ export function track(dt: number): void {
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
   const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
   if (!c) return;
+  // Crossing the gate hands the same person to Leaf. Keep the lag and the
+  // position under their feet. A distant arrival begins a fresh follow.
+  if (figure !== edges.figure) {
+    const p = edges.drawn;
+    if (!p || Math.hypot(p.x - c.drawn.x, p.y - c.drawn.y) > 48) follow.forget();
+    edges.figure = figure;
+  }
   edges.drawn = c.drawn;
   const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
   const grid = resolution.grid(S.view.z);
-  // The new model is drawn through one rounding (`onGrid`); a yard alone on today's walk as it always was.
-  const origin = c.fresh
-    ? { x: onGrid(c.drawn.x, mid.x - r.x, grid), y: onGrid(c.drawn.y, mid.y - r.y, grid) }
-    : follow.origin(c.x, c.y, mid, r, grid, c.steered);
-  S.cam.x = origin.x;
-  S.cam.y = origin.y;
+  S.cam.x = onGrid(c.drawn.x, mid.x - r.x, grid);
+  S.cam.y = onGrid(c.drawn.y, mid.y - r.y, grid);
   goal = null;
   bound();
 }
@@ -588,7 +621,7 @@ function middleAt(): Pt {
 }
 
 /** Whether the view may go with you at the step it stands at: any near step; at the plan's steps the yard is for looking about. */
-const goesWith = (): boolean => S.view.z >= 1;
+const goesWith = (): boolean => S.view.z >= (city.walk ? YARD_AT_FURTHEST : 1);
 
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();
@@ -638,7 +671,7 @@ export function rememberView(): () => void {
     S.cam.y = y - S.view.h / 2;
     goal = null;
     bound(true);
-    if (withYou) follow.rebase(middleAt(), byNewWalk());
+    if (withYou) follow.rebase(middleAt());
     else follow.letGo();
   };
 }
@@ -710,7 +743,7 @@ export function keepView(): () => void {
 activeYard.use((life) =>
   life.hold(() => {
     viewKept.now = null;
-    opening.wholeFloor = false;
+    opening.wholeFloor = opening.wholeMap = false;
     taken.now = null;
     goal = null;
     Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });

@@ -1,4 +1,4 @@
-import { Streets, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { Streets } from "@sequoia-leaf/country/city/walk.ts";
 /** The streets the country shows at every scale. The Works page owns the walk and the camera. */
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -11,31 +11,11 @@ import { yourLook } from "../figure/you.ts";
 import { inSteps } from "../steps.ts";
 import { framing, place } from "../view/camera.ts";
 import { Footsteps } from "./footsteps.ts";
+import { streetLink } from "./network.ts";
+import { city } from "./state.ts";
 import { CityPaint } from "./street.ts";
 
-interface Capital {
-  streets: Streets | null;
-  paint: CityPaint | null;
-  walk: Walk | null;
-  start: (home?: () => void, gate?: number, held?: ReadonlySet<string>) => void;
-  enterGate: (site: number) => void;
-  end: () => void;
-  dismiss: (() => void) | null;
-  tick: (dt: number) => void;
-  waiting: boolean;
-}
-const idle = () => {};
-export const city: Capital = {
-  streets: null,
-  paint: null,
-  walk: null,
-  start: idle,
-  enterGate: idle,
-  end: idle,
-  dismiss: null,
-  tick: idle,
-  waiting: false,
-};
+export { city };
 export async function makeCapital(country: Country, held: Scope): Promise<void> {
   const bytes = country.picturesOn([0, 0])?.pictures.city;
   if (!bytes?.length) return;
@@ -50,6 +30,7 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
   paint.feet = new Footsteps((x, y) => country.groundAt(x, y));
   await inSteps(paint.prepare(), held);
   city.paint = paint;
+  streets.mark(streetLink.places);
   city.streets = streets;
 }
 export function drawCapital(p: Painter, corner: Pt): void {
