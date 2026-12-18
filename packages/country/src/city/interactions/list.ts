@@ -5,5 +5,6 @@ export { traders, service, trails } from "./people.ts";
 export { sketches } from "./sketches.ts";
 export { garage, vehicles } from "./drive.ts";
 export { bells } from "./bells.ts";
+export { wayposts } from "./forks.ts";
 
 export { dispatch } from "./dispatch.ts";
