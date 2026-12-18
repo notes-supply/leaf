@@ -5,7 +5,7 @@ import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, deliver, FACTORY, item } from "@sequoia-leaf/factory";
-import { beasts, lessonKey, pieces } from "@sequoia-leaf/factory/field.ts";
+import { beasts, gearName, lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 
@@ -152,6 +152,57 @@ test("two Works links meet on the street and on the same inn floor, with private
   }
 }, 20000);
 
+test("an unmarked key, parked position and a new vehicle can coexist across visits", async () => {
+  const { one, leaf, pass, press, close } = await pair(true);
+  try {
+    const old = unmarkedModel();
+    const others = vehicles.filter((model): boolean => model !== old);
+    const yard = create({ tier: 11, seed: 5 });
+    for (const id of others) deliver(yard, item(gearName(id)), 1);
+    const at = apron(old, "Juniper");
+    const point = { x: at.x + 36, y: at.y, angle: 0 };
+    await leaf.query((sql) => sql`INSERT INTO works_buggies(player_id,paint,built_at) VALUES(${first},'Juniper',0)`);
+    await leaf.query(
+      (sql) =>
+        sql`UPDATE works_travellers SET journal=json_set(journal,'$.parking',json(${JSON.stringify(point)})) WHERE player_id=${first}`,
+    );
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO play_state(player_id,game,rev,state,updated_at) VALUES (${first},'works',1,${FACTORY.encode(yard)},0)`,
+    );
+    await one.join(visitRoom("works", first));
+    press(one, { kind: "begin" });
+    await pass(300);
+    expect(last(one)).toMatchObject({ car: { model: old, paint: "Juniper", ...point } });
+    expect(one.texts.find((m) => m.t === "street")?.state).toMatchObject({
+      book: { made: ["mallet", "canvas", "work"] },
+    });
+    const fit = async (index: number) => {
+      press(one, { kind: "track", index: trailTo.garage });
+      await pass(4200);
+      press(one, { kind: "reply", index });
+      await pass(300);
+    };
+    for (const [i, model] of others.entries()) {
+      await fit(i + 1);
+      expect(last(one)).toMatchObject({ line: { model, text: patterns[model].vehicle.words.ready } });
+      press(one, { kind: "reply", index: 0 });
+      await pass(300);
+      press(one, { kind: "end" });
+      await pass(200);
+      press(one, { kind: "begin" });
+      await pass(300);
+      expect(last(one)).toMatchObject({ car: { model, paint: "Marigold" } });
+    }
+    await fit(0);
+    expect(last(one)).toMatchObject({ car: at });
+    const rows = await leaf.query((sql) => sql`SELECT paint FROM works_buggies WHERE player_id=${first}`);
+    expect(rows).toEqual([{ paint: "Juniper" }]);
+  } finally {
+    await close();
+  }
+}, 20000);
+
 test("a finished chassis, one personal buggy and another member seeing it move and park", async () => {
   const { one, two, leaf, pass, press, close } = await pair();
   const factory = create({ tier: 8, seed: 5 });
@@ -161,7 +212,7 @@ test("a finished chassis, one personal buggy and another member seeing it move a
   const workshop = { kind: "tap", x: BAY.x, y: BAY.y - 20 } as const;
   const say = { kind: "reply", index: 0 } as const;
   const wheel = { kind: "wheel", x: 0, y: -1 } as const;
-  const key = apron("Cherry");
+  const key = apron("buggy", "Cherry");
   try {
     await leaf.query(
       (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at) VALUES
@@ -211,8 +262,11 @@ test("a finished chassis, one personal buggy and another member seeing it move a
     press(one, { kind: "begin" });
     await pass(300);
     expect(last(one)).toMatchObject({ car: { ...parked, paint: "Cherry", driving: false }, x, y });
-    const rows = await leaf.query((sql) => sql`SELECT player_id AS owner,paint FROM works_buggies`);
-    expect(rows).toEqual([{ owner: first, paint: "Cherry" }]);
+    const rows = await leaf.query(
+      (sql) => sql`SELECT json_extract(k.value, '$.model') AS model, json_extract(k.value,'$.paint') AS paint
+       FROM works_travellers t, json_each(t.journal,'$.keys') k WHERE t.player_id=${first}`,
+    );
+    expect(rows).toEqual([{ model: "buggy", paint: "Cherry" }]);
     const old = await leaf.query((sql) => sql`SELECT state FROM play_state WHERE game='works' AND player_id=${first}`);
     expect(old).toEqual([{ state: home }]);
   } finally {

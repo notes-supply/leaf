@@ -6,22 +6,29 @@ import {
   collectPiece,
   type FieldBook,
   gearName,
+  isVehicle,
   type Piece,
   pieces,
   readBook,
   startingGear,
+  type VehicleId,
+  vehicles,
   wearPiece,
 } from "@sequoia-leaf/factory/field.ts";
 import { Cause, Effect, Queue, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+const model = Schema.declare(isVehicle);
 const Journal = Schema.Struct({
   book: Schema.Unknown,
   hat: Schema.NullOr(Schema.declare(isHat)),
   met: Schema.Array(Schema.String),
   supper: Schema.Boolean,
   tune: Schema.Boolean,
-  parking: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite, angle: Schema.Finite })),
+  keys: Schema.optional(Schema.Array(Schema.Struct({ model, paint: Schema.Literals(FINISHES) }))),
+  parking: Schema.NullOr(
+    Schema.Struct({ model: Schema.optional(model), x: Schema.Finite, y: Schema.Finite, angle: Schema.Finite }),
+  ),
 });
 const Profile = Schema.Struct({
   journal: Schema.NullOr(Schema.fromJsonString(Journal)),
@@ -30,18 +37,21 @@ const Profile = Schema.Struct({
 type Saved = typeof Profile.Type;
 type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
 type Job = { player: PlayerId } & (
-  { open: (entry: Entry | null) => void; wear?: Piece | undefined } | { journal: string }
+  | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
+  | { journal: string }
+  | { inventory: (delivered: VehicleId[] | null) => void }
 );
 
 export function remember(p: Fighter): string {
-  const { visit, car } = p.walk;
+  const { visit, car, keys } = p.walk;
   return JSON.stringify({
     book: p.book,
     hat: visit.hat,
     met: [...visit.met],
     supper: visit.supper,
     tune: visit.tune,
-    parking: car ? { x: car.x, y: car.y, angle: car.angle } : null,
+    ...(keys.length ? { keys } : {}),
+    parking: car ? { model: car.model, x: car.x, y: car.y, angle: car.angle } : null,
   } satisfies typeof Journal.Type);
 }
 
@@ -86,6 +96,11 @@ export const travellers = Effect.gen(function* () {
         yield* save(player, pending).pipe(Effect.retry({ times: 2 }));
         unsaved.delete(player);
       }
+      if ("inventory" in job) {
+        const goods = yield* delivered(player);
+        job.inventory(vehicles.filter((id) => goods.some((g) => g.good === gearName(id))));
+        return;
+      }
       if ("open" in job) {
         const [profile] = yield* load(player);
         if (!profile) {
@@ -125,6 +140,7 @@ export const travellers = Effect.gen(function* () {
           if (Cause.hasInterruptsOnly(cause)) return yield* Effect.interrupt;
           yield* Effect.logWarning("Could not update a Works traveller");
           if ("open" in job) job.open(null);
+          if ("inventory" in job) job.inventory(null);
         }),
       ),
     );

@@ -4,7 +4,7 @@ import type { StreetRequest } from "@sequoia-leaf/core";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { collectPiece, wearPiece } from "@sequoia-leaf/factory/field.ts";
+import { collectPiece, unmarkedModel, wearPiece } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { dodgeCue } from "./field.ts";
@@ -91,7 +91,7 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
       server.input(m.input);
     },
   });
-  const car = (server.car = motor(apron("Juniper")));
+  const car = (server.car = motor(apron(unmarkedModel(), "Juniper")));
   car.driving = true;
   server.step(0);
   link.enter(page);
@@ -105,7 +105,7 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
     clock += 1000 / 15;
     hear();
   }
-  expect(page.body.x).toBeGreaterThan(apron("Juniper").x + 100);
+  expect(page.body.x).toBeGreaterThan(apron(unmarkedModel(), "Juniper").x + 100);
   page.input({ kind: "use" });
   for (let i = 0; i < 4; i++) {
     server.step(0.25);

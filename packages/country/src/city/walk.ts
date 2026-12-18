@@ -9,7 +9,7 @@ import {
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
-import { startingGear } from "@sequoia-leaf/factory/field.ts";
+import { patterns, startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
   type Building,
@@ -29,7 +29,7 @@ import {
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
-import { BAY, Drive, facing, garage, mechanic, type Motor, type Parking } from "./buggy.ts";
+import { BAY, Drive, facing, garage, type Key, mechanic, type Motor, type Parking } from "./buggy.ts";
 import { type FieldState, rolling } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
 import { atGarage, type Workshop } from "./garage.ts";
@@ -320,7 +320,12 @@ type Landmark =
         | { action: "post"; box: string; town: Town }
       ));
 const workbench: Trader = { ...BAY, action: "garage", who: mechanic, label: "Talk to " + mechanic };
-const ignition = (car: Motor): Landmark => ({ x: car.x, y: car.y, action: "ride", label: "Drive buggy" });
+const ignition = (car: Motor): Landmark => ({
+  x: car.x,
+  y: car.y,
+  action: "ride",
+  label: "Drive " + patterns[car.model].name,
+});
 const seatAt = (x: number, y: number): Landmark => ({ x, y, label: "Sit down", action: "sit" });
 export type Prompt = { label: string; action: Action; lot: Shop } | Landmark;
 const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
@@ -354,6 +359,7 @@ export class Walk {
   landing = 1;
   conversation: Line | null = null;
   seat: Point | null = null;
+  readonly keys: Key[] = [];
   car: Motor | null = null;
   parked: readonly Parking[] = [];
   readonly drive = new Drive();

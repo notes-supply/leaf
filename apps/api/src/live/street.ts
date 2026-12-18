@@ -11,14 +11,13 @@ import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
-import { pieces, startingGear } from "@sequoia-leaf/factory/field.ts";
+import { pieces, startingGear, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
 
 import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
-import { garageBook } from "./garage.ts";
 import type { Player } from "./player.ts";
 import { remember, travellers } from "./travellers.ts";
 
@@ -76,7 +75,19 @@ interface Trip {
 // outfit or parked vehicle needs a new record.
 function stamp(t: Trip): string {
   const { visit: v, car: c } = t.walk;
-  return [t.fighter.revision, v.hat, v.met.size, v.supper, v.tune, c?.x, c?.y, c?.angle].join("/");
+  return [
+    t.fighter.revision,
+    v.hat,
+    v.met.size,
+    v.supper,
+    v.tune,
+    t.walk.keys.length,
+    c?.model,
+    c?.paint,
+    c?.x,
+    c?.y,
+    c?.angle,
+  ].join("/");
 }
 const HEAR = 128 * 16;
 const block = (x: number, y: number) => Math.floor(x / HEAR) + 65536 * Math.floor(y / HEAR);
@@ -89,18 +100,11 @@ export class Street {
   readonly streets: Streets;
   readonly refresh: Effect.Effect<void>;
   #turn = 0;
-  readonly #garage: Effect.Success<typeof garageBook>;
   readonly #travel: Effect.Success<typeof travellers>;
   readonly #field: Field;
-  constructor(
-    streets: Streets,
-    refresh: Effect.Effect<void>,
-    book: Effect.Success<typeof garageBook>,
-    travel: Effect.Success<typeof travellers>,
-  ) {
+  constructor(streets: Streets, refresh: Effect.Effect<void>, travel: Effect.Success<typeof travellers>) {
     this.#travel = travel;
     this.#field = new Field(streets.places);
-    this.#garage = book;
     this.streets = streets;
     this.refresh = refresh;
   }
@@ -119,7 +123,7 @@ export class Street {
   }
   #open(p: Player, t: Trip, site: number | undefined) {
     const { walk, fighter } = t;
-    walk.workshop = this.#garage(p.identity.playerId);
+    walk.workshop = (inventory) => this.#travel({ player: p.identity.playerId, inventory });
     this.#travel({
       player: p.identity.playerId,
       open: (entry) => {
@@ -136,12 +140,19 @@ export class Street {
           Object.assign(walk.visit, { hat, met: new Set(met), tune, supper });
         }
         walk.book = fighter.book;
-        if (paint) {
-          const parked = journal?.parking;
+        // The first garage kept a single unmarked key per member. Copy that
+        // key on read and leave the original row intact, including its paint.
+        walk.keys.push(...(journal.keys ?? []));
+        if (paint && !walk.keys.some((k) => k.model === unmarkedModel()))
+          walk.keys.push({ model: unmarkedModel(), paint });
+        const parked = journal.parking;
+        const key = walk.keys.find((k) => k.model === (parked?.model ?? unmarkedModel())) ?? walk.keys[0];
+        if (key)
           walk.car = motor(
-            parked && fits(this.streets, parked.x, parked.y, parked.angle) ? { ...parked, paint } : apron(paint),
+            parked && fits(this.streets, key.model, parked.x, parked.y, parked.angle)
+              ? { ...parked, ...key }
+              : apron(key.model, key.paint),
           );
-        }
         walk.gates = sites.flatMap((id) => {
           const lot = this.streets.site(id);
           const gate = lot && approach(this.streets, lot);
@@ -253,14 +264,14 @@ export class Street {
     if (
       order &&
       !all.some(([, { walk }]) =>
-        this.streets.growingUnder(walk.body, order.filled, walk.car?.driving ? tyreRadius : 0),
+        this.streets.growingUnder(walk.body, order.filled, walk.car?.driving ? tyreRadius(walk.car.model) : 0),
       )
     ) {
       // A street can fill in while its driver is indoors. Leave their keys at the garage.
       for (const [, { walk }] of all) {
         const car = walk.car;
-        if (car && !car.driving && this.streets.growingUnder(car, order.filled, tyreRadius))
-          walk.car = motor(apron(car.paint));
+        if (car && !car.driving && this.streets.growingUnder(car, order.filled, tyreRadius(car.model)))
+          walk.car = motor(apron(car.model, car.paint));
       }
       this.streets.filled(order.filled);
     }
@@ -295,7 +306,7 @@ export class Street {
       const car = walk.car;
       if (car && !car.driving) {
         // A spare key at the garage doesn't draw every customer's buggy on the same spot.
-        const bay = apron(car.paint);
+        const bay = apron(car.model, car.paint);
         if (car.x !== bay.x || car.y !== bay.y) {
           const k = block(car.x, car.y);
           const row = parking.get(k) ?? [];
@@ -315,7 +326,9 @@ export class Street {
           y,
           way,
           pose: walk.seat ? SIT : pose,
-          ...(car?.driving ? { driving: { paint: car.paint, angle: car.angle, speed: car.speed } } : {}),
+          ...(car?.driving
+            ? { driving: { model: car.model, paint: car.paint, angle: car.angle, speed: car.speed } }
+            : {}),
           hat: walk.visit.hat,
         },
       });
@@ -338,7 +351,7 @@ export class Street {
             if (!walk.room && parking.size) {
               for (const car of parking.get(k) ?? [])
                 if (car !== walk.car && d(car) <= HEAR * HEAR)
-                  parked.push({ x: car.x, y: car.y, angle: car.angle, paint: car.paint });
+                  parked.push({ model: car.model, x: car.x, y: car.y, angle: car.angle, paint: car.paint });
             }
             const neighbours = cells.get(k);
             if (!neighbours) continue;
@@ -392,5 +405,5 @@ export const sharedStreet = Effect.gen(function* () {
     if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
-  return new Street(streets, refresh, yield* garageBook, yield* travellers);
+  return new Street(streets, refresh, yield* travellers);
 });

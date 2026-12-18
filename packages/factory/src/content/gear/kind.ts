@@ -104,10 +104,32 @@ export interface Motion {
   steering: number;
   yaw: number;
 }
+/** Draw in the vehicle's local pixel coordinates. The renderer projects
+ * these solids into the game's palette and separates them at the seat. */
+export interface Coachwork {
+  box(x: number, y: number, z: number, width: number, depth: number, height: number, colour: number): void;
+  paint: number;
+  tyre: number;
+  pipe: number;
+  steel: number;
+  seat: number;
+  head: number;
+  tail: number;
+  stripe: number;
+}
 export interface Vehicle {
+  /** Old keys predate model numbers. Only the original chassis accepts one. */
+  unmarked?: boolean;
   motion: Motion;
-  body: { colour: string; seats: number; frame: "open" | "cycle"; length: number; width: number; lamps: number };
-  engine: { idle: number; rev: number; gain: number };
+  body: {
+    colour: string;
+    seatHeight: number;
+    shadow: readonly [width: number, depth: number];
+    tracks: number;
+    shape: (kit: Coachwork) => void;
+  };
+  words: { fit: string; ready: string };
+  engine: { idle: number; rev: number; gain: number; wave: "sine" | "triangle" | "sawtooth" };
 }
 export interface Fact {
   label: string;

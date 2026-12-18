@@ -15,6 +15,7 @@ export interface Line {
   readonly garage?: boolean;
   readonly ride?: boolean;
   readonly paints?: boolean;
+  readonly model?: import("@sequoia-leaf/factory/field.ts").VehicleId;
   readonly object?: boolean;
   readonly echo?: boolean;
   readonly counter?: number;

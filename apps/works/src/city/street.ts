@@ -9,7 +9,14 @@ import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { dressed as wearing, fighting, isPiece, type Outfit, specimens } from "@sequoia-leaf/factory/field.ts";
+import {
+  dressed as wearing,
+  fighting,
+  isPiece,
+  type Outfit,
+  patterns,
+  specimens,
+} from "@sequoia-leaf/factory/field.ts";
 import { CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
@@ -430,13 +437,15 @@ export class CityPaint {
       if (!seen(x, y, 44)) return;
       const speed = "speed" in car ? car.speed : 0;
       const heading = bearing(car.angle);
-      const key = car.paint + heading;
+      const key = car.model + "/" + car.paint + heading;
+      const bodywork = patterns[car.model].vehicle.body;
       const bump = Math.abs(speed) > 32 ? Math.round(Math.sin(t * 37) * 0.66) : 0;
       put(
-        this.#keep("chassis", () => {
+        this.#keep("chassis/" + car.model, () => {
           const { c, g } = makeCanvas(54, 32);
-          ell(g, 27, 17, 21, 11, "#1b0e2540");
-          ell(g, 27, 17, 16, 9, "#1b0e255e");
+          const [wide, deep] = bodywork.shadow;
+          ell(g, 27, 17, wide, deep, "#1b0e2540");
+          ell(g, 27, 17, Math.round(wide * 0.77), Math.round(deep * 0.81), "#1b0e255e");
           return { c, ax: 27, ay: 16 };
         }),
         x,
@@ -447,7 +456,7 @@ export class CityPaint {
           s = Math.sin(car.angle);
         for (let i = 0; i < 6; i++) {
           const a = (t * 4 + i / 6) % 1;
-          const across = (i % 2 === 0 ? -1 : 1) * (9 + 4 * a);
+          const across = (i % 2 === 0 ? -1 : 1) * (bodywork.tracks + 4 * a);
           const along = (12 + a * 22) * Math.sign(speed);
           const size = 1 + Math.floor(a * 4);
           p.rect(
@@ -465,14 +474,14 @@ export class CityPaint {
         draw: () => {
           let pieces = this.#cars.get(key);
           if (!pieces) {
-            pieces = axles(car.paint, heading);
+            pieces = axles(car.model, car.paint, heading);
             this.#cars.set(key, pieces);
           }
           put(pieces.rear, x, y + bump);
           if (driver) {
             const frame = posed(driver, facing(car.angle), POSE.sit);
-            if (frame) put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y - 6 + bump);
-            if (wear) put(headwear(wear), x, y - 23 + bump);
+            if (frame) put({ c: frame, ax: FOOT_X, ay: FOOT_Y }, x, y - bodywork.seatHeight + bump);
+            if (wear) put(headwear(wear), x, y - bodywork.seatHeight - 17 + bump);
           }
           put(pieces.front, x, y + bump);
         },

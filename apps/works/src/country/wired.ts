@@ -685,7 +685,7 @@ export function walkThere(input: StreetInput) {
   const walk = city.walk;
   if (!walk) return leaveByGate(input);
   if (walk.car?.driving || walk.floor) {
-    feed(walk.floor ? "Go downstairs to head out." : "Park the buggy to set off on foot.");
+    feed(walk.floor ? "Go downstairs to head out." : "Park first to set off on foot.");
     return;
   }
   pickCard(null);

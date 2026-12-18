@@ -1,6 +1,7 @@
 import { BAY, finish, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
@@ -77,8 +78,8 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     const floor = walk.floor;
     const district = walk.car?.driving
       ? walk.car.speed < 0
-        ? "Buggy · Reverse"
-        : "Buggy"
+        ? patterns[walk.car.model].name + " · Reverse"
+        : patterns[walk.car.model].name
       : walk.destination
         ? "Walking to"
         : walk.room
@@ -148,7 +149,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const lot = walk.streets.shops.find((s) => s.use === store);
       if (lot) route(PLACES[store].name, threshold(lot), () => walk.input({ kind: "route", index }));
     }
-    if (line.ride) replies.append(button("Drive buggy", () => walk.input({ kind: "route", index: 0 })));
+    if (line.ride) replies.append(button("Drive", () => walk.input({ kind: "route", index: 0 })));
     if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
     const bench = line.bench;
     const trail = line.trail === undefined ? undefined : walk.streets.places[line.trail];
@@ -178,7 +179,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       const choice = button(answer, () => walk.input({ kind: "reply", index }));
       if (line.paints && finish(answer)) {
         choice.classList.add("city-paint");
-        choice.prepend(sample(answer));
+        choice.prepend(sample(answer, line.model));
       }
       replies.append(choice);
     }

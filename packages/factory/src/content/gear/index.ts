@@ -13,6 +13,11 @@ export const designs = Object.values(patterns).sort((a, b) => a.order - b.order)
 export const products = designs.map((p) => p.id);
 export const pieces = designs.flatMap((p) => ("slot" in p ? [p.id] : []));
 export const vehicles = designs.flatMap((p) => ("vehicle" in p ? [p.id] : []));
+export function unmarkedModel(): VehicleId {
+  const match = vehicles.find((id) => patterns[id].vehicle.unmarked);
+  if (!match) throw Error("No design for unmarked keys");
+  return match;
+}
 export const isPiece = (id: unknown): id is Piece =>
   typeof id === "string" && Object.hasOwn(patterns, id) && "slot" in patterns[id as Product];
 export const isVehicle = (id: unknown): id is VehicleId => vehicles.some((key) => key === id);

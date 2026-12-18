@@ -271,7 +271,7 @@ export function equipment(
     }
   }
   function places() {
-    if (walk?.car) body.append(travel("My buggy", { kind: "track", index: trailTo.car }, "Parked"));
+    if (walk?.car) body.append(travel(patterns[walk.car.model].name, { kind: "track", index: trailTo.car }, "Parked"));
     for (const g of walk?.gates ?? []) body.append(travel(g.name, { kind: "gate", index: g.site }, "Yard gate"));
     body.append(label("Guild City"), travel("West Gate", { kind: "track", index: trailTo.city }));
     for (const bench of benches)

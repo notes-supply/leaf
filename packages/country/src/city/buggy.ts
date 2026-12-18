@@ -1,6 +1,7 @@
 import { clamp } from "@sequoia-leaf/core";
-/** A single-seat buggy. Distances are country pixels, steering and heading are in radians. */
+/** Shared steering and suspension. Distances are country pixels, steering and heading are in radians. */
 import { workshop } from "@sequoia-leaf/core/places.ts";
+import { patterns, type VehicleId } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -8,11 +9,18 @@ import { STEP, Ticks } from "../figure/ticks.ts";
 
 export const FINISHES = ["Marigold", "Juniper", "Cherry"] as const;
 export type Finish = (typeof FINISHES)[number];
-export type Parking = { x: number; y: number; angle: number; paint: Finish };
-export type Wheels = { paint: Finish; angle: number; speed: number };
+export type Key = { model: VehicleId; paint: Finish };
+export type Parking = Key & { x: number; y: number; angle: number };
+export type Wheels = Key & { angle: number; speed: number };
 export type Motor = Parking & { driving: boolean; speed: number; turn: number };
 export const BAY = { x: (WEST_GATE.x + workshop.counter[0]) * 16, y: (WEST_GATE.y + workshop.counter[1]) * 16 };
-export const apron = (paint: Finish): Parking => ({ x: BAY.x + 16, y: BAY.y + 42, angle: 0, paint });
+export const apron = (model: VehicleId, paint: Finish): Parking => ({
+  model,
+  x: BAY.x + 16,
+  y: BAY.y + 42,
+  angle: 0,
+  paint,
+});
 export const mechanic = workshop.host;
 export const garage = workshop.name;
 export const finish = (v: unknown): v is Finish => FINISHES.some((name) => name === v);
@@ -23,29 +31,19 @@ export interface Track {
   surface(x: number, y: number): number;
 }
 /** Use a wheelbase and a rear axle. Keep the two outside tyres on land even on the narrow bridges. */
-const motion = {
-  road: 416,
-  field: 244,
-  rough: 150,
-  reverse: 105,
-  acceleration: 420,
-  roll: 610,
-  brake: 920,
-  wheelbase: 18,
-  width: 12,
-  steering: 0.72,
-  yaw: 4.2,
-};
-const diameter = (2 * motion.wheelbase) / Math.tan(motion.steering);
 const approach = (a: number, b: number, by: number) => a + clamp(b - a, -by, by);
 export const arc = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 export const facing = (angle: number) =>
   Math.abs(Math.cos(angle)) > Math.abs(Math.sin(angle)) ? (Math.cos(angle) > 0 ? 2 : 1) : Math.sin(angle) > 0 ? 0 : 3;
 
 /** A corner of the tyre rectangle sweeps this radius as the buggy turns. */
-export const tyreRadius = Math.hypot(motion.wheelbase, motion.width) / 2;
+export function tyreRadius(model: VehicleId) {
+  const m = patterns[model].vehicle.motion;
+  return Math.hypot(m.wheelbase, m.width) / 2;
+}
 
-export function fits(track: Track, x: number, y: number, angle: number): boolean {
+export function fits(track: Track, model: VehicleId, x: number, y: number, angle: number): boolean {
+  const motion = patterns[model].vehicle.motion;
   const c = Math.cos(angle),
     s = Math.sin(angle);
   const ax = (c * motion.wheelbase) / 2,
@@ -97,6 +95,8 @@ export class Drive {
     this.parking = true;
   }
   step(car: Motor, track: Track, seconds: number): void {
+    const motion = patterns[car.model].vehicle.motion;
+    const diameter = (2 * motion.wheelbase) / Math.tan(motion.steering);
     this.#ticks.run(seconds, () => {
       const { x, y, angle } = car;
       const surface = track.surface(x, y);
@@ -138,7 +138,7 @@ export class Drive {
       const distance = car.speed * STEP;
       const u = x + Math.cos(angle + yaw / 2) * distance;
       const v = y + Math.sin(angle + yaw / 2) * distance;
-      if (fits(track, u, v, next)) {
+      if (fits(track, car.model, u, v, next)) {
         car.x = u;
         car.y = v;
         car.angle = next;

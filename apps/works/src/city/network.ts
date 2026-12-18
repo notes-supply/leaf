@@ -6,7 +6,7 @@ import { type Hat, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { beasts, isBook, isOutfit, isWeapon, shapes } from "@sequoia-leaf/factory/field.ts";
+import { beasts, isBook, isOutfit, isVehicle, isWeapon, shapes } from "@sequoia-leaf/factory/field.ts";
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { LiveRoom, LiveStatus } from "@sequoia-leaf/kit/realtime.ts";
 import type { Point } from "@sequoia-leaf/world";
@@ -113,6 +113,7 @@ function said(v: unknown): v is Spoken {
     (v.hall === undefined || typeof v.hall === "boolean") &&
     (v.garage === undefined || typeof v.garage === "boolean") &&
     (v.ride === undefined || typeof v.ride === "boolean") &&
+    (v.model === undefined || isVehicle(v.model)) &&
     (v.paints === undefined || typeof v.paints === "boolean") &&
     (v.echo === undefined || typeof v.echo === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
@@ -124,7 +125,7 @@ function said(v: unknown): v is Spoken {
     (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))
   );
 }
-const wheels = (v: unknown) => isRecord(v) && finish(v.paint) && number(v.angle);
+const wheels = (v: unknown) => isRecord(v) && isVehicle(v.model) && finish(v.paint) && number(v.angle);
 function visitor(v: unknown): v is Visitor {
   return (
     isRecord(v) &&
