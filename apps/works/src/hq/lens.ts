@@ -9,13 +9,14 @@ import { TILE } from "../art/belts.ts";
 
 const fit = (n: number, u: number, v: number) => (u >= v ? (u + v) / 2 : clamp(n, u, v));
 
-/** The part of the screen the controls leave clear, from the stage's corner. On a phone the room's card
- * spans the top, a column of buttons stands at one side and the tool shelf sits well below the stage, so
- * the floor is framed between them; on a wide screen they keep to the edges and the stage is left as it is. */
+/** The part of the stage the controls leave clear, from its corner. On a phone the room's card spans the
+ * top and a column of buttons stands at one side, so the floor is framed below the card and beside the
+ * column. The band under the stage stays empty: a touched piece's card opens there. On a wide screen the
+ * controls keep to the edges and the stage is left as it is. */
 function clearOf(stage: HTMLElement) {
   const s = stage.getBoundingClientRect();
+  const bottom = s.bottom;
   let top = s.top,
-    bottom = s.bottom,
     leftEdge = s.left,
     rightEdge = s.right;
   const seen = (id: string) => {
@@ -24,8 +25,6 @@ function clearOf(stage: HTMLElement) {
   };
   const card = seen("visit");
   if (card && card.width > s.width / 2 && card.bottom > top && card.top < s.top + s.height / 2) top = card.bottom + 4;
-  const shelf = seen("tools");
-  if (shelf && shelf.top > top + s.height / 2) bottom = shelf.top - 4;
   for (const id of ["books", "corner"]) {
     const r = seen(id);
     if (!r || r.height < r.width) continue;
