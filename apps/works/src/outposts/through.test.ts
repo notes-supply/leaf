@@ -115,6 +115,27 @@ test("Fit shows every wall on a small phone, including after a turn, and every c
   Object.assign(inset, bars);
 });
 
+test("opening and closing a town card keeps the spot a finger put in the middle of a fitted phone map", async () => {
+  const { furthestStep, mapCentre, rest, setZoom } = await import("../camera.ts");
+  Object.assign(window, { innerWidth: 360, innerHeight: 800, devicePixelRatio: 2 });
+  Object.assign(inset, { top: 144, bottom: 0, left: 0, right: 0 });
+  activeYard.enter(null);
+  setZoom(furthestStep());
+  resize();
+  look(worldBox.x + worldBox.w / 2, worldBox.y + worldBox.h / 2, true);
+  pan(-33, -39);
+  const at = toYard(180, 472);
+  for (const bottom of [520, 0]) {
+    const keep = mapCentre();
+    inset.bottom = bottom;
+    rest(keep);
+    expect(Math.abs(toPage(at.x, at.y).x - 180)).toBeLessThan(1);
+    expect(Math.abs(toPage(at.x, at.y).y - (472 - bottom / 2))).toBeLessThan(1);
+  }
+  Object.assign(window, desktop);
+  Object.assign(inset, bars);
+});
+
 test("the yard stays under the cursor across the handover to the map", () => {
   activeYard.enter(null);
   setYardZoom(-4);
