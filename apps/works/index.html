@@ -1834,8 +1834,8 @@
        * Three names in a row, the last a long one: each tab is as wide as its name wants, and a name
        * breaks where the row is short. Pressed, a tab is the same size: nothing moves under the press.
        */
-      .views > .k-tabs > .k-btn,
-      .views > .k-tabs > .k-btn:active {
+      :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn,
+      :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn:active {
         flex: 1 1 auto;
         min-width: 0;
         padding: var(--k-label-gap) var(--k-row-gap);
@@ -1843,11 +1843,17 @@
         white-space: normal;
       }
       @media (max-width: 390px) {
-        .views > .k-tabs > .k-btn,
-        .views > .k-tabs > .k-btn:active {
+        :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn,
+        :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn:active {
           font: var(--f-ui);
           padding-inline: var(--k-label-gap);
         }
+      }
+      .k-tabs.fit-tabs {
+        flex-wrap: wrap;
+      }
+      .k-tabs.fit-tabs > .k-btn {
+        min-width: min-content;
       }
       .views > .walk-slot:empty {
         display: none;
