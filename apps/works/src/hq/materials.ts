@@ -160,14 +160,15 @@ function boards(g: Ctx, kind: keyof typeof woods, seed: number) {
 }
 
 /** Bands of torn cloth, each a few rows deep, flecked with the strip woven in beside it. */
-const RAGS = [WATER[0], SKY[1], WATER[1], CLAY[0], SKY[2], GREEN[0], PAPER[0], IRON[2]] as const;
+const RAGS = [SKY[0], WATER[0], SKY[1], CLAY[0], SKY[2], GREEN[0], BARK[2], IRON[1]] as const;
+const FLECKS = [WATER[0], SKY[2], CLAY[0], GREEN[0], IRON[2]] as const;
 export function ragAt(v: number) {
   const band = Math.floor(v / 5);
   const lead = hash(band, 0, 41);
-  // Mostly the two deep blues; the warm strips are the few the weaver had to hand.
-  const main = lead < 0.45 ? RAGS[0] : lead < 0.8 ? RAGS[1] : lead < 0.9 ? RAGS[2] : RAGS[7];
-  const fleck = pick(RAGS, hash(band, 1, 41));
-  const thin = hash(band, 2, 41) > 0.92 ? (hash(band, 3, 41) > 0.5 ? RAGS[3] : RAGS[6]) : null;
+  // Mostly the deep night colours; the warm strips are the few the weaver had to hand.
+  const main = lead < 0.4 ? RAGS[1] : lead < 0.75 ? RAGS[0] : lead < 0.9 ? RAGS[2] : RAGS[7];
+  const fleck = pick(FLECKS, hash(band, 1, 41));
+  const thin = hash(band, 2, 41) > 0.9 ? (hash(band, 3, 41) > 0.5 ? RAGS[3] : RAGS[6]) : null;
   return { main, fleck, thin };
 }
 
