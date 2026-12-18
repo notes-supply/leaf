@@ -105,7 +105,7 @@ export class Streets {
     this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
     this.shops = lots.filter(shop);
     this.#land = land;
-    this.trails = land.world ? new Trails(land.world) : null;
+    this.trails = land.world ? new Trails(land.world, this) : null;
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,

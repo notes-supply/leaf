@@ -3,6 +3,7 @@ import { along, edgeLength, pieceLength, type Point, route, type World } from "@
 
 import { type Clearing, near } from "./range.ts";
 import { Roadbed } from "./roadbed.ts";
+import type { Streets } from "./walk.ts";
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
@@ -12,10 +13,12 @@ const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
  * walker's ordinary, sliced search, including on a country phone. */
 export class Trails {
   readonly #roads: World;
+  readonly #streets: Streets;
   readonly bed: Roadbed;
   readonly #gates: { at: Point; id: number }[] = [];
   readonly #junctions: { at: Point; id: number }[] = [];
-  constructor(roads: World) {
+  constructor(roads: World, streets: Streets) {
+    this.#streets = streets;
     this.#roads = roads;
     this.bed = new Roadbed(roads);
     const gates = new Set(roads.sites.map((s) => s.node));
@@ -36,16 +39,39 @@ export class Trails {
     }
     return best;
   }
+  #separated(a: Point, b: Point) {
+    const n = Math.min(512, Math.ceil(dist(a, b) / 16));
+    for (let i = 1; i < n; i++) {
+      const t = i / n;
+      const why = this.#streets.footing(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+      if (why === "bank" || why === "estate") return true;
+    }
+    return false;
+  }
   /** A gate has its own spur. Its junction can be hundreds of tiles away
    * and the nearest crossing can be across a river. Follow that spur first. */
   #join(p: Point) {
-    return this.#gates.find((g) => dist(p, g.at) < 16 * 12) ?? this.closest(p);
+    const gate = this.#gates.find((g) => dist(p, g.at) < 16 * 12);
+    if (gate) return gate;
+    const first = this.closest(p);
+    if (!first || !this.#separated(p, first.at)) return first;
+    const nearest = this.#junctions.map((node) => ({ node, d: dist(p, node.at) })).sort((a, b) => a.d - b.d);
+    const tried = new Map<number, number>();
+    for (const { node } of nearest) {
+      const bearing = Math.round((Math.atan2(node.at.y - p.y, node.at.x - p.x) * 6) / Math.PI);
+      const n = tried.get(bearing) ?? 0;
+      if (n >= 2) continue;
+      tried.set(bearing, n + 1);
+      if (node !== first && !this.#separated(p, node.at)) return node;
+    }
+    return first;
   }
   way(from: Point, to: Point): Point[] {
-    if (dist(from, to) < 120 * 16) return [to];
+    if (dist(from, to) < 120 * 16 && !this.#separated(from, to)) return [to];
     const a = this.#join(from),
       b = this.#join(to);
-    if (!a || !b || a === b) return [to];
+    if (!a || !b) return [to];
+    if (a === b) return this.#separated(from, to) ? [a.at, to] : [to];
     const edges = route(this.#roads, a.id, b.id);
     if (!edges) return [to];
     const stops: Point[] = [];

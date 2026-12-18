@@ -134,6 +134,29 @@ test("walk both ways between the city and every gate and sign without crossing t
   }
 }, 15000);
 
+test("a pin across the river uses the bridge even when the nearest junction is on this bank", () => {
+  const s = survey();
+  const a = { x: 1252 * 16, y: 2237 * 16 };
+  const b = { x: 1277 * 16, y: 2151 * 16 };
+  s.boundaries([]);
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    for (const model of [null, ...vehicles]) {
+      const w = new Walk(s);
+      w.place(from, 0);
+      if (model) {
+        w.car = motor({ ...apron(model, "Juniper"), ...from });
+        w.car.driving = true;
+      }
+      w.input({ kind: "travel", ...to });
+      for (let i = 0; i < 30 * 300 && (w.body.going || w.drive.goal || w.car?.speed); i++) w.step(1 / 30);
+      expect(Math.hypot(w.body.x - to.x, w.body.y - to.y)).toBeLessThan(20);
+    }
+  }
+});
+
 test("take the wheel at the garage, reach gates across the bridges and turn round on narrow lanes", () => {
   const s = survey();
   for (const model of vehicles) {
