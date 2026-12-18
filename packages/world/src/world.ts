@@ -222,7 +222,7 @@ export function along(e: Edge, s: number): Point & { readonly heading: number } 
 export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28, square: 20 };
 
 /** The edges at each node, by index. */
-function edgesAt(w: World): number[][] {
+export function edgesAt(w: World): number[][] {
   const at: number[][] = w.nodes.map(() => []);
   w.edges.forEach((e, i) => {
     at[e.a]?.push(i);

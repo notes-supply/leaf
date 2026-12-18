@@ -1,5 +1,6 @@
 /** A target has one place to stand, one footprint to press and one
  * use. Keyboard, touch, the map and the country server all use that target. */
+import type { Brush } from "@sequoia-leaf/core/craft.ts";
 import type { Bench, Speech } from "@sequoia-leaf/core/places.ts";
 import type { Beast } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Stand } from "@sequoia-leaf/world";
@@ -62,7 +63,16 @@ export interface Trader {
   counter?: number;
   stop?: Stop;
 }
+export interface Fixture {
+  key: string;
+  w: number;
+  h: number;
+  paint: (g: Brush) => void;
+  light?: Point & { radius: number };
+}
 export interface Prompt extends Point, Speaker {
+  fixture?: Fixture;
+  fromSeat?: boolean;
   action: string;
   label: string;
   caption?: string;

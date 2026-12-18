@@ -13,7 +13,7 @@ const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
  * Endpoints at private gates aren't junctions. Keep the last leg short enough for the
  * walker's ordinary, sliced search, including on a country phone. */
 export class Trails {
-  readonly #roads: World;
+  readonly roads: World;
   readonly #bridges: readonly Crossing[];
   readonly #streets: Streets;
   readonly bed: Roadbed;
@@ -22,7 +22,7 @@ export class Trails {
   constructor(roads: World, streets: Streets, bridges: readonly Crossing[] = []) {
     this.#bridges = bridges;
     this.#streets = streets;
-    this.#roads = roads;
+    this.roads = roads;
     this.bed = new Roadbed(roads, bridges);
     const gates = new Set(roads.sites.map((s) => s.node));
     roads.nodes.forEach((p, id) => {
@@ -84,7 +84,7 @@ export class Trails {
       b = this.#join(to);
     if (!a || !b) return [to];
     if (a === b) return this.#separated(from, to) ? [a.at, to] : [to];
-    const edges = route(this.#roads, a.id, b.id);
+    const edges = route(this.roads, a.id, b.id);
     if (!edges) return [to];
     const stops: Point[] = [];
     const add = (p: Point) => {
@@ -93,7 +93,7 @@ export class Trails {
     add(a.at);
     let at = a.id;
     for (const index of edges) {
-      const edge = this.#roads.edges[index];
+      const edge = this.roads.edges[index];
       if (!edge) continue;
       const length = edgeLength(edge);
       const forward = edge.a === at;

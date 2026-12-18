@@ -494,7 +494,19 @@ export class Walk {
     )
       return;
     const line = this.conversation;
-    if (this.car?.driving) {
+    if (this.car?.driving && input.kind !== "close" && input.kind !== "reply") {
+      if (input.kind === "tap") {
+        if (line) {
+          this.conversation = null;
+          return;
+        }
+        const pressed = this.hit(input.x, input.y);
+        if (pressed?.fromSeat) return this.act(pressed);
+      }
+      if (input.kind !== "begin" && input.kind !== "end") {
+        this.#intent = null;
+        this.conversation = null;
+      }
       switch (input.kind) {
         case "wheel":
           return this.drive.keys(input.x, input.y);
@@ -512,8 +524,6 @@ export class Walk {
           return this.stop();
         case "begin":
         case "end":
-        case "close":
-        case "reply":
         case "hail":
           return;
       }
@@ -670,6 +680,19 @@ export class Walk {
       this.#dy = drawY - car.y;
     }
   }
+  #arrive(intent: Prompt) {
+    this.#intent = null;
+    if (
+      this.send ||
+      (intent.inside ?? null) !== this.room ||
+      (intent.floor ?? 0) !== this.floor ||
+      !intent.arrived(this)
+    )
+      return;
+    if (!this.car?.driving) this.body.way = 3;
+    const words = intent.use(this, intent);
+    if (words) this.say(intent, words);
+  }
   #ride(car: Motor, dt: number): void {
     this.drive.step(car, this.streets, dt);
     const b = this.body;
@@ -677,6 +700,7 @@ export class Walk {
     b.drawX += this.#dx *= Math.exp(-dt * 17);
     b.drawY += this.#dy *= Math.exp(-dt * 17);
     b.way = facing(car.angle);
+    if (!car.speed && !this.drive.goal && !this.drive.parking && this.#intent?.fromSeat) this.#arrive(this.#intent);
     if (this.send || !this.drive.parking || car.speed) return;
     // Leave on a clear side of the buggy, never across a wall. The centre is always clear.
     for (const by of [Math.PI / 2, -Math.PI / 2, Math.PI, 0]) {
@@ -728,19 +752,7 @@ export class Walk {
       }
       return;
     }
-    if (intent && !b.going) {
-      this.#intent = null;
-      if (
-        !this.send &&
-        (intent.inside ?? null) === this.room &&
-        (intent.floor ?? 0) === this.floor &&
-        intent.arrived(this)
-      ) {
-        b.way = 3;
-        const words = intent.use(this, intent);
-        if (words) this.say(intent, words);
-      }
-    }
+    if (intent && !b.going) this.#arrive(intent);
     if (!this.room) return;
     const s = stairs(this.room);
     const onStairs = Math.abs(b.x - s.x) < 15;
