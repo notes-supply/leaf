@@ -19,20 +19,21 @@ import { atOnce } from "../steps.ts";
 import type { Label } from "./card.ts";
 
 const boards = new Map<string, HTMLCanvasElement>();
-function board(text: string, paint: (g: Ctx) => void) {
-  const saved = boards.get(text);
+function board(text: string, paint: (g: Ctx) => void, icon = false) {
+  const key = icon ? "icon/" + text : text;
+  const saved = boards.get(key);
   if (saved) return saved;
-  const w = widthOf(makeCanvas(1, 1).g, text, 1) + 19;
+  const w = icon ? 16 : widthOf(makeCanvas(1, 1).g, text, 1) + 19;
   const { c, g } = makeCanvas(w, BOARD);
   signBoard(g, w);
   paint(g);
-  write(g, text, 15, SIGN_WORDS_AT, { px: 1, colour: INK, shadow: false });
+  if (!icon) write(g, text, 15, SIGN_WORDS_AT, { px: 1, colour: INK, shadow: false });
   const sign = spr(c, w >> 1, BOARD).c;
-  boards.set(text, sign);
+  boards.set(key, sign);
   return sign;
 }
 
-function stop(text: string, at: Pt, walk: StreetInput, paint: (g: Ctx) => void): Label {
+function stop(text: string, at: Pt, walk: StreetInput, paint: (g: Ctx) => void, icon = false): Label {
   const x = at.x / 16,
     y = at.y / 16;
   return {
@@ -40,7 +41,7 @@ function stop(text: string, at: Pt, walk: StreetInput, paint: (g: Ctx) => void):
     y,
     text,
     walk,
-    sign: board(text, paint),
+    sign: board(text, paint, icon),
     otherwise: [
       { x, y, way: "down" },
       { x, y, way: "left" },
@@ -102,9 +103,15 @@ export function* prepareLandmarks(streets: Streets) {
   }
   for (const shop of streets.shops) {
     const place = PLACES[shop.use];
-    (place.address === 0 ? arrival : shops).push(
-      stop(place.name, threshold(shop), { kind: "track", index: shopTrail(shop.use) }, (g) =>
-        g.drawImage(emblem(shop.use), 1, 1),
+    const local = shop.town !== undefined;
+    const door = threshold(shop);
+    (!local && place.address === 0 ? arrival : shops).push(
+      stop(
+        place.name,
+        local ? { x: door.x, y: door.y - 76 } : door,
+        { kind: "track", index: shopTrail(shop.use, shop.town) },
+        (g) => g.drawImage(emblem(shop.use), 1, 1),
+        local,
       ),
     );
     yield;

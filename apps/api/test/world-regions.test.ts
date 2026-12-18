@@ -2,15 +2,19 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { playerId } from "@sequoia-leaf/core";
+import { playerId, type StreetInput } from "@sequoia-leaf/core";
+import { actorAt } from "@sequoia-leaf/core/places.ts";
+import { hostAt, shopTrail, stairs, type Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
+import { townLots } from "@sequoia-leaf/world/city";
 import { readRegion } from "@sequoia-leaf/world/regions";
 import { go } from "@sequoia-leaf/world/ride";
 import { Effect, Schema } from "effect";
 
 import { WorldRegionsShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
+import { sharedStreet, survey } from "../src/live/street.ts";
 import { estateBox, RESERVE, WorldGrowth } from "../src/world/growth.ts";
 import { outpostLand } from "../src/world/land.ts";
 import { WorldRegions } from "../src/world/regions.ts";
@@ -43,6 +47,13 @@ function leafWith(config: Partial<Settings>) {
 // The first Leaf: growth off, so the test decides when it looks; every home but 35 held, short of the reserve.
 const first = leafWith({ worldGrow: false });
 let grew = 0;
+let extension: {
+  streets: Streets;
+  fresh: Streets;
+  known: Streets["residents"];
+  before: number;
+  centre: Streets["centre"];
+};
 beforeAll(async () => {
   const sites = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world.sites ?? [])));
   const homes = sites.filter((s) => s.kind === "home");
@@ -53,7 +64,24 @@ beforeAll(async () => {
       (s) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${s.id}, ${`p-${s.id}`}, ${T0})`,
     ).pipe(Effect.as([])),
   );
-  grew = await first.leaf.run(WorldGrowth.use((g) => g.look));
+  grew = await first.leaf.run(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const city = yield* sharedStreet;
+        if (!city) throw Error("No streets in the open country");
+        const streets = city.streets;
+        const before = streets.towns.length,
+          centre = streets.centre;
+        const known = new Map(streets.residents);
+        const n = yield* WorldGrowth.use((g) => g.look);
+        const regions = yield* WorldRegions;
+        const fresh = survey(regions);
+        if (!fresh) throw Error("No joined country");
+        extension = { streets, fresh, known, before, centre };
+        return n;
+      }),
+    ),
+  );
 }, 180_000);
 afterAll(async () => {
   await first.app.dispose();
@@ -62,6 +90,31 @@ afterAll(async () => {
 });
 
 describe("the world as it grows", () => {
+  it("opens the new town to an ongoing walk and builds from that town’s orders when the land is clear", () => {
+    const { streets, fresh, known, before, centre } = extension;
+    expect(streets.towns.length).toBeGreaterThan(before);
+    expect(streets.centre).toEqual(centre);
+    expect(streets.lots).toEqual(fresh.lots);
+    expect(streets.places).toEqual(fresh.places);
+    expect(streets.residents.size).toBeGreaterThan(known.size);
+    for (const entry of known.values()) expect(streets.residents.get(entry.resident.id)).toBe(entry);
+    for (const { resident, home } of streets.residents.values()) {
+      if (home.town === undefined) continue;
+      expect(fresh.residents.get(resident.id)?.resident.steps).toEqual(resident.steps);
+      for (const p of resident.steps) expect(streets.lane(Math.floor(p.x / 16), Math.floor(p.y / 16))).toBe(true);
+    }
+    const build = streets.lots.find((l) => l.town !== undefined && l.stage > 0);
+    if (!build || build.town === undefined) throw Error("No neighbours due to move in");
+    streets.filled(36);
+    expect(streets.at(build.x, build.y)).toBeUndefined();
+    const at = { x: build.x * 16 + 8, y: build.y * 16 + 8 };
+    expect(streets.growingUnder(at, 36, 0, build.town)).toBe(true);
+    streets.filled(36, at, build.town);
+    expect(streets.at(build.x, build.y)).toBeUndefined();
+    streets.filled(36, undefined, build.town);
+    expect(streets.at(build.x, build.y)).toBe(build);
+    expect(streets.outlying.filter(Boolean)).toHaveLength(1);
+  });
   it("keeps estates as wide as the widest yard and as deep as the deepest, never sized by area", () => {
     // By area the deep yard (56 by 68) would win and the long one's 88 would go short.
     expect(
@@ -95,7 +148,11 @@ describe("the world as it grows", () => {
       (sql) => sql`SELECT region, file FROM world_regions ORDER BY region`,
     );
     expect(rows.map((r) => r.region)).toEqual(Array.from({ length: grew }, (_, k) => k + 1));
-    for (const r of rows) expect(readRegion(r.file).region).toBe(r.region);
+    for (const r of rows) {
+      const raw = readRegion(r.file);
+      expect(raw.region).toBe(r.region);
+      expect(raw.towns.every((t) => !t.district)).toBe(true);
+    }
     // A region is never changed or removed: the database refuses, and it stays as it was.
     const was = await first.leaf.query<{ made_at: number }>(
       (sql) => sql`SELECT made_at FROM world_regions WHERE region = 1`,
@@ -118,7 +175,11 @@ describe("the world as it grows", () => {
     expect(file.status).toBe(200);
     expect(file.headers.get("etag")).toBe(one.etag);
     expect(file.headers.get("cache-control")).toContain("immutable");
-    expect(readRegion(await file.text()).cell).toEqual(one.cell);
+    const grownFile = readRegion(await file.text());
+    expect(grownFile.cell).toEqual(one.cell);
+    expect(grownFile.towns.flatMap(townLots).length).toBeGreaterThan(10);
+    const fetched = await first.send("GET", "/v1/game/world/regions/1/world.json");
+    expect(readRegion(await fetched.text()).towns).toEqual(grownFile.towns);
     const ground = await first.send("GET", "/v1/game/world/regions/1/ground.png");
     expect(ground.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await ground.arrayBuffer()).subarray(1, 4)).toEqual(new TextEncoder().encode("PNG"));
@@ -138,7 +199,54 @@ describe("the world as it grows", () => {
     expect(await taken.json()).toEqual({ site: site.id });
   });
 
-  it("follows a ride from Guild Town's square to a gate on a grown region", async () => {
+  it("takes the local shop signs to both floors and reads the order for the right town", async () => {
+    const { streets, before } = extension;
+    const world = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world)));
+    if (!world) throw Error("No country");
+    const shops = streets.shops.filter((l) => l.town !== undefined && l.town >= before);
+    expect(shops.length).toBeGreaterThanOrEqual(2);
+    const orders = new Set<number>();
+    for (const shop of shops) {
+      const town = shop.town === undefined ? undefined : world.towns[shop.town];
+      const start = town && world.nodes[town.node];
+      if (!town || !start) throw Error("Shop with no town");
+      const visitor = new Walk(streets, undefined, start);
+      const press = (input: StreetInput) => {
+        visitor.input(input);
+        for (let i = 0; i < 1800; i++) {
+          visitor.step(1 / 40);
+          if (!visitor.body.going && i >= 14) break;
+        }
+        for (let i = 0; i < 12; i++) visitor.step(1 / 40);
+      };
+      press({ kind: "track", index: shopTrail(shop.use, shop.town) });
+      expect(visitor.room).toBe(shop);
+      press({ kind: "tap", ...hostAt(shop) });
+      const conversation = visitor.conversation;
+      expect(conversation?.who).toBe(actorAt(shop.use, 0).name);
+      for (const [index] of (conversation?.choices ?? []).entries()) {
+        press({ kind: "reply", index });
+        const receipt = visitor.conversation?.choices.find((c) => c.link?.id === "orders");
+        if (receipt) {
+          expect(receipt.link?.index).toBe(town.id);
+          orders.add(town.id);
+          break;
+        }
+      }
+      press({ kind: "close" });
+      press({ kind: "tap", ...stairs(shop) });
+      expect(visitor.floor).toBe(1);
+      press({ kind: "tap", ...hostAt(shop, 1) });
+      expect(visitor.conversation?.who).toBe(actorAt(shop.use, 1).name);
+      press({ kind: "close" });
+      press({ kind: "travel", x: start.x * 16, y: start.y * 16 });
+      expect(visitor.room).toBeNull();
+      expect(Math.hypot(visitor.body.x - start.x * 16, visitor.body.y - start.y * 16)).toBeLessThan(8);
+    }
+    expect(orders.size).toBe(world.towns.length - before);
+  });
+
+  it("follows a ride from Guild City to a gate on a grown region", async () => {
     const country = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
     const world = country?.world;
     const gate = country?.regions[1]?.file.sites[0]?.node;

@@ -6,16 +6,16 @@ import { marksAt } from "@sequoia-leaf/core/keepers.ts";
 import { shopsAt, stampInk } from "./market.ts";
 import { PASSENGERS, postPassenger } from "./passengers.ts";
 
-describe("The market outside the square", () => {
-  test("a first letter or a load for the building opens the printer, then the street fills from the square", () => {
-    expect(shopsAt(0, 8)).toBe(0);
-    expect(shopsAt(postMarks(1, 0), 8)).toBe(1);
-    expect(shopsAt(postMarks(0, 10), 8)).toBe(1);
-    expect(shopsAt(postMarks(1, postGoods(2)), 8)).toBe(2);
-    expect(shopsAt(postMarks(0, postGoods(81)), 8)).toBe(5);
-    expect(shopsAt(postMarks(0, postGoods(9)), 8)).toBe(3);
-    expect(shopsAt(2186, 8)).toBe(7);
-    expect(shopsAt(2187, 8)).toBe(8);
+describe("Town trades", () => {
+  test("a first letter or a load for the building opens the printer, then every trade can open in every town", () => {
+    expect(shopsAt(0)).toBe(0);
+    expect(shopsAt(postMarks(1, 0))).toBe(1);
+    expect(shopsAt(postMarks(0, 10))).toBe(1);
+    expect(shopsAt(postMarks(1, postGoods(2)))).toBe(2);
+    expect(shopsAt(postMarks(0, postGoods(81)))).toBe(5);
+    expect(shopsAt(postMarks(0, postGoods(9)))).toBe(3);
+    expect(shopsAt(2186)).toBe(7);
+    expect(shopsAt(2187)).toBe(8);
   });
   test("a half load counts towards the next door, together with letters and sales to the building", () => {
     const trade = { filled: 0, orderGoods: 23, order: { given: { glass: 23 } }, built: { all: { plank: 6 } } };
@@ -23,9 +23,7 @@ describe("The market outside the square", () => {
     expect(marksAt(trade, 1)).toBe(2);
     const kept = { ...trade, streetCredit: postGoods(5) - 20 };
     expect(marksAt(kept, 1)).toBe(6);
-    expect(shopsAt(marksAt(kept, 1), 8)).toBe(2);
-    expect(shopsAt(81, 5)).toBe(5);
-    expect(shopsAt(2187, 0)).toBe(0);
+    expect(shopsAt(marksAt(kept, 1))).toBe(2);
   });
   test("every square gives every passenger a turn before one rides again", () => {
     const count = PASSENGERS.letters.length;

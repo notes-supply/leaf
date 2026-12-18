@@ -2,7 +2,10 @@ import type { Front, Store } from "./kind.ts";
 import * as locations from "./shops/list.ts";
 export const PLACES = { ...locations };
 export type { Store } from "./kind.ts";
-export const addresses = Object.values(PLACES).toSorted((a, b) => a.address - b.address);
+const shops = Object.values(PLACES).toSorted((a, b) => a.address - b.address);
+export const addresses = shops.filter((s) => !s.districts);
+export const regional = shops.filter((s) => s.districts);
+export const shopsOf = (kind: string) => regional.filter((s) => !s.districts?.length || s.districts.includes(kind));
 export const STORES = addresses.toSorted((a, b) => a.order - b.order).map((s) => s.id);
 export const isStore = (v: unknown): v is Store => typeof v === "string" && Object.hasOwn(PLACES, v);
 export const floorAt = (id: Store, n: number) => PLACES[id].rooms[n] ?? PLACES[id].rooms[0];
@@ -34,5 +37,9 @@ const walls = {
 } satisfies Record<string, Front>;
 export type Use = Store | keyof typeof walls;
 export const frontOf = (id: Use): Front => (isStore(id) ? PLACES[id].front : walls[id]);
-export const uses: readonly Use[] = [...STORES, ...(Object.keys(walls) as (keyof typeof walls)[])];
+export const uses: readonly Use[] = [
+  ...STORES,
+  ...(Object.keys(walls) as (keyof typeof walls)[]),
+  ...regional.map((s) => s.id),
+];
 export const frontage = { row: "terrace", small: "cottage", tower: "tower", plant: "mill" } as const;

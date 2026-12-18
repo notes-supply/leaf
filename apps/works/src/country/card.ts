@@ -142,8 +142,6 @@ export interface Country {
   readonly room?: Room;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
-  /** A town's ground may have room for a shorter street. */
-  readonly plots?: (town: Town) => number;
   readonly post?: Post | null;
   readonly postError?: string | null;
   readonly receipt?: PostReceipt | null;
@@ -944,7 +942,7 @@ function townCard(c: Country, town: Town): Card {
   const fromHere = distance(c, town.node);
   const post =
     c.post && c.claims.mine !== null && !c.homeless && !c.first
-      ? postAt(c.world, town, c.post, board, c.receipt, c.plots?.(town))
+      ? postAt(c.world, town, c.post, board, c.receipt)
       : null;
   const route = post?.route;
   const buttons = c.onFoot ? [] : goButton(c, town.node, "Go to the square");
