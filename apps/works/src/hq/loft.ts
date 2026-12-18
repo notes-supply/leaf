@@ -10,7 +10,7 @@ import { type Ctx, hash, makeCanvas, rng, vnoise } from "@sequoia-leaf/kit/util.
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
-import { CLAY, DEEP } from "../art/pal.ts";
+import { CLAY, DEEP, IRON } from "../art/pal.ts";
 import { pendant } from "./lamp.ts";
 import { atlas } from "./stars.ts";
 
@@ -236,9 +236,15 @@ export function rafter(g: Ctx, x: number, top: number, h: number): void {
   while (y < top + h - 10) {
     R(g, x - 5, y, 10, 1, INK);
     R(g, x - 5, y + 1, 10, 1, BARK[2]);
-    R(g, x - 2, y - 3, 1, 1, BARK[3]);
-    R(g, x - 2, y + 3, 1, 1, BARK[3]);
-    y += 38 + Math.floor(hash(x, y, 62) * 44);
+    // An iron strap ties the two lengths, a bolt through each.
+    R(g, x - 6, y - 4, 12, 10, INK);
+    R(g, x - 5, y - 3, 10, 8, IRON[2]);
+    R(g, x - 5, y - 3, 10, 1, IRON[3]);
+    for (const b of [-3, 2]) {
+      R(g, x + b, y - 1 + (b > 0 ? 3 : 0), 2, 2, IRON[0]);
+      R(g, x + b, y - 1 + (b > 0 ? 3 : 0), 1, 1, IRON[4]);
+    }
+    y += 46 + Math.floor(hash(x, y, 62) * 60);
   }
 }
 

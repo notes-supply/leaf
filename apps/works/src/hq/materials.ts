@@ -28,8 +28,8 @@ const repeat = TILE * 16;
 
 /** Gap, grain, face, lit face, and the rare replaced board. */
 const woods = {
-  oak: { gap: BARK[0], grain: BARK[1], faces: [BARK[2], BARK[3]], lit: BARK[4], odd: BARK[1] },
-  birch: { gap: BARK[1], grain: EARTH[0], faces: [EARTH[1], EARTH[2]], lit: PAPER[0], odd: BARK[3] },
+  oak: { gap: BARK[0], grain: BARK[1], faces: [BARK[2], BARK[3]], lit: BARK[3], odd: BARK[1] },
+  birch: { gap: BARK[1], grain: EARTH[0], faces: [EARTH[1], EARTH[2]], lit: EARTH[2], odd: BARK[2] },
   walnut: { gap: INK, grain: BARK[0], faces: [BARK[1], BARK[2]], lit: BARK[3], odd: SKY[1] },
 } as const;
 const stone = {
@@ -51,7 +51,7 @@ function boards(g: Ctx, kind: keyof typeof woods, seed: number) {
     while (x < repeat) {
       const span = (3 + Math.floor(hash(r, n, seed + 1) ** 1.6 * 7)) * (TILE / 2);
       const tone = hash(n, r, seed + 2);
-      const face = tone > 0.93 ? wood.odd : tone > 0.48 ? wood.faces[1] : wood.faces[0];
+      const face = tone > 0.96 ? wood.odd : tone > 0.7 ? wood.faces[1] : wood.faces[0];
       for (const a of x < 0 ? [x, x + repeat] : x + span > repeat ? [x, x - repeat] : [x]) {
         R(g, a + 1, y, span - 1, row - 1, face);
         // A few long streaks of grain per board, drifting across it as the tree grew.
