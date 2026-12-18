@@ -1,6 +1,6 @@
 /* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
 body:not(.on-foot) #corner .way-home,
-body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay) {
+body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
 }
 body.on-foot .c-root.city-counter {
@@ -91,12 +91,16 @@ body.on-map .city-walk,
 @media (max-width: 760px) {
   #corner .way-home {
     font: var(--f-small);
-    padding-inline: var(--k-label-gap);
+    white-space: normal;
+    text-wrap: balance;
+    line-height: 1;
+    padding: 0;
+    width: calc(var(--u) * 20);
   }
   .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-where,
   .city-walk:has(.city-talk:not([hidden])) .city-where {
     bottom: auto;
-    top: calc(var(--city-top) + var(--u) * 14);
+    top: calc(var(--top) + var(--u) * 56);
     max-width: 60vw;
   }
   .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-links {

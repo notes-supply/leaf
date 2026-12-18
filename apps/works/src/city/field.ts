@@ -20,8 +20,8 @@ function show(node: HTMLElement, on: boolean) {
 }
 function meter(label: string, cls: string) {
   const n = el("span");
-  const bar = el("div");
-  const node = el("div", "field-meter " + cls, {}, bar, n);
+  const bar = el("i");
+  const node = el("div", "field-meter k-bar " + (cls === "field-life" ? "coral " : "leaf ") + cls, {}, bar, n);
   let progress = -1;
   function update(now: number, max: number) {
     const percent = Math.round((100 * now) / max);

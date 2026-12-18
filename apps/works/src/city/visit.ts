@@ -17,6 +17,7 @@ import {
 import { walkingSign } from "../country-behind.ts";
 import { relative } from "../figure/you.ts";
 import { S, toPage, toYard } from "../state.ts";
+import { refreshHud } from "../ui/hud.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
@@ -73,6 +74,9 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       bumps = 0,
       lastImpact = 0;
     document.body.classList.add("on-foot");
+    const words = document.querySelector<HTMLCanvasElement>("#words");
+    if (words) words.getContext("2d")?.clearRect(0, 0, words.width, words.height);
+    refreshHud();
     cameraHooks.remeasure();
     const street = () => relative(walk.focus(S.view.w, S.view.h));
     // Crossing a gate keeps the camera at the same zoom and on the same road.
@@ -199,6 +203,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       city.end = () => {};
       city.controls = null;
       document.body.classList.remove("on-foot");
+      refreshHud();
       cameraHooks.remeasure();
     });
   }
