@@ -835,36 +835,47 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (FIXED[k] !== 1) {
     // A piece of a grade the yard may build higher is raised where it stands, for the difference.
     const raise = p.raise;
-    if (raise)
+    if (raise) {
+      const label = p.joined ? "Raise" : `Raise to ${numeral(raise.to)}`;
       actions.push({
-        label: `Raise to ${numeral(raise.to)}`,
+        label,
         look: raise.enough ? "sm" : "sm off",
         after: amount("coin", raise.cost),
-        hint: `Raise to ${numeral(raise.to)}`,
-        about:
-          p.reach !== undefined
+        hint: label,
+        about: p.joined
+          ? "Raises each machine one grade. Machines at the highest grade stay there."
+          : p.reach !== undefined
             ? `Moves ${armPace(raise.to, 1, p.reach, p.pickup)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
             : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
+    } else if (p.joined || p.canJoin)
+      actions.push({ label: "Highest grade", look: "sm", disabled: true, on: () => hands.raise(x, y) });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).
-    if (!p.joined && (page?.faces || p.farOut !== null))
-      actions.push({ label: "Rotate", look: "wood sm turn-piece", hint: p.hints.rotate, on: () => hands.turn(x, y) });
+    if (page?.faces || p.farOut !== null)
+      actions.push({
+        label: "Rotate",
+        look: "wood sm turn-piece",
+        disabled: !!p.joined,
+        hint: p.hints.rotate,
+        on: () => hands.turn(x, y),
+      });
     if (page?.flips) actions.push({ label: "Flip", hint: p.hints.flip, on: () => hands.flip(x, y) });
     actions.push(...takeUp(p, hands), ...clearLineAction(p.clears, x, y, hands));
-    if (!p.joined)
-      actions.push({
-        label: "Remove",
-        look: "coral sm remove-piece",
-        after: p.refund > 0 ? amount("coin", `+${whole(p.refund)}`) : null,
-        hint: "Remove",
-        ...(p.mill
+    actions.push({
+      label: "Remove",
+      look: "coral sm remove-piece",
+      after: p.refund > 0 ? amount("coin", `+${whole(p.refund)}`) : null,
+      hint: "Remove",
+      ...(p.joined
+        ? { about: "Removes the whole building. Any items inside are lost." }
+        : p.mill
           ? { about: "Refunds the machine and its pieces. Move keeps everything inside." }
           : p.free
             ? {}
             : { about: "Any items inside it are lost." }),
-        on: () => hands.remove(x, y),
-      });
+      on: () => hands.remove(x, y),
+    });
   }
   // How it stands (`STATUS`): room for two lines where the card has it, and while the card is up never less than its
   // tallest status has taken (`Hands.statusRoom`), so the card is one size whatever it says.

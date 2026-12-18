@@ -12,6 +12,7 @@ import {
   isItem,
   type Joined,
   joinedTiles,
+  joinTiles,
   machineAt,
   NONE,
   OWN,
@@ -48,6 +49,16 @@ export function pieceBox(y: Yard, i: number): Box {
   const group = y.joined.get(own);
   if (group) return { x: own % W, y: Math.floor(own / W), w: group.w, h: group.h };
   return boxAt(y.kind[own] ?? 0, y.dir[own] ?? 0, own % W, Math.floor(own / W));
+}
+
+export function joiningBox(y: Yard, i: number): Box | null {
+  if (!y.open.joining) return null;
+  const tiles = joinTiles(y, i);
+  const a = tiles[0];
+  const b = tiles.at(-1);
+  if (a === undefined || b === undefined) return null;
+  const w = ((b - a) % y.land.w) + 1;
+  return { x: a % y.land.w, y: Math.floor(a / y.land.w), w, h: tiles.length / w };
 }
 
 /** The box a tool's aim marks on (tx, ty), at any zoom: the spade, the whole piece there; a kind in hand facing `d`, every tile it would cover. */
