@@ -533,7 +533,7 @@ export function tipOut(y: Yard, x: number, z: number, only: Item | null = null):
   if (g) {
     detach(y, g);
     let total = 0;
-    for (const t of g.tiles) total += tipOut(y, t % y.land.w, Math.floor(t / y.land.w), only);
+    for (const tile of g.tiles) total += tipOut(y, tile % y.land.w, Math.floor(tile / y.land.w), only);
     restoreJoined(y, g.tiles);
     return total;
   }

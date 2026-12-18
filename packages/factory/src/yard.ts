@@ -12,6 +12,7 @@ import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
 import type { Sky } from "./islands.ts";
 import type { Joined } from "./joined.ts";
+import type { JoinedWork } from "./joinedwork.ts";
 import { pickupTo, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
@@ -211,7 +212,7 @@ export interface Paced {
 
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
-  readonly joined: readonly import("./joinedwork.ts").JoinedWork[];
+  readonly joined: readonly JoinedWork[];
   /** Stable tile order, independent of the order the player built them in. */
   readonly factories: readonly Factory[];
   /**

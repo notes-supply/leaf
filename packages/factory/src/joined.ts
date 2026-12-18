@@ -18,10 +18,11 @@ export interface Joined {
   readonly spare: number[];
   readonly outlets: { to: number; side: number }[];
   readonly neighbours: number[];
-  readonly limits: Map<number, number>;
+  readonly limits: Uint32Array;
   readonly jobs: number[];
-  readonly take: Map<number, number>;
-  readonly put: Map<number, number>;
+  readonly take: Uint32Array;
+  readonly put: Uint32Array;
+  active: number;
   r: number;
   first: number;
   free: number;
@@ -128,14 +129,15 @@ function attach(y: Yard, tiles: readonly number[]): void {
     capacity: (TIMES_MOST[y.kind[i] ?? NONE] ?? 1) * tiles.length * JOINED.outputs,
     inputs: tiles.length * JOINED.inputs,
     jobs: [],
+    active: -1,
     spare: [],
     outlets: [],
     neighbours: [],
-    limits: new Map(),
+    limits: new Uint32Array(ITEM_COUNT),
     free: tiles.length,
     first: tiles.length,
-    take: new Map(),
-    put: new Map(),
+    take: new Uint32Array(ITEM_COUNT),
+    put: new Uint32Array(ITEM_COUNT),
   };
   let finished = 0;
   let spare = 0;
@@ -164,8 +166,8 @@ function attach(y: Yard, tiles: readonly number[]): void {
     }
   }
   g.jobs.reverse();
-  const active = g.jobs.at(-1);
-  const row = active === undefined ? -1 : holderOf(y, active);
+  g.active = g.jobs.pop() ?? -1;
+  const row = holderOf(y, g.active);
   a.work[r] = (a.work[row] ?? 0) + spare;
   a.making[r] = a.making[row] ?? NONE;
   a.more[r] = Math.max(0, finished - 1);

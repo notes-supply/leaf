@@ -176,7 +176,10 @@ function runPieces(y: Yard, wire: Wire, waiting: Uint8Array, works: boolean): vo
   if (works) {
     working(y, wire);
     if (wire.paced.clocked.length > 0) clocked(y, wire);
-    if (wire.joined.length) for (const work of wire.joined) workJoined(KIT, y, work, wire);
+    for (let j = 0; j < wire.joined.length; j++) {
+      const group = wire.joined[j];
+      if (group) workJoined(KIT, y, group, wire);
+    }
   }
   handOn(y, wire, waiting, works);
   if (beats(y)) beat(y, wire);

@@ -7,6 +7,9 @@ import { toward } from "./land.ts";
 import { NONE, PACE, PACE_MOST, RECIPE, type Recipe, timesOf } from "./tables.ts";
 import { held, holderOf, put, take, type Wire, type Yard } from "./yard.ts";
 
+const NO_ROOM = new Error("No room for an accepted ingredient");
+const MISSING = new Error("Missing ingredients for a joined machine");
+
 interface Fraction {
   readonly tile: number;
   readonly den: number;
@@ -51,7 +54,7 @@ export function pacedGroup(y: Yard, g: Joined, lit: Uint8Array): JoinedWork | nu
 export function connectGroup(y: Yard, g: Joined, taken: Uint8Array): void {
   g.neighbours.length = 0;
   g.outlets.length = 0;
-  g.limits.clear();
+  g.limits.fill(0);
   for (const o of g.outs) {
     const to = toward(y.land, g.i + o.dx + o.dy * y.land.w, o.way);
     if (to < 0) continue;
@@ -64,12 +67,14 @@ export function connectGroup(y: Yard, g: Joined, taken: Uint8Array): void {
 function earned(y: Yard, group: JoinedWork, times: number): number {
   let total = group.speed * times;
   const h = y.holders;
-  for (const clock of group.clocks) {
+  for (let j = 0; j < group.clocks.length; j++) {
+    const clock = group.clocks[j];
+    if (!clock) continue;
     const r = holderOf(y, clock.tile);
     let work = clock.num * times + (h.carry[r] ?? 0);
     if (clock.initial.length) {
-      for (const t of clock.initial) {
-        const row = holderOf(y, t);
+      for (let p = 0; p < clock.initial.length; p++) {
+        const row = holderOf(y, clock.initial[p] ?? -1);
         work += h.carry[row] ?? 0;
         h.carry[row] = 0;
       }
@@ -85,38 +90,38 @@ function earned(y: Yard, group: JoinedWork, times: number): number {
 export function giveJoined(k: Kit, y: Yard, g: Joined, n: number, wire: Wire): void {
   const h = y.holders;
   const limit = takesUpTo(k, y, g.i, n, wire) / g.inputs;
-  if (limit !== g.limits.get(n)) {
-    g.limits.set(n, limit);
-    g.put.set(n, 0);
+  if (limit !== g.limits[n]) {
+    g.limits[n] = limit;
+    g.put[n] = 0;
   }
-  for (let j = g.put.get(n) ?? 0; j < g.tiles.length; j++) {
+  for (let j = g.put[n] ?? 0; j < g.tiles.length; j++) {
     const r = holderOf(y, g.tiles[j] ?? -1);
     if (held(h, r, n) >= limit) continue;
     put(h, r, n);
     put(h, g.r, n);
-    g.put.set(n, j);
-    g.take.set(n, Math.min(j, g.take.get(n) ?? j));
+    g.put[n] = j;
+    g.take[n] = Math.min(j, g.take[n] ?? 0);
     return;
   }
-  throw new Error("No room for an accepted ingredient");
+  throw NO_ROOM;
 }
 
 function use(y: Yard, g: Joined, n: number, count: number): void {
   const h = y.holders;
-  for (let j = g.take.get(n) ?? 0; j < g.tiles.length; j++) {
+  for (let j = g.take[n] ?? 0; j < g.tiles.length; j++) {
     const r = holderOf(y, g.tiles[j] ?? -1);
     const have = held(h, r, n);
     if (!have) continue;
     const used = Math.min(have, count);
     take(h, r, n, used);
-    g.put.set(n, Math.min(j, g.put.get(n) ?? j));
+    g.put[n] = Math.min(j, g.put[n] ?? 0);
     count -= used;
     if (!count) {
-      g.take.set(n, j);
+      g.take[n] = j;
       return;
     }
   }
-  throw new Error("Missing ingredients for a joined machine");
+  throw MISSING;
 }
 
 function reserveJob(y: Yard, g: Joined, rec: Recipe): void {
@@ -128,9 +133,9 @@ function reserveJob(y: Yard, g: Joined, rec: Recipe): void {
     if (held(h, r, n) >= need) continue;
     use(y, g, n, need);
     put(h, r, n, need);
-    g.take.set(n, 0);
+    g.take[n] = 0;
   }
-  g.jobs.push(g.i);
+  g.active = g.i;
   h.making[r] = rec.out;
   h.last[r] = rec.out;
 }
@@ -143,12 +148,12 @@ function finishJobs(y: Yard, g: Joined, rec: Recipe, count: number, active: numb
     if (active < 0) use(y, g, n, used);
     else {
       take(h, active, n, used);
-      g.put.set(n, 0);
+      g.put[n] = 0;
     }
     take(h, g.r, n, used);
   }
   if (active >= 0) {
-    g.jobs.pop();
+    g.active = g.jobs.pop() ?? -1;
     h.work[active] = 0;
     h.making[active] = NONE;
   }
@@ -197,15 +202,15 @@ export function workJoined(k: Kit, y: Yard, work: JoinedWork, wire: Wire): void 
   const kind = y.kind[i] ?? NONE;
   let left = earned(y, work, timesOf(kind, rec)) + (h.work[r] ?? 0);
   if (g.spare.length) {
-    for (const t of g.spare) h.work[holderOf(y, t)] = 0;
+    for (let j = 0; j < g.spare.length; j++) h.work[holderOf(y, g.spare[j] ?? -1)] = 0;
     g.spare.length = 0;
   }
+  if (g.active < 0 && h.work[r]) h.work[holderOf(y, i)] = 0;
   let made = false;
   while (true) {
     const job = RECIPE[h.making[r] ?? NONE];
     if (!job) break;
-    const t = g.jobs.at(-1);
-    const active = t === undefined ? -1 : holderOf(y, t);
+    const active = holderOf(y, g.active);
     if (left < job.work) {
       if (active < 0) reserveJob(y, g, job);
       h.work[active < 0 ? holderOf(y, i) : active] = left;
@@ -219,14 +224,14 @@ export function workJoined(k: Kit, y: Yard, work: JoinedWork, wire: Wire): void 
         count = Math.min(count, Math.floor(held(h, r, job.from[p] ?? NONE) / (job.need[p] ?? 1)));
     finishJobs(y, g, job, count, active);
     if (order) {
-      for (const tile of g.tiles) y.set[tile] = NONE;
+      for (let j = 0; j < g.tiles.length; j++) y.set[g.tiles[j] ?? -1] = NONE;
       left = job.work;
     }
     made = true;
     filled += count;
     left -= job.work * count;
     h.more[r] = filled - 1;
-    const next = holderOf(y, g.jobs.at(-1) ?? -1);
+    const next = holderOf(y, g.active);
     h.making[r] = h.making[next] ?? NONE;
     if (next >= 0 && filled >= g.capacity) left = 0;
     left += h.work[next] ?? 0;
@@ -235,7 +240,6 @@ export function workJoined(k: Kit, y: Yard, work: JoinedWork, wire: Wire): void 
       else if (left) {
         left = Math.min(left, PACE_MOST - 1);
         h.work[holderOf(y, i)] = left;
-        g.spare.push(i);
       }
       break;
     }

@@ -259,7 +259,7 @@ export function ready(y: Yard, i: number, to: number): boolean {
   if (CARRIES[y.kind[i] ?? NONE] === 1 && wire) return readyCarrier(y, i, to, wire, DELIVERY);
   const r = rulesAt(y, i);
   const group = y.joined.get(i);
-  if (group) return y.holders.out[group.r] !== NONE && group.outlets.some((o) => o.to === to);
+  if (group) return y.holders.out[group.r] !== NONE && !!joinedPort(group, to);
   const own = pieceOf(y, i);
   if (y.kind[i] === UNPACKER && (wire?.unpacking?.sent[holderOf(y, own)] ?? 0) >= UNPACKS_MOST) return false;
   return r ? r.ready(KIT, y, own, to) : false;
@@ -378,7 +378,7 @@ export function roomBeside(y: Yard, i: number, waiting: Uint8Array): void {
 export function roomAt(y: Yard, i: number, waiting: Uint8Array): void {
   const group = y.joined.get(i);
   if (group) {
-    for (const to of group.neighbours) waiting[to] = 0;
+    for (let j = 0; j < group.neighbours.length; j++) waiting[group.neighbours[j] ?? -1] = 0;
   } else if (y.part[i] !== 0) roomRound(y, i, waiting);
   else roomBeside(y, i, waiting);
 }
@@ -563,7 +563,7 @@ export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
 function pullPort(y: Yard, src: number, to: number, wire: Wire): boolean {
   const group = y.joined.get(src);
   if (group) {
-    const port = group.outlets.find((o) => o.to === to);
+    const port = joinedPort(group, to);
     return !!port && offerJoined(y, group, to, port.side, wire);
   }
   if (RULES[y.kind[src] ?? NONE]?.ready !== readyPorts) return false;
@@ -572,6 +572,14 @@ function pullPort(y: Yard, src: number, to: number, wire: Wire): boolean {
   const ports = outsOf(y, i);
   for (let p = 0; p < ports.length; p++) if (portTo(y, i, p) === to) return sendPort(y, i, holderOf(y, i), p, wire);
   return false;
+}
+
+function joinedPort(group: Joined, to: number) {
+  for (let j = 0; j < group.outlets.length; j++) {
+    const port = group.outlets[j];
+    if (port?.to === to) return port;
+  }
+  return undefined;
 }
 
 function offerJoined(y: Yard, g: Joined, to: number, side: number, wire: Wire): boolean {

@@ -119,7 +119,7 @@ async function enter(j: Journey): Promise<void> {
   if (cityVisit || huntVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
-  else if (commissionsVisit || sideOrdersVisit || studyVisit)
+  else if (commissionsVisit || sideOrdersVisit || studyVisit || joiningVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }

@@ -240,7 +240,7 @@ export function eachOn(y: Yard, tiles: readonly number[], each: readonly Clock[]
     const prior = own.get(i);
     if (prior) {
       if (!g || !sameClock(prior, c)) return null;
-    } else if (g) for (const t of g.tiles) own.set(t, c);
+    } else if (g) for (const tile of g.tiles) own.set(tile, c);
     else own.set(i, c);
   }
   return [...own];
