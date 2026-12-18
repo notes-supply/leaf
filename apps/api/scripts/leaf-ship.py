@@ -52,10 +52,47 @@ def check_state(rollup):
     return state
 
 
+CHECKS = """
+fragment Checks on StatusCheckRollup {
+  state
+  contexts(first:100, after:$after) {
+    pageInfo {hasNextPage endCursor}
+    nodes {
+      ... on CheckRun {
+        name conclusion
+        steps(first:4) @include(if:$reviews) {nodes {name}}
+      }
+      ... on StatusContext { context state targetUrl @include(if:$reviews) }
+    }
+  }
+}
+"""
+
+
+def all_checks(commit, reviews):
+    rollup = commit["statusCheckRollup"] or {}
+    contexts = rollup.get("contexts", {})
+    while contexts.get("pageInfo", {}).get("hasNextPage"):
+        page = json.loads(run("gh", "api", "graphql", "-f", "oid=" + commit["oid"],
+                              "-f", "after=" + contexts["pageInfo"]["endCursor"],
+                              "-F", f"reviews={str(reviews).lower()}", "-f", """
+        query=query($oid:GitObjectID!, $reviews:Boolean!, $after:String!) {
+          repository(owner:"notes-supply",name:"leaf") {
+            object(oid:$oid) { ... on Commit {statusCheckRollup {...Checks}} }
+          }
+        }
+        """.strip() + CHECKS))["data"]["repository"]["object"]["statusCheckRollup"]
+        contexts["nodes"].extend(page["contexts"]["nodes"])
+        contexts["pageInfo"] = page["contexts"]["pageInfo"]
+        if page["state"] != rollup["state"]:
+            return "PENDING"
+    return check_state(rollup)
+
+
 def read(number, *, reviews=True):
     data = json.loads(run("gh", "api", "graphql", "-F", f"number={number}",
                           "-F", f"reviews={str(reviews).lower()}", "-f", """
-        query=query($number:Int!, $reviews:Boolean!) {
+        query=query($number:Int!, $reviews:Boolean!, $after:String) {
           repository(owner:"notes-supply",name:"leaf") {
             pullRequest(number:$number) {
               title headRefOid baseRefName state isDraft reviewDecision mergeCommit {oid}
@@ -65,15 +102,7 @@ def read(number, *, reviews=True):
                 oid tree {oid} parents(first:2) {nodes {oid}}
               }
               first:commits(first:1) @include(if:$reviews) {nodes {commit {author {name email}}}}
-              commits(last:1) {nodes {commit {oid statusCheckRollup {
-                state contexts(first:100) {pageInfo {hasNextPage} nodes {
-                  ... on CheckRun {
-                    name conclusion
-                    steps(first:4) @include(if:$reviews) {nodes {name}}
-                  }
-                  ... on StatusContext { context state targetUrl @include(if:$reviews) }
-                }}
-              }}}}
+              commits(last:1) {nodes {commit {oid statusCheckRollup {...Checks}}}}
               reviewThreads(first:100) @include(if:$reviews) {
                 nodes {isResolved isOutdated path line comments(first:1) {nodes {bodyText author {login}}}}
                 pageInfo {hasNextPage}
@@ -81,9 +110,9 @@ def read(number, *, reviews=True):
             }
           }
         }
-    """.strip()))["data"]["repository"]["pullRequest"]
+    """.strip() + CHECKS))["data"]["repository"]["pullRequest"]
     nodes = data["commits"]["nodes"]
-    checks = check_state(nodes[0]["commit"]["statusCheckRollup"] or {}) if nodes else "MISSING"
+    checks = all_checks(nodes[0]["commit"], reviews) if nodes else "MISSING"
     if not reviews:
         return data, checks
     findings = []

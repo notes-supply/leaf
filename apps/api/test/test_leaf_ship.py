@@ -354,6 +354,31 @@ class Ship(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "closed"):
             self.ship.__globals__["validate"](pr, self.head)
 
+    def test_reads_the_checked_tree_on_the_last_page_of_the_same_commit(self):
+        def page(jobs, cursor):
+            return {"state": "SUCCESS", "contexts": {"nodes": jobs, "pageInfo": {
+                "endCursor": cursor, "hasNextPage": cursor is not None,
+            }}}
+
+        def reply(*cmd):
+            if "after=last" in cmd:
+                self.assertIn("oid=" + self.head, cmd)
+                ci = {"name": "ci", "conclusion": "SUCCESS", "steps": {"nodes": [
+                    {"name": "Check all jobs including journeys on " + self.tree},
+                ]}}
+                return json.dumps({"data": {"repository": {"object": {"statusCheckRollup": page([ci], None)}}}})
+            self.request["commits"]["nodes"][0]["commit"]["statusCheckRollup"] = page(
+                [{"name": "journeys", "conclusion": "SUCCESS"}] * 100, "last")
+            return json.dumps({"data": {"repository": {"pullRequest": self.request}}})
+
+        with patch.dict(self.ship.__globals__, run=reply):
+            data, state = self.ship.__globals__["read"](1)
+            self.assertEqual(state, "SUCCESS")
+            self.assertTrue(self.ship.__globals__["tested"](data, data["potentialMergeCommit"]))
+            self.tree = "b" * 40
+            data["potentialMergeCommit"]["tree"]["oid"] = self.tree
+            self.assertFalse(self.ship.__globals__["tested"](data, data["potentialMergeCommit"]))
+
     def test_only_a_replaced_note_cancellation_can_be_dropped(self):
         state = self.ship.__globals__["check_state"]
         jobs = [{"name": "ci", "conclusion": "SUCCESS"}, {"name": "write", "conclusion": "CANCELLED"}]
