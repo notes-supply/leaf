@@ -518,7 +518,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
     },
     line: preview
-      ? "Choose Make one to start this order."
+      ? "Ready for your order."
       : worth
         ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
         : (idleStudy ??
