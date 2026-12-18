@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { readWorld } from "@sequoia-leaf/world";
 
-import { countryFor, entranceView, signpostAt, yardOnCountry } from "./country-behind.ts";
+import { countryFor, entranceView, gateView, signpostAt, yardOnCountry } from "./country-behind.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
 
@@ -29,6 +29,23 @@ test("following a gate leaves room for its whole sign beside the open site card"
         1,
       );
     }
+  }
+});
+
+test("parking outside the fence leaves both the gate name and the traveller in view", () => {
+  for (const s of world.sites) {
+    const at = signpostAt(s, 35 / 16);
+    const x = s.gate.x * 16 + (s.faces === "e" ? 26 : s.faces === "w" ? -26 : 0);
+    const y = s.gate.y * 16 + (s.faces === "s" ? 26 : s.faces === "n" ? -26 : 0);
+    const box = [at.x * 16 - 35, at.y * 16 - 25, 70, 25] as const;
+    const focus = { x, y: y - 44 };
+    const half = { w: 82, h: 110 };
+    const mid = gateView(focus, { x, y }, box, half, 4, 0);
+    expect(box[0] - mid.x + half.w).toBeGreaterThanOrEqual(3.9);
+    expect(mid.x + half.w - box[0] - box[2]).toBeGreaterThanOrEqual(3.9);
+    expect(Math.abs(x - mid.x)).toBeLessThan(half.w - 16);
+    expect(Math.abs(y - mid.y)).toBeLessThan(half.h - 16);
+    expect(gateView(focus, { x, y }, box, half, 4, 100)).toEqual(focus);
   }
 });
 

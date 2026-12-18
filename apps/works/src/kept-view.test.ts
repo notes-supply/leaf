@@ -11,6 +11,7 @@ import { S } from "./state.ts";
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
+import { offSite } from "./view/location.ts";
 const { keepView, pan, yardZoomSteps, zoom, zoomSteps } = await import("./camera.ts");
 
 useFakeLeaf();
@@ -31,6 +32,30 @@ test("a view taken elsewhere comes back to its place and zoom, the yard's kept z
   pan(10, 10);
   back();
   expect(S.cam.x).not.toBe(was.x);
+});
+
+test("yard tools follow the last tile out of view, and come back on the first tile in", async () => {
+  await opened();
+  const { framing } = await import("./view/camera.ts");
+  const saved = { ...S.cam };
+  const was = framing.map;
+  try {
+    framing.map = true;
+    for (const [x, y] of [
+      [-S.view.w, 0],
+      [0, -S.view.h],
+      [S.world.land.w * 16, 0],
+      [0, S.world.land.h * 16],
+    ] as const) {
+      Object.assign(S.cam, { x, y });
+      expect(offSite()).toBe(true);
+      Object.assign(S.cam, { x: x - Math.sign(x), y: y - Math.sign(y) });
+      expect(offSite()).toBe(false);
+    }
+  } finally {
+    Object.assign(S.cam, saved);
+    framing.map = was;
+  }
 });
 
 test("pagehide keeps the fitted zoom without consulting the closing frame", async () => {

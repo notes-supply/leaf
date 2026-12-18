@@ -7,10 +7,11 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
-import { deckAt } from "@sequoia-leaf/factory";
+import { deckAt, TILE_PX } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { city } from "./city/state.ts";
+import { gateView, named } from "./country-behind.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
@@ -18,7 +19,7 @@ import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { framing, madeBox } from "./view/camera.ts";
+import { framing, madeBox, place } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,
@@ -595,7 +596,22 @@ export function track(dt: number): void {
     edges.figure = figure;
   }
   edges.drawn = c.drawn;
-  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
+  const walk = city.walk;
+  const gate = walk && !walk.conversation && !walk.map ? walk.gateNearby(96) : undefined;
+  const board = gate && named.roadside.find((p) => p.site.id === gate.site);
+  let focus: Pt = c;
+  if (gate && board && walk) {
+    const [x, y, w, h] = board.box;
+    focus = gateView(
+      c,
+      c.drawn,
+      [x - place.x * TILE_PX, y - place.y * TILE_PX, w, h],
+      { w: clear.w / 2, h: clear.h / 2 },
+      6 * k,
+      Math.hypot(walk.body.drawX - gate.x, walk.body.drawY - gate.y),
+    );
+  }
+  const mid = follow.track(focus.x, focus.y, dt, c.moving, clear);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
   const grid = resolution.grid(S.view.z);
@@ -630,7 +646,6 @@ function middleAt(): Pt {
   return { x: S.cam.x + Math.round(m.x), y: S.cam.y + Math.round(m.y) };
 }
 
-/** Whether the view may go with you at the step it stands at: any near step; at the plan's steps the yard is for looking about. */
 const goesWith = (): boolean => S.view.z >= (city.walk ? YARD_AT_FURTHEST : 1);
 
 /** Whether the view goes with the member's figure now. */

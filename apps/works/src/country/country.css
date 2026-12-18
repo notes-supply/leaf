@@ -35,7 +35,8 @@ body:is(.in-hq, .hq-pending) #corner .way-home {
 }
 body.visiting #corner .way-home,
 body:not(.on-foot) #corner .way-home.choosing,
-body.on-foot :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
+body:is(.on-foot, .off-site)
+  :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
 }
 body.on-foot .c-root.city-counter {
