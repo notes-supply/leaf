@@ -64,7 +64,13 @@ export interface Edge {
 }
 export const CAPITAL_NAME = "Guild City";
 
+export interface District {
+  readonly lots: readonly number[];
+  readonly paths: readonly number[];
+}
+
 export interface Town {
+  readonly district?: District;
   readonly id: number;
   readonly name: string;
   readonly kind: TownKind;

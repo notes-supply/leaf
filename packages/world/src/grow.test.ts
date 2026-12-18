@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { readGrey } from "../tools/png.ts";
+import { door, layTown, paveTown, townLots } from "./city.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
@@ -42,6 +43,41 @@ const steepest = (r: RegionData): number => {
 };
 
 describe("the world grown past the first region", () => {
+  it("raises homes along the roads of each outer town without moving the square or entering any site", () => {
+    for (const { file, ground, sites } of grown) {
+      const initial = Bun.hash(ground);
+      for (const settlement of file.towns) {
+        const address = (x: number, y: number) => (y - file.at[1]) * file.size + x - file.at[0];
+        const centre = settlement.square;
+        const district = layTown(settlement, file, ground, sites);
+        const town = { ...settlement, district };
+        const lots = townLots(town);
+        expect(lots.length).toBeGreaterThan(45);
+        expect(lots.filter((l) => l.stage === 0).length).toBeGreaterThan(30);
+        expect(lots.some((l) => Math.hypot(l.x - centre.x, l.y - centre.y) > 50)).toBe(true);
+        const claimed = new Set<number>();
+        const paths = new Map<number, number>();
+        paveTown(town, (x, y, kind) => paths.set(address(x, y), kind));
+        for (const [at] of paths) {
+          if (sites[at] || [4, 7, 8, 10].includes((ground[at] ?? 4) & 15))
+            throw Error("Path crosses a site, water or cliff");
+        }
+        for (const lot of lots) {
+          expect(lot.town).toBe(town.id);
+          const step = door(lot);
+          expect(paths.has(address(Math.floor(step.x), step.y))).toBe(true);
+          for (let y = lot.y; y < lot.y + lot.h; y++)
+            for (let x = lot.x; x < lot.x + lot.w; x++) {
+              const at = address(x, y);
+              if (sites[at] || [4, 5, 7, 8, 10].includes((ground[at] ?? 4) & 15) || claimed.has(at))
+                throw Error("House occupies blocked ground");
+              claimed.add(at);
+            }
+        }
+      }
+      expect(Bun.hash(ground)).toBe(initial);
+    }
+  });
   it("is the first region, as data/ holds it, then the regions grown after it, numbered on from it", () => {
     const old = readWorld(text);
     expect(world.nodes.slice(0, old.nodes.length)).toEqual([...old.nodes]);

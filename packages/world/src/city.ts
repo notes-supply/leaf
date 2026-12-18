@@ -14,12 +14,14 @@ import {
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
-import { type Point, type Rect, SIZE } from "./world.ts";
+import type { RegionFile } from "./regions.ts";
+import { type District, type Point, type Rect, SIZE, type Town, TOWN_KINDS } from "./world.ts";
 
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
 
 export interface Building extends Rect {
+  readonly town?: number;
   readonly use: Use;
   readonly ward: number;
   readonly look: number;
@@ -267,7 +269,7 @@ const WAYS: readonly Course[] = [
   ],
 ];
 
-const tile = (x: number, y: number) => (y + REDWOOD.y) * SIZE + x + REDWOOD.x;
+const greenTile = (x: number, y: number) => (y + REDWOOD.y) * SIZE + x + REDWOOD.x;
 const groundKind = (b: number | undefined) => (b ?? 4) & 15;
 
 /** The old market keeps its node, pitches and delivery road. The flags have worn away
@@ -275,7 +277,7 @@ const groundKind = (b: number | undefined) => (b ?? 4) & 15;
 function guildGreen(ground: Uint8Array, sites: Uint8Array): void {
   for (let j = -19; j < 20; j++)
     for (let i = -23; i < 24; i++) {
-      const n = tile(i, j);
+      const n = greenTile(i, j);
       const kind = groundKind(ground[n]);
       if (sites[n] || (kind !== 0 && kind !== 3 && kind !== 12)) continue;
       const x = i + 0.5,
@@ -293,7 +295,7 @@ function guildGreen(ground: Uint8Array, sites: Uint8Array): void {
 }
 
 /** First-region worker to page. Eight small numbers a lot, no DOM or generated terrain on the main thread. */
-export function unpackCity(bytes: Int16Array): Building[] {
+export function unpackCity(bytes: Int16Array | readonly number[]): Building[] {
   const lots: Building[] = [];
   for (let k = 0; k + 7 < bytes.length; k += 8) {
     const use = uses[bytes[k + 4] ?? -1];
@@ -313,21 +315,94 @@ export function unpackCity(bytes: Int16Array): Building[] {
   return lots;
 }
 
+const ACROSS = 256;
+const AROUND = ACROSS / 2;
+const ROAD = 5;
+const paving = [ROAD, SETTS, PAVEMENT, VERGE] as const;
+const middleOf = ({ square: q }: Town): Point => ({ x: q.x + Math.floor(q.w / 2), y: q.y + Math.floor(q.h / 2) });
+
+export function townLots(town: Town): Building[] {
+  if (!town.district) return [];
+  const { x, y } = middleOf(town);
+  return unpackCity(town.district.lots).map((l) => ({ ...l, x: x + l.x, y: y + l.y, town: town.id }));
+}
+
+export function paveTown(town: Town, put: (x: number, y: number, ground: number) => void): void {
+  if (!town.district) return;
+  const { x, y } = middleOf(town);
+  for (const band of town.district.paths) {
+    const first = band & 0xffff,
+      n = (band >>> 16) & 255;
+    const colour = paving[band >>> 24];
+    if (colour === undefined) continue;
+    const left = x - AROUND + (first % ACROSS);
+    const top = y - AROUND + Math.floor(first / ACROSS);
+    for (let i = 0; i < n; i++) put(left + i, top, colour);
+  }
+}
+
+export function layTown(
+  town: Town,
+  file: Pick<RegionFile, "at" | "size">,
+  ground: Uint8Array,
+  sites: Uint8Array,
+  seed = town.id * 179,
+): District {
+  const c = middleOf(town);
+  const x0 = c.x - file.at[0] - AROUND,
+    y0 = c.y - file.at[1] - AROUND;
+  const land = new Uint8Array(ACROSS * ACROSS).fill(4);
+  const plots = new Uint8Array(land.length);
+  for (let j = 0; j < ACROSS; j++) {
+    if (y0 + j < 0 || y0 + j >= file.size) continue;
+    const a = (y0 + j) * file.size + Math.max(0, x0),
+      b = (y0 + j) * file.size + Math.min(file.size, x0 + ACROSS);
+    const start = j * ACROSS + Math.max(-x0, 0);
+    land.set(ground.subarray(a, b), start);
+    plots.set(sites.subarray(a, b), start);
+  }
+  const lots = plan(land, plots, seed, town);
+  const paths: number[] = [];
+  for (let y = 1; y < ACROSS - 1; y++)
+    for (let i = y * ACROSS + 1; i < (y + 1) * ACROSS - 1; i++) {
+      const g = land[i];
+      const colour = paving.findIndex((b) => b === g || (b === ROAD && groundKind(g) === ROAD));
+      if (colour < 0 || plots[i]) continue;
+      let n = 1;
+      while (i + n < (y + 1) * ACROSS - 1 && land[i + n] === g && !plots[i + n]) n++;
+      paths.push(i | (n << 16) | (colour << 24));
+      i += n - 1;
+    }
+  return { lots, paths };
+}
+
 /** Lay the city on the *drawing copy* of the first region. A gate, road, plot or wet tile can never be built on. */
 export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int16Array {
   if (ground.length !== SIZE * SIZE || sites.length !== ground.length) return new Int16Array();
+  return Int16Array.from(plan(ground, sites, seed));
+}
+function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town): number[] {
   let state = seed + 17;
   const roll = () => {
     state = (Math.imul(1664525, state) + 1013904223) | 0;
     return (state >>> 0) / 4294967296;
   };
-  const n = 960;
-  const key = (x: number, y: number) => (y + 448) * n + x + 624;
+  const n = town ? ACROSS : 960;
+  const left = town ? AROUND : 624,
+    top = town ? AROUND : 448;
+  const origin = town ? { x: 0, y: 0 } : REDWOOD;
+  const key = (x: number, y: number) => (y + top) * n + x + left;
+  const tile = town ? key : greenTile;
+  const centreW = town ? Math.ceil(town.square.w / 2) + 3 : 29;
+  const centreH = town ? Math.ceil(town.square.h / 2) + 3 : 25;
+  const central = (x: number, y: number) => Math.abs(x) < centreW && Math.abs(y) < centreH;
+  const ward = town ? TOWN_KINDS.indexOf(town.kind) : undefined;
+
   const taken = new Uint8Array(n * n);
   const lots: number[] = [];
   const fronts: Point[] = [];
   const free = (x: number, y: number) => {
-    if (x < -620 || x > 330 || y < -445 || y > 505) return false;
+    if (town ? x * x + y * y > 116 * 116 : x < -620 || x > 330 || y < -445 || y > 505) return false;
     const at = tile(x, y);
     const kind = groundKind(ground[at]);
     return !sites[at] && kind !== 4 && kind !== 7 && kind !== 8 && kind !== 10;
@@ -336,7 +411,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     for (let j = Math.floor(y - r); j <= y + r; j++)
       for (let i = Math.floor(x - r); i <= x + r; i++) {
         const d = (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2;
-        if (d > r * r || !free(i, j) || (Math.abs(i) < 23 && Math.abs(j) < 19)) continue;
+        if (d > r * r || !free(i, j) || (town ? central(i, j) : Math.abs(i) < 23 && Math.abs(j) < 19)) continue;
         const at = tile(i, j);
         if (groundKind(ground[at]) === 5 || taken[key(i, j)] === 2) continue;
         if (ground[at] !== SETTS) ground[at] = main && d < (r - 0.62) ** 2 ? SETTS : PAVEMENT;
@@ -348,7 +423,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     for (let j = y - 1; j < y + h + 1; j++)
       for (let i = x - 1; i < x + w + 1; i++) {
         if (
-          (!atGreen && Math.abs(i) < 29 && Math.abs(j) < 25) ||
+          (!atGreen && central(i, j)) ||
           !free(i, j) ||
           groundKind(ground[tile(i, j)]) === 5 ||
           taken[key(i, j)] === 2 ||
@@ -362,15 +437,15 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     const x = cx - w / 2,
       y = foot - h;
     if (!canBuild(x, y, w, h)) return false;
-    const gx = x + REDWOOD.x,
-      gy = y + REDWOOD.y;
+    const gx = x + origin.x,
+      gy = y + origin.y;
     lots.push(
       gx,
       gy,
       w,
       h,
       uses.indexOf(use),
-      wardAt(gx + w / 2, gy + h),
+      ward ?? wardAt(gx + w / 2, gy + h),
       Math.floor(roll() * 24),
       stage * 16 + floors,
     );
@@ -387,92 +462,102 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       }
     return true;
   }
-  // The door from Town faces the inn. All three are there on a guild's very first day.
-  for (const s of addresses) add(...s.site, s.id, s.rooms.length);
-  // Close the backs of the shops with a crooked row up the slope. The green opens out to the south.
-  add(-52, -23, 8, 5, frontage.row, 3);
-  add(-61, -20, 6, 5, frontage.row, 2);
-  add(-69, -13, 4, 4, frontage.row, 2);
-  add(-44, -22, 6, 5, frontage.row, 2);
-  add(-37, -20, 6, 5, frontage.row, 3);
-  add(-32, -11, 4, 4, frontage.row, 2);
-  add(-55, 1, 6, 4, frontage.row, 2);
-  add(...workshop.site, workshop.id, 1);
-  // The footpaths at the old gate split round the pear trees on their way to the trade road.
-  const gate: Course[] = [
-    [
-      [-25, 0],
-      [-34, -4],
-      [-44, -4],
-      [-51, -9],
-      [-56, -8],
-      [-59, -4],
-      [-67, -2],
-      [-75, 5],
-    ],
-    [
-      [-38, -5],
-      [-44, -11],
-      [-45, -17],
-      [-38, -25],
-    ],
-    [
-      [-51, -9],
-      [-50, -3],
-      [-45, 2],
-      [-46, 6],
-    ],
-    [
-      [-57, -6],
-      [-57, -13],
-      [-63, -17],
-      [-74, -17],
-      [-80, -14],
-    ],
-  ];
-  function way(points: Course, width: number) {
-    let next = 0;
-    for (let i = 1; i < points.length; i++) {
-      const a = points[i - 1],
-        b = points[i];
-      if (!a || !b) continue;
-      const [x, y] = a,
-        [u, v] = b;
-      const [px, py] = points[i - 2] ?? a,
-        [qx, qy] = points[i + 1] ?? b;
-      const length = Math.ceil(Math.hypot(u - x, v - y));
-      for (let j = 0; j <= length; j++) {
-        const f = j / length,
-          s = f * f * (3 - 2 * f),
-          k = ((1 - f) * f) / 2;
-        const sx = x + (u - x) * s + k * ((u - px) * (1 - f) - (qx - x) * f);
-        const sy = y + (v - y) * s + k * ((v - py) * (1 - f) - (qy - y) * f);
-        if (!free(Math.floor(sx), Math.floor(sy))) continue;
-        pave(sx, sy, width, true);
-        if (--next <= 0) {
-          fronts.push({ x: Math.round(sx), y: Math.round(sy) });
-          next = 3 + Math.floor(roll() * 3);
+  if (!town) {
+    // The door from Town faces the inn. All three are there on a guild's very first day.
+    for (const s of addresses) add(...s.site, s.id, s.rooms.length);
+    // Close the backs of the shops with a crooked row up the slope. The green opens out to the south.
+    add(-52, -23, 8, 5, frontage.row, 3);
+    add(-61, -20, 6, 5, frontage.row, 2);
+    add(-69, -13, 4, 4, frontage.row, 2);
+    add(-44, -22, 6, 5, frontage.row, 2);
+    add(-37, -20, 6, 5, frontage.row, 3);
+    add(-32, -11, 4, 4, frontage.row, 2);
+    add(-55, 1, 6, 4, frontage.row, 2);
+    add(...workshop.site, workshop.id, 1);
+    // The footpaths at the old gate split round the pear trees on their way to the trade road.
+    const gate: Course[] = [
+      [
+        [-25, 0],
+        [-34, -4],
+        [-44, -4],
+        [-51, -9],
+        [-56, -8],
+        [-59, -4],
+        [-67, -2],
+        [-75, 5],
+      ],
+      [
+        [-38, -5],
+        [-44, -11],
+        [-45, -17],
+        [-38, -25],
+      ],
+      [
+        [-51, -9],
+        [-50, -3],
+        [-45, 2],
+        [-46, 6],
+      ],
+      [
+        [-57, -6],
+        [-57, -13],
+        [-63, -17],
+        [-74, -17],
+        [-80, -14],
+      ],
+    ];
+    function way(points: Course, width: number) {
+      let next = 0;
+      for (let i = 1; i < points.length; i++) {
+        const a = points[i - 1],
+          b = points[i];
+        if (!a || !b) continue;
+        const [x, y] = a,
+          [u, v] = b;
+        const [px, py] = points[i - 2] ?? a,
+          [qx, qy] = points[i + 1] ?? b;
+        const length = Math.ceil(Math.hypot(u - x, v - y));
+        for (let j = 0; j <= length; j++) {
+          const f = j / length,
+            s = f * f * (3 - 2 * f),
+            k = ((1 - f) * f) / 2;
+          const sx = x + (u - x) * s + k * ((u - px) * (1 - f) - (qx - x) * f);
+          const sy = y + (v - y) * s + k * ((v - py) * (1 - f) - (qy - y) * f);
+          if (!free(Math.floor(sx), Math.floor(sy))) continue;
+          pave(sx, sy, width, true);
+          if (--next <= 0) {
+            fronts.push({ x: Math.round(sx), y: Math.round(sy) });
+            next = 3 + Math.floor(roll() * 3);
+          }
         }
       }
     }
-  }
-  for (const [i, course] of WAYS.entries()) way(course, i === 0 ? 2.8 : 1.5 + roll() * 0.9);
-  for (const path of gate) way(path, 1.9);
-  for (const w of WARDS) if (w.name !== "Guild Green" && w.name !== "West Gate") pave(w.x, w.y, 4 + roll() * 3, true);
-  // Short walks from the public doors. They join the curved ways regardless of the seed.
-  for (let i = 0; i < lots.length; i += 8) {
-    const x = (lots[i] ?? 0) + (lots[i + 2] ?? 0) / 2 - REDWOOD.x,
-      y = (lots[i + 1] ?? 0) + (lots[i + 3] ?? 0) - REDWOOD.y;
-    for (let d = 0; d < 14; d++) {
-      if (taken[key(x, y + d)] === 1 || groundKind(ground[tile(x, y + d)]) === 5) break;
-      pave(x + Math.sin(d * 0.42) * 0.7, y + d, 1.35, false);
+    for (const [i, course] of WAYS.entries()) way(course, i === 0 ? 2.8 : 1.5 + roll() * 0.9);
+    for (const path of gate) way(path, 1.9);
+    for (const w of WARDS) if (w.name !== "Guild Green" && w.name !== "West Gate") pave(w.x, w.y, 4 + roll() * 3, true);
+    // Short walks from the public doors. They join the curved ways regardless of the seed.
+    for (let i = 0; i < lots.length; i += 8) {
+      const x = (lots[i] ?? 0) + (lots[i + 2] ?? 0) / 2 - REDWOOD.x,
+        y = (lots[i + 1] ?? 0) + (lots[i + 3] ?? 0) - REDWOOD.y;
+      for (let d = 0; d < 14; d++) {
+        if (taken[key(x, y + d)] === 1 || groundKind(ground[tile(x, y + d)]) === 5) break;
+        pave(x + Math.sin(d * 0.42) * 0.7, y + d, 1.35, false);
+      }
     }
+  } else {
+    for (let y = -85; y <= 85; y++)
+      for (let x = -85; x <= 85; x++) {
+        if (groundKind(ground[tile(x, y)]) !== ROAD || central(x, y) || !free(x, y)) continue;
+        if (Math.hypot(x, y) > 68 + roll() * 18 || roll() > 0.12) continue;
+        if (fronts.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 32)) continue;
+        fronts.push({ x, y });
+      }
   }
   // Side lanes run from the spine out to small courts. Stop at a property line instead of cutting through.
   for (const { x, y } of fronts.slice()) {
-    if (roll() > 0.26 || (Math.abs(x) < 85 && Math.abs(y) < 25)) continue;
+    if (town ? roll() > 0.31 : roll() > 0.26 || (Math.abs(x) < 85 && Math.abs(y) < 25)) continue;
     const angle = roll() * Math.PI * 2;
-    const length = 19 + Math.floor(roll() * 35);
+    const length = town ? 13 + Math.floor(roll() * 21) : 19 + Math.floor(roll() * 35);
     const bend = (roll() - 0.5) * 1.6;
     let u = x,
       v = y;
@@ -482,7 +567,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       v += Math.sin(t);
       const ix = Math.floor(u),
         iy = Math.floor(v);
-      if (!free(ix, iy) || taken[key(ix, iy)] === 2 || (Math.abs(ix) < 29 && Math.abs(iy) < 25)) break;
+      if (!free(ix, iy) || taken[key(ix, iy)] === 2 || central(ix, iy)) break;
       pave(u, v, 1.45, false);
       if (j % 6 === 5) fronts.push({ x: ix, y: iy });
       if (j === length - 1) pave(u, v, 3 + roll() * 2, true);
@@ -494,13 +579,16 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
   let length = 0;
   function link(k: number) {
     if (linked[k] || k < 0 || k >= taken.length) return;
-    const x = (k % n) - 624,
-      y = Math.floor(k / n) - 448;
+    const x = (k % n) - left,
+      y = Math.floor(k / n) - top;
     if (taken[k] !== 1 && (groundKind(ground[tile(x, y)]) !== 5 || !free(x, y))) return;
     linked[k] = 1;
     queue[length++] = k;
   }
-  link(key(WEST_GATE.x - REDWOOD.x, WEST_GATE.y - REDWOOD.y));
+  if (town) {
+    for (let y = -23; y <= 23; y++)
+      for (let x = -23; x <= 23; x++) if (groundKind(ground[tile(x, y)]) === ROAD) link(key(x, y));
+  } else link(key(WEST_GATE.x - REDWOOD.x, WEST_GATE.y - REDWOOD.y));
   for (let i = 0; i < length; i++) {
     const k = queue[i] ?? 0;
     link(k - 1);
@@ -520,8 +608,8 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       const gap = 2 + Math.floor(roll() * 3);
       const cx = x + (side === 1 ? w / 2 + gap : side === 3 ? -w / 2 - gap : 0);
       const foot = y + (side === 0 ? -gap : side === 2 ? gap + h : Math.floor(h / 2));
-      const ward = wardAt(cx + REDWOOD.x, foot + REDWOOD.y);
-      const industrial = ward === 2 || ward === 4;
+      const area = ward ?? wardAt(cx + REDWOOD.x, foot + REDWOOD.y);
+      const industrial = area === 2 || area === 4;
       const use = small
         ? frontage.small
         : roll() < 0.09
@@ -579,11 +667,11 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     for (let i = 0; i < edges; i += row ? 8 : 1) {
       const k = queue[i] ?? 0;
       if (!row && taken[k] !== 1) continue;
-      const x = row ? (lots[i] ?? 0) - REDWOOD.x - 1 : (k % n) - 624;
-      const y = row ? (lots[i + 1] ?? 0) - REDWOOD.y - 1 : Math.floor(k / n) - 448;
-      const far = x < -255 || y < -156 || y > 115 || x > 90;
+      const x = row ? (lots[i] ?? 0) - origin.x - 1 : (k % n) - left;
+      const y = row ? (lots[i + 1] ?? 0) - origin.y - 1 : Math.floor(k / n) - top;
+      const far = town ? Math.hypot(x, y) > 47 : x < -255 || y < -156 || y > 115 || x > 90;
       if (roll() > (row ? (far ? 0.15 : 0.73) : far ? 0.16 : 0.45)) continue;
-      if (x > -67 && x < -32 && y > -21 && y < 3) continue;
+      if (!town && x > -67 && x < -32 && y > -21 && y < 3) continue;
       const wide = roll() < 0.48;
       const w = wide ? 4 + Math.floor(roll() * 2) * 2 : 3;
       const h = wide ? 4 : 3;
@@ -596,6 +684,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       }
     }
   }
+  if (town) return lots;
   guildGreen(ground, sites);
   // Fill the old shop row last, so rebuilding the centre never moves a door elsewhere.
   atGreen = true;
@@ -611,5 +700,5 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
   add(4, 15, 4, 4, frontage.row, 2);
   add(10, 12, 4, 4, frontage.row, 2);
   add(18, 13, 6, 5, frontage.row, 3);
-  return Int16Array.from(lots);
+  return lots;
 }
