@@ -1,4 +1,5 @@
 import {
+  arms,
   type Boots,
   type Coat,
   isCoat,
@@ -13,7 +14,8 @@ import { BARK, CORAL, CREAM, GOLD, GREEN, INK, LEAF, PAPER, SKY, WATER } from "@
 import { ell, outlineInPlace, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { CLAY, IRON, LILAC, type Sprite } from "../art/pal.ts";
+import { glint, trim } from "../art/outfit.ts";
+import { CLAY, IRON, LILAC, type Sprite, STEEL, TEAL } from "../art/pal.ts";
 import { stitch } from "./fauna.ts";
 
 const cache = new Map<string, Sprite>();
@@ -36,17 +38,6 @@ const make = (
   cache.set(key, s);
   return s;
 };
-
-const trim = {
-  canvas: [BARK[1], BARK[3], PAPER[0], PAPER[2]],
-  shell: [BARK[1], GREEN[1], GREEN[3], GOLD[1]],
-  silk: [SKY[1], SKY[2], SKY[4], CORAL],
-  mantle: [WATER[0], "#28534b", "#4c8770", GOLD[2]],
-  work: [BARK[0], BARK[2], BARK[4], PAPER[0]],
-  reed: [GREEN[0], GREEN[1], GREEN[3], LEAF],
-  spur: [CLAY[0], CLAY[1], CLAY[2], GOLD[2]],
-  spring: [LILAC[1], LILAC[2], LILAC[3], GOLD[1]],
-} as const;
 
 export function headwear(h: Hat): Sprite {
   return make(
@@ -86,18 +77,18 @@ export function headwear(h: Hat): Sprite {
 export const hatHeight = (dir: Dir, pose: number) =>
   18 - (pose === POSE.sit ? (dir === 0 ? 2 : 5) : pose === POSE.air ? -1 : pose === POSE.breath ? 1 : 0);
 
-/** Cloth follows the kit skin's shoulder, hip and separated feet. The starter canvas
+/** Cloth follows the kit skin's shoulder, hip and separated feet. The plain shirt
  * leaves the member's whole skin showing, including their own sleeves. */
 export function clothing(gear: Outfit, dir: Dir, pose: number): Sprite | null {
   const { coat, boots } = gear;
-  if (coat === "canvas" && boots === "work") return null;
+  if (coat === "shirt" && boots === "shoes") return null;
   return make(coat + boots + dir + pose, 18, 26, 9, 23, (g) => {
     const side = dir === 1 || dir === 2;
     const back = dir === 3;
     const left = pose === 1 ? 1 : pose === 4 ? 2 : pose === 6 ? 1 : 0;
     const right = pose === 2 ? 1 : pose === 5 ? 2 : pose === 6 ? 1 : 0;
-    if (coat !== "canvas") {
-      const [dark, cloth, seam, stud] = trim[coat];
+    if (coat !== "shirt") {
+      const [dark, cloth, seam, stud] = trim(coat);
       const y = 1 - hatHeight(dir, pose) + 6;
       R(g, -2, y, 4, 6, cloth);
       R(g, -2, y, 4, 1, seam);
@@ -118,14 +109,23 @@ export function clothing(gear: Outfit, dir: Dir, pose: number): Sprite | null {
         R(g, at, y + 1, 1, 1, stud);
         R(g, at, y + 3, 1, 1, stud);
       }
-      if (coat === "silk" && side) {
+      if (coat === "plate" || coat === "shell" || coat === "mesh") {
+        for (const x of [-4, 2]) R(g, x, y + 1, 2, 1, stud);
+        for (let i = 0; i < 2; i++) R(g, -2, y + 2 + i * 2, 4, 1, seam);
+      }
+      if (coat === "flight" || coat === "halo") {
+        R(g, -3, y + 1, 1, 4, stud);
+        R(g, 2, y + 1, 1, 4, stud);
+        R(g, -1, y + 2, 2, 1, stud);
+      }
+      if ((coat === "silk" || coat === "mirror" || coat === "mantle") && side) {
         const dist = dir === 1 ? 2 : -5;
         R(g, dist, y + (left ? 0 : 1), 3, 1, stud);
         R(g, dist + (dir === 1 ? 2 : -1), y + (left ? -1 : 2), 2, 1, seam);
       }
     }
-    if (boots === "work" || pose === POSE.sit) return;
-    const [dark, cloth, seam, stud] = trim[boots];
+    if (boots === "shoes" || pose === POSE.sit) return;
+    const [dark, cloth, seam, stud] = trim(boots);
     const split = side && pose !== POSE.air && !!(left || right);
     for (const [x, up] of [
       [-2 - (split ? 1 : 0), dir === 2 ? right : left],
@@ -139,9 +139,9 @@ export function clothing(gear: Outfit, dir: Dir, pose: number): Sprite | null {
   });
 }
 
-function coatIcon(g: Ctx, coat: Coat) {
-  const [dark, cloth, seam, stud] = trim[coat];
-  const wide = coat === "shell";
+function coatIcon(g: Ctx, coat: Extract<Coat, Piece>) {
+  const [dark, cloth, seam, stud] = trim(coat);
+  const wide = coat === "shell" || coat === "plate" || coat === "mesh" || coat === "halo";
   R(g, -6, -7, 12, 4, cloth);
   R(g, -5, -5, 10, 13, cloth);
   R(g, -5, 6, 10, 2, dark);
@@ -159,7 +159,17 @@ function coatIcon(g: Ctx, coat: Coat) {
       R(g, 5, -4, 4, 1, dark);
       R(g, 6, -3, 4, 1, seam);
     }
-    if (coat === "mantle") R(g, 2, 4, 1, 3, stud);
+    if (coat === "mantle" || coat === "mirror") {
+      R(g, 2, 4, 1, 3, stud);
+      R(g, 5, 4, 3, 5, cloth);
+      R(g, 5, 8, 3, 1, stud);
+    }
+    if (coat === "flight" || coat === "halo") {
+      R(g, 3, -4, 1, 7, stud);
+      R(g, 6, -3, 3, 1, stud);
+    }
+    if (coat === "mesh" || coat === "plate" || coat === "glaze")
+      for (let i = 0; i < 3; i++) R(g, 1, -4 + i * 2, 3, 1, seam);
     R(g, 0, -6, 3, 2, dark);
     stitch(g, 1, -4, 3, -7, seam);
     g.restore();
@@ -176,8 +186,8 @@ function coatIcon(g: Ctx, coat: Coat) {
   R(g, 0, 0, 1, 1, stud);
   R(g, -4, 6, 3, 1, seam);
 }
-function shoes(g: Ctx, boots: Boots) {
-  const [dark, cloth, seam, stud] = trim[boots];
+function shoes(g: Ctx, boots: Extract<Boots, Piece>) {
+  const [dark, cloth, seam, stud] = trim(boots);
   for (let i = 0; i < 2; i++) {
     const x = i ? -8 : -1,
       y = i ? -3 : -7;
@@ -190,7 +200,14 @@ function shoes(g: Ctx, boots: Boots) {
     R(g, x + 6, y + 9, 3, 1, seam);
     R(g, x + 4, y + 4, 2, 1, stud);
     R(g, x + 3, y + 6, 3, 1, stud);
-    if (boots === "spring") for (let j = 0; j < 3; j++) R(g, x, y + 3 + 2 * j, 5, 1, stud);
+    if (boots === "jets" || boots === "phase" || boots === "skip") {
+      R(g, x - 2, y + 5, 3, 5, dark);
+      R(g, x - 2, y + 6, 3, 2, stud);
+      R(g, x - 2, y + 10, 2, 2, stud);
+    }
+    if (boots === "skates" || boots === "clogs") R(g, x + 1, y + 14, 9, 1, stud);
+    if (boots === "spring" || boots === "piston" || boots === "grips")
+      for (let j = 0; j < 3; j++) R(g, x, y + 3 + 2 * j, 5, 1, stud);
     if (boots === "reed") stitch(g, x + 1, y + 5, x - 2, y - 2, stud, 2);
     if (boots === "spur") {
       R(g, x - 2, y + 9, 4, 1, stud);
@@ -225,6 +242,11 @@ function head(g: Ctx, w: Weapon) {
     R(g, -3, -6, 3, 2, SKY[4]);
     R(g, -5, -5, 3, 2, CORAL);
     R(g, -1, 7, 2, 3, BARK[3]);
+  } else if (w === "sabre") {
+    R(g, -1, -11, 3, 10, TEAL);
+    R(g, 0, -12, 1, 10, CREAM);
+    R(g, -4, -2, 9, 2, STEEL[2]);
+    R(g, -1, -2, 3, 2, LILAC[3]);
   } else {
     R(g, -7, -11, 14, 7, IRON[1]);
     R(g, -6, -10, 12, 5, "#30605a");
@@ -238,7 +260,133 @@ function head(g: Ctx, w: Weapon) {
     R(g, -1, -9, 1, 1, CREAM);
   }
 }
+/** Draw upright along the barrel. The card, the carry pose and the firing
+ * pose rotate this same pixel art in the kit's usual 32 directions. */
+function ranged(g: Ctx, w: Weapon) {
+  const rim = glint(w);
+  if (w === "sling") {
+    stitch(g, -4, -9, 0, 2, BARK[4], 2);
+    stitch(g, 4, -9, 0, 2, BARK[3], 2);
+    R(g, -3, -9, 6, 3, BARK[1]);
+    R(g, -2, -10, 4, 3, STEEL[2]);
+    R(g, -2, -10, 2, 1, CREAM);
+    R(g, -1, 0, 3, 5, BARK[2]);
+    R(g, -1, 1, 3, 1, GOLD[1]);
+    return;
+  }
+  if (w === "bow") {
+    for (const s of [-1, 1]) {
+      stitch(g, 0, -4, 7 * s, -3, BARK[3], 2);
+      stitch(g, 7 * s, -3, 11 * s, 2, BARK[4], 2);
+      stitch(g, 11 * s, 2, 0, 5, PAPER[1]);
+      R(g, 10 * s, 0, 2, 2, GOLD[0]);
+    }
+    R(g, -2, -5, 5, 3, BARK[1]);
+    R(g, 0, -9, 1, 16, PAPER[1]);
+    R(g, -1, -10, 3, 2, STEEL[3]);
+    R(g, 0, -11, 1, 1, CREAM);
+    R(g, -1, 3, 3, 3, CLAY[2]);
+    return;
+  }
+  const short = w === "pistol" || w === "blunderbuss";
+  const length = short ? 8 : w === "rifle" || w === "rail" ? 13 : 10;
+  const late = w === "rail" || w === "nova" || w === "prism" || w === "plasma";
+  const dark = late ? STEEL[0] : BARK[1],
+    grain = late ? STEEL[1] : BARK[3];
+  R(g, -2, -3, 5, 8, IRON[1]);
+  R(g, -2, -4, 4, 7, grain);
+  R(g, -1, -length, 3, length - 2, IRON[3]);
+  R(g, -1, -length, 1, length - 2, STEEL[3]);
+  R(g, -1, -3, 3, 3, rim);
+  R(g, 1, 1, 4, 2, dark);
+  R(g, 3, 2, 3, 2, grain);
+  R(g, -2, 3, 3, short ? 2 : 6, dark);
+  if (!short) {
+    R(g, -3, 6, 3, 3, grain);
+    R(g, -3, 8, 4, 1, IRON[2]);
+    R(g, -1, 4, 2, 1, rim);
+  }
+  if (w === "pistol") {
+    R(g, -2, -8, 5, 2, GOLD[1]);
+    R(g, -2, -8, 3, 1, CREAM);
+    R(g, 3, -2, 1, 4, GOLD[0]);
+    R(g, -2, 2, 2, 2, CLAY[2]);
+  } else if (w === "blunderbuss") {
+    for (const x of [-4, 0]) {
+      R(g, x, -7, 4, 6, IRON[3]);
+      R(g, x, -8, 1, 6, STEEL[3]);
+      R(g, x + 3, -8, 1, 6, IRON[1]);
+    }
+    R(g, -5, -9, 10, 2, GOLD[1]);
+    R(g, -3, -9, 3, 1, CREAM);
+    R(g, -1, -4, 1, 5, GOLD[0]);
+  } else if (w === "rifle") {
+    R(g, -3, -7, 2, 5, BARK[3]);
+    R(g, -4, -7, 2, 9, IRON[2]);
+    R(g, -5, -7, 3, 2, GOLD[1]);
+    R(g, -5, 0, 3, 2, GOLD[0]);
+    R(g, -5, -7, 2, 1, CREAM);
+    R(g, -2, -13, 4, 1, IRON[1]);
+  } else if (w === "pitchgun") {
+    R(g, -4, -6, 9, 5, CLAY[1]);
+    R(g, -3, -5, 7, 3, CLAY[2]);
+    R(g, -2, -5, 2, 3, GOLD[1]);
+    R(g, -3, -9, 7, 2, IRON[4]);
+    R(g, -3, -10, 7, 1, GOLD[2]);
+    R(g, 2, -6, 2, 5, IRON[1]);
+  } else if (w === "arc") {
+    for (let i = 0; i < 3; i++) R(g, -3, -3 - 2 * i, 7, 1, GOLD[1]);
+    for (const x of [-3, 2]) {
+      R(g, x, -11, 2, 5, IRON[3]);
+      R(g, x, -11, 2, 2, rim);
+    }
+    stitch(g, -2, -9, 2, -11, CREAM);
+  } else if (w === "prism") {
+    R(g, -3, -5, 7, 6, LILAC[1]);
+    R(g, -2, -9, 5, 7, LILAC[2]);
+    R(g, -1, -11, 3, 7, rim);
+    R(g, -1, -10, 1, 6, CREAM);
+    for (let i = 0; i < 3; i++) R(g, -3 + i * 2, -2, 1, 1, rim);
+    R(g, 3, -8, 1, 5, STEEL[3]);
+  } else if (w === "rail") {
+    for (const x of [-3, 2]) {
+      R(g, x, -13, 2, 13, STEEL[1]);
+      R(g, x, -13, 1, 10, STEEL[3]);
+      R(g, x, -11, 2, 1, TEAL);
+    }
+    R(g, -1, -12, 3, 10, IRON[1]);
+    R(g, 0, -10, 1, 8, TEAL);
+    R(g, -2, -2, 5, 2, STEEL[2]);
+    R(g, 3, -3, 2, 3, STEEL[1]);
+  } else if (w === "plasma") {
+    ell(g, 0, -6, 5, 5, STEEL[0]);
+    ell(g, 0, -6, 4, 4, TEAL);
+    ell(g, 0, -6, 3, 3, IRON[2]);
+    R(g, -1, -8, 3, 5, rim);
+    R(g, -1, -8, 1, 3, CREAM);
+    R(g, -3, -11, 7, 1, STEEL[3]);
+  } else if (w === "nova") {
+    R(g, -4, -6, 9, 5, LILAC[1]);
+    for (const x of [-4, 1]) {
+      R(g, x, -10, 4, 7, LILAC[2]);
+      R(g, x + 1, -12, 2, 6, rim);
+      R(g, x + 1, -10, 1, 3, CREAM);
+      R(g, x, -5, 4, 1, STEEL[3]);
+    }
+    R(g, -1, -4, 3, 3, TEAL);
+  }
+}
 function tool(g: Ctx, w: Weapon) {
+  if (w === "hands") {
+    R(g, -2, -2, 5, 4, BARK[2]);
+    R(g, -2, -2, 4, 2, PAPER[0]);
+    R(g, -1, -1, 3, 1, PAPER[1]);
+    return;
+  }
+  if (arms[w].shot && w !== "sabre") {
+    ranged(g, w);
+    return;
+  }
   R(g, -1, -6, 2, 13, BARK[3]);
   R(g, 0, -5, 1, 11, BARK[4]);
   R(g, -1, 0, 2, 4, BARK[1]);
@@ -251,7 +399,7 @@ function angled(g: Ctx, w: Weapon, radians: number) {
   g.rotate(radians);
   g.drawImage(shape.c, -14, -14);
 }
-export function equipmentIcon(p: Piece): HTMLCanvasElement {
+export function equipmentIcon(p: Piece | "hands"): HTMLCanvasElement {
   return make(
     "card" + p,
     28,

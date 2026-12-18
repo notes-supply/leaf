@@ -1,7 +1,7 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
 import { beasts, isBook, isOutfit, isWeapon } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
-import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
+import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
@@ -209,6 +209,7 @@ export class StreetLink {
   #line = "";
   #steering = false;
   readonly #seen = new Map<string, Moving<Visitor>>();
+  readonly #shots = new Map<number, Moving<Projectile>>();
   readonly #beasts = new Map<number, Moving<Creature>>();
   readonly #wear: ((a: Attire | null) => void) | undefined;
   #gate: number | undefined;
@@ -242,6 +243,7 @@ export class StreetLink {
     this.#steering = false;
     this.#seen.clear();
     this.#beasts.clear();
+    this.#shots.clear();
     w.field = null;
     w.others = [];
     w.parked = [];
@@ -316,6 +318,7 @@ export class StreetLink {
       this.#drive = 1 / 16;
     }
     for (const f of this.#seen.values()) animate(f, dt);
+    for (const f of this.#shots.values()) animate(f, dt);
     for (const f of this.#beasts.values()) {
       // Leaf already gave us both ends of a charge. Blending the next two
       // positions would have its feet arrive a packet after the impact.
@@ -351,10 +354,22 @@ export class StreetLink {
     if (s.book) w.book = s.book;
     if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, book: w.book });
     if (s.field) {
+      const shots = s.field.shots;
+      for (const id of this.#shots.keys()) if (!shots?.some((s) => s.id === id)) this.#shots.delete(id);
       const animals = s.field.creatures;
       for (const id of this.#beasts.keys()) if (!animals.some((m) => m.id === id)) this.#beasts.delete(id);
       w.field = {
         ...s.field,
+        ...(shots
+          ? {
+              shots: shots.map((to) => {
+                const from = to.end ? to : (this.#shots.get(to.id)?.now ?? to);
+                const now = { ...to, x: from.x, y: from.y };
+                this.#shots.set(to.id, { from, to, now, elapsed: 0 });
+                return now;
+              }),
+            }
+          : {}),
         creatures: animals.map((to) => {
           const was = this.#beasts.get(to.id)?.now;
           const from = was && Math.hypot(was.x - to.x, was.y - to.y) < 80 ? was : to;

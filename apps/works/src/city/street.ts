@@ -20,7 +20,7 @@ import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
 import { birch, giant, tree } from "../art/woods.ts";
 import { SKINS } from "../figure/skins.ts";
-import { beastShadow, catchSample, drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
+import { beastShadow, catchSample, drawCreature, drawShot, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trailSign } from "./clearing.ts";
@@ -186,7 +186,7 @@ export class CityPaint {
     const coat = clothing(gear, 0, pose);
     if (coat) put(coat);
     if (walk.visit.hat) put(headwear(walk.visit.hat), x, y - hatHeight(0, pose));
-    put(weapon(gear.weapon, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
+    if (gear.weapon !== "hands") put(weapon(gear.weapon, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
     return c;
   }
   /** The person in a conversation has the same face and work clothes as on the street. */
@@ -676,6 +676,10 @@ export class CityPaint {
           object("flag/" + place.danger + f, () => marker(place.danger, f), x, y);
         }
       }
+      for (const round of walk.field?.shots ?? [])
+        if (seen(round.x, round.y, 64)) {
+          actors.push({ y: round.y + 12, draw: () => drawShot(round, p, win, now) });
+        }
       for (const m of walk.field?.creatures ?? []) {
         if (!seen(m.x, m.y, 200)) continue;
         if (m.tell) paintTell(m, p, win, put, now);

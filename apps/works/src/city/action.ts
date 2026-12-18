@@ -1,12 +1,22 @@
 import { arms, fighting, lining, type Outfit, quarry, type Weapon } from "@sequoia-leaf/core/field.ts";
 import { type Dir, POSE } from "@sequoia-leaf/core/poses.ts";
-import { type Creature, type Guard, type Hit, reaches, rolling, type Tell } from "@sequoia-leaf/country/city/combat.ts";
-import { CORAL, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
+import {
+  type Creature,
+  type Guard,
+  type Hit,
+  type Projectile,
+  reaches,
+  rolling,
+  type Tell,
+} from "@sequoia-leaf/country/city/combat.ts";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import { BARK, CORAL, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import type { Sprite } from "../art/pal.ts";
+import { glint } from "../art/outfit.ts";
+import { type Sprite, STEEL } from "../art/pal.ts";
 import { specimen } from "./clearing.ts";
 import { weapon } from "./equipment.ts";
 import { animal, animalFrame } from "./fauna.ts";
@@ -15,7 +25,6 @@ import type { Surface, Window } from "./street.ts";
 export type Put = (s: Sprite, x: number, y: number, a?: number, scale?: number) => void;
 const tau = Math.PI * 2;
 const clip = (u: number) => Math.min(1, Math.max(0, u));
-const colours = { mallet: GOLD[2], hook: "#b8d884", pike: CORAL, hammer: WATER[3] } as const;
 const numbers = new Map<string, Sprite>();
 const warnings = new Map<number, { start: number; s: Sprite }>();
 const coats = new WeakMap<HTMLCanvasElement, Sprite>();
@@ -29,6 +38,87 @@ const dot = (p: Surface, v: Window, x: number, y: number, w: number, h: number, 
     a,
   );
 };
+/** Draw only the flight Leaf reported. A short tail follows the tangent.
+ * Stones arc over the ground, arrows carry feathers and powered shots
+ * carry a wake in their own material. */
+export function drawShot(round: Projectile, p: Surface, v: Window, now: number) {
+  const shot = arms[round.weapon].shot;
+  if (!shot) return;
+  const { x, y: feet, angle, born, at, end, id } = round;
+  const age = Math.max(0, now - born);
+  const clipTime = clip((now - at) / 235);
+  const faded = end ? 1 - clipTime : 1;
+  if (faded <= 0) return;
+  const { style, speed, burst } = shot;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const hue = glint(round.weapon);
+  const lift =
+    style === "stone" || style === "ember"
+      ? Math.sin(clip((age * speed) / 1000 / arms[round.weapon].reach) * Math.PI) * 10
+      : 0;
+  const y = feet - 8 - lift;
+  const still = lessMotion();
+  const tiny = style === "pellet" || style === "round";
+  const warm = style === "ember" || style === "nova" || style === "plasma";
+  const dotAt = (along: number, side: number, w: number, h: number, colour: string, alpha = 1) =>
+    dot(p, v, x + c * along - s * side - w / 2, y + s * along + c * side - h / 2, w, h, colour, alpha * faded);
+  if (end) {
+    if (still) {
+      dotAt(0, 0, 4, 4, hue);
+      return;
+    }
+    const r = (burst ?? (end === "hit" ? 9 : 6)) * Math.sqrt(clipTime);
+    const n = burst ? 27 : tiny ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i * tau) / n + id * 0.9;
+      const d = r * (burst ? 1 : 0.7 + 0.3 * Math.sin(i * 42));
+      dotAt(
+        Math.cos(a) * d,
+        Math.sin(a) * d + (burst ? 0 : clipTime * clipTime * 4),
+        burst ? 3 : 2,
+        2,
+        i % 3 ? hue : CREAM,
+      );
+    }
+    return;
+  }
+  dot(p, v, x - 2, feet, 4, 1, INK, 0.42);
+  if (style === "arrow") {
+    for (let i = 0; i < 11; i++) dotAt(-i, 0, 2, 2, i === 0 ? CREAM : i < 3 ? STEEL[2] : BARK[3]);
+    for (const n of [-1, 1]) for (let i = 0; i < 3; i++) dotAt(-8 - i, i * n, 2, 1, CORAL);
+  } else if (style === "stone") {
+    dotAt(0, 0, 5, 5, INK);
+    dotAt(0, 0, 4, 4, STEEL[2]);
+    dotAt(0, -1, 2, 1, CREAM);
+  } else if (style === "wave") {
+    for (let i = -9; i <= 9; i++) {
+      dotAt(-i * i * 0.09, i * 1.6, 3, 3, hue);
+      dotAt(-i * i * 0.09 + 1, i * 1.6, 2, 2, CREAM);
+    }
+  } else {
+    const tail = Math.min(
+      (age * speed) / 1000,
+      style === "rail" ? 38 : style === "rifle" ? 24 : warm ? 17 : tiny ? 5 : 12,
+    );
+    if (!still)
+      for (let i = 1; i < tail; i += 1.35) {
+        const size = warm ? Math.max(1, Math.round((1 - i / tail) * shot.radius)) : 2;
+        const drift = style === "arc" ? Math.sin(i * 5 + id) * 2 : warm ? Math.sin(i * 0.54 + age / 45) * 1.3 : 0;
+        dotAt(-i, drift, size, size, i < 5 ? CREAM : hue, 1 - i / tail);
+      }
+    const width = warm ? shot.radius : tiny ? 3 : 4;
+    dotAt(0, 0, width + 2, width + 2, hue, 0.45);
+    dotAt(0, 0, width, width, hue);
+    dotAt(0, 0, Math.ceil(width * 0.6), Math.ceil(width * 0.6), CREAM);
+    if (warm && !still)
+      for (let i = 0; i < 3; i++) {
+        const a = age / 74 + (i * tau) / 3 + id;
+        dotAt(width * Math.cos(a), width * Math.sin(a), 2, 2, i ? hue : CREAM);
+      }
+  }
+}
+
 export const beastShadow = () => {
   const { c, g } = makeCanvas(40, 14);
   ell(g, 20, 7, 19, 6, "#2115215e");
@@ -309,6 +399,22 @@ export function poseAt(dir: Dir, pose: number, gear: Outfit, guard: Guard | unde
     const follow = clip((now - t.at - w.wind + 52) / 190);
     const hit = now - t.at - w.wind;
     const swing = clip((hit + 78) / 156);
+    if (w.shot && !w.arc) {
+      const kick =
+        hit < 0
+          ? 0
+          : Math.sin(Math.PI * clip(hit / 142)) * (gear.weapon === "rail" || gear.weapon === "blunderbuss" ? 5 : 2.5);
+      const back = lessMotion() ? 0 : kick;
+      const facingLeft = Math.cos(t.angle) < 0;
+      return {
+        dx: -Math.cos(t.angle) * back,
+        dy: -Math.sin(t.angle) * back,
+        lift: 0,
+        angle: t.angle + (facingLeft ? 1 : -1) * (-0.49 * (1 - wind) + 0.063 * back),
+        reach: 5 + wind * 2 - back * 0.4,
+        pose: hit < 100 ? POSE.breath : pose,
+      };
+    }
     const thrust = gear.weapon === "pike";
     const lunge = -2 * wind + (thrust ? 9 : 5) * Math.sin(follow * Math.PI);
     dx = Math.cos(t.angle) * lunge;
@@ -336,12 +442,38 @@ export function hand(
   const px = x + pose.dx,
     py = y + pose.dy - pose.lift;
   if (armed && t?.kind !== "roll") {
-    put(
-      weapon(gear.weapon, pose.angle),
-      px + Math.cos(pose.angle) * pose.reach,
-      py - 7 + Math.sin(pose.angle) * pose.reach,
-    );
-    if (t) swipe(p, v, gear.weapon, x, y, t.angle, now - t.at, t.chain === 2);
+    if (gear.weapon !== "hands" || t)
+      put(
+        weapon(gear.weapon, pose.angle),
+        px + Math.cos(pose.angle) * pose.reach,
+        py - 7 + Math.sin(pose.angle) * pose.reach,
+      );
+    if (t) {
+      const arm = arms[gear.weapon];
+      if (arm.arc) swipe(p, v, gear.weapon, x, y, t.angle, now - t.at, t.chain === 2);
+      else {
+        const ms = now - t.at - arm.wind;
+        const axis = pose.angle;
+        const size = pose.reach + (gear.weapon === "bow" ? 5 : gear.weapon === "pistol" ? 8 : 11);
+        const x0 = px + Math.cos(axis) * size,
+          y0 = py - 7 + Math.sin(axis) * size;
+        const ink = glint(gear.weapon);
+        if (ms < 0 && arm.wind > 220) {
+          const c = clip(1 + ms / arm.wind);
+          dot(p, v, x0 - 1, y0 - 1, 2, 2, ink, c);
+          if (!lessMotion())
+            for (let i = 0; i < 4; i++) {
+              const a = (i * tau) / 4 + c * 2;
+              dot(p, v, x0 + Math.cos(a) * (1 - c) * 7, y0 + Math.sin(a) * (1 - c) * 7, 1, 1, i % 2 ? ink : CREAM, c);
+            }
+        }
+        if (ms >= 0 && ms < 85 && !lessMotion() && gear.weapon !== "sling" && gear.weapon !== "bow") {
+          const k = 1 - ms / 85;
+          dot(p, v, x0 - 2, y0 - 2, 5, 5, ink, k);
+          dot(p, v, x0 - 1, y0 - 1, 3, 3, CREAM, k);
+        }
+      }
+    }
     if (t?.chain === 3 && gear.weapon === "hook") swipe(p, v, "hook", x, y + 3, t.angle, now - t.at - 55, true);
   }
   if (t?.kind === "roll") {
@@ -389,7 +521,7 @@ function swipe(
   if (t < -85 || t > 205) return;
   const a = clip((t + 85) / 170),
     fade = clip((205 - t) / 150);
-  const shade = colours[kind];
+  const shade = glint(kind);
   if (kind === "pike") {
     const n = w.reach * (0.25 + a * 0.75);
     for (let i = 0; i < 18; i++) {
