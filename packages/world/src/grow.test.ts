@@ -44,7 +44,7 @@ const steepest = (r: RegionData): number => {
 };
 
 describe("the world grown past the first region", () => {
-  it("raises homes along the roads of each outer town without moving the square or entering any site", () => {
+  it("raises homes along the roads of each outer town without obstructing the new routes or entering any site", () => {
     for (const { file, ground, sites } of grown) {
       const initial = Bun.hash(ground);
       for (const settlement of file.towns) {
@@ -79,7 +79,12 @@ describe("the world grown past the first region", () => {
           for (let y = lot.y; y < lot.y + lot.h; y++)
             for (let x = lot.x; x < lot.x + lot.w; x++) {
               const at = address(x, y);
-              if (sites[at] || [4, 5, 7, 8, 10].includes((ground[at] ?? 4) & 15) || claimed.has(at))
+              if (
+                sites[at] ||
+                [4, 7, 8, 10].includes((ground[at] ?? 4) & 15) ||
+                ((paths.get(at) ?? ground[at] ?? 4) & 15) === 5 ||
+                claimed.has(at)
+              )
                 throw Error("House occupies blocked ground");
               claimed.add(at);
             }
