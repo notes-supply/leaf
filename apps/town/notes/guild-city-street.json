@@ -1,0 +1,11 @@
+{
+  "id": "guild-city-street",
+  "at": "2026-12-18T19:03Z",
+  "title": "Guild City's street outside the inn has new shopfronts and people",
+  "lines": [
+    "Houses now show all their floors, and each shop dresses its own window. Street lamps and open doors light up the glass.",
+    "People follow lanes between doors, carry parcels out and come back empty-handed. Nobody inside a building can be hailed from the street.",
+    "Prompts in the street now show a name and key, like Listen or Directions, instead of a bare Tap."
+  ],
+  "post": "now"
+}
