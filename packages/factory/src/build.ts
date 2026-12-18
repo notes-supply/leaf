@@ -14,7 +14,7 @@ import { detach, restoreJoined } from "./joined.ts";
 import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
-import { keepsFor } from "./kinds/maker.ts";
+import { fitsOrder, keepsFor } from "./kinds/maker.ts";
 import { digs, exitOf } from "./kinds/tunnel.ts";
 import { fullPlotPrice, homeSaving, type Land, ownedCost, plotPrice } from "./land.ts";
 import { join } from "./lines.ts";
@@ -468,6 +468,11 @@ function setter<S extends keyof Setters>(
   const i = t < 0 ? t : pieceOf(y, t);
   const set = i < 0 ? undefined : RULES[y.kind[i] ?? NONE]?.set[what];
   return set ? { i, set } : null;
+}
+
+export function hasRoomForOrder(y: Yard, i: number, out: Item): boolean {
+  const rec = RECIPE[out];
+  return !!rec && fitsOrder(KIT, y, i, rec);
 }
 
 /**

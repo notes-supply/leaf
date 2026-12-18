@@ -26,6 +26,8 @@ import {
   type Goal,
   GOALS,
   GROW_OF,
+  hasRoomForOrder,
+  holderOf,
   hopPickup,
   hopReach,
   HOUSE,
@@ -41,6 +43,7 @@ import {
   type Kind,
   kind,
   KIND_INFO,
+  kindsMaking,
   KIT,
   type Land,
   loadHolds,
@@ -718,4 +721,21 @@ export function itemRows(land: Land, open: Open, n: Item, shown: readonly Mentio
         ]
       : []),
   ];
+}
+
+export function makerTile(y: Yard, product: Item): number {
+  let first = -1,
+    empty = -1;
+  for (const k of kindsMaking(product)) {
+    for (let i = y.kind.indexOf(k); i >= 0; i = y.kind.indexOf(k, i + 1)) {
+      if (pieceOf(y, i) !== i) continue;
+      if (first < 0) first = i;
+      if (y.set[i] === product) return i;
+      if (y.set[i] !== NONE) continue;
+      const row = holderOf(y, i);
+      if (row >= 0 && (y.holders.out[row] === product || y.holders.making[row] === product)) return i;
+      if (empty < 0 && row >= 0 && y.holders.making[row] === NONE && hasRoomForOrder(y, i, product)) empty = i;
+    }
+  }
+  return empty >= 0 ? empty : first;
 }

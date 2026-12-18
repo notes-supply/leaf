@@ -20,7 +20,17 @@
  * for the view that is up.
  */
 
-import { isNode, type Item, type Kind, MILLI, NODE_COUNT, NONE, power, type Yard } from "@sequoia-leaf/factory";
+import {
+  isNode,
+  type Item,
+  type Kind,
+  KIND_INFO,
+  MILLI,
+  NODE_COUNT,
+  NONE,
+  power,
+  type Yard,
+} from "@sequoia-leaf/factory";
 import { pick, shown as cardShown, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -35,6 +45,7 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { countedOver, reached } from "../arrivals.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
+import { city } from "../city/state.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -49,7 +60,8 @@ import { landView } from "./land-list.ts";
 import { mapPress } from "./mappress.ts";
 import { MAP_PX, mapScale, mapZoom, price, type Sale, salesOf } from "./mapprice.ts";
 import { closePanel, openPanel, refreshPanel } from "./panels.ts";
-import { $, fitted, iconButton, yardIcon } from "./parts.ts";
+import { $, button, fitted, iconButton, yardIcon } from "./parts.ts";
+import { makerTile } from "./relations.ts";
 import { SMALL } from "./screens.ts";
 import { type Line, table } from "./table.ts";
 
@@ -100,15 +112,32 @@ const narrow = (): boolean => window.matchMedia(SMALL).matches;
  * whose mark then closes in on it. On a phone the card would cover the piece: any card is put away,
  * and the piece is marked with none; a tap on it opens it.
  */
-function goTo(i: number, card: boolean): void {
+function goTo(i: number, card: boolean, drawing?: Item): void {
   const [x, y] = [i % S.world.land.w, Math.floor(i / S.world.land.w)];
   viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
   if (!card) return;
   const opens = !narrow();
   // Pinning the card that is already pinned would put it away.
+  S.brought = { tile: i, at: S.t, card: opens, ...(drawing !== undefined ? { drawing } : {}) };
   if (!opens) closeCard();
   else if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
-  S.brought = { tile: i, at: S.t, card: opens };
+}
+
+export type FindMaker = typeof findMaker;
+
+export function findMaker(product: Item): HTMLButtonElement | null {
+  if (city.walk || S.visiting || S.world.inside || (S.home.depot[product] ?? 0) > 0) return null;
+  const tile = makerTile(S.world, product);
+  if (tile < 0) return null;
+  const machine = KIND_INFO[S.world.kind[tile] ?? NONE];
+  if (!machine) return null;
+  return button("wood sm", ["Find " + machine.name.toLowerCase()], () => {
+    const current = makerTile(S.world, product);
+    if (current < 0) return;
+    closePanel();
+    goTo(current, true, product);
+    sfx.tap();
+  });
 }
 
 /**

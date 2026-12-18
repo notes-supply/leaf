@@ -77,7 +77,7 @@ import {
   tierOpen,
 } from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
-import { sheet, sheetIcon, sheetTitle } from "./views.ts";
+import { findMaker, sheet, sheetIcon, sheetTitle } from "./views.ts";
 
 export type PanelId = "equipment" | "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit";
 
@@ -562,6 +562,7 @@ function equipPage(art: Art, body: HTMLElement, first: PackPage) {
       researchHooks.show?.(g, at);
     },
     closePanel,
+    findMaker,
   );
 }
 const BUILD: Record<PanelId, Book> = {
@@ -571,7 +572,7 @@ const BUILD: Record<PanelId, Book> = {
   board,
   orbit: (_art, body, life) => orbit(body, life),
   tier: (_art, body) => tierScreen(body),
-  research: (_art, body, life) => researchScreen(body, life),
+  research: (_art, body, life) => researchScreen(body, life, findMaker),
   depot: (art, body) => sheet(art, body),
   power: powerBook,
 };

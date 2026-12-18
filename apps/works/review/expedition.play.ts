@@ -118,9 +118,15 @@ export async function play(view: Screen, input: InputDevice) {
       9000,
     );
     await pause(500);
-    await press("Close");
-    await look("after-study");
-    await tap("Bench", phone ? 68 : 400, phone ? 349 : 321);
+    const find = button("Find bench", ".study-detail button");
+    if (phone && !(await view.read(centre(find))))
+      await press("Study details", 'document.querySelector(".study-more")');
+    await look("finished");
+    await press("Find bench", find);
+    if (phone) {
+      await look("after-study");
+      await tap("Bench", 195, 349);
+    }
     await look("bench");
     const recipe = button("Make one · Twin bore");
     if (phone && !(await view.read(centre(recipe)))) {

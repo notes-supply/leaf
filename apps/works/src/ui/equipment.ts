@@ -33,6 +33,7 @@ import {
   vehicles,
 } from "@sequoia-leaf/factory/field.ts";
 import { link } from "@sequoia-leaf/kit/card.ts";
+import { choices as options } from "@sequoia-leaf/kit/choices.ts";
 import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
@@ -46,9 +47,10 @@ import { streetLink } from "../city/network.ts";
 import { city, type PackPage } from "../city/state.ts";
 import { S } from "../state.ts";
 import { facts } from "./gear-facts.ts";
-import { button, slot, yardIcon } from "./parts.ts";
+import { button, partsWords, slot, yardIcon } from "./parts.ts";
 import { itemRef } from "./refs.ts";
 import { researchOpen } from "./standing.ts";
+import type { FindMaker } from "./views.ts";
 
 const label = (text: string) => el("div", "k-label", { text });
 const read = (text: string) => el("div", "k-read", { text });
@@ -57,12 +59,7 @@ const name = (text: string) => el("strong", "k-name", { text });
 const line = (...nodes: (Node | null | string)[]) => el("div", "k-row k-wrap", {}, ...nodes);
 const stack = (...nodes: (Node | null | string)[]) => el("div", "k-col k-tight", {}, ...nodes);
 const section = (...nodes: (Node | null | string)[]) => el("div", "k-card goal", {}, ...nodes);
-const option = (text: string, go: () => void, active = false) => {
-  const b = button((active ? "down blue" : "wood") + " sm", [text], go);
-  b.setAttribute("aria-pressed", String(active));
-  return b;
-};
-const slots = positions.map((s) => [s.id, s.title] as const);
+const slots = positions.map((s) => ({ id: s.id, name: s.title }));
 const benches = faculty.map((t) => t.id);
 const catalogue = products.toSorted((a, b) => patterns[a].tier - patterns[b].tier);
 const empty = startingGear();
@@ -77,6 +74,7 @@ export function equipment(
   first: PackPage,
   go: (g: Goal, from: HTMLElement) => void,
   close: () => void,
+  findMaker: FindMaker,
 ) {
   const walk = city.walk;
   let page = first,
@@ -109,6 +107,10 @@ export function equipment(
     return S.home.open.done[goal(gearName(id))] === 1;
   }
   function research(id: Product, compact = false) {
+    if (!compact && known(id)) {
+      const find = findMaker(item(gearName(id)));
+      if (find) return find;
+    }
     const d = goal(gearName(id));
     const status = known(id) ? "Known" : S.home.line.includes(d) ? "In Research" : "Research";
     const b = button("wood sm", compact ? [yardIcon("research")] : [yardIcon("research"), status], (from) =>
@@ -132,7 +134,7 @@ export function equipment(
     const model = city.paint?.mannequin(wardrobe.worn?.hat ?? null, book.outfit, 0);
     avatar = model ? pic(model) : undefined;
     const count = Object.values(book.samples).reduce((a, b) => a + b, 0);
-    const wearing = slots.flatMap(([slot]) => {
+    const wearing = slots.flatMap(({ id: slot }) => {
       const current = book.outfit[slot];
       return isPiece(current) ? [current] : [];
     });
@@ -152,19 +154,18 @@ export function equipment(
             return b;
           }),
         ),
-        line(
-          ...slots.map(([key, title]) =>
-            option(
-              title,
-              () => {
-                type = key;
-                selected = undefined;
-                choose("equipment");
-              },
-              key === type,
-            ),
-          ),
-        ),
+        options<Slot>(slots, {
+          kind: "radio",
+          name: "Equipment slot",
+          chosen: type,
+          look: "sm",
+          row: "fit-tabs",
+          choose: (key) => {
+            type = key;
+            selected = undefined;
+            choose("equipment");
+          },
+        }).el,
       ),
     );
     if (id) {
@@ -209,12 +210,13 @@ export function equipment(
     const designs = [...available, ...(upNext ? [upNext] : [])];
     if (designs.length) body.append(label("From your yard"));
     for (const p of designs) {
-      const r = RECIPE[item(gearName(p))];
+      const product = item(gearName(p));
+      const r = RECIPE[product];
       const at = r ? KIND_INFO[r.by]?.name : "";
       body.append(
         section(
           line(pic(equipmentIcon(p)), goods(p), research(p)),
-          hint(known(p) ? "Make one at a " + at + " and send it to the depot." : patterns[p].detail),
+          hint(known(p) ? at + " · " + partsWords(product) + ". Send one to the depot." : patterns[p].detail),
         ),
       );
     }
@@ -346,14 +348,22 @@ export function equipment(
     const top = body.scrollTop;
     keepingFocus(body, () => {
       body.replaceChildren(
-        line(
-          option("Gear", () => choose("equipment"), page === "equipment"),
-          option("Hunts", () => choose("trails"), isTrails),
-          option("Places", () => choose("places"), page === "places"),
-          ...(walk?.conversation?.bench
-            ? [option("Sketches", () => choose(walk.conversation?.bench ?? "equipment"), !!bench)]
-            : []),
-        ),
+        options<PackPage>(
+          [
+            { id: "equipment", name: "Gear" },
+            { id: "trails", name: "Hunts" },
+            { id: "places", name: "Places" },
+            ...(walk?.conversation?.bench ? [{ id: walk.conversation.bench, name: "Sketches" }] : []),
+          ],
+          {
+            kind: "tabs",
+            name: "Equipment",
+            chosen: isTrails ? "trails" : page,
+            look: "sm",
+            row: "fit-tabs",
+            choose,
+          },
+        ).el,
       );
       if (bench) sketches(bench);
       else if (isTrails) trails();

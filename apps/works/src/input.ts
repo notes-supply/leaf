@@ -258,6 +258,7 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
   if (city.controls) return city.controls.tap(pageX, pageY);
+  const found = S.brought;
   S.brought = null;
   const p = toYard(pageX, pageY);
   if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
@@ -277,6 +278,8 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     closeCard();
     return;
   }
+  if (found?.drawing !== undefined && !found.card && found.tile === at(S.world, t.x, t.y))
+    S.brought = { ...found, card: true };
   openCard(t.x, t.y, false, { x: pageX, y: pageY });
 }
 
