@@ -88,6 +88,7 @@ export const kept = (v: number): number => Math.round(v * SUB) / SUB;
  * four across): whatever a way was judged clear for in more room, feet go along it.
  */
 export function unsound(solid: Solid, x: number, y: number, foot = FOOT): string | null {
+  if (!foot) return solid.at(x, y);
   const corners =
     solid.at(x, y) ??
     solid.at(x - foot, y) ??

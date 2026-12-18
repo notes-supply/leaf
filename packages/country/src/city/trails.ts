@@ -2,6 +2,7 @@ import type { Solid } from "@sequoia-leaf/factory";
 import { along, edgeLength, type Point, route, type World } from "@sequoia-leaf/world";
 
 import { type Clearing, near } from "./range.ts";
+import { Roadbed } from "./roadbed.ts";
 
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
@@ -11,10 +12,12 @@ const feet = (p: Point) => ({ x: p.x * 16, y: p.y * 16 });
  * walker's ordinary, sliced search, including on a country phone. */
 export class Trails {
   readonly #roads: World;
+  readonly bed: Roadbed;
   readonly #gates: { at: Point; id: number }[] = [];
   readonly #junctions: { at: Point; id: number }[] = [];
   constructor(roads: World) {
     this.#roads = roads;
+    this.bed = new Roadbed(roads);
     const gates = new Set(roads.sites.map((s) => s.node));
     roads.nodes.forEach((p, id) => {
       (gates.has(id) ? this.#gates : this.#junctions).push({ at: feet(p), id });

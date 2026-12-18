@@ -226,6 +226,7 @@ function* taut(solid: Solid, points: readonly Place[], room: number): Searching<
     const a = points[at];
     let next = at + 1;
     for (let j = Math.min(points.length - 1, at + TAUT_MOST); j > at + 1; j--) {
+      if (spent()) yield "slice";
       const b = points[j];
       if (a !== undefined && b !== undefined && blocked(solid, a.x, a.y, b.x, b.y, room) === null) {
         next = j;
@@ -346,7 +347,7 @@ export function* wayTo(
 ): Searching<Way> {
   yield* landAt(land, to.x, to.y);
   const goal = yield* settled(land, () => freedFor(solid, to.x, to.y, foot));
-  const room = foot === FOOT ? ROOM : foot + 0.5;
+  const room = foot === 0 ? 0 : foot === FOOT ? ROOM : foot + 0.5;
   // The straight way, where it is clear, needs no search: judged a stretch of land at a time, and as
   // far ahead as `REACH`; clear that far, it leads there, to be looked on from as the mover comes.
   const straight = yield* clearAlong(solid, land, from, goal, room);

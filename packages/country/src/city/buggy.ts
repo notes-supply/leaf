@@ -6,6 +6,8 @@ import type { Point } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { STEP, Ticks } from "../figure/ticks.ts";
+import { Directions } from "./directions.ts";
+import type { Streets } from "./walk.ts";
 
 export const FINISHES = ["Marigold", "Juniper", "Cherry"] as const;
 export type Finish = (typeof FINISHES)[number];
@@ -61,6 +63,7 @@ export function fits(track: Track, model: VehicleId, x: number, y: number, angle
 /** Keys turn the front wheels. A finger sets a bearing. A tap brakes on reaching that point. */
 export class Drive {
   readonly #ticks = new Ticks();
+  #directions: Directions | undefined;
   #wheel = 0;
   #gas = 0;
   #shunt = false;
@@ -69,6 +72,7 @@ export class Drive {
   parking = false;
   bumps = 0;
   clear(): void {
+    this.#directions = undefined;
     this.#bearing = null;
     this.#shunt = false;
     this.#wheel = this.#gas = 0;
@@ -88,7 +92,11 @@ export class Drive {
   }
   to(p: Point): void {
     this.clear();
-    this.goal = p;
+    this.goal = { x: p.x, y: p.y };
+  }
+  follow(streets: Streets, car: Motor, p: Point): void {
+    this.to(p);
+    this.#directions = new Directions(streets, car, p, tyreRadius(car.model));
   }
   park(): void {
     this.clear();
@@ -97,6 +105,7 @@ export class Drive {
   step(car: Motor, track: Track, seconds: number): void {
     const motion = patterns[car.model].vehicle.motion;
     const diameter = (2 * motion.wheelbase) / Math.tan(motion.steering);
+    this.#directions?.plan();
     this.#ticks.run(seconds, () => {
       const { x, y, angle } = car;
       const surface = track.surface(x, y);
@@ -105,7 +114,13 @@ export class Drive {
         target = this.#gas * (this.#gas < 0 ? motion.reverse : top);
       const to = this.goal;
       const bearing = to ? Math.atan2(to.y - y, to.x - x) : this.#bearing;
-      if (bearing !== null) {
+      if (this.#directions) {
+        const aim = this.#directions.follow(car, top, STEP);
+        if (aim) {
+          wheel = clamp(aim.turn, -1, 1);
+          target = aim.speed;
+        } else this.clear();
+      } else if (bearing !== null) {
         const error = arc(bearing - angle);
         const range = to ? Math.hypot(to.x - x, to.y - y) : Infinity;
         const reverse = Math.abs(error) > (range < 70 ? Math.PI / 2 : 2.35);
@@ -145,7 +160,8 @@ export class Drive {
       } else {
         if (Math.abs(car.speed) > 25) this.bumps++;
         car.speed = 0;
-        this.goal = null;
+        if (this.#directions) this.clear();
+        else this.goal = null;
       }
     });
   }

@@ -10,6 +10,7 @@ export const MIN_RADIUS = 13;
  * nearer north and south). A square's way, from where a road meets the square to the town's node, paints nothing.
  */
 export const WIDTH = { road: 4, lane: 2, spur: 2, square: 0 } as const;
+export const ROAD_HALF = { road: WIDTH.road / 2, lane: WIDTH.lane / 2, spur: 0.75, square: 0 } as const;
 /**
  * height.png (grey, 0 low to 255 high) has one texel for this many tiles a side. Water is flat: under the sea, its bay
  * and shallows it holds the sea's level (26), under a river its surface's; how deep the water is, the ground byte says.

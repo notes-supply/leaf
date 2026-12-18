@@ -88,6 +88,7 @@ export const garage = activity({
         label: "Talk to " + mechanic,
         name: workshop.name,
         address: workshop.id,
+        kerb: offset(BAY, 0, 42),
         bench: teacherAt(workshop.id),
         trader: { who: mechanic, at: offset(BAY, -23, 3) },
         hit: over(BAY, 48, 76, 9),
