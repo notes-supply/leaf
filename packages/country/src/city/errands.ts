@@ -7,11 +7,15 @@ import { type Building, door, shop } from "@sequoia-leaf/world/city";
 import { hidesFolk } from "./squares.ts";
 import type { Streets } from "./walk.ts";
 
-const SIDE = 65536;
-const key = (x: number, y: number) => y * SIDE + x;
+const SIDE = 1 << 21;
+const MID = SIDE / 2;
+const key = (x: number, y: number) => (y + MID) * SIDE + MID + x;
+const tileX = (n: number) => (n % SIDE) - MID;
+const tileY = (n: number) => Math.floor(n / SIDE) - MID;
+
 const stepAt = (l: Building) => ({ x: Math.floor(door(l).x), y: door(l).y });
 const address = (l: Building) => key(stepAt(l).x, stepAt(l).y);
-const tile = (n: number) => ({ x: (n % SIDE) * 16 + 8, y: Math.floor(n / SIDE) * 16 + 8 });
+const tile = (n: number) => ({ x: tileX(n) * 16 + 8, y: tileY(n) * 16 + 8 });
 import { type Neighbour, neighbours } from "@sequoia-leaf/core/places.ts";
 export { neighbours, type Neighbour } from "@sequoia-leaf/core/places.ts";
 
@@ -184,14 +188,14 @@ function errand(
   let end = -1;
   for (let i = 0; i < search && i < queue.length; i++) {
     const n = must(queue[i]);
-    if (Math.abs((n % SIDE) - d.x) + Math.abs(Math.floor(n / SIDE) - d.y) >= 6) {
+    if (Math.abs(tileX(n) - d.x) + Math.abs(tileY(n) - d.y) >= 6) {
       const doorHere = destination(n, queue.length);
       if (doorHere) end = n;
       if (doorHere === "finish") break;
     }
     for (let j = 0; j < 4; j++) {
       const k = n + must(dirs[(j + seed) % 4]);
-      if (prev.has(k) || !clear(k % SIDE, Math.floor(k / SIDE))) continue;
+      if (prev.has(k) || !clear(tileX(k), tileY(k))) continue;
       prev.set(k, n);
       queue.push(k);
     }
@@ -208,14 +212,15 @@ function errand(
 }
 
 /** Homes, shops and working stops all send people out on the same street clock. */
-export function* errands(streets: Streets): Generator<void> {
+export function* errands(streets: Streets, first = 0): Generator<void> {
   const doors = new Map(streets.lots.map((l) => [address(l), l]));
   const lane = (x: number, y: number) => streets.lane(x, y);
   const shops = streets.shops.map(stepAt);
   const part = company();
   const visits = new Map<number, Set<number>>();
   for (const home of streets.lots) {
-    const seed = home.x * 47 + home.y * 71 + home.look * 89;
+    if (first && (home.town ?? -1) < first) continue;
+    const seed = (home.x * 47 + home.y * 71 + home.look * 89) >>> 0;
     const d = stepAt(home);
     const highStreet = shops.some((p) => Math.abs(p.x - d.x) < 15 && Math.abs(p.y - d.y) < 13);
     if (!highStreet && seed % 5 > 1) continue;
@@ -227,7 +232,12 @@ export function* errands(streets: Streets): Generator<void> {
       lane,
       (n, visited) => {
         const dest = doors.get(n);
-        if (!dest || dest.stage > home.stage || visits.get(address(home))?.has(n) || (visits.get(n)?.size ?? 0) >= 2)
+        if (
+          !dest ||
+          dest.stage > home.stage ||
+          visits.get(address(home))?.has(n) ||
+          (visits.get(n)?.size ?? 0) >= (shop(dest) ? 1 + dest.floors : 2)
+        )
           return false;
         return visited >= (highStreet ? 300 : 110) || shop(dest) ? "finish" : true;
       },
@@ -245,7 +255,7 @@ export function* errands(streets: Streets): Generator<void> {
       streets.residents.set(resident.id, { home, resident });
     }
   }
-  for (const town of streets.towns) {
+  for (const town of streets.towns.slice(first)) {
     const q = town.square;
     const furniture = streets.furniture.filter(
       (s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h >= q.y - 1 && s.y < q.y + q.h,

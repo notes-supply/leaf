@@ -1,6 +1,6 @@
 /** A plan is just the pieces and their settings, kept by the same codec as a whole-yard
  * blueprint. Revising it never changes a placed floor unless that floor was selected. */
-import { at, build, type Dir, localStops, occupied, remove, type Spent } from "./build.ts";
+import { at, build, type Dir, localStops, occupied, removePiece, type Spent } from "./build.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { done, priced } from "./did.ts";
@@ -92,7 +92,7 @@ function link(f: Factory, plan: FactoryPlan): void {
 function apply(swaps: readonly Swap[], plan: FactoryPlan): void {
   for (const { f, changes } of swaps) {
     const floor = f.floor;
-    for (const p of changes.up) remove(floor, p.x, p.y);
+    for (const p of changes.up) removePiece(floor, p.x, p.y);
     if (changes.stood.length) stand(floor, changes.stood, Infinity, false, undefined, false);
     restorePlan(floor, changes);
     link(f, plan);

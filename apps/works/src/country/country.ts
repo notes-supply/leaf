@@ -7,7 +7,6 @@ import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.t
 import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import type { Town } from "@sequoia-leaf/world";
 
 import { freightRows } from "../outposts/freight-card.ts";
 import { paid } from "../sends/prices.ts";
@@ -65,7 +64,6 @@ export interface CountryOut {
   hall(): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
-  readonly plots: (town: Town) => number;
   follow(town: number): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
@@ -637,7 +635,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             ]
           : []),
       );
-    const card = pick === null ? cardOf({ ...s, plots: out.plots }, state.asked) : pick.card;
+    const card = pick === null ? cardOf(s, state.asked) : pick.card;
     dock.hidden = card === null;
     document.body.classList.toggle("at-post", card?.town?.post !== undefined);
     // Taking a gate zooms past the map into a yard we haven't chosen to build in yet.
@@ -674,9 +672,8 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               flight = makeFlight(here, kite);
             } else flight.sync(kite);
           }
-          const plots = town.post.plots;
           const trade =
-            typeof at === "number" && shelf.signs && at < shopsAt(town.post.marks, plots)
+            typeof at === "number" && shelf.signs && at < shopsAt(town.post.marks)
               ? { town: s.world.towns.indexOf(here), shop: at }
               : null;
           if (trade && helping) {
@@ -687,7 +684,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             at,
             flight: at === "kites" ? flight : null,
             stamp: s.stamp ?? null,
-            plots,
             counter: trade && helping ? counter : null,
             help: trade
               ? (open) => {
@@ -706,7 +702,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
         { ...card, town },
         town.post && away === 0,
         market?.at,
-        market?.plots,
         !!market?.help,
         market?.counter?.sign,
         market?.at != null && market.sent,

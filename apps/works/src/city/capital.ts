@@ -50,14 +50,19 @@ export function drawCapital(p: Painter, corner: Pt): void {
   if (
     !walk &&
     (!car || car.x + 44 < left || car.x - 44 > left + w / k || car.y + 44 < top || car.y - 44 > top + h / k) &&
-    (left > 2400 * 16 || top > 2380 * 16 || left + w / k < 1380 * 16 || top + h / k < 1340 * 16) &&
-    !streets.towns.some(
-      ({ square: q }) =>
-        q.x * 16 < left + w / k + 32 &&
-        q.y * 16 < top + h / k + 32 &&
-        (q.x + q.w) * 16 > left - 32 &&
-        (q.y + q.h) * 16 > top - 32,
-    )
+    (left > streets.centre.x + streets.size.x * 8 + 32 ||
+      top > streets.centre.y + streets.size.y * 8 + 32 ||
+      left + w / k < streets.centre.x - streets.size.x * 8 - 32 ||
+      top + h / k < streets.centre.y - streets.size.y * 8 - 220) &&
+    !streets.towns.some(({ square: q, district }) => {
+      const margin = district ? 128 * 16 : 32;
+      return (
+        q.x * 16 < left + w / k + margin &&
+        q.y * 16 < top + h / k + margin &&
+        (q.x + q.w) * 16 > left - margin &&
+        (q.y + q.h) * 16 > top - margin
+      );
+    })
   )
     return;
   paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk, car);

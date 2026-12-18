@@ -126,7 +126,7 @@ export function worthAt(y: Yard, t: number): number {
 
 /** The building's own receipt plus what the spade would return for its contents.
  * Count a large piece at its anchor and a tunnel at its entrance only. */
-export function refundAt(y: Yard, tile: number): number {
+export function pieceRefund(y: Yard, tile: number): number {
   let total = worthAt(y, tile);
   const floor = y.factories.get(pieceOf(y, tile))?.floor;
   if (floor)
@@ -136,6 +136,11 @@ export function refundAt(y: Yard, tile: number): number {
       total += worthAt(floor, i);
     }
   return total;
+}
+
+export function refundAt(y: Yard, tile: number): number {
+  const group = y.joined.get(tile);
+  return group ? group.tiles.reduce((sum, i) => sum + worthAt(y, i), 0) : pieceRefund(y, tile);
 }
 
 /** Whether a kind may be set down in the place of what stands: one its kind says it goes over (a splitter on a belt). */
@@ -428,6 +433,15 @@ export function takeAway(y: Yard, t: number): void {
 
 /** Takes something away and says what comes back. Whatever it was holding is lost. The depot stays. */
 export function remove(y: Yard, x: number, z: number, dismantle = false): Refund {
+  const i = at(y, x, z);
+  const group = y.joined.get(i);
+  if (!group) return removePiece(y, x, z, dismantle);
+  const refund = refundAt(y, i);
+  for (const tile of group.tiles) takeAway(y, tile);
+  return { ok: true, refund };
+}
+
+export function removePiece(y: Yard, x: number, z: number, dismantle = false): Refund {
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
@@ -435,7 +449,7 @@ export function remove(y: Yard, x: number, z: number, dismantle = false): Refund
   if (FIXED[there] === 1) return { ok: false, why: `The ${lower(there)} cannot be removed` };
   if (!dismantle && filledFactory(y, i))
     return { ok: false, why: "Confirm removal of the Modular Machine and its contents" };
-  const refund = refundAt(y, i);
+  const refund = pieceRefund(y, i);
   // Both mouths of a tunnel go together.
   const mouth = KIT.otherMouth(y, i);
   takeAway(y, i);

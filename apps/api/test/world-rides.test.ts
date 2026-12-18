@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { type PlayerId, playerId } from "@sequoia-leaf/core";
-import { readWorld } from "@sequoia-leaf/world";
+import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
 
@@ -18,9 +18,9 @@ const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob
 const ORIGIN = "https://leaf.seqwawa.com";
 const T0 = Date.UTC(2026, 11, 9, 12);
 
-const world = readWorld(
-  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
-);
+const world = joinCountry([
+  firstRegion(readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8")),
+]);
 const capital = world.towns.find((t) => t.kind === "capital")?.node ?? 0;
 const harbour = world.towns.find((t) => t.kind === "harbour")?.node ?? 0;
 /** A ride as a page sends it: where it leaves from, where to, and how long ago it left. */

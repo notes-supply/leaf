@@ -123,7 +123,7 @@ function small(l: Building): Sprite {
   return { c, ax: w / 2 + 1, ay: h + 4 };
 }
 const looks = new Map<string, Look>();
-for (const place of addresses) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
+for (const place of Object.values(PLACES)) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
 for (const [id, c] of Object.entries(callers)) looks.set(id, c.look);
 for (const c of barrows) looks.set(c.who, c.look);
 for (const c of STOPS) looks.set(c.hand, c.look);
@@ -180,7 +180,7 @@ export class CityPaint {
     if (isPiece(held)) put(weapon(held, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
     return c;
   }
-  #house(l: Building, far: boolean, stage = this.#streets.stage): Sprite {
+  #house(l: Building, far: boolean, stage = this.#streets.age(l.town)): Sprite {
     const age = far ? 0 : ageOf(l, stage);
     const books = far ? this.#distant : this.#nearest[age];
     const old = books?.get(l);
@@ -226,7 +226,7 @@ export class CityPaint {
     const seen = new Set<Sprite>();
     for (const l of this.#streets.lots) {
       if (
-        l.stage > this.#streets.stage ||
+        !this.#streets.active(l) ||
         Math.abs((l.x + l.w / 2) * 16 - x) > w + 8 * l.w + 20 ||
         Math.abs((l.y + l.h) * 16 - y) > h + 220
       )
@@ -245,7 +245,7 @@ export class CityPaint {
       y = Math.round(walk.body.y / block) * block;
     const w = Math.ceil(p.canvas.width / (2 * PEOPLE_FROM)) + block,
       h = Math.ceil(p.canvas.height / (2 * PEOPLE_FROM)) + block;
-    const key = [x, y, w, h, this.#streets.stage, p.atlas.turns].join("/");
+    const key = [x, y, w, h, this.#streets.revision, p.atlas.turns].join("/");
     if (this.#ahead?.key !== key) this.#ahead = { key, pictures: this.#surroundings(x, y, w, h) };
     const stop = Math.min(until, performance.now() + 1.5);
     for (let i = 0; i < 6 && performance.now() < stop; i++) {
@@ -256,6 +256,7 @@ export class CityPaint {
   }
   *prepare(): Generator<void> {
     for (const l of this.#streets.shops) {
+      if (l.town !== undefined) continue;
       this.#house(l, false);
       yield;
     }
@@ -274,6 +275,7 @@ export class CityPaint {
       yield;
     }
     for (const l of this.#streets.lots) {
+      if (l.town !== undefined) continue;
       this.#house(l, true);
       this.#shade(l);
       this.#verge(l);
@@ -383,7 +385,7 @@ export class CityPaint {
       glow(x, y - 22, 15, 0.8);
     };
     for (const l of this.#nearby(left, top, left + w, top + h)) {
-      if (l.stage > this.#streets.stage) continue;
+      if (!this.#streets.active(l)) continue;
       const x = (l.x + l.w / 2) * 16 - left,
         y = (l.y + l.h) * 16 - top;
       if (frontOf(l.use).bay) {
@@ -578,8 +580,8 @@ export class CityPaint {
       });
     };
     const light = close ? walk?.reveal : null;
-    const stage = this.#streets.stage;
-    const roadside = (x: number, y: number) => object("post/" + stage, () => streetLamp(stage), x, y);
+    const roadside = (x: number, y: number, stage = this.#streets.stage) =>
+      object("post/" + stage, () => streetLamp(stage), x, y);
     for (const l of this.#nearby(left, top, right, bottom)) {
       const y = (l.y + l.h) * 16,
         x = (l.x + l.w / 2) * 16;
@@ -588,7 +590,7 @@ export class CityPaint {
         x - 8 * l.w - 20 > right ||
         y + 24 < top ||
         y - 220 > bottom ||
-        l.stage > this.#streets.stage
+        !this.#streets.active(l)
       )
         continue;
       if (far) {
@@ -614,7 +616,7 @@ export class CityPaint {
       const facade = () => {
         put(this.#house(l, false), x, y, near ? 0.34 : 1);
         if (!close || !shop(l) || light === l) return;
-        const age = ageOf(l, this.#streets.stage);
+        const age = ageOf(l, this.#streets.age(l.town));
         const approaching = (u: number, v: number) =>
           v < y - 2 ? 0 : Math.min(7, Math.max(0, Math.round((31 - Math.hypot((u - x) * 1.5, v - y)) * 0.45)));
         let opened = body && !walk.car?.driving ? approaching(body.x, body.y) : 0;
@@ -645,7 +647,7 @@ export class CityPaint {
           const side = displayAt(l) > 8 * l.w ? -1 : 1;
           object("crates", crates, x + side * (8 * l.w - 14), y + 5);
         }
-        if (!frontOf(l.use).tree) roadside(x - 8 * l.w + 6, y + 14);
+        if (!frontOf(l.use).tree) roadside(x - 8 * l.w + 6, y + 14, this.#streets.age(l.town));
       }
     }
     const a = WEST_GATE.x * 16,
@@ -690,7 +692,7 @@ export class CityPaint {
       }
       for (const { home, resident } of this.#streets.residents.values()) {
         if (
-          home.stage > this.#streets.stage ||
+          !this.#streets.active(home) ||
           !seen((home.x + home.w / 2) * 16, (home.y + home.h) * 16, resident.steps.length * 16 + 32)
         )
           continue;
@@ -846,7 +848,7 @@ export class CityPaint {
       const supper = !!PLACES[light.use].services?.includes("supper") && walk.visit.supper;
       const drawRoom = (floor: number, fade: number, slide: number) => {
         if (fade <= 0) return;
-        const age = ageOf(light, this.#streets.stage);
+        const age = ageOf(light, this.#streets.age(light.town));
         const s = this.#keep(`${light.use}/${age}/${floor}/${supper}`, () => room(light, floor, supper, age));
         put(s, d.x, d.y + Math.round(slide), fade * openness);
         const host = hostAt(light, floor);
@@ -863,7 +865,7 @@ export class CityPaint {
       if (openness < 1) {
         const base = d.y - Math.round(openness * 24);
         put(this.#house(light, false), d.x, base, 1 - openness);
-        put(this.#opening(7, ageOf(light, this.#streets.stage)), d.x, base, 1 - openness);
+        put(this.#opening(7, ageOf(light, this.#streets.age(light.town))), d.x, base, 1 - openness);
       }
       const offset = walk.fromFloor < f ? 1 : -1;
       p.rect(0, 0, win.w, win.h, INK, 0.52 * openness);

@@ -1,5 +1,4 @@
-import { crossings } from "@sequoia-leaf/country/city/crossings.ts";
-import { wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
+import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
 /**
  * The page's country-files worker, built beside the page as `country-files.worker.js`: reads a region's three pictures
  * (ground, heights, sites) off the page's thread, so opening the country or a region coming into view never holds a
@@ -12,8 +11,8 @@ import { wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
  * Asked: `["heights", id, height]`. Answers: `["heights", id, height]`, or `["heights", id]`.
  */
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
-import { HEIGHT_STEP, SIZE } from "@sequoia-leaf/world";
-import { buildCity } from "@sequoia-leaf/world/city";
+import { HEIGHT_STEP } from "@sequoia-leaf/world";
+import { type StreetPlan, surfaceStreets } from "@sequoia-leaf/world/city";
 
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
 import { grey } from "./grey.ts";
@@ -23,16 +22,14 @@ async function files(
   id: number,
   urls: readonly string[],
   tints: Uint8Array,
-  stops?: Int16Array,
+  streets: readonly StreetPlan[],
 ): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
-    const bridges = side === SIZE ? crossings(ground, sites) : [];
-    const city = buildCity(ground, sites);
-    if (stops) wearAtStops(ground, sites, stops);
+    const { city, bridges } = layStreets(ground, sites, streets);
     const far = blockColours(ground, side, tints, FAR_BLOCK);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
@@ -46,12 +43,18 @@ async function files(
 }
 
 /** A region's heights, its colours past the window, lit, and its sites a block: all the page keeps while it is far out. */
-async function farOf(id: number, urls: readonly string[], tints: Uint8Array): Promise<[unknown[], Transferable[]]> {
+async function farOf(
+  id: number,
+  urls: readonly string[],
+  tints: Uint8Array,
+  streets: readonly StreetPlan[],
+): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
+    surfaceStreets(streets, ground, sites, side);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
     const blocks = blockSites(sites, side, WIDE_BLOCK);
@@ -81,18 +84,14 @@ const answer = workerSide((said) => {
   if (typeof id !== "number") return;
   const urls = rest.filter((u): u is string => typeof u === "string");
   const tints = rest.find((u) => u instanceof Uint8Array);
+  const streets = rest.find(Array.isArray) ?? [];
   const asked =
     kind === "heights" && urls.length === 1
       ? heights(id, urls[0] ?? "")
       : kind === "files" && urls.length === 3 && tints !== undefined
-        ? files(
-            id,
-            urls,
-            tints,
-            rest.find((u) => u instanceof Int16Array),
-          )
+        ? files(id, urls, tints, streets)
         : kind === "far" && urls.length === 3 && tints !== undefined
-          ? farOf(id, urls, tints)
+          ? farOf(id, urls, tints, streets)
           : null;
   void asked?.then(([message, moved]) => answer(message, moved));
 });

@@ -9,7 +9,6 @@
     "./regions": "./src/regions.ts",
     "./grow": "./src/grow.ts",
     "./make": "./src/make.ts",
-    "./market": "./src/market.ts",
     "./data/*": "./data/*",
     "./png": "./tools/png.ts"
   },

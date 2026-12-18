@@ -2,6 +2,7 @@
 // square of `REGION` tiles on a lattice the first covers four squares of. Each region's file holds its own nodes,
 // edges, towns, sites, features and stands, numbered on from those of the regions made before it (`from`), so the
 // world's lists are the regions' one after another and nothing a region holds is ever numbered again.
+import { type HighStreet, throughTowns } from "./high-street.ts";
 import { type Edge, type Piece, SIZE, type World, type WorldFile } from "./world.ts";
 
 /** The seed the first region was made from (`data/`, `make.test.ts`): every region grows from it, and the wild land past them. */
@@ -47,7 +48,10 @@ export type Region = Pick<RegionFile, "region" | "cell" | "at" | "size" | "from"
 /** The world grown so far: every region's lists one after another, and the regions. */
 export interface Grown extends World {
   readonly regions: readonly Region[];
+  readonly highStreets?: readonly HighStreet[];
 }
+
+export const joinCountry = (files: readonly RegionFile[]) => throughTowns(joinRegions(files));
 
 const LISTS: readonly (keyof From)[] = ["nodes", "edges", "towns", "sites", "features", "stands"];
 const NONE: From = { nodes: 0, edges: 0, towns: 0, sites: 0, features: 0, stands: 0 };

@@ -46,6 +46,7 @@ export interface StreetState extends Point {
   places?: readonly Clearing[];
   gates?: readonly Gate[];
   held?: readonly number[];
+  outlying?: readonly number[];
   floor: number;
   room: Store | null;
   way: Dir;

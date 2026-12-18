@@ -22,7 +22,7 @@ import {
   PURSE_HEADER,
 } from "@sequoia-leaf/core";
 import { marksAt } from "@sequoia-leaf/core/keepers.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
 
@@ -37,9 +37,9 @@ const SESSIONS: Record<PlayerId, string> = { [alice]: "alice-token", [bob]: "bob
 const ORIGIN = "https://leaf.seqwawa.com";
 const T0 = Date.UTC(2026, 11, 13, 18);
 
-const world = readWorld(
-  readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8"),
-);
+const world = joinCountry([
+  firstRegion(readFileSync(fileURLToPath(import.meta.resolve("@sequoia-leaf/world/data/world.json")), "utf8")),
+]);
 const TOWNS = world.towns.length;
 const home = world.sites.find((s) => s.kind === "home");
 /** How long the trap takes from one town's square to another's, on Leaf's clock (ms). */
