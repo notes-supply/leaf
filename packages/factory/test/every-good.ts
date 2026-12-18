@@ -9,7 +9,7 @@ export function startLine(y: F.Yard, i: number, recipe: F.Recipe) {
   });
 }
 
-// One powered line for each recipe, including parts used up on site. Nothing has reached the depot.
+// One powered line for each repeating recipe. Nothing has reached the depot.
 export function fullYard() {
   const raw = F.ALL_ITEMS.filter(F.isRaw);
   const land = bareLand(
@@ -33,6 +33,7 @@ export function fullYard() {
   }
   const lines = new Map<F.Item, number>();
   for (const recipe of F.RECIPES_N) {
+    if (F.ITEM_INFO[recipe.out]?.equipment) continue;
     const i = space();
     startLine(y, i, recipe);
     lines.set(recipe.out, i);
