@@ -93,6 +93,7 @@ import {
 import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
+import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
 import { type Answered, fitsBody, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
@@ -524,12 +525,17 @@ async function prepareRead(view: View): Promise<void> {
   const reading = scope().child();
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
-    const yard = await inSteps(readForPlay(view.yard, lands, S.site), reading, (from, to) => {
-      spent.window?.between("yard read", from, to);
-      cost.turns++;
-      cost.longest = Math.max(cost.longest, to - from);
-      cost.total += to - from;
-    });
+    const yard = await inSteps(
+      readForPlay(view.yard, lands, S.site),
+      reading,
+      (from, to) => {
+        spent.window?.between("yard read", from, to);
+        cost.turns++;
+        cost.longest = Math.max(cost.longest, to - from);
+        cost.total += to - from;
+      },
+      drawn.open ? Math.min(screenFrameMs(), 1000 / 60) : 0,
+    );
     prepared.set(view, { yard, cost });
   } finally {
     reading.close();

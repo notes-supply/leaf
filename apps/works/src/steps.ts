@@ -25,10 +25,12 @@ export function inSteps<T>(
   steps: Generator<void, T>,
   sc: Scope,
   timed?: (from: number, to: number) => void,
+  period = 0,
 ): Promise<T> {
   const turn = new MessageChannel();
   sc.hold(() => turn.port1.close());
   return new Promise((done, failed) => {
+    const more = () => turn.port2.postMessage(0);
     const run = (): void => {
       const start = performance.now();
       try {
@@ -41,7 +43,9 @@ export function inSteps<T>(
           }
           if (performance.now() >= until) break;
         }
-        turn.port2.postMessage(0);
+        const wait = start + period - performance.now();
+        if (wait > 0) sc.after(wait, more, "next turn");
+        else more();
       } catch (error) {
         failed(error);
       } finally {

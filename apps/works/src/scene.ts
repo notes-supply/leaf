@@ -729,6 +729,10 @@ export function drawYard(art: Art, now: Moment): boolean {
     // Last, over the yard's own picture: the trap (`country/wired.ts`).
     if (!w.inside) drawCountryTop(g, f.view);
     lap("map top");
+    if (!w.inside && !deck && !g.behind) {
+      preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), stills);
+      lap("plan ahead");
+    }
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
     // plain wash: its layer is let go of, unless the yards drawn back from 8 to 15 pixels per tile have light to cut out of it.
@@ -754,6 +758,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       inFrame(() => drawStreets(g, at));
+      lap("map stands");
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
       // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).

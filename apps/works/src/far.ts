@@ -187,6 +187,7 @@ export function drawPlan(
       view,
     );
   lap("nearby plans");
+  if (view && (dx > view[0] || dy > view[1] || dx + y.land.w * P < 0 || dy + y.land.h * P < 0)) return [dx, dy];
   // Only the older country cuts the plan to a canvas mask. The card can take the pixels directly.
   const plan = !country && g.webgl ? sheetFor(P, y) : planFor(P);
   const pic =
@@ -216,7 +217,7 @@ export function preparePlan(
   neighbours: readonly StillDrawn[] = [],
 ): void {
   if (!g.webgl || countryFar.now !== null || performance.now() >= until) return;
-  const px = Math.round(TILE * S.view.z);
+  const px = Math.min(8, Math.round(TILE * S.view.z));
   for (const next of adjacent[px] ?? []) {
     if (performance.now() >= until) return;
     const plan = sheetFor(next, y);
