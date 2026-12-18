@@ -15,7 +15,7 @@ export interface Place {
 }
 
 export const PLACES: readonly Place[] = [
-  { id: "guild-lanes", name: "the lanes of Guild Town", habitat: "town", town: 0, level: 1 },
+  { id: "guild-lanes", name: "the lanes of Guild City", habitat: "town", town: 0, level: 1 },
   { id: "cornton-fields", name: "the fields by Cornton", habitat: "fields", town: 5, level: 4 },
   { id: "birchley-copse", name: "the copse by Birchley", habitat: "woods", town: 4, level: 8 },
   { id: "stonebridge-pond", name: "the pond by Stonebridge", habitat: "pond", town: 2, level: 12 },

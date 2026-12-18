@@ -293,6 +293,8 @@ function recipePrint(k: Item): RecipePrint | null {
 /** A kind of piece at a grade: the first, unless the card names a higher or the piece stands at one; a tunnel priced by the tiles it runs under (`span`). */
 function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   const w = S.world;
+  const recipes = recipesFor(w.open, k).map((r) => r.out);
+  const issued = recipes.filter((n) => ITEM_INFO[n]?.equipment && (S.home.depot[n] ?? 0) > 0);
   const key = S.visiting || S.finger ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
   return {
     card: "machine",
@@ -307,7 +309,8 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
     // The depot's power is what is open says it makes.
     gives: FIXED[k] === 1 ? w.open.depot : (GIVES[k] ?? 0),
     key: key ?? null,
-    recipes: recipesFor(w.open, k).map((r) => r.out),
+    recipes,
+    ...(issued.length ? { issued } : {}),
     lock: FIXED[k] === 1 ? null : locked(w.open, { build: k, grade }),
     spare: grade > 1 ? 0 : (w.spare[k] ?? 0),
     // What it does a minute is its pace, on the card itself (`paceOf`).

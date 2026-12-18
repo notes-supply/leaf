@@ -678,7 +678,8 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
   if (!info) return "";
   if (info.kind === "commission") return opensTier(info.tier);
   const [first, more] = rewards;
-  if (first?.is === "recipe") return productUse(land, open, first.item).what;
+  if (first?.is === "recipe")
+    return ITEM_INFO[first.item]?.equipment?.detail ?? productUse(land, open, first.item).what;
   if (first?.is === "grade" && more && !carries(first.kind))
     return (
       "Speeds up " +

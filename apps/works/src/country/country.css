@@ -224,12 +224,6 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
 body.c-pointing > canvas {
   cursor: pointer;
 }
-/* While choosing a destination the instructions take the purse's slot.
- * Keeping both return buttons in the layout keeps Back still on entry. */
-body.c-picking .c-status {
-  top: calc(var(--top) + var(--u) * 4);
-  left: calc(var(--u) * 4);
-}
 /* Your Coins and power give way to the towns' marks while one is picked: a route costs nothing. */
 body.on-map.c-picking #purse,
 body.on-map.c-picking #purse *,
@@ -322,6 +316,12 @@ body.on-map.c-picking #power * {
      shortcuts can otherwise fill the entire height between them. */
   body.on-map.carded:not(.c-picking) .c-status {
     display: none;
+  }
+  /* On a phone the instructions can take the purse's slot. On desktop
+     keep Back below power so a second press can't open its card. */
+  body.c-picking .c-status {
+    top: calc(var(--top) + var(--u) * 4);
+    left: calc(var(--u) * 4);
   }
   body.c-picking .c-said {
     flex: 1;

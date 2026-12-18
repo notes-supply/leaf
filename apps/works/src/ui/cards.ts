@@ -198,6 +198,8 @@ export interface MachinePrint {
   readonly key: string | null;
   /** What it can make, of what is open. */
   readonly recipes: readonly Item[];
+  /** Personal equipment already delivered. */
+  readonly issued?: readonly Item[];
   /** The goal that opens it, while the yard may not build it. */
   readonly lock: string | null;
   /** How many the yard has to hand, free to place. */
@@ -579,7 +581,10 @@ function recipeCard(art: Art, p: RecipePrint): Description | null {
       {
         label: "Made by",
         look: "lines",
-        things: p.makers.map((m) => ({ ref: machineRef(m), note: perMinute(makes(m, 1, r)) })),
+        things: p.makers.map((m) => ({
+          ref: machineRef(m),
+          note: ITEM_INFO[p.item]?.equipment ? "Make one" : perMinute(makes(m, 1, r)),
+        })),
       },
     ],
   };
@@ -942,7 +947,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     blocks: [
       ...spareBlocks(m),
       ...inputs(p),
-      ...(own?.blocks?.(p, hands) ?? []),
+      ...(own?.blocks?.(p, hands, art) ?? []),
       ...(flow && !together ? [{ body: flow }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),

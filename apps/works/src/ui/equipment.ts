@@ -197,7 +197,7 @@ export function equipment(
       body.append(
         line(
           name(mounts[type].label),
-          hint("Research a design and make one in your yard. Equip it by delivering it to the depot."),
+          hint("Pick a design below. Make one in your yard and send it to the depot to equip it."),
         ),
       );
     }
@@ -212,7 +212,7 @@ export function equipment(
       body.append(
         section(
           line(pic(equipmentIcon(p)), goods(p), research(p)),
-          hint(known(p) ? "Choose on a " + at + " and deliver one to the depot." : patterns[p].detail),
+          hint(known(p) ? "Make one at a " + at + " and send it to the depot." : patterns[p].detail),
         ),
       );
     }

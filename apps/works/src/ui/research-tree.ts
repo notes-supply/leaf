@@ -116,7 +116,7 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     reading.append(el("p", "k-read", { text: detail }));
     if (!done)
       reading.append(
-        el("p", "k-s k-dim", {
+        el("p", "k-read k-dim", {
           text: benefit
             ? "Sketches from " + makers[benefit] + " count when this study begins."
             : "Show a " + specimens[sample].sample.toLowerCase() + " to " + makers[bench] + " for a head start.",
