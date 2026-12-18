@@ -224,6 +224,16 @@ export function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolea
   return true;
 }
 
+export function fitsOrder(k: Kit, y: Yard, i: number, rec: Recipe): boolean {
+  const r = k.holderOf(y, i);
+  if (r < 0 || !k.makesThing(y.kind[i] ?? k.NONE, rec.out)) return false;
+  if (!y.holders.count[r]) return true;
+  return (
+    onlyFor(k, y, r, rec) &&
+    rec.from.every((n) => k.held(y.holders, r, n) <= k.holdsMost(y.kind[i] ?? k.NONE, [rec], n))
+  );
+}
+
 /** Whether a holder's row holds nothing a recipe does not use. */
 function onlyFor(k: Kit, y: Yard, r: number, rec: Recipe): boolean {
   for (const n of k.ALL_ITEMS) if (k.held(y.holders, r, n) > 0 && !rec.from.includes(n)) return false;
@@ -260,7 +270,7 @@ function condition(k: Kit, y: Yard, i: number, lit: boolean): number {
   for (let p = 0; p < rec.from.length; p++) {
     const n = rec.from[p] ?? k.NONE;
     if (k.held(h, r, n) < (rec.need[p] ?? 1)) missing = true;
-    if (fullOf(k, y, i, n)) full = true;
+    if (!k.ITEM_INFO[rec.out]?.equipment && fullOf(k, y, i, n)) full = true;
   }
   return !missing ? as("working") : full ? as("starved", true) : as("waiting");
 }
@@ -402,12 +412,7 @@ function tell(k: Kit, y: Yard, i: number, out: Item | null): string | null {
   const r = k.holderOf(y, i);
   if (out !== null && k.ITEM_INFO[out]?.equipment) {
     const rec = k.RECIPE[out];
-    if (
-      !rec ||
-      !onlyFor(k, y, r, rec) ||
-      rec.from.some((n) => k.held(h, r, n) > k.holdsMost(y.kind[i] ?? k.NONE, [rec], n))
-    )
-      return "Clear the other ingredients before starting this order";
+    if (!rec || !fitsOrder(k, y, i, rec)) return "Clear the other ingredients before starting this order";
   }
   y.set[i] = out ?? k.NONE;
   h.making[r] = k.NONE;

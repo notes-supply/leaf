@@ -4,7 +4,9 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
+  at,
   BELT,
+  build,
   CARTDOCK,
   CHARGED,
   create,
@@ -21,12 +23,15 @@ import {
   KIND_INFO,
   LAND,
   NODES,
+  RECIPE,
   ROCKETS_N,
+  setRecipe,
   STUDY,
   TIERS,
   unlockedBy,
   UNPACKER,
 } from "@sequoia-leaf/factory";
+import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
@@ -37,12 +42,27 @@ import {
   goalRows,
   itemPurpose,
   itemRows,
+  makerTile,
   makingAt,
   openedBy,
   piecePurpose,
   studyPurpose,
   tierRows,
 } from "./relations.ts";
+
+test("a drawing points to the machine set up for it before a free one, leaving both as they were", () => {
+  const w = create({ land: bareLand(32, 22, [], [28, 18]), tier: 5, seed: 3 });
+  const product = item("tool");
+  const r = RECIPE[product];
+  if (!r) throw Error("No tool recipe");
+  expect(makerTile(w, product)).toBe(-1);
+  for (const x of [8, 10]) expect(build(w, r.by, x, 9, 0, Infinity).ok).toBe(true);
+  expect(makerTile(w, product)).toBe(at(w, 8, 9));
+  expect(setRecipe(w, 10, 9, product)).toBeNull();
+  expect(makerTile(w, product)).toBe(at(w, 10, 9));
+  expect(w.set[at(w, 10, 9)]).toBe(product);
+  expect(makerTile(w, item("ingot"))).toBe(-1);
+});
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
 

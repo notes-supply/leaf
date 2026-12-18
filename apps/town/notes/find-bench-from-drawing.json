@@ -1,0 +1,11 @@
+{
+  "id": "find-bench-from-drawing",
+  "at": "2026-12-18T20:50Z",
+  "title": "Finished drawings now show parts and a Find button for the machine",
+  "lines": [
+    "A finished equipment drawing now lists the parts, the machine, and a Find button that takes you to one in your yard.",
+    "On the machine card, Make one starts the order. The card shows the time for one order and puts that drawing first.",
+    "Loading one ingredient while waiting on another no longer counts as a blockage. The equipment tabs also fit on a phone."
+  ],
+  "post": "now"
+}

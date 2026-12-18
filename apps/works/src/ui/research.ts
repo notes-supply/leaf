@@ -54,6 +54,7 @@ import { itemRef, machineRef } from "./refs.ts";
 import { researchTree } from "./research-tree.ts";
 import { given, gives, lockOf, needsOf, researchOf, researchWorth, studyStands } from "./standing.ts";
 import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
+import type { FindMaker } from "./views.ts";
 
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
 export const researchHooks: {
@@ -363,7 +364,7 @@ function researchList(body: HTMLElement, life: Scope): () => void {
 }
 
 /** The chooser and the tree share a book. Only the visible view has live bars or listeners. */
-export function researchScreen(body: HTMLElement, life: Scope): () => void {
+export function researchScreen(body: HTMLElement, life: Scope, findMaker: FindMaker): () => void {
   const views = life.turns();
   let map: ReturnType<typeof researchTree> | null = null;
   let refresh: () => void;
@@ -375,7 +376,12 @@ export function researchScreen(body: HTMLElement, life: Scope): () => void {
     body.classList.toggle("study-page", tree);
     toggle.textContent = tree ? "List" : "Tree";
     map = tree
-      ? researchTree(body, views(true), { study: setStudied, pace: () => studying().says, orbit: researchHooks.orbit })
+      ? researchTree(body, views(true), {
+          findMaker,
+          study: setStudied,
+          pace: () => studying().says,
+          orbit: researchHooks.orbit,
+        })
       : null;
     refresh = map?.refresh ?? researchList(body, views(false));
     refresh();

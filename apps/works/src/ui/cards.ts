@@ -217,6 +217,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly x: number;
   readonly y: number;
   readonly machine: MachinePrint;
+  readonly drawing?: Item;
   /** An Arm’s pickup and tiles skipped ahead. Its filter is in set. */
   readonly pickup?: ArmDistance;
   readonly reach?: HopReach;
