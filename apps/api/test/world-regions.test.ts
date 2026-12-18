@@ -4,10 +4,11 @@ import { join } from "node:path";
 
 import { playerId, type StreetInput } from "@sequoia-leaf/core";
 import { actorAt } from "@sequoia-leaf/core/places.ts";
+import { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 import { hostAt, shopTrail, stairs, type Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
-import { townLots } from "@sequoia-leaf/world/city";
+import { facadeBounds, townLots } from "@sequoia-leaf/world/city";
 import { readRegion } from "@sequoia-leaf/world/regions";
 import { go } from "@sequoia-leaf/world/ride";
 import { Effect, Schema } from "effect";
@@ -178,6 +179,12 @@ describe("the world as it grows", () => {
     const grownFile = readRegion(await file.text());
     expect(grownFile.cell).toEqual(one.cell);
     expect(grownFile.towns.flatMap(townLots).length).toBeGreaterThan(10);
+    for (const town of grownFile.towns) {
+      const roofs = townLots(town).map(facadeBounds);
+      for (const { x, y } of boxesAt(town)) {
+        expect(roofs.some((r) => x + 0.625 > r.x && x - 0.625 < r.x + r.w && y > r.y && y - 2 < r.y + r.h)).toBe(false);
+      }
+    }
     const fetched = await first.send("GET", "/v1/game/world/regions/1/world.json");
     expect(readRegion(await fetched.text()).towns).toEqual(grownFile.towns);
     const ground = await first.send("GET", "/v1/game/world/regions/1/ground.png");

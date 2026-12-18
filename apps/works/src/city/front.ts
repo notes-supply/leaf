@@ -3,7 +3,7 @@ import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { type Building, shop } from "@sequoia-leaf/world/city";
+import { type Building, elevation, shop } from "@sequoia-leaf/world/city";
 
 import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, planks, stones } from "../art/machines.ts";
@@ -66,21 +66,6 @@ function gable(g: Ctx, x: number, y: number, c: Ramp, r: number) {
   pane(g, x - 4, y - 8, 8, 8, true);
 }
 export const styleOf = (l: Building) => (l.look >> 1) % 3;
-
-export function elevation(l: Building) {
-  const w = l.w * 16;
-  const f = frontOf(l.use);
-  const trade = shop(l);
-  const base = trade ? 39 : 31;
-  const row = trade ? 24 : 21;
-  const lift = base + (l.floors - 1) * row;
-  const height = trade ? 34 : 24;
-  const start = f.wing === "left" ? 22 : 0;
-  const end = f.wing === "right" ? w - Math.round(w * 0.23) : w;
-  const peak = lift + height;
-  const chimney = f.flue ? Math.floor(w * f.flue) : start + Math.floor((end - start) * 0.18);
-  return { start, end, base, row, lift, height, peak, chimney };
-}
 
 export function front(l: Building): Sprite {
   const spec = frontOf(l.use);

@@ -1,9 +1,10 @@
-import { barrows, passing, PLACES } from "@sequoia-leaf/core/places.ts";
+import { barrows, booths, passing, PLACES } from "@sequoia-leaf/core/places.ts";
 import { beasts } from "@sequoia-leaf/factory/field.ts";
 
 import type { Errand } from "../errands.ts";
 import { enterClearing, trailWords } from "../range.ts";
 import type { Walk } from "../walk.ts";
+import { localOrder } from "./dispatch.ts";
 import { shopAddress } from "./houses.ts";
 import { activity, type Line, offset, over, route, target } from "./kind.ts";
 
@@ -24,6 +25,37 @@ export function greet(w: Walk, caller: Errand): Line {
 }
 export const traders = activity({
   stand({ add, streets }, a, foot) {
+    if (a.kind === "stall") {
+      const booth = booths[a.look];
+      const town = streets.towns.find(
+        ({ square: q }) => a.x >= q.x && a.x < q.x + q.w && a.y >= q.y && a.y < q.y + q.h,
+      );
+      if (!booth || !town) return;
+      const { names, line, ask, answer } = booth.seller;
+      const who = names[town.id % names.length] ?? names[0];
+      const need = localOrder(streets, town.id, who);
+      add(
+        target(foot, {
+          action: "stall",
+          label: "Talk to " + who,
+          priority: 5,
+          hit: over(foot, 18, 44, 7),
+          trader: {
+            who,
+            at: offset(foot, booth.angled ? 1 : 0, -10),
+            counter: 5,
+            light: { ...offset(foot, booth.angled ? 11 : -11, -26), radius: 41 },
+          },
+          use: () => ({
+            who,
+            text: line,
+            replies: [[ask, () => ({ who, text: answer, offers: [need] })]],
+            offers: [need],
+          }),
+        }),
+      );
+      return;
+    }
     if (a.kind !== "pavilion") return;
     const seller = barrows[a.look];
     if (!seller) return;
@@ -34,7 +66,11 @@ export const traders = activity({
         label: "Talk to " + who,
         priority: 5,
         hit: over(foot, 32, 62, 9),
-        trader: { who, at: offset(foot, seller.offset, 3), light: 55 },
+        trader: {
+          who,
+          at: offset(foot, seller.offset, 3),
+          light: { ...offset(foot, seller.offset - 24, -27), radius: 55 },
+        },
         use: () => ({ who, text, offers: route("Walk to " + PLACES[place].name, place, streets) }),
       }),
     );

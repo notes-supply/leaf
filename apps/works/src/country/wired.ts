@@ -642,7 +642,8 @@ function toTrapArt(w: World): void {
 /** Centre the three letter boxes as a group. Their spacing is asymmetric around the main road.
  * Leave a tap's width clear of the screen edges, and keep the boxes above the sheet and the cat. */
 function toSquare(town: Town, snap = false): void {
-  const xs = boxesAt(town).map((b) => b.x);
+  const boxes = boxesAt(town);
+  const xs = boxes.map((b) => b.x);
   const left = Math.min(...xs);
   const right = Math.max(...xs);
   const room = Math.min(
@@ -654,7 +655,8 @@ function toSquare(town: Town, snap = false): void {
   while (n > furthestStep() && restAt(n).scale > Math.max(16, room)) n--;
   // The boxes are painted at full art size, and each tap target needs at least 40 CSS pixels.
   while (n < restAt(0).closest && restAt(n).scale < Math.max(13, TILE / S.view.dpr)) n++;
-  const at = () => yardPx({ x: (left + right) / 2, y: town.square.y + town.square.h - 3 });
+  const y = town.district ? Math.min(...boxes.map((b) => b.y)) - 2 : town.square.y + town.square.h - 3;
+  const at = () => yardPx({ x: (left + right) / 2, y });
   if (snap) frameAt(n, at());
   else takeTo(n, at);
 }
@@ -1474,7 +1476,8 @@ export async function openWorldUi(
       city.dismiss();
       walk.input({ kind: "close" });
       const q = town.square;
-      walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: (q.y + q.h - 2) * 16 });
+      const y = town.district ? Math.min(...boxesAt(town).map((b) => b.y)) - 1 : q.y + q.h - 2;
+      walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: y * 16 });
       return;
     }
     pickCard({ town: town.id, viaPost: true });
