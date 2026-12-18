@@ -275,7 +275,7 @@ export function makerCredit(y: Yard, g: Goal): number {
 export function learnFromMakers(y: Yard, notes: readonly string[]) {
   const held = y.makerNotes ?? [];
   if (!notes.some((n) => !held.includes(n))) return;
-  y.makerNotes = [...new Set([...held, ...notes])].sort();
+  y.makerNotes = [...new Set([...held, ...notes])].toSorted();
   startDrawing(y);
 }
 function startDrawing(y: Yard) {

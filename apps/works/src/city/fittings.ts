@@ -26,6 +26,8 @@ function bench(g: Ctx, x: number, y: number, w: number): void {
 }
 function goods(g: Ctx, x: number, y: number, use: Room["table"]): void {
   switch (use) {
+    case undefined:
+      return;
     case "keys":
       for (let i = 0; i < 3; i++) {
         R(g, x + 2 + i * 9, y - 4, 7, 6, PAPER[0]);

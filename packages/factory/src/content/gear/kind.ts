@@ -87,7 +87,7 @@ export interface Fit {
   lining?: Protection;
   step?: Step;
   /** Small add-ons run after the base pieces, regardless of slot order. */
-  adjust?(stats: Protection & Step): void;
+  adjust?: (stats: Protection & Step) => void;
   layer?: Layer;
   icon?(g: Inks): void;
 }
@@ -107,7 +107,7 @@ export interface Motion {
 /** Draw in the vehicle's local pixel coordinates. The renderer projects
  * these solids into the game's palette and separates them at the seat. */
 export interface Coachwork {
-  box(x: number, y: number, z: number, width: number, depth: number, height: number, colour: number): void;
+  box: (x: number, y: number, z: number, width: number, depth: number, height: number, colour: number) => void;
   paint: number;
   tyre: number;
   pipe: number;

@@ -430,8 +430,8 @@ export const RESEARCH: readonly ResearchInfo[] = [
   },
   // The reactor (`reactor.ts`), last for the same reason.
   ...REACTOR_RESEARCH,
-  ...designs.map(({ id: equipment, name, study }) => {
+  ...designs.map(({ id: equipment, name, study: { tier, cost, needs } }) => {
     const id = gearName(equipment);
-    return { id, name, ...study, unlocks: { recipes: [id] }, equipment };
+    return { id, name, tier, cost, needs, unlocks: { recipes: [id] }, equipment };
   }),
 ];

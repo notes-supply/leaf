@@ -1,9 +1,9 @@
 import { isStore, PLACES, workshop } from "./buildings.ts";
-import * as teachers from "./makers/list.ts";
+import * as mentors from "./makers/list.ts";
 
 export type Bench = keyof typeof teachers;
-export { teachers };
-export const benches = Object.values(teachers).sort((a, b) => b.trail - a.trail);
+export const teachers = { ...mentors };
+export const benches = Object.values(teachers).toSorted((a, b) => b.trail - a.trail);
 export const isBench = (id: unknown): id is Bench => typeof id === "string" && Object.hasOwn(teachers, id);
 export function teacherAt(place: string): Bench | undefined {
   return benches.find((t) => t.place === place)?.id;

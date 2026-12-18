@@ -1,15 +1,16 @@
 import type { Arm, Fit, Layer, Protection, Slot, Step, Vehicle } from "./kind.ts";
-import * as patterns from "./list.ts";
-import * as mounts from "./slots/list.ts";
+import * as goods from "./list.ts";
+import * as positions from "./slots/list.ts";
 
-export { patterns, mounts };
+export const patterns = { ...goods };
+export const mounts = { ...positions };
 export type { Arm, Slot, Shot, Inks, Vehicle, Motion as Chassis } from "./kind.ts";
 export type Product = keyof typeof patterns;
 export type Good = (typeof patterns)[Product];
 type Wearable = Extract<Good, { slot: Slot }>;
 export type Piece = Wearable["id"];
 export type VehicleId = Extract<Good, { vehicle: Vehicle }>["id"];
-export const designs = Object.values(patterns).sort((a, b) => a.order - b.order);
+export const designs = Object.values(patterns).toSorted((a, b) => a.order - b.order);
 export const products = designs.map((p) => p.id);
 export const pieces = designs.flatMap((p) => ("slot" in p ? [p.id] : []));
 export const vehicles = designs.flatMap((p) => ("vehicle" in p ? [p.id] : []));
@@ -34,7 +35,10 @@ export function gearTable<T>(of: (id: Product) => T): Record<GearName, T> {
 type Position = (typeof mounts)[Slot];
 export type Outfit = { readonly [K in Slot]: (typeof mounts)[K]["empty"] | Extract<Wearable, { slot: K }>["id"] };
 export type Worn = Outfit[Slot];
-export const slots = Object.values(mounts).sort((a, b) => a.order - b.order);
+export const slots = Object.values(mounts).toSorted((a, b) => a.order - b.order);
+const first = slots[0];
+if (!first) throw Error("No equipment slots");
+export const firstSlot = first.id;
 const plain = Object.fromEntries(slots.map((s) => [s.id, s.empty])) as Outfit;
 export const unarmed = (): Outfit => ({ ...plain });
 export function isOutfit(v: unknown): v is Outfit {

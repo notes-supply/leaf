@@ -183,7 +183,9 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
       press(one, { kind: "reply", index });
       await pass(300);
     };
-    for (const [i, model] of others.entries()) {
+    // Each trip uses the key the previous trip left in the garage.
+    await others.reduce(async (previous, model, i) => {
+      await previous;
       await fit(i + 1);
       expect(last(one)).toMatchObject({
         line: {
@@ -198,7 +200,7 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
       press(one, { kind: "begin" });
       await pass(300);
       expect(last(one)).toMatchObject({ car: { model, paint: "Marigold" } });
-    }
+    }, Promise.resolve());
     await fit(0);
     expect(last(one)).toMatchObject({ car: at });
     const rows = await leaf.query((sql) => sql`SELECT paint FROM works_buggies WHERE player_id=${first}`);

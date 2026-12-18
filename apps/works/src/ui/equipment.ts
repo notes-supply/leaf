@@ -11,6 +11,7 @@ import {
   benches as faculty,
   canTeach,
   firstBeast,
+  firstSlot,
   gearName,
   isPiece,
   lessonKey,
@@ -76,7 +77,7 @@ export function equipment(
 ) {
   const walk = city.walk;
   let page = first,
-    type: Slot = positions[0]!.id;
+    type: Slot = firstSlot;
   let book = wardrobe.worn?.book ?? empty;
   let preview: ReturnType<typeof study> | undefined, avatar: HTMLCanvasElement | undefined;
   let seen = "",
@@ -89,8 +90,8 @@ export function equipment(
 
   function choose(to: PackPage) {
     page = to;
-    seen = "";
     sfx.tap();
+    seen = stamp();
     draw();
     body.scrollTop = 0;
   }
@@ -180,11 +181,7 @@ export function equipment(
         );
       const here = book.outfit[type] === id;
       const wear = button("sm", [here ? "Equipped" : "Equip"], () => streetLink.equip(pieces.indexOf(id)));
-      const busy = !!(
-        walk?.car?.driving ||
-        walk?.field?.place !== undefined ||
-        walk?.field?.challenge?.kind === "spar"
-      );
+      const busy = walk?.car?.driving || walk?.field?.place !== undefined || walk?.field?.challenge?.kind === "spar";
       wear.disabled = here || busy;
       body.append(
         section(
@@ -353,10 +350,12 @@ export function equipment(
     });
     body.scrollTop = top;
   }
-  return () => {
-    book = wardrobe.worn?.book ?? walk?.book ?? empty;
-    const key = [
+  function stamp() {
+    return [
       page,
+      type,
+      subject,
+      selected,
       book.made.join(),
       Object.values(book.outfit).join(),
       book.notes,
@@ -368,6 +367,10 @@ export function equipment(
       S.home.line.join(),
       S.home.open.tier,
     ].join("/");
+  }
+  return () => {
+    book = wardrobe.worn?.book ?? walk?.book ?? empty;
+    const key = stamp();
     if (key !== seen) {
       seen = key;
       draw();

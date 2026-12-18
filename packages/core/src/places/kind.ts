@@ -101,7 +101,7 @@ export interface Greeting {
   visit: Visit;
   stage: number;
   again: boolean;
-  say(text: string, replies?: Speech["replies"]): Speech;
+  say: (text: string, replies?: Speech["replies"]) => Speech;
 }
 export interface Person {
   name: string;

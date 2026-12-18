@@ -29,6 +29,7 @@ type Cue =
 
 import type { Sound } from "@sequoia-leaf/core/craft.ts";
 const voices = new Map<Cue, Sound>();
+const creatureCue = (cue: Cue): cue is `warn-${Beast}` | `rush-${Beast}` => voices.has(cue);
 for (const id of beasts) {
   voices.set(`warn-${id}`, quarry[id].warn);
   voices.set(`rush-${id}`, quarry[id].rush);
@@ -44,8 +45,11 @@ export function sound(cue: Cue, volume: number) {
     tone(note(n), dur, { type: "sine", vol: level * volume, at });
     tone(note(n) * 2.02, dur * 0.52, { type: "sine", vol: level * 0.23 * volume, at });
   };
-  const voice = isWeapon(cue) ? arms[cue].voice : voices.get(cue);
-  if (voice) return within(voice.bus, () => voice.play({ tap, brush, chime }));
+  if (isWeapon(cue) || creatureCue(cue)) {
+    const voice = isWeapon(cue) ? arms[cue].voice : voices.get(cue);
+    if (voice) within(voice.bus, () => voice.play({ tap, brush, chime }));
+    return;
+  }
   switch (cue) {
     case "roll":
       return within("kit.steps", () => {

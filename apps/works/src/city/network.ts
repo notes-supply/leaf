@@ -373,7 +373,7 @@ export class StreetLink {
           ? {
               shots: shots.map((to) => {
                 const from = to.end ? to : (this.#shots.get(to.id)?.now ?? to);
-                const now = { ...to, x: from.x, y: from.y };
+                const now = Object.assign({}, to, { x: from.x, y: from.y });
                 this.#shots.set(to.id, { from, to, now, elapsed: 0 });
                 return now;
               }),

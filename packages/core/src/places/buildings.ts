@@ -1,8 +1,8 @@
 import type { Front, Store } from "./kind.ts";
-import * as PLACES from "./shops/list.ts";
-export { PLACES };
+import * as locations from "./shops/list.ts";
+export const PLACES = { ...locations };
 export type { Store } from "./kind.ts";
-export const addresses = Object.values(PLACES).sort((a, b) => a.address - b.address);
+export const addresses = Object.values(PLACES).toSorted((a, b) => a.address - b.address);
 export const STORES = addresses.toSorted((a, b) => a.order - b.order).map((s) => s.id);
 export const isStore = (v: unknown): v is Store => typeof v === "string" && Object.hasOwn(PLACES, v);
 export const floorAt = (id: Store, n: number) => PLACES[id].rooms[n] ?? PLACES[id].rooms[0];

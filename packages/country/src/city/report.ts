@@ -26,7 +26,16 @@ export type Spoken = Omit<Dialogue, "choices"> & { choices: readonly Response[] 
 export function spoken(line: Dialogue | null): Spoken | null {
   if (!line) return null;
   const { choices, ...words } = line;
-  return { ...words, choices: choices.map(({ select: _, ...prompt }) => prompt) };
+  return {
+    ...words,
+    choices: choices.map(({ label, preview, towards, link }): Response => {
+      const prompt: Response = { label };
+      if (preview) prompt.preview = preview;
+      if (towards) prompt.towards = towards;
+      if (link) prompt.link = link;
+      return prompt;
+    }),
+  };
 }
 
 export interface StreetState extends Point {

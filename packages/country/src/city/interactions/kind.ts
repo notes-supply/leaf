@@ -1,6 +1,6 @@
 /** A target has one place to stand, one footprint to press and one
  * use. Keyboard, touch, the map and the country server all use that target. */
-import type { Bench, Speech, Store } from "@sequoia-leaf/core/places.ts";
+import type { Bench, Speech } from "@sequoia-leaf/core/places.ts";
 import type { Beast } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Stand } from "@sequoia-leaf/world";
 import type { Shop } from "@sequoia-leaf/world/city";
@@ -123,7 +123,7 @@ export function target(at: Point, action: Options): Prompt {
     ...action,
   };
 }
-export const route = (label: string, address: Store | string, s: Streets): Choice[] => {
+export const route = (label: string, address: string, s: Streets): Choice[] => {
   const p = s.actions.byAddress.get(address);
   return p ? [{ label, towards: { x: p.x, y: p.y }, select: (w) => w.act(p) }] : [];
 };

@@ -24,9 +24,9 @@ export interface Brush extends Colours {
   restore(): void;
 }
 export interface Voice {
-  tap(pitch: number, dur: number, level: number, at?: number, slide?: number): void;
-  brush(pitch: number, dur: number, level: number, slide: number, at?: number): void;
-  chime(n: number, dur: number, level: number, at?: number): void;
+  tap: (pitch: number, dur: number, level: number, at?: number, slide?: number) => void;
+  brush: (pitch: number, dur: number, level: number, slide: number, at?: number) => void;
+  chime: (n: number, dur: number, level: number, at?: number) => void;
 }
 export interface Sound {
   bus: string;

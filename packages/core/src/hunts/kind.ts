@@ -49,7 +49,7 @@ interface Species {
   habitat: {
     terrain: "reeds" | "shrubs" | "ruins" | "heather";
     litter: "stones" | "leaves" | "motes" | "twigs";
-    tints(p: Colours): readonly [string, string, string];
+    tints: (p: Colours) => readonly [string, string, string];
     sizes: readonly number[];
     circuit: number;
   };

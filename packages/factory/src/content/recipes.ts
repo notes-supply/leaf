@@ -96,5 +96,5 @@ export const RECIPES: readonly RecipeInfo[] = [
   { out: "steelhull", from: { hull: 1, girder: 1 }, by: "bench", ticks: 40 },
   // The reactor (`reactor.ts`): a fuel rod, of star crystal in a steel can.
   { out: "rod", from: { crystal: 4, steel: 1 }, by: "workshop", ticks: 80 },
-  ...designs.map(({ id, make }) => ({ out: gearName(id), ...make })),
+  ...designs.map(({ id, make: { from, by, ticks } }) => ({ out: gearName(id), from, by, ticks })),
 ];
