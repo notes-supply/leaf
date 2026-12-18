@@ -2,7 +2,8 @@ import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
 import { isBench, isHat } from "@sequoia-leaf/core/places.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
-import { type Hat, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
+import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
+import type { Hat } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -103,26 +104,32 @@ function field(v: unknown) {
         ["rank", "find", "lesson", "rest", "win", "lose", "note"].includes(n.kind)))
   );
 }
+function offered(v: unknown) {
+  if (!isRecord(v) || typeof v.label !== "string") return false;
+  const { preview, link, towards } = v;
+  if (preview !== undefined && (!isRecord(preview) || !isVehicle(preview.model) || !finish(preview.paint)))
+    return false;
+  if (towards !== undefined && !point(towards)) return false;
+  return (
+    link === undefined ||
+    (isRecord(link) &&
+      typeof link.id === "string" &&
+      services.has(link.id) &&
+      (link.value === undefined || typeof link.value === "string") &&
+      maybe(link.index))
+  );
+}
 function said(v: unknown): v is Spoken {
   return (
     isRecord(v) &&
+    point(v.above) &&
     typeof v.who === "string" &&
     typeof v.text === "string" &&
     (v.bench === undefined || isBench(v.bench)) &&
-    (v.rest === undefined || typeof v.rest === "boolean") &&
-    (v.hall === undefined || typeof v.hall === "boolean") &&
-    (v.garage === undefined || typeof v.garage === "boolean") &&
-    (v.ride === undefined || typeof v.ride === "boolean") &&
-    (v.model === undefined || isVehicle(v.model)) &&
-    (v.paints === undefined || typeof v.paints === "boolean") &&
-    (v.echo === undefined || typeof v.echo === "boolean") &&
     (v.object === undefined || typeof v.object === "boolean") &&
-    (v.box === undefined || typeof v.box === "string") &&
-    (v.counter === undefined || (number(v.counter) && Number.isInteger(v.counter))) &&
-    (v.trail === undefined || (number(v.trail) && Number.isInteger(v.trail))) &&
-    (v.place === undefined || store(v.place)) &&
-    (v.routes === undefined || (Array.isArray(v.routes) && v.routes.every(store))) &&
-    (v.replies === undefined || (Array.isArray(v.replies) && v.replies.every((a) => typeof a === "string")))
+    (v.notes === undefined || (Array.isArray(v.notes) && v.notes.every(number))) &&
+    Array.isArray(v.choices) &&
+    v.choices.every(offered)
   );
 }
 const wheels = (v: unknown) => isRecord(v) && isVehicle(v.model) && finish(v.paint) && number(v.angle);
@@ -167,7 +174,7 @@ export function state(v: unknown): v is StreetState {
     (v.room === null || store(v.room)) &&
     number(v.floor) &&
     v.floor >= 0 &&
-    v.floor <= 2 &&
+    Number.isInteger(v.floor) &&
     dir(v.stage) &&
     hat(v.hat) &&
     typeof v.tune === "boolean" &&
@@ -411,13 +418,7 @@ export class StreetLink {
       const key = JSON.stringify(s.line);
       if (this.#line !== key || !!s.line !== !!w.conversation) {
         this.#line = key;
-        if (!s.line) w.conversation = null;
-        else {
-          const { replies, ...words } = s.line;
-          // The numbered buttons submit an index. Only the server has the answer and its effects.
-          const line: Line = replies ? { ...words, replies: replies.map((label) => [label, () => line]) } : words;
-          w.conversation = line;
-        }
+        w.conversation = s.line;
       }
       if (s.hall && w.streets.hall) {
         this.#send({ kind: "close" });

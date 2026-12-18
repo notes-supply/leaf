@@ -1246,12 +1246,10 @@ export async function openWorldUi(
     city.streets.counter = (id) => {
       const town = w.towns.find((t) => t.id === id);
       const walk = city.walk;
-      const street = document.querySelector<HTMLElement>(".city-walk");
       if (
         !town ||
         !walk ||
-        !street ||
-        walk.conversation?.counter !== id ||
+        !walk.conversation?.choices.some((c) => c.link?.id === "orders" && c.link.index === id) ||
         city.dismiss ||
         activeYard.leaving ||
         S.inInterior
@@ -1262,15 +1260,13 @@ export async function openWorldUi(
       const hold = life.child();
       const close = () => hold.close();
       city.dismiss = close;
-      street.inert = true;
       root.classList.add("city-counter");
       hold.hold(() => {
         city.dismiss = null;
-        street.inert = false;
         root.classList.remove("city-counter");
         pickCard(null);
         draw();
-        street.focus({ preventScroll: true });
+        document.getElementById("words")?.focus({ preventScroll: true });
       });
       hold.on(root, "click", (e) => {
         if (e.target === root) close();
@@ -1295,7 +1291,13 @@ export async function openWorldUi(
       const run = on.post?.riding;
       const talk = city.walk?.conversation;
       const n = POST.boxes.findIndex((name) => name === box);
-      if (!run || w.towns[run.to]?.id !== id || talk?.counter !== id || talk.box !== box || n < 0) return;
+      if (
+        !run ||
+        w.towns[run.to]?.id !== id ||
+        !talk?.choices.some((c) => c.link?.id === "post" && c.link.index === id && c.link.value === box) ||
+        n < 0
+      )
+        return;
       city.streets?.counter?.(id);
       void sendPost(run, { x: innerWidth / 2, y: innerHeight / 2 }, n);
     };
@@ -1451,7 +1453,9 @@ export async function openWorldUi(
     if (sending || activeYard.leaving) return;
     const { from: origin, to, n } = run;
     const town = w.towns[point ? to : origin];
-    const walking = city.dismiss && city.walk?.conversation?.counter === town?.id;
+    const walking =
+      city.dismiss &&
+      city.walk?.conversation?.choices.some((c) => c.link?.id === "orders" && c.link.index === town?.id);
     if (!town || (!walking && (!("at" in on.trap) || on.trap.at !== town.node))) return;
     const action = point ? "deliver" : "ride";
     sending = true;

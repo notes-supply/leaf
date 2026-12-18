@@ -2,6 +2,7 @@ import { resident, store } from "../kind.ts";
 
 export const clock = store("clock", {
   order: 4,
+  services: ["chimes"],
   address: 6,
   name: "Small Hours",
   site: [63, 1, 8, 8],

@@ -1,20 +1,11 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import {
-  addresses,
-  type Bench,
-  benches as teachers,
-  frontOf,
-  isStore,
-  type Store,
-  workshop,
-} from "@sequoia-leaf/core/places.ts";
+import { addresses, type Bench, benches as teachers, type Store, workshop } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
-import { patterns, startingGear } from "@sequoia-leaf/factory/field.ts";
+import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
   type Building,
   cityStage,
-  door,
   PAVEMENT,
   REDWOOD,
   SETTS,
@@ -29,32 +20,21 @@ import {
 import { ALL_LAND, sliceBegins } from "../figure/asking.ts";
 import type { Footing } from "../figure/figure.ts";
 import { Walker } from "../figure/walker.ts";
-import { BAY, Drive, facing, garage, type Key, mechanic, type Motor, type Parking } from "./buggy.ts";
+import { Drive, facing, type Key, type Motor, type Parking } from "./buggy.ts";
 import { type FieldState, rolling } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
-import { atGarage, type Workshop } from "./garage.ts";
-import { benches, board, signOffset, underfoot, well } from "./green.ts";
-import {
-  atWork,
-  barrows,
-  cityBoard,
-  type CityOrder,
-  directions,
-  hostName,
-  type Line,
-  localOrder,
-  meet,
-  passing,
-  PLACES,
-  tradeSign,
-  type Visit,
-  wellEcho,
-} from "./neighbours.ts";
-import { along, plan, wall } from "./plan.ts";
-import { type Clearing, enterClearing, type Gate, trailWords } from "./range.ts";
+import { underfoot } from "./green.ts";
+import { ignition, type Workshop } from "./interactions/drive.ts";
+import { stairs } from "./interactions/houses.ts";
+import { Actions, speak } from "./interactions/index.ts";
+import { type Dialogue, type Line, offset, type Prompt, type Speaker } from "./interactions/kind.ts";
+import { greet } from "./interactions/people.ts";
+import { type CityOrder, PLACES, type Visit } from "./neighbours.ts";
+import { plan, wall } from "./plan.ts";
+import type { Clearing, Gate } from "./range.ts";
 import type { Visitor } from "./report.ts";
-import { boxesAt } from "./squares.ts";
-import { type Stop, STOPS } from "./stops.ts";
+import type { Stop } from "./stops.ts";
+export { hostAt, stairs, threshold } from "./interactions/houses.ts";
 import { safeWay, Trails } from "./trails.ts";
 
 export const trailTo = {
@@ -76,15 +56,7 @@ export interface Land {
 }
 const distance = (dx: number, dy: number) => Math.hypot(dx, dy);
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
-export const threshold = (b: Building) => feet(door(b).x, door(b).y);
-export function hostAt(b: Shop, floor = 0): Point {
-  const p = plan(b, floor);
-  return { x: b.x * T + along(p, p.host), y: b.y * T + 52 };
-}
-export function stairs(b: Shop): Point {
-  const p = plan(b, 0);
-  return { x: b.x * T + along(p, p.stairs), y: b.y * T + 48 };
-}
+
 const inside = (b: Building, x: number, y: number) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(y / 32);
 
@@ -95,14 +67,7 @@ export class Streets {
   places: readonly Clearing[] = [];
   mark(places: readonly Clearing[]): void {
     this.places = places;
-    for (let i = this.signs.length - 1; i >= 0; i--) if (this.signs[i]?.action === "trail") this.signs.splice(i, 1);
-    for (const p of places)
-      this.signs.push({
-        ...p.post,
-        action: "trail",
-        place: p,
-        label: "Read the " + p.name.replace(/^The /, "") + " sign",
-      });
+    this.actions.survey(places);
   }
   readonly residents = new Map<number, { home: Rect & { stage: number }; resident: Errand }>();
   readonly lots: readonly Building[];
@@ -113,11 +78,7 @@ export class Streets {
   readonly #stands = new Set<number>();
   readonly #land: Land;
   readonly occupied = new Set<Point>();
-  readonly traders: Trader[] = [];
-  readonly signs: Landmark[] = [
-    { ...notice, label: "Read the signpost", action: "signpost" },
-    { x: WEST_GATE.x * T + well[0], y: WEST_GATE.y * T + well[1], label: "Listen at the well", action: "well" },
-  ];
+  readonly actions = new Actions(this);
   counter: ((id: number) => void) | null = null;
   letter: ((id: number, box: string) => void) | null = null;
   destination: number | null = null;
@@ -152,18 +113,7 @@ export class Streets {
     }
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
-    if (lots.some((l) => frontOf(l.use).bay)) this.traders.push(workbench);
-    for (const [x, y] of benches) this.signs.push(seatAt(WEST_GATE.x * T + x, WEST_GATE.y * T + y));
-    for (const town of land.towns ?? [])
-      for (const box of boxesAt(town)) {
-        this.signs.push({
-          ...feet(box.x, box.y),
-          action: "post",
-          box: box.name,
-          label: "Read the " + box.name + " box",
-          town,
-        });
-      }
+
     for (const a of land.stands) {
       // A walker can pass under a crown or through low ferns.
       if (a.kind === "grove") {
@@ -174,33 +124,8 @@ export class Streets {
       // The public square lays stalls between tiles. Use their painted feet, including the offset.
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);
-      const foot = feet(a.x + a.w / 2, a.y + a.h);
-      const green = distance(foot.x - REDWOOD.x * T, foot.y - REDWOOD.y * T) < 550;
-      if (a.kind === "workplace") {
-        const stop = STOPS[a.look];
-        if (stop)
-          this.traders.push({
-            ...foot,
-            stop,
-            town: a.look + 1,
-            action: "work",
-            who: stop.hand,
-            label: "Talk to " + stop.hand,
-          });
-      } else if (a.kind === "pavilion") {
-        const seller = barrows[a.look];
-        if (seller)
-          this.traders.push({ ...foot, action: "stall", seller, who: seller.who, label: "Talk to " + seller.who });
-      } else if (a.kind === "bench") this.signs.push(seatAt(foot.x, foot.y));
-      else if (a.kind === "well") this.signs.push({ ...foot, action: "well", label: "Listen at the well" });
-      else if (a.kind === "sign" || a.kind === "board") {
-        const town = land.towns?.find(
-          ({ square: q }) => Math.abs(a.x - q.x - q.w / 2) < 25 && Math.abs(a.y - q.y - q.h / 2) < 25,
-        );
-        if (green) this.signs.push({ ...foot, action: "board", label: "Read the notice board" });
-        else if (town) this.signs.push({ ...foot, action: "road", town, label: "Read the " + town.name + " board" });
-      }
     }
+    this.actions.survey([]);
   }
   site(id: number) {
     return this.#land.world?.sites[id];
@@ -305,43 +230,7 @@ export class Streets {
 function roomWall(b: Shop, x: number, y: number, floor: number): boolean {
   return wall(plan(b, floor), x - b.x * T, y - b.y * T, floor > 0);
 }
-type Action = "talk" | "up" | "down" | "enter" | "leave" | "read";
-type Trader = Point & { label: string; who: string } & (
-    | { action: "work"; town: number; stop: Stop }
-    | { action: "garage" }
-    | { action: "stall"; seller: (typeof barrows)[number] }
-  );
-type Landmark =
-  | Trader
-  | (Point & { label: string } & (
-        | { action: "hall" | "board" | "signpost" | "well" | "sit" | "ride" | "park" }
-        | { action: "road"; town: Town }
-        | { action: "trail"; place: Clearing }
-        | { action: "post"; box: string; town: Town }
-      ));
-const workbench: Trader = { ...BAY, action: "garage", who: mechanic, label: "Talk to " + mechanic };
-const ignition = (car: Motor): Landmark => ({
-  x: car.x,
-  y: car.y,
-  action: "ride",
-  label: "Drive " + patterns[car.model].name,
-});
-const seatAt = (x: number, y: number): Landmark => ({ x, y, label: "Sit down", action: "sit" });
-export type Prompt = { label: string; action: Action; lot: Shop } | Landmark;
-const notice = { x: WEST_GATE.x * T + board[0], y: WEST_GATE.y * T + board[1] };
-export const stepsOfHall = feet(REDWOOD.x, REDWOOD.y - 10);
-const hall: Landmark = { ...stepsOfHall, label: "Visit Guild hall", action: "hall" };
-const hangingX = (lot: Shop) => lot.x * T + signOffset(lot);
-const shopSign = (lot: Shop): Prompt => ({ action: "read", lot, label: "Read the sign at " + PLACES[lot.use].name });
-const entrance = (lot: Shop): Prompt => ({ action: "enter", lot, label: "Enter " + PLACES[lot.use].name });
-/** Position of the use prompt over the actual street object, in country pixels. */
-export function above(prompt: Prompt): Point {
-  if ("lot" in prompt) {
-    const d = threshold(prompt.lot);
-    return { x: prompt.action === "read" ? hangingX(prompt.lot) : d.x, y: d.y - 44 };
-  }
-  return { x: prompt.x, y: prompt.y - (prompt.action === "hall" ? 77 : 34) };
-}
+
 const quiet: Footing = { step() {}, pullUp() {}, bump() {}, aside() {} };
 
 export class Walk {
@@ -357,7 +246,20 @@ export class Walk {
   floor = 0;
   fromFloor = 0;
   landing = 1;
-  conversation: Line | null = null;
+  conversation: Dialogue | null = null;
+  #audience: { source: Speaker; words: Line; said: Dialogue } | null = null;
+  rest: (() => void) | null = null;
+  say(source: Speaker, words: Line) {
+    const said = speak(source, this, words);
+    this.#audience = { source, words, said };
+    this.conversation = said;
+    if (words.rest) this.rest?.();
+  }
+  /** An asynchronous answer belongs to its original exchange. */
+  resume(previous: Line, words: Line) {
+    const a = this.#audience;
+    if (a?.words === previous && this.conversation === a.said) this.say(a.source, words);
+  }
   seat: Point | null = null;
   readonly keys: Key[] = [];
   car: Motor | null = null;
@@ -425,15 +327,14 @@ export class Walk {
   get destination(): string {
     const goal = this.body.goingTo;
     if (!goal) return "";
-    if (this.#intent?.action === "enter") return PLACES[this.#intent.lot.use].name;
-    if (this.#intent?.action === "garage") return garage;
+    if (this.#intent?.name) return this.#intent.name;
     const here = (p: Point) => Math.abs(p.x - goal.x) < 1 && Math.abs(p.y - goal.y) < 1;
     return this.streets.places.find((p) => here(p.post))?.name ?? this.gates.find(here)?.name ?? "";
   }
   get roadside(): Stop | undefined {
     const { x, y } = this.body;
-    for (const t of this.streets.traders)
-      if (t.action === "work" && Math.abs(x - t.x) < 32 * T && Math.abs(y - t.y) < 32 * T) return t.stop;
+    for (const t of this.streets.actions.traders)
+      if (t.stop && Math.abs(x - t.at.x) < 32 * T && Math.abs(y - t.at.y) < 32 * T) return t.stop;
     return undefined;
   }
   get district(): string {
@@ -446,68 +347,8 @@ export class Walk {
     if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
     return w.name;
   }
-  get nearby(): Shop | null {
-    const { x, y } = this.body;
-    return (
-      this.streets.shops.find((l) => {
-        const p = threshold(l);
-        return Math.abs(p.x - x) < (l.w * T) / 2 && Math.abs(y - p.y) < T * 5.5;
-      }) ?? null
-    );
-  }
   get prompt(): Prompt | null {
-    const { x, y } = this.body;
-    if (this.conversation) return null;
-    if (!this.room) {
-      if (this.car?.driving) return { x, y, action: "park", label: this.drive.parking ? "Braking…" : "Park" };
-      if (this.seat) return { ...this.seat, label: "Stand up", action: "sit" };
-      if (distance(x - stepsOfHall.x, y - stepsOfHall.y) < 63) return hall;
-      let best: Landmark | null = null,
-        range = 29;
-      if (this.car) {
-        const d = distance(x - this.car.x, y - this.car.y);
-        if (d < range) {
-          best = ignition(this.car);
-          range = d;
-        }
-      }
-      for (const row of [this.streets.signs, this.streets.traders])
-        for (const p of row) {
-          const d = distance(x - p.x, y - p.y);
-          if (d < range) {
-            best = p;
-            range = d;
-          }
-        }
-      if (best?.action === "ride") {
-        const lot = this.nearby;
-        if (lot) {
-          const door = threshold(lot);
-          if (distance(door.x - x, door.y - y) < range) return entrance(lot);
-        }
-      }
-      if (best) return best;
-      const front = this.streets.shops.find(
-        (s) => Math.abs(x - hangingX(s)) < 21 && Math.abs(y - (s.y + s.h) * T) < 27,
-      );
-      if (front) return shopSign(front);
-    }
-    const lot = this.room ?? this.nearby;
-    if (!lot) return null;
-    const d = threshold(lot),
-      s = stairs(lot);
-    if (!this.room) return entrance(lot);
-    if (distance(s.x - x, s.y - y) < 44) {
-      if (this.floor === lot.floors - 1 || (this.floor && y > s.y + 11))
-        return { action: "down", label: "Downstairs", lot };
-      return { action: "up", label: "Upstairs", lot };
-    }
-    if (!this.floor && distance(d.x - x, d.y - y) < 19) return { action: "leave", label: "Back outside", lot };
-    return {
-      action: "talk",
-      label: "Talk to " + hostName(lot.use, this.floor),
-      lot,
-    };
+    return this.streets.actions.find(this, null);
   }
   /** The wire contains presses and destinations. Both ends resolve them against the same street. */
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
@@ -526,8 +367,8 @@ export class Walk {
       }
       const place = destinations.get(input.index);
       if (place) {
-        if (isStore(place)) this.follow(place);
-        else if (this.streets.traders.includes(workbench)) this.act(workbench);
+        const to = this.streets.actions.byAddress.get(place);
+        if (to) this.act(to);
         return;
       }
       const dest = this.streets.places[input.index];
@@ -560,11 +401,9 @@ export class Walk {
           return this.stop();
         case "begin":
         case "end":
-        case "route":
         case "close":
         case "reply":
         case "hail":
-        case "hall":
           return;
       }
     }
@@ -586,25 +425,11 @@ export class Walk {
       case "close":
         this.conversation = null;
         return;
-      case "hall":
-        if (line?.hall) this.toHall();
-        return;
-      case "route": {
-        if (line?.trail !== undefined && input.index === 0) {
-          const c = this.streets.places[line.trail];
-          if (c) this.go(enterClearing(c));
-          return;
-        }
-        if (line?.ride && this.car && input.index === 0) return this.act(ignition(this.car));
-        if (line?.garage && input.index === line.routes?.length) return this.act(workbench);
-        const to = line?.routes?.[input.index] ?? (input.index === 0 ? line?.place : undefined);
-        if (to) this.follow(to);
-        return;
-      }
       case "reply": {
-        if (this.send) return;
-        const answer = line?.replies?.[input.index];
-        if (answer) this.conversation = answer[1]();
+        const a = this.#audience;
+        if (this.send || !a || a.said !== line) return;
+        const next = line.choices[input.index]?.select?.(this);
+        if (next) this.say(a.source, next);
         return;
       }
       case "hail": {
@@ -634,13 +459,13 @@ export class Walk {
     this.#intent = null;
     this.body.put(at.x, at.y);
   }
-  #rise(): void {
+  rise(): void {
     if (this.seat) this.streets.occupied.delete(this.seat);
     this.seat = null;
   }
   steer(dx: number, dy: number, ago = 0): void {
     if (dx || dy) {
-      this.#rise();
+      this.rise();
       this.caller = null;
       this.#intent = null;
       this.conversation = null;
@@ -653,13 +478,13 @@ export class Walk {
       this.car.speed = 0;
       this.car.turn = 0;
     }
-    this.#rise();
+    this.rise();
     this.caller = null;
     this.#intent = null;
     this.body.halt();
   }
   go(p: Point): void {
-    this.#rise();
+    this.rise();
     this.caller = null;
     this.#intent = null;
     this.conversation = null;
@@ -672,61 +497,8 @@ export class Walk {
     this.go({ x, y });
     this.caller = { resident, x, y, spoke: false };
   }
-  toHall(): void {
-    this.act(hall);
-  }
-  follow(place = this.conversation?.place): void {
-    const lot = this.streets.shops.find((s) => s.use === place);
-    if (lot) this.act(entrance(lot));
-  }
-  /** Hover, keyboard and touch describe the same action. Getting there is part of the action. */
   hit(x: number, y: number): Prompt | null {
-    if (this.conversation) return null;
-    const b = this.room;
-    if (b) {
-      const h = hostAt(b, this.floor),
-        s = stairs(b);
-      if (distance(x - h.x, y + 8 - h.y) < 25 || (!this.floor && Math.abs(x - h.x) < 37 && Math.abs(y - h.y) < 26))
-        return { action: "talk", lot: b, label: "Talk to " + hostName(b.use, this.floor) };
-      if (Math.abs(x - s.x) < 18 && Math.abs(y - s.y) < 33) {
-        const down = this.floor && (this.floor === b.floors - 1 || y > s.y);
-        return { action: down ? "down" : "up", lot: b, label: down ? "Downstairs" : "Upstairs" };
-      }
-      if (y >= (b.y + b.h) * T - 10 && !this.floor) return { action: "leave", lot: b, label: "Back outside" };
-    } else {
-      if (this.car) {
-        const over = Math.abs(x - this.car.x) < 21 && y > this.car.y - 23 && y < this.car.y + 12;
-        if (this.car.driving) return over ? this.prompt : null;
-        if (over) return ignition(this.car);
-      }
-      const sign = this.streets.signs.find(
-        (p) => Math.abs(x - p.x) < 16 && y > p.y - (p.action === "sit" ? 14 : 31) && y < p.y + 4,
-      );
-      if (sign) {
-        if (sign.action === "sit" && this.seat && sign.x === this.seat.x && sign.y === this.seat.y)
-          return { ...sign, label: "Stand up", action: "sit" };
-        return sign;
-      }
-      const trader = this.streets.traders.find(
-        (p) =>
-          y < p.y + 9 &&
-          (p.action === "work"
-            ? Math.abs(x - p.x) < 56 && y > p.y - 104
-            : p.action === "garage"
-              ? Math.abs(x - p.x) < 48 && y > p.y - 76
-              : Math.abs(x - p.x) < 32 && y > p.y - 62),
-      );
-      if (trader) return trader;
-      if (Math.abs(x - stepsOfHall.x) < 33 && y <= stepsOfHall.y && y > stepsOfHall.y - 84) return hall;
-      // The hanging boards project past the masonry. All ages keep them by the left window.
-      const front = this.streets.shops.find(
-        (l) => Math.abs(x - hangingX(l)) < 14 && Math.abs(y - (l.y + l.h) * T + 27) < 13,
-      );
-      if (front) return shopSign(front);
-      const lot = this.streets.shops.find((l) => inside(l, x / T, y / T));
-      if (lot) return entrance(lot);
-    }
-    return null;
+    return this.streets.actions.find(this, { x, y });
   }
   tap(x: number, y: number): void {
     if (this.conversation) {
@@ -739,29 +511,14 @@ export class Walk {
   }
   act(intent = this.prompt): void {
     if (!intent) return;
-    if (intent.action === "sit" && this.seat && this.seat.x === intent.x && this.seat.y === intent.y)
-      return this.#rise();
-    if (!("lot" in intent)) {
-      this.go({ x: intent.x, y: intent.y + (intent.action === "hall" || intent.action === "ride" ? 0 : 13) });
-      this.#intent = intent;
+    if (intent.immediate) {
+      intent.use(this, intent);
       return;
     }
-    const { action, lot } = intent;
-    const d = threshold(lot),
-      h = hostAt(lot, this.floor),
-      s = stairs(lot);
-    const target =
-      action === "read"
-        ? { x: hangingX(lot), y: d.y + 12 }
-        : action === "talk"
-          ? { x: h.x, y: h.y + 33 }
-          : action === "up" || action === "down"
-            ? s
-            : { x: d.x, y: d.y + (action === "leave" ? 30 : -30) };
-    this.go(target);
+    this.go(intent.destination);
     this.#intent = intent;
   }
-  #takeStairs(by: 1 | -1): void {
+  takeStairs(by: 1 | -1): void {
     if (this.send || !this.room || this.floor + by < 0 || this.floor + by >= this.room.floors) return;
     this.#stairLock = true;
     this.stop();
@@ -820,7 +577,7 @@ export class Walk {
         caller.spoke = true;
         b.halt();
         b.way = Math.abs(b.x - caller.x) > Math.abs(b.y - caller.y) ? (b.x > caller.x ? 1 : 2) : b.y > caller.y ? 3 : 0;
-        if (!this.send) this.conversation = passing(caller.resident.who, this.visit);
+        if (!this.send) this.say({ above: offset(caller, 0, -29) }, greet(this, caller.resident.who));
       } else if (!b.going) this.caller = null;
     }
     if (caller?.spoke && !this.conversation) this.caller = null;
@@ -832,108 +589,27 @@ export class Walk {
     this.open = clamp(this.open + (this.room ? 1 : -1) * dt * 5, 0, 1);
     if (!this.open) this.reveal = null;
     this.landing = Math.min(1, this.landing + dt * 4);
-    if (!this.room) {
-      if (!b.going && this.#intent) {
-        const intent = this.#intent;
-        this.#intent = null;
-        if (this.send) return;
-        if ("lot" in intent) {
-          if (intent.action === "read" && distance(b.x - hangingX(intent.lot), b.y - threshold(intent.lot).y) < 33) {
-            b.way = 3;
-            this.conversation = tradeSign(intent.lot.use);
-          }
-        } else if (distance(b.x - intent.x, b.y - intent.y) < 29) {
-          b.way = 3;
-          switch (intent.action) {
-            case "hall":
-              if (this.streets.hall) this.streets.hall();
-              else {
-                this.conversation = cityBoard(this.streets.order, true);
-                this.enterHall?.();
-              }
-              break;
-            case "trail": {
-              const p = intent.place;
-              this.conversation = { who: p.name, object: true, text: trailWords(p), trail: p.id };
-              break;
-            }
-            case "board":
-              this.conversation = cityBoard(this.streets.order);
-              break;
-            case "well":
-              this.conversation = wellEcho(this.visit);
-              break;
-            case "signpost":
-              this.conversation = directions(this.streets.order);
-              break;
-            case "sit":
-              if (this.streets.occupied.has(intent)) {
-                this.conversation = { who: "Bench", object: true, text: "Someone’s sitting here." };
-              } else {
-                this.streets.occupied.add(intent);
-                this.seat = intent;
-                b.way = 0;
-              }
-              break;
-            case "park":
-              break;
-            case "ride":
-              if (this.car && distance(b.x - this.car.x, b.y - this.car.y) < 29) {
-                this.stop();
-                this.car.driving = true;
-                b.put(this.car.x, this.car.y);
-                b.way = facing(this.car.angle);
-              }
-              break;
-            case "garage":
-              this.conversation = atGarage(this);
-              break;
-            case "work":
-              this.conversation = atWork(intent.stop, intent.town, this.streets.boards[intent.town]);
-              break;
-            case "stall":
-              this.conversation = intent.seller;
-              break;
-            case "post":
-              this.conversation = {
-                who: intent.box + " box",
-                box: intent.box,
-                object: true,
-                text:
-                  "Crab Post, " +
-                  intent.town.name +
-                  ". Match the seal on your letter to the box. Check the post counter for today’s passengers.",
-                counter: intent.town.id,
-              };
-              break;
-            case "road":
-              this.conversation = {
-                ...localOrder(intent.town.name, this.streets.boards[intent.town.id], intent.town.id),
-                hall: true,
-              };
-              break;
-          }
-        }
+    const intent = this.#intent;
+    if (intent && !b.going) {
+      this.#intent = null;
+      if (
+        !this.send &&
+        (intent.inside ?? null) === this.room &&
+        (intent.floor ?? 0) === this.floor &&
+        intent.arrived(this)
+      ) {
+        b.way = 3;
+        const words = intent.use(this, intent);
+        if (words) this.say(intent, words);
       }
-      return;
     }
+    if (!this.room) return;
     const s = stairs(this.room);
     const onStairs = Math.abs(b.x - s.x) < 15;
     if (!onStairs || b.y > s.y + 32) this.#stairLock = false;
-    const intent = this.#intent;
-    if (intent && "lot" in intent && this.room === intent.lot && !b.going) {
-      this.#intent = null;
-      if (intent.action === "talk") {
-        const at = hostAt(this.room, this.floor);
-        if (distance(b.x - at.x, b.y - at.y) < 48) {
-          b.way = 3;
-          if (!this.send) this.conversation = meet(this.visit, this.room.use, this.floor, this.streets.stage);
-        }
-      } else if (onStairs && Math.abs(b.y - s.y) < 16 && (intent.action === "up" || intent.action === "down"))
-        this.#takeStairs(intent.action === "up" ? 1 : -1);
-    } else if (!intent && onStairs && !this.#stairLock && this.landing === 1) {
-      if (b.y < s.y - 12 && b.way === 3) this.#takeStairs(this.floor + 1 === this.room.floors ? -1 : 1);
-      else if (this.floor && b.y > s.y + 15 && b.y < s.y + 24 && b.way === 0) this.#takeStairs(-1);
+    if (!intent && onStairs && !this.#stairLock && this.landing === 1) {
+      if (b.y < s.y - 12 && b.way === 3) this.takeStairs(this.floor + 1 === this.room.floors ? -1 : 1);
+      else if (this.floor && b.y > s.y + 15 && b.y < s.y + 24 && b.way === 0) this.takeStairs(-1);
     }
   }
 }

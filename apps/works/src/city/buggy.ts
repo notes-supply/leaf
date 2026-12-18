@@ -1,7 +1,7 @@
 import type { Finish } from "@sequoia-leaf/country/city/buggy.ts";
 /** The same chassis seen from every bearing. Bake the two planes either side of the
  * driver's seat separately so every skin fits without keeping per-member pictures. */
-import { patterns, unmarkedModel, type VehicleId } from "@sequoia-leaf/factory/field.ts";
+import { patterns, type VehicleId } from "@sequoia-leaf/factory/field.ts";
 import { BARK, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -102,7 +102,7 @@ export function axles(model: VehicleId, colour: Finish, heading: number): Axles 
   return { rear: spr(rear.c, ox, oy), front: spr(front.c, ox, oy) };
 }
 
-export function sample(colour: Finish, model: VehicleId = unmarkedModel()): HTMLCanvasElement {
+export function sample(colour: Finish, model: VehicleId): HTMLCanvasElement {
   const { rear, front } = axles(model, colour, 3);
   const { g, c } = makeCanvas(48, 34);
   g.drawImage(rear.c, -2, -10);

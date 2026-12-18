@@ -339,6 +339,7 @@ export function fingerTap(tx: number, ty: number): void {
  * not its pointer's (over already) is nothing.
  */
 function lift(e: PointerEvent): void {
+  if (city.controls?.up(e)) return;
   const d = downs.get(e.pointerId);
   downs.delete(e.pointerId);
   d?.hold.close();
@@ -381,6 +382,11 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
   inputBy(finger);
+  if (city.controls?.down(e)) {
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    return;
+  }
   mouse = finger ? null : { x: e.clientX, y: e.clientY };
   const t = tileAt(e.clientX, e.clientY);
   const d: Down = {

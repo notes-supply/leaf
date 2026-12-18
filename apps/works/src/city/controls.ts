@@ -1,214 +1,142 @@
-import { BAY, finish, garage } from "@sequoia-leaf/country/city/buggy.ts";
-import { type Line, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { above, stepsOfHall, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { floorAt } from "@sequoia-leaf/core/places.ts";
+import type { Gate } from "@sequoia-leaf/country/city/range.ts";
+import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { patterns } from "@sequoia-leaf/factory/field.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
+import { widthOf } from "@sequoia-leaf/kit/text.ts";
+import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { isBare } from "../bare.ts";
 import { S } from "../state.ts";
-import { button as worksButton } from "../ui/parts.ts";
-import { sample } from "./buggy.ts";
 import { fieldControls } from "./field.ts";
+import { speech } from "./speech.ts";
 import { city } from "./state.ts";
+import { Targets, Words } from "./words.ts";
 
 interface Actions {
-  byGate: (range?: number) => string | undefined;
+  byGate: (range?: number) => Gate | undefined;
   throughGate: () => void;
   tap: (x: number, y: number) => void;
   project: (at: Point) => Point;
-  portrait: (who: string) => HTMLCanvasElement | undefined;
-  hint: (x: number, y: number) => string;
+  hint: (x: number, y: number) => { label: string; at: Point } | null;
 }
 
-const button = (text: string, go: () => void, cls = "") => worksButton("wood " + cls, [text], go);
-
-/** Only the things you can do here. The Works owns the screen, the map and every key and gesture. */
-export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: Actions) {
-  const where = el("div", "city-where k-plaque");
-  const area = el("span", "k-s");
-  const label = el("strong", "k-name");
-  where.append(area, label);
-  const use = () => (actions.byGate() && !walk.prompt ? actions.throughGate() : walk.input({ kind: "use" }));
-  const prompt = worksButton("city-action", [], use);
-  prompt.setAttribute("aria-keyshortcuts", "E");
-  const meet = el("div", "city-talk k-panel", { "aria-live": "polite" });
-  const page = el("div", "k-body");
-  meet.append(page);
-  const hint = el("div", "city-hint k-tip", { hidden: true });
-  const root = el("div", "city-walk", {}, where, prompt, meet, hint);
-  parent.append(root);
-  life.hold(() => root.remove());
-  const field = fieldControls(life, root, where, walk);
+export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, actions: Actions) {
+  const targets = new Targets(life, canvas);
+  const field = fieldControls(w),
+    talk = speech(w);
+  const busy = () => !!(city.dismiss || S.panel || S.inInterior);
+  const hidden = () => busy() || w.connecting || w.map || isBare();
+  const use = () => {
+    if (!w.prompt && actions.byGate()) actions.throughGate();
+    else w.input({ kind: "use" });
+  };
+  let hint: ReturnType<Actions["hint"]> = null,
+    district = "",
+    until = 0;
   function key(k: string, repeat: boolean) {
-    if (root.inert) return true;
+    if (hidden()) return false;
+    if (w.conversation) {
+      if (repeat) return true;
+      if (Number(k) > 0) talk.choose(Number(k) - 1);
+      else if (k === "escape" || k === " " || k === "enter" || k === "e") talk.close();
+      else return false;
+      return true;
+    }
     if (repeat) return false;
     if (field.press(k)) return true;
-    if (walk.map) return false;
-    if (walk.conversation && Number(k) > 0) {
-      const index = Number(k) - 1;
-      if (walk.conversation.replies?.[index]) walk.input({ kind: "reply", index });
-    } else if (walk.conversation && (k === "escape" || k === " ")) walk.input({ kind: "close" });
-    else if (k === "enter" || k === "e") {
-      if (walk.conversation) walk.input({ kind: "close" });
-      else use();
-    } else return false;
-    return true;
+    if (k === "enter" || k === "e") {
+      use();
+      return true;
+    }
+    return false;
   }
   function hover(pt: Point | null) {
-    const caption = pt && !walk.map && !walk.conversation && !S.panel ? actions.hint(pt.x, pt.y) : "";
-    if (hint.textContent !== caption) hint.textContent = caption;
-    if (hint.hidden !== !caption) hint.hidden = !caption;
-    if (pt && caption) {
-      hint.style.left = Math.max(100, Math.min(innerWidth - 100, pt.x)) + "px";
-      hint.style.top = (pt.y > 56 ? pt.y - 44 : pt.y + 22) + "px";
-    }
-    return !!caption;
+    targets.pointer = pt ? { x: pt.x * S.view.dpr, y: pt.y * S.view.dpr } : null;
+    const hit = pt && targets.at(pt.x, pt.y);
+    hint = pt && !hit && !hidden() && !w.conversation ? actions.hint(pt.x, pt.y) : null;
+    return !!(hit || hint);
   }
-  let before: Line | null = null;
-  function refresh() {
-    const clearing = field.refresh();
-    const hand = walk.map;
-    const gate = actions.byGate?.(112);
-    const at = walk.connecting
-      ? "Joining the street…"
-      : walk.map
-        ? "Drag to explore"
-        : walk.destination || clearing || gate || walk.district;
-    const floor = walk.floor;
-    const district = walk.car?.driving
-      ? walk.car.speed < 0
-        ? patterns[walk.car.model].name + " · Reverse"
-        : patterns[walk.car.model].name
-      : walk.destination
-        ? "Walking to"
-        : walk.room
-          ? floor === 0
-            ? "Ground floor"
-            : floor === 1
-              ? PLACES[walk.room.use].upstairs
-              : "The rafters"
-          : gate
-            ? "My gate"
-            : clearing || at === "Open country" || walk.roadside
-              ? "The Works"
-              : "Guild City";
-    if (label.textContent !== at) label.textContent = at;
-    if (area.textContent !== district) area.textContent = district;
-    const action = walk.connecting || walk.map || walk.body.going ? null : walk.prompt;
-    const text =
-      action?.label ??
-      (!walk.connecting && !walk.map && !walk.body.going && !walk.conversation && actions.byGate?.()
-        ? "Through my gate"
-        : "");
-    if (!action && text) {
-      prompt.classList.remove("city-anchor");
-      prompt.style.left = "";
-      prompt.style.bottom = "";
-    }
-    if (prompt.textContent !== text) prompt.textContent = text;
-    const hide = !text;
-    if (prompt.hidden !== hide) prompt.hidden = hide;
-    if (action) {
-      // Keep the action on the object while walking outside. In a room the stair, counter and
-      // exit are a few steps apart, so leave a clear view of the floor.
-      const pin = !hand && !walk.room && action.action !== "park" ? actions.project(above(action)) : null;
-      const anchored =
-        pin &&
-        pin.y > 112 &&
-        pin.y < innerHeight - 8 &&
-        pin.x > 0 &&
-        pin.x < innerWidth &&
-        (pin.y > 282 || pin.x < innerWidth - 244);
-      const left = anchored ? Math.round(Math.max(120, Math.min(innerWidth - 120, pin.x))) + "px" : "";
-      const bottom = anchored ? innerHeight - Math.round(pin.y) + "px" : "";
-      if (prompt.style.left !== left) {
-        prompt.style.left = left;
-        prompt.classList.toggle("city-anchor", !!anchored);
+  function draw(g: Ctx, px: number) {
+    targets.hits.length = 0;
+    targets.spoken = "";
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    if (hidden()) {
+      targets.clear();
+      field.clear();
+    } else {
+      const f = new Words(g, px, targets, actions.project);
+      if (w.conversation) {
+        field.clear();
+        talk.draw(f, w.conversation);
+      } else {
+        const walking = w.body.going;
+        const p = walking ? null : w.prompt;
+        const gate = !walking && !p ? actions.byGate() : undefined;
+        const label = p?.label ?? (gate ? "Through my gate" : "");
+        const anchor = p?.glyph ?? gate;
+        if (anchor && label) {
+          const at = f.project(anchor);
+          if (f.inside(at)) {
+            const bob = lessMotion() ? 0 : Math.round(Math.sin(S.t * 3)) * px;
+            const key = S.finger ? "" : "E";
+            const caption = p?.caption ?? p?.trader?.who ?? (p?.inside && p.name ? p.name : label);
+            f.button({ label, key, caption: caption || (S.finger ? "Tap" : ""), press: use }, at.x, at.y + bob);
+          }
+        }
+        if (hint && hint.label !== label) {
+          const at = f.project(hint.at);
+          const wide = widthOf(g, hint.label, px, true);
+          if (f.inside(at)) f.caption(hint.label, f.x(at.x, wide) + wide / 2, at.y - 14 * px, GOLD[2]);
+        }
+        const here = w.car?.driving
+          ? patterns[w.car.model].name
+          : w.room
+            ? floorAt(w.room.use, w.floor).title
+            : w.district;
+        if (district !== here) {
+          district = here;
+          until = S.t + 2.6;
+        }
+        if (
+          w.field?.place === undefined &&
+          !w.field?.challenge &&
+          !w.field?.notice &&
+          (S.t < until || w.destination || w.car?.driving)
+        ) {
+          const text = w.destination
+            ? "To " + w.destination
+            : w.car?.driving && w.car.speed < 0
+              ? here + " · Reverse"
+              : here;
+          g.globalAlpha =
+            lessMotion() || w.destination || w.car?.driving ? 1 : Math.min(1, Math.max(0, (until - S.t) * 3));
+          f.caption(text, f.centre, f.bottom - 14 * px);
+          g.globalAlpha = 1;
+        }
+        field.draw(f);
       }
-      if (prompt.style.bottom !== bottom) prompt.style.bottom = bottom;
     }
-    const line = walk.conversation;
-    if (meet.hidden !== !line) meet.hidden = !line;
-    if (line === before) return;
-    before = line;
-    page.replaceChildren();
-    if (!line) return;
-    const replies = el("div", line.paints ? "city-replies city-swatches" : "city-replies");
-    // Keep dialogue and dismissal in their usual row. A new service must
-    // never move the next reply under the press that opened it.
-    const services = el("div", "city-replies");
-    meet.classList.toggle("city-directions", !!line.routes);
-    const route = (name: string, target: Point, go: () => void) => {
-      const item = button(name, go, "city-route");
-      const angle = Math.atan2(target.y - walk.body.y, target.x - walk.body.x);
-      item.style.setProperty("--bearing", Math.round((angle * 4) / Math.PI) * 45 + "deg");
-      replies.append(item);
-    };
-    for (const [index, store] of (line.routes ?? []).entries()) {
-      const lot = walk.streets.shops.find((s) => s.use === store);
-      if (lot) route(PLACES[store].name, threshold(lot), () => walk.input({ kind: "route", index }));
-    }
-    if (line.ride) replies.append(button("Drive", () => walk.input({ kind: "route", index: 0 })));
-    if (line.garage) route(garage, BAY, () => walk.input({ kind: "route", index: line.routes?.length ?? 0 }));
-    const bench = line.bench;
-    const trail = line.trail === undefined ? undefined : walk.streets.places[line.trail];
-    if (trail)
-      replies.append(
-        button(trail.danger ? "Enter open PvP" : "Enter clearing", () => walk.input({ kind: "route", index: 0 })),
-      );
-    if (bench && walk.field && !line.paints) services.append(button("Show samples", () => city.pack(bench)));
-    if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))
-      services.append(button("Hunting trails", () => city.pack(trail?.beast ?? "trails")));
-    const counter = line.counter;
-    if (counter !== undefined && walk.streets.counter) {
-      const box = line.box;
-      if (box && walk.streets.letter && walk.streets.destination === counter)
-        replies.append(button("Post the letter", () => walk.streets.letter?.(counter, box)));
-      replies.append(button("Open the counter", () => walk.streets.counter?.(counter)));
-    }
-    if (line.hall)
-      route(line.routes ? "Guild hall" : "Walk to Guild hall", stepsOfHall, () => walk.input({ kind: "hall" }));
-    if (line.place)
-      replies.append(
-        button((line.who === PLACES[line.place].name ? "Enter " : "Walk to ") + PLACES[line.place].name, () =>
-          walk.input({ kind: "route", index: 0 }),
-        ),
-      );
-    for (const [index, [answer]] of (line.replies ?? []).entries()) {
-      const choice = button(answer, () => walk.input({ kind: "reply", index }));
-      if (line.paints && finish(answer)) {
-        choice.classList.add("city-paint");
-        choice.prepend(sample(answer, line.model));
-      }
-      replies.append(choice);
-    }
-    replies.append(
-      button(line.replies && !line.routes && !line.object ? "See you" : "Close", () => {
-        walk.input({ kind: "close" });
-      }),
-    );
-    const face = !line.object && actions.portrait(line.who);
-    if (face) {
-      face.classList.add("portrait");
-      page.append(face);
-    }
-    page.append(el("strong", "k-title", { text: line.who }), el("p", "", { text: line.text }));
-    if (services.childElementCount) page.append(services);
-    page.append(replies);
+    targets.publish();
   }
-
-  refresh();
   return {
-    refresh,
-    hover,
+    draw,
     key,
-    clear: field.clear,
+    hover,
+    tap: actions.tap,
     move: field.move,
     release: field.release,
-    tap: actions.tap,
+    down: (e: PointerEvent) => !hidden() && targets.down(e),
+    up: (e: PointerEvent) => targets.up(e),
+    clear: () => {
+      targets.clear();
+      field.clear();
+    },
     get busy() {
-      return root.inert || !!S.panel;
+      return busy();
     },
   };
 }

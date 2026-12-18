@@ -31,19 +31,22 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   const first = report(server, 1, false, []);
   link.hear(first);
   expect(page.connecting).toBe(false);
-  server.conversation = {
-    who: "Ida",
-    text: "A cap?",
-    replies: [
-      [
-        "Try it",
-        () => {
-          server.visit.hat = "rust";
-          return { who: "Ida", text: "It fits." };
-        },
+  server.say(
+    { above: { x: server.body.x, y: server.body.y - 31 } },
+    {
+      who: "Ida",
+      text: "A cap?",
+      replies: [
+        [
+          "Try it",
+          () => {
+            server.visit.hat = "rust";
+            return { who: "Ida", text: "It fits." };
+          },
+        ],
       ],
-    ],
-  };
+    },
+  );
   link.hear(report(server, 1, false, []));
   page.input({ kind: "reply", index: 0 });
   expect(page.visit.hat).toBeNull();

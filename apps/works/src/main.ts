@@ -910,7 +910,8 @@ async function boot(): Promise<Page | null> {
     tickCountry();
     lap("map tick");
     if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
-    if (!city.walk) drawWords(ctx, wordPx, inset.top * S.view.dpr);
+    if (city.controls) city.controls.draw(ctx, wordPx);
+    else drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
     return true;
   }

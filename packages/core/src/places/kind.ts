@@ -163,7 +163,7 @@ export interface Shop {
   mirror?: boolean;
   rooms: readonly [Room, ...Room[]];
   guide?: { trail: number; service: string };
-  services?: readonly ("rest" | "supper" | "trails")[];
+  services?: readonly string[];
 }
 export function store<const K extends string>(id: K, value: Shop) {
   const [first, second] = value.rooms;

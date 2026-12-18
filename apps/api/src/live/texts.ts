@@ -4,14 +4,14 @@ const Street = Schema.Struct({
   t: Schema.Literal("street"),
   seq: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 0x7fffffff })),
   input: Schema.Union([
-    Schema.Struct({ kind: Schema.Literals(["begin", "closet", "end", "stop", "close", "use", "hall"]) }),
+    Schema.Struct({ kind: Schema.Literals(["begin", "closet", "end", "stop", "close", "use"]) }),
     Schema.Struct({
       kind: Schema.Literals(["tap", "steer", "wheel", "strike", "dodge"]),
       x: Schema.Finite,
       y: Schema.Finite,
     }),
     Schema.Struct({
-      kind: Schema.Literals(["reply", "route", "hail", "lesson", "wear", "track", "challenge", "depart", "gate"]),
+      kind: Schema.Literals(["reply", "hail", "lesson", "wear", "track", "challenge", "depart", "gate"]),
       index: Schema.Int,
     }),
   ]),

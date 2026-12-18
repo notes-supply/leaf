@@ -4,7 +4,7 @@ import { facing, type Parking, type Wheels } from "@sequoia-leaf/country/city/bu
 import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
-import { type Hat, hostName, passer } from "@sequoia-leaf/country/city/neighbours.ts";
+import { type Hat, passer } from "@sequoia-leaf/country/city/neighbours.ts";
 import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
@@ -172,19 +172,6 @@ export class CityPaint {
     if (isPiece(held)) put(weapon(held, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
     return c;
   }
-  /** The person in a conversation has the same face and work clothes as on the street. */
-  portrait(walk: Walk, who: string): HTMLCanvasElement | undefined {
-    const id =
-      walk.room && hostName(walk.room.use, walk.floor) === who
-        ? walk.room.use + walk.floor
-        : (this.#streets.traders.find((a) => a.who === who)?.who ?? neighbours.find((n) => passer(n) === who));
-    if (!id) return;
-    const frame = posed(this.face(id), 0, POSE.stand);
-    if (!frame) return;
-    const { c, g } = makeCanvas(12, 14);
-    g.drawImage(frame, 0, -1);
-    return c;
-  }
   #house(l: Building, far: boolean, stage = this.#streets.stage): Sprite {
     const age = far ? 0 : ageOf(l, stage);
     const books = far ? this.#distant : this.#nearest[age];
@@ -206,7 +193,7 @@ export class CityPaint {
       this.face(id);
       yield;
     }
-    for (const trader of this.#streets.traders) {
+    for (const trader of this.#streets.actions.traders) {
       this.face(trader.who);
       yield;
     }
@@ -249,31 +236,33 @@ export class CityPaint {
     }
     return walk.hit(x, y);
   }
-  hint(walk: Walk, x: number, y: number): string {
-    return this.#hit(walk, x, y)?.label ?? "";
+  hint(walk: Walk, x: number, y: number) {
+    const target = this.#hit(walk, x, y);
+    if (!target) return null;
+    const { label } = target;
+    if ("glyph" in target) return { label, at: target.glyph };
+    const p = "m" in target ? target.m : "rival" in target ? target.rival : target;
+    return { label, at: { x: p.x, y: p.y - 30 } };
   }
   tap(walk: Walk, x: number, y: number): void {
     const target = this.#hit(walk, x, y);
     if (!target) return walk.input({ kind: "tap", x, y });
     if ("resident" in target) return walk.input({ kind: "hail", index: target.resident.id });
-    if (target.action === "hunt") {
+    if ("m" in target) {
       const m = target.m;
       if (walk.field?.place === m.id) return walk.input({ kind: "strike", x: 0, y: 0 });
       const den = walk.streets.places[m.id];
       if (den) return walk.input({ kind: "tap", ...enterClearing(den, walk.body) });
       return;
     }
-    if (target.action === "bout") {
+    if ("rival" in target) {
       const dx = target.rival.x - walk.body.x,
         dy = target.rival.y - walk.body.y;
       const d = Math.hypot(dx, dy) || 1;
       return walk.input({ kind: "strike", x: dx / d, y: dy / d });
     }
-    if (target.action === "enter") {
-      const door = threshold(target.lot);
-      return walk.input({ kind: "tap", x: door.x, y: door.y - 8 });
-    }
-    walk.input({ kind: "tap", x, y });
+    const aim = target.aim ?? { x, y };
+    walk.input({ kind: "tap", x: aim.x, y: aim.y });
   }
   // Keep the depth order across blocks. Refill only when the camera leaves the spare strip.
   #nearby(left: number, top: number, right: number, bottom: number): readonly Building[] {
@@ -366,8 +355,8 @@ export class CityPaint {
         }
       }
     }
-    for (const hand of this.#streets.traders)
-      if (hand.action === "stall") glow(hand.x - left - 24, hand.y - top - 30, 55, 1);
+    for (const hand of this.#streets.actions.traders)
+      if (hand.light) glow(hand.at.x - left - 24, hand.at.y - top - 30, hand.light, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) glow(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy - 18, 49, 0.96);
   }
@@ -608,11 +597,11 @@ export class CityPaint {
     this.#people.length = 0;
     if (street && !light) {
       const time = walk?.clock?.() ?? t;
-      for (const trader of this.#streets.traders) {
-        const { who, y } = trader;
-        const x =
-          trader.x +
-          (trader.action === "garage" ? -23 : trader.action === "work" ? trader.stop.side * 20 : trader.seller.offset);
+      for (const trader of this.#streets.actions.traders) {
+        const {
+          who,
+          at: { x, y },
+        } = trader;
         if (!seen(x, y, 36)) continue;
         const face =
           body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54
@@ -623,7 +612,7 @@ export class CityPaint {
                 : 2
             : 0;
         const pose = (time + who.charCodeAt(0) * 0.3) % 4.3 < 0.14 ? POSE.blink : POSE.stand;
-        actors.push({ y: y + 3, draw: () => person(who, x, y + 3, face, pose) });
+        actors.push({ y, draw: () => person(who, x, y, face, pose) });
       }
       for (const { home, resident } of this.#streets.residents.values()) {
         if (

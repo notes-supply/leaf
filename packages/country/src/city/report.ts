@@ -6,7 +6,8 @@ import type { Store } from "@sequoia-leaf/world/city";
 import type { Motor, Parking, Wheels } from "./buggy.ts";
 import type { Dressed, FieldState } from "./combat.ts";
 import type { Pause } from "./errands.ts";
-import type { Hat, Line } from "./neighbours.ts";
+import type { Dialogue, Response } from "./interactions/kind.ts";
+import type { Hat } from "./neighbours.ts";
 import type { Clearing, Gate } from "./range.ts";
 import type { Walk } from "./walk.ts";
 
@@ -21,11 +22,11 @@ export interface Visitor extends Point {
   hat: Hat | null;
 }
 
-export type Spoken = Omit<Line, "replies"> & { replies?: readonly string[] };
-export function spoken(line: Line | null): Spoken | null {
+export type Spoken = Omit<Dialogue, "choices"> & { choices: readonly Response[] };
+export function spoken(line: Dialogue | null): Spoken | null {
   if (!line) return null;
-  const { replies, ...words } = line;
-  return replies ? { ...words, replies: replies.map(([text]) => text) } : words;
+  const { choices, ...words } = line;
+  return { ...words, choices: choices.map(({ select: _, ...prompt }) => prompt) };
 }
 
 export interface StreetState extends Point {

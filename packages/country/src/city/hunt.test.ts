@@ -70,12 +70,12 @@ test("a shared hunt awards each contributor once and a maker helps with research
   expect(a.book.outfit.weapon).toBe("mallet");
   a.at.put(clearing.post.x, clearing.post.y);
   field.advance(2350);
-  a.walk.conversation = { who: "Ida", text: "", bench: "tailor" };
+  a.walk.say({ above: { x: 0, y: 0 }, bench: "tailor" }, { who: "Ida", text: "" });
   field.input(a, lesson, 2400);
   expect(a.book.made).not.toContain("hook");
   expect(hasLesson(a.book.notes, "canvas")).toBe(true);
   expect(hasLesson(a.book.notes, "mallet")).toBe(false);
-  a.walk.conversation = { who: "Winnie", text: "", bench: "garage" };
+  a.walk.say({ above: { x: 0, y: 0 }, bench: "garage" }, { who: "Winnie", text: "" });
   field.input(a, lesson, 2500);
   field.input(a, lesson, 2600);
   expect(hasLesson(a.book.notes, "mallet")).toBe(true);

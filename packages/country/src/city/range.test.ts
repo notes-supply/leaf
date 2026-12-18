@@ -149,8 +149,8 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
     const count = p.book.samples[beast];
     follow({ kind: "track", index: place.id });
     follow({ kind: "use" });
-    expect(walk.conversation?.trail).toBe(place.id);
-    follow({ kind: "route", index: 0 });
+    expect(walk.conversation?.who).toBe(place.name);
+    follow({ kind: "reply", index: 0 });
     const start = time();
     while (p.book.samples[beast] === count && time() - start < 60000) {
       if (p.place !== place) throw Error("Out of " + place.name + " " + p.notice?.text);

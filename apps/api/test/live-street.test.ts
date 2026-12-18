@@ -185,7 +185,12 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
     };
     for (const [i, model] of others.entries()) {
       await fit(i + 1);
-      expect(last(one)).toMatchObject({ line: { model, text: patterns[model].vehicle.words.ready } });
+      expect(last(one)).toMatchObject({
+        line: {
+          choices: expect.arrayContaining([{ label: "Marigold", preview: { model, paint: "Marigold" } }]),
+          text: patterns[model].vehicle.words.ready,
+        },
+      });
       press(one, { kind: "reply", index: 0 });
       await pass(300);
       press(one, { kind: "end" });
@@ -228,14 +233,16 @@ test("a finished chassis, one personal buggy and another member seeing it move a
     }
     await pass(4200);
     expect(last(two)).toMatchObject({ line: { who: "Winnie", text: expect.stringContaining("Tier 7") } });
-    expect(last(one)).toMatchObject({ line: { who: "Winnie", replies: expect.arrayContaining(["Fit the engine"]) } });
+    expect(last(one)).toMatchObject({
+      line: { who: "Winnie", choices: expect.arrayContaining([{ label: "Fit the engine" }]) },
+    });
     for (const user of [one, two]) press(user, say);
     await pass(160);
     for (const user of [one, two]) press(user, { kind: "reply", index: 2 });
     await pass(260);
     expect(last(two)).not.toHaveProperty("car");
     expect(last(one)).toMatchObject({ car: { ...key, driving: false } });
-    press(one, { kind: "route", index: 0 });
+    press(one, { kind: "reply", index: 0 });
     await pass(900);
     expect(last(one)).toMatchObject({ car: { driving: true } });
     press(one, wheel);
@@ -304,8 +311,8 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     for (const user of users) press(user, { kind: "use" });
     await pass(500);
     for (const user of users) {
-      expect(last(user)).toMatchObject({ line: { trail: 0 } });
-      press(user, { kind: "route", index: 0 });
+      expect(last(user)).toMatchObject({ line: { choices: expect.arrayContaining([{ label: "Enter clearing" }]) } });
+      press(user, { kind: "reply", index: 0 });
     }
     await pass(1520);
     expect(last(one)).toMatchObject({ field: { place: 0, creatures: [{ beast: "burr" }] } });
@@ -433,8 +440,8 @@ test("red flags give both arrivals time to turn back and protect the path home",
     await pass(60000);
     for (const user of [one, two]) press(user, { kind: "use" });
     await pass(450);
-    expect(last(two)).toMatchObject({ line: { trail: 2 } });
-    for (const user of [one, two]) press(user, { kind: "route", index: 0 });
+    expect(last(two)).toMatchObject({ line: { choices: expect.arrayContaining([{ label: "Enter open PvP" }]) } });
+    for (const user of [one, two]) press(user, { kind: "reply", index: 0 });
     await pass(1200);
     expect(fight(last(two)).field.place).toBe(2);
     expect(fight(last(two)).field.self.pvp).toBeDefined();

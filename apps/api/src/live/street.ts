@@ -123,6 +123,7 @@ export class Street {
   }
   #open(p: Player, t: Trip, site: number | undefined) {
     const { walk, fighter } = t;
+    walk.rest = () => fighter.rest(t.at);
     walk.workshop = (inventory) => this.#travel({ player: p.identity.playerId, inventory });
     this.#travel({
       player: p.identity.playerId,
@@ -290,7 +291,6 @@ export class Street {
       for (const press of trip.presses) {
         if (this.#field.input(trip.fighter, press.input, now)) continue;
         walk.input(press.input, press.at / 1000, Math.max(0, Math.min(dt, (now - press.at) / 1000)));
-        if (press.input.kind === "reply" && walk.conversation?.rest) trip.fighter.rest(now);
       }
       trip.presses.length = 0;
       walk.step(dt, true);

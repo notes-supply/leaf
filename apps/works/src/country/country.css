@@ -1,3 +1,27 @@
+/* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
+@media (min-width: 660px) {
+  #corner > .way-home {
+    order: 1;
+  }
+}
+body:is(.in-hq, .hq-pending) #corner .way-home {
+  visibility: hidden;
+  pointer-events: none;
+}
+body:is(.visiting, .c-picking) #corner .way-home,
+body:not(.on-foot) #corner .way-home.choosing,
+body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
+  display: none;
+}
+body.on-foot .c-root.city-counter {
+  z-index: 14;
+  background: #1b112236;
+  pointer-events: auto;
+}
+body.on-foot .city-counter > :not(.c-dock) {
+  display: none;
+}
+
 /* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
 /*
  * Over the yard's own interface (its highest, the coach, is 11 and comes first in the page), so a card picked in the
@@ -13,8 +37,8 @@
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall, .city-walk),
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall, .city-walk) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall),
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
