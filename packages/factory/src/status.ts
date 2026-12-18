@@ -16,6 +16,7 @@ import { type PadReading, padReading, secondsTo } from "./kinds/launchpad.ts";
 import { RULES } from "./kinds/list.ts";
 import { holding as holdingOf, type MachineRate, rateOf, type State, STATES, TROUBLE } from "./kinds/say.ts";
 import { litAt } from "./power.ts";
+import { pieceOf } from "./sizes.ts";
 import { ALL_KINDS, isMaker, type Kind, NONE, type Recipe } from "./tables.ts";
 import { KIT, rewire } from "./wire.ts";
 import { type Counts, holderOf, type Yard } from "./yard.ts";
@@ -145,7 +146,7 @@ const flowAt = (y: Yard, i: number, made: Counts, needed: Counts): void =>
 const FLAT_OUT: Kit = {
   ...KIT,
   litAt: () => true,
-  litOf: (y) => new Uint8Array(y.kind.length).fill(1),
+  individual: true,
   pace: () => 1,
   clockAt: () => null,
   carries: (_kind: number): _kind is Kind => false,
@@ -157,7 +158,7 @@ const FLAT_OUT: Kit = {
  * What burns needs the fuel it burns now (`fuelNow`).
  */
 export function flowAtFull(y: Yard, i: number, made: Counts, needed: Counts): void {
-  const own = machineAt(y, i);
+  const own = pieceOf(y, i);
   RULES[y.kind[own] ?? NONE]?.flow(FLAT_OUT, y, own, made, needed);
   const fuel = fuelNow(KIT, y, own);
   if (fuel) needed[fuel.fuel] = (needed[fuel.fuel] ?? 0) + KIT.MINUTE / fuel.ticks;

@@ -104,6 +104,7 @@ function attach(y: Yard, tiles: readonly number[]): void {
   const i = tiles[0];
   const end = tiles.at(-1);
   if (i === undefined || end === undefined) return;
+  changed(y);
   const w = ((end - i) % y.land.w) + 1;
   const h = tiles.length / w;
   const r = holderRow(y, ~i);
@@ -171,6 +172,7 @@ function attach(y: Yard, tiles: readonly number[]): void {
 }
 
 export function detach(y: Yard, g: Joined, split = false): void {
+  changed(y);
   dropHolder(y, g.r);
   for (const t of g.tiles) {
     y.joined.delete(t);
@@ -201,6 +203,5 @@ export function joinMachines(y: Yard, i: number, on: boolean): string | null {
     if (tiles.some((t) => y.set[t] !== y.set[i])) for (const t of tiles) y.set[t] = NONE;
     attach(y, tiles);
   }
-  changed(y);
   return null;
 }

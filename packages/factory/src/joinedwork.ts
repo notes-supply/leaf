@@ -84,10 +84,10 @@ function earned(y: Yard, group: JoinedWork, times: number): number {
 
 export function giveJoined(k: Kit, y: Yard, g: Joined, n: number, wire: Wire): void {
   const h = y.holders;
-  let limit = g.limits.get(n);
-  if (!limit) {
-    limit = takesUpTo(k, y, g.i, n, wire) / g.inputs;
+  const limit = takesUpTo(k, y, g.i, n, wire) / g.inputs;
+  if (limit !== g.limits.get(n)) {
     g.limits.set(n, limit);
+    g.put.set(n, 0);
   }
   for (let j = g.put.get(n) ?? 0; j < g.tiles.length; j++) {
     const r = holderOf(y, g.tiles[j] ?? -1);
@@ -212,16 +212,23 @@ export function workJoined(k: Kit, y: Yard, work: JoinedWork, wire: Wire): void 
       break;
     }
     let count = active < 0 ? Math.min(g.capacity - filled, Math.floor(left / job.work)) : 1;
+    const order = k.ITEM_INFO[job.out]?.equipment;
+    if (order) count = 1;
     if (count > 1)
       for (let p = 0; p < job.from.length; p++)
         count = Math.min(count, Math.floor(held(h, r, job.from[p] ?? NONE) / (job.need[p] ?? 1)));
     finishJobs(y, g, job, count, active);
+    if (order) {
+      for (const tile of g.tiles) y.set[tile] = NONE;
+      left = job.work;
+    }
     made = true;
     filled += count;
     left -= job.work * count;
     h.more[r] = filled - 1;
     const next = holderOf(y, g.jobs.at(-1) ?? -1);
     h.making[r] = h.making[next] ?? NONE;
+    if (next >= 0 && filled >= g.capacity) left = 0;
     left += h.work[next] ?? 0;
     if (filled >= g.capacity || !left || (next < 0 && !begin(k, y, i, r, wire))) {
       if (next >= 0) h.work[next] = left;

@@ -501,7 +501,7 @@ function fullV23(): F.Yard {
   return y;
 }
 
-export function joinedYard(): F.Yard {
+function joinedYard(): F.Yard {
   const joined = F.create({ tier: 4, seed: 39 });
   stood(joined, "mill", -3, 2);
   stood(joined, "mill", -2, 2, { grade: 2 });

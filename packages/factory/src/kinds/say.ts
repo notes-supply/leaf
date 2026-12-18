@@ -318,7 +318,7 @@ function carriedAt(k: Kit, y: Yard, to: number): number {
  * belt over that thing's share of the mix, as the slowest way holds all of it back.
  */
 function carriedAhead(k: Kit, y: Yard, i: number): number {
-  if (i < 0) return Infinity;
+  if (i < 0 || k.individual) return Infinity;
   const group = y.joined.get(i);
   if (group) {
     let capacity = 0;
@@ -366,7 +366,7 @@ export function rateOf(k: Kit, y: Yard, i: number, recipe: Recipe | null): Machi
   let nominal = flatOut(k, y, i, kind, grade, recipe) * (c ? c.n / c.d : 1);
   let draw = lit ? k.drawOf(y, i) / k.POWER : 0;
   let running = nominal;
-  const g = y.joined.get(i);
+  const g = k.individual ? undefined : y.joined.get(i);
   if (g) {
     const power = k.litOf(y);
     nominal = running = draw = 0;

@@ -235,8 +235,13 @@ export function eachOn(y: Yard, tiles: readonly number[], each: readonly Clock[]
   for (const [k, t] of tiles.entries()) {
     const i = t >= 0 && t < y.kind.length ? pieceOf(y, t) : -1;
     const c = each[k];
-    if (i < 0 || !c || own.has(i) || !hasClock(y.kind[i] ?? NONE) || holderOf(y, i) < 0) return null;
-    for (const t of y.joined.get(i)?.tiles ?? [i]) own.set(t, c);
+    if (i < 0 || !c || !hasClock(y.kind[i] ?? NONE) || holderOf(y, i) < 0) return null;
+    const g = y.joined.get(i);
+    const prior = own.get(i);
+    if (prior) {
+      if (!g || !sameClock(prior, c)) return null;
+    } else if (g) for (const t of g.tiles) own.set(t, c);
+    else own.set(i, c);
   }
   return [...own];
 }

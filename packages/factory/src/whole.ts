@@ -53,8 +53,8 @@ const PARTS = [
   "design",
 ] as const;
 /** Whether two pieces are the same as a blueprint keeps them (each part as `keptOf` has it, so a default is none). */
-function same(a: Piece, b: Piece): boolean {
-  if (!PARTS.every((part) => a[part] === b[part])) return false;
+function same(a: Piece, b: Piece, regroup = false): boolean {
+  if (!PARTS.every((part) => (regroup && (part === "shut" || part === "first")) || a[part] === b[part])) return false;
   // Older plans only describe the shell. A saved floor must match too, or the usual
   // protection against taking up a filled machine applies.
   if (!b.interior) return true;
@@ -103,10 +103,9 @@ export function yardPlan(
   for (const p of plan) {
     const i = at(y, p.x, p.y);
     const there = standing.get(i);
-    const keep = there && JOINABLE[p.kind] ? { ...there, shut: p.shut, first: p.first } : there;
-    if (i >= 0 && keep && same(keep, p) && !stays.has(i)) {
+    if (i >= 0 && there && same(there, p, !!JOINABLE[p.kind]) && !stays.has(i)) {
       stays.set(i, p.clock ?? null);
-      if (there && linksOf(there) !== linksOf(p)) regroup = true;
+      if (linksOf(there) !== linksOf(p)) regroup = true;
     } else stood.push(p);
   }
   const up = now.filter((p) => !stays.has(at(y, p.x, p.y)));

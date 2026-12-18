@@ -480,6 +480,7 @@ export function stand(
     cost += did.cost;
     const kept = keptOf(p, p.kind);
     for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
+    if (!did.laid.length && linksOf(p)) link(y, at(y, p.x, p.y), linksOf(p));
     if (!joins) clearCarrier(y, at(y, p.x, p.y));
     if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
