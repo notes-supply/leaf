@@ -28,6 +28,7 @@ import {
   type Goal,
   gradeOf,
   HOLDS,
+  INPUT_STACKS,
   ITEM_COUNT,
   type Kind,
   LEAPFROG,
@@ -40,7 +41,6 @@ import {
   type Recipe,
   SPAN_MOST,
   SPANS,
-  STUDY,
 } from "./tables.ts";
 import type { Built, Gift, Towns } from "./towns.ts";
 import { raisedBy } from "./tracks.ts";
@@ -88,7 +88,7 @@ export interface Holders {
   kinds: Uint8Array;
   count: Uint16Array;
   stock: Uint32Array;
-  mixed: (Uint8Array | undefined)[];
+  mixed: (Uint8Array | Uint16Array | undefined)[];
   /**
    * Its clock as a fraction of its grade's pace (`clocks.ts`), `den` 0 for none (100%), and the work
    * past the whole units it has done, in `1/den` units, carried to the next tick (for a burner, the
@@ -772,7 +772,9 @@ export function holderRow(y: Yard, tile: number): number {
   h.den[r] = 0;
   h.carry[r] = 0;
   h.stock.fill(0, r * INLINE, (r + 1) * INLINE);
-  if (y.kind[tile] === CRATE || y.kind[tile] === STUDY) h.mixed[r] = mixedStock(Math.max(CRATE_MOST, y.open.crate));
+  const kind = y.kind[tile] ?? NONE;
+  if (kind === CRATE) h.mixed[r] = mixedStock(Math.max(CRATE_MOST, y.open.crate));
+  else if ((INPUT_STACKS[kind] ?? 0) > INLINE) h.mixed[r] = new Uint16Array(ITEM_COUNT);
   return r;
 }
 

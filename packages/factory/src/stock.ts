@@ -1,14 +1,15 @@
 import { ITEMS } from "./content/items.ts";
+import type { Holders } from "./yard.ts";
+
 const ITEM_COUNT = ITEMS.length;
 const overflow = new RangeError("Stock exceeds the machine's input slots");
-import type { Holders } from "./yard.ts";
 
 // Sorted by item number, the order the save, the checksum and a crate
 // deciding between equally full stacks all use. Counts sit above that byte.
 export const INLINE = 4;
 const MASK = 255;
 
-/** A crate or Study may take the whole catalogue. The first 255 of a
+/** A crate may take the whole catalogue. The first 255 of a
  * stack live in its byte. Each further 255 (or part of it) needs one
  * more byte at the end naming the item. Even a crate full of one thing
  * needs only 16 of those. Reserve them when placing the piece. */
@@ -16,13 +17,17 @@ export function mixedStock(capacity: number): Uint8Array {
   return new Uint8Array(ITEM_COUNT + Math.floor((capacity - 1) / MASK));
 }
 
-function countAt(row: Uint8Array, n: number): number {
+function countAt(row: Uint8Array | Uint16Array, n: number): number {
   let count = row[n] ?? 0;
-  if (count) for (let j = ITEM_COUNT; row[j]; j++) if (row[j] === n + 1) count += MASK;
+  if (count && row.BYTES_PER_ELEMENT === 1) for (let j = ITEM_COUNT; row[j]; j++) if (row[j] === n + 1) count += MASK;
   return count;
 }
 
-function setCount(row: Uint8Array, n: number, before: number, after: number): void {
+function setCount(row: Uint8Array | Uint16Array, n: number, before: number, after: number): void {
+  if (row.BYTES_PER_ELEMENT === 2) {
+    row[n] = after;
+    return;
+  }
   const high = after > 0 ? Math.floor((after - 1) / MASK) : 0;
   row[n] = after - high * MASK;
   if (before <= MASK && !high) return;
