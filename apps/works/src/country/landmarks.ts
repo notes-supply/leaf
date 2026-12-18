@@ -63,15 +63,17 @@ export function landmarks(streets: Streets, car: Walk["car"], scale: number): La
     );
   }
   if (scale >= 1.5) {
-    list.push(stop(garage, BAY, { kind: "track", index: trailTo.garage }, wheel));
+    // At the lobby entrance the inn is the first place to read. A wider garage
+    // board otherwise covers its door at the phone's neighbourhood scale.
     for (const shop of streets.shops) {
       const door = threshold(shop);
-      list.push(
-        stop(PLACES[shop.use].name, door, { kind: "tap", x: door.x, y: door.y - 8 }, (g) =>
-          g.drawImage(emblem(shop.use), 1, 1),
-        ),
+      const label = stop(PLACES[shop.use].name, door, { kind: "tap", x: door.x, y: door.y - 8 }, (g) =>
+        g.drawImage(emblem(shop.use), 1, 1),
       );
+      if (shop.use === "inn") list.unshift(label);
+      else list.push(label);
     }
+    list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo.garage }, wheel));
   }
   return list;
 }

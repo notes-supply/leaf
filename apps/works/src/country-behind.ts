@@ -488,7 +488,14 @@ function names(p: Painter, corner: Pt): void {
     x: Math.round(((x - place.x) * TILE - corner.x) * framing.k),
     y: Math.round(((y - place.y) * TILE - corner.y) * framing.k),
   });
-  const screen = { w: W, h: H, clear, pxPerTile: TILE * framing.k };
+  const feet = city.walk?.body;
+  const screen = {
+    w: W,
+    h: H,
+    clear,
+    pxPerTile: TILE * framing.k,
+    ...(feet ? { walker: walkerBounds(toScreen(feet.drawX / TILE, feet.drawY / TILE), k, framing.k) } : {}),
+  };
   joined.under(p, toScreen, k);
   // The labels whose foot may be on the screen, in their order, each one's size worked out once for the list.
   const index = labelIndex(joined.labels(world), k, sizeOf);
@@ -505,4 +512,11 @@ function names(p: Painter, corner: Pt): void {
   named.placed = placed;
   // Where the canvas lies on the page, for a press on a name or a signpost (`signUnder`).
   if (placed.length || named.posts.length) Object.assign(named, page ?? measure());
+}
+
+/** Room for the body, or its pin below street scale, including its tap target. */
+export function walkerBounds(foot: Pt, sign: number, scale: number): Box {
+  const x = Math.max(8 * sign, 10 * scale);
+  const y = Math.max(8 * sign, 26 * scale);
+  return [foot.x - x, foot.y - y, 2 * x, y + 6 * sign];
 }

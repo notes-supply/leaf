@@ -546,7 +546,13 @@ export const LABEL_GAP = 4;
  */
 export function placeLabels(
   labels: readonly Label[],
-  screen: { readonly w: number; readonly h: number; readonly clear: readonly Box[]; readonly pxPerTile: number },
+  screen: {
+    readonly w: number;
+    readonly h: number;
+    readonly clear: readonly Box[];
+    readonly pxPerTile: number;
+    readonly walker?: Box;
+  },
   sizeOf: (l: Label) => LabelSize,
   toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
   widestGiven?: { readonly held: number; readonly free: number },
@@ -575,6 +581,7 @@ export function placeLabels(
     );
   };
   const free = ({ board, post }: { board: Box; post: Box | null }): boolean =>
+    (!screen.walker || apart(board, screen.walker)) &&
     [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
   for (const l of labels) {
     if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
@@ -588,6 +595,8 @@ export function placeLabels(
     }
     if (!at && l.keep) at = stands[0];
     if (!at) continue;
+    // A post ends at its destination. When you stand there, leave your feet clear for a tap.
+    if (at.post && screen.walker && !apart(at.post, screen.walker)) at.post = null;
     taken.push(at.board, ...(at.post ? [at.post] : []));
     out.push({
       text: look.text,

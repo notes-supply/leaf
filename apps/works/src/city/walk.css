@@ -1,5 +1,6 @@
 /* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
-body:not(.on-foot) #corner .way-home,
+body:is(.in-hq, .visiting, .c-picking) #corner .way-home,
+body:not(.on-foot) #corner .way-home.choosing,
 body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
 }

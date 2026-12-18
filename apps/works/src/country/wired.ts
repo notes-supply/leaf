@@ -774,6 +774,10 @@ function stepped(to: View): void {
 
 /** Back to the yard, eased: the size that suits the screen over your figure, which the view takes hold of again; in a visit, where you have none, over the yard's depot. */
 function toYard(): void {
+  if (!city.walk && !mapShown() && !S.world.inside && S.site === null && youAt()) {
+    holdView(true);
+    return;
+  }
   if (city.walk) {
     city.end();
     if (on.world && (firstHome.on || homeless.on)) {
@@ -1342,6 +1346,7 @@ export async function openWorldUi(
   life.hold(onClaims(claimed));
   life.hold(onTitlesChanged(() => void refresh()));
   const returnHome = button("wood way-home", [firstHome.on || homeless.on ? "Choose a yard" : "My yard"], toYard);
+  returnHome.classList.toggle("choosing", firstHome.on || homeless.on);
   $("corner").prepend(returnHome);
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {

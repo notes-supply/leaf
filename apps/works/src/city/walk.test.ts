@@ -5,7 +5,10 @@ import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
-import { CityPaint } from "./street.ts";
+import { signBounds } from "../art/gate-sign.ts";
+import { named, placedUnder, walkerBounds } from "../country-behind.ts";
+import { placeLabels } from "../country/card.ts";
+import { landmarks } from "../country/landmarks.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -32,7 +35,6 @@ test("the inn board stays clear of the walker and still leads to the door at str
       [2, 2],
     ] as const) {
       const walk = new Walk(street());
-      const paint = new CityPaint(walk.streets);
       const d = threshold(inn);
       walk.map = px === 2;
       walk.body.put(d.x, d.y - 28);
@@ -44,22 +46,40 @@ test("the inn board stays clear of the walker and still leads to the door at str
         targets.push(input);
         return false;
       };
-      const boards: { x: number; y: number }[] = [];
-      paint.over(
-        {
-          rect() {},
-          stretch(_, x, y, w, h) {
-            if (w > h) boards.push({ x: (x + w / 2) / k + left, y: (y + h / 2) / k + top });
-          },
+      const scale = Math.round(dpr * 1.5);
+      const project = (x: number, y: number) => ({ x: (x * 16 - left) * k, y: (y * 16 - top) * k });
+      const foot = project(walk.body.drawX / 16, walk.body.drawY / 16);
+      const screen = { w: 780, h: 1328, pxPerTile: px, clear: [], walker: walkerBounds(foot, scale, k) };
+      const signs = placeLabels(
+        landmarks(walk.streets, null, px),
+        screen,
+        (l) => {
+          const { width, height, ax, post } = signBounds(l.text, l.sign);
+          return {
+            w: width * scale,
+            h: height * scale,
+            ax: ax * scale,
+            post: post * scale,
+            postX: -scale,
+            postW: 3 * scale,
+          };
         },
-        { left, top, k, w: 780, h: 1328, dpr },
-        0,
-        walk,
+        project,
       );
-      for (const b of boards) paint.tap(walk, b.x, b.y);
-      expect(targets).toContainEqual({ kind: "tap", x: d.x, y: d.y - 8 });
-      const { drawX: x, drawY: y } = walk.body;
-      expect(paint.hint(walk, x, y)).toBe(walk.hit(x, y)?.label ?? "");
+      const old = { ...named };
+      try {
+        Object.assign(named, { placed: signs, kx: dpr, ky: dpr, left: 0, top: 0 });
+        for (const {
+          board: [x, y, width, height],
+        } of signs) {
+          const aim = placedUnder((x + width / 2) / dpr, (y + height / 2) / dpr)?.walk;
+          if (aim) walk.input(aim);
+        }
+        expect(targets).toContainEqual({ kind: "tap", x: d.x, y: d.y - 8 });
+        expect(placedUnder(foot.x / dpr, foot.y / dpr)).toBeNull();
+      } finally {
+        Object.assign(named, old);
+      }
     }
   } finally {
     restore();
