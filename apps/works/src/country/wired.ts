@@ -133,7 +133,7 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
-import { landmarks } from "./landmarks.ts";
+import { landmarks, waypoint } from "./landmarks.ts";
 import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
@@ -182,6 +182,7 @@ const clock = (): number => Date.now() / 1000;
 
 const on: {
   beforeMap: number;
+  pin: Label | null;
   nextStep: StreetInput | null;
   nextRange: number;
   world: World | null;
@@ -217,6 +218,7 @@ const on: {
   room: Room | null;
 } = {
   beforeMap: 0,
+  pin: null,
   nextStep: null,
   nextRange: 0,
   world: null,
@@ -704,16 +706,12 @@ function walkToNode(w: World, node: number) {
       : town
         ? { x: (town.square.x + town.square.w / 2) * TILE, y: (town.square.y + town.square.h / 2) * TILE }
         : null;
-  if (d) walkThere({ kind: "tap", x: d.x, y: d.y });
+  if (d) walkThere({ kind: "travel", x: d.x, y: d.y });
 }
 
 export function walkThere(input: StreetInput) {
   const walk = city.walk;
   if (!walk) return leaveByGate(input);
-  if (walk.floor) {
-    feed("Go downstairs to head out.");
-    return;
-  }
   pickCard(null);
   draw();
   if (walk.connecting) on.nextStep = input;
@@ -865,7 +863,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
   const route = placedUnder(pageX, pageY)?.walk;
-  if (route && !picking() && !city.walk?.room) {
+  if (route && !picking() && (!city.walk?.room || mapShown())) {
     walkThere(route);
     return true;
   }
@@ -903,7 +901,14 @@ export function countryPress(pageX: number, pageY: number): boolean {
     leaveByGate({ kind: "tap", x: at.x * TILE, y: at.y * TILE });
     return true;
   }
+  const mark =
+    !site && town === null && !on.picked && mapShown() && city.streets && !S.visiting && !firstHome.on && !homeless.on;
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
+  if (mark && city.streets && !on.picked) {
+    on.pin = waypoint(city.streets, city.walk?.car ?? null, { x: at.x * TILE, y: at.y * TILE });
+    if (on.pin) sfx.tap();
+    else feed("Pick open ground for a path.");
+  }
   draw();
   if (town !== null) on.ui?.clearSign(pageX, pageY);
   return true;
@@ -937,6 +942,7 @@ export function tickCountry(): void {
   }
   if (!walk) on.nextStep = null;
   if (walk) walk.map = view === "map";
+  if (view !== "map" || picking()) on.pin = null;
   if (w !== null) {
     if (on.picked !== null || picking()) keepClaims(on.began);
     // Taking an outpost can deliver the yard's land after the map card opened.
@@ -1199,6 +1205,7 @@ export async function openWorldUi(
         browsing,
         picking(),
         outposts.join(),
+        on.pin,
         streets?.places,
         scale >= 0.6,
         scale >= 1.5,
@@ -1215,6 +1222,7 @@ export async function openWorldUi(
           if (streets && !S.visiting && !firstHome.on && !homeless.on) {
             const free = all.findIndex((l) => l.room);
             all.splice(free < 0 ? all.length : free, 0, ...landmarks(streets, car ?? null, scale));
+            if (on.pin) all.push(on.pin);
           }
           const inside = browsing ? atSquare(world) : undefined;
           return inside ? all.filter((l) => l.text !== inside.name) : all;
@@ -1955,6 +1963,7 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
+  on.pin = null;
   on.market = null;
   on.postError = null;
   on.receipt = null;

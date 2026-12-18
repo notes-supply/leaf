@@ -1031,7 +1031,7 @@ export async function makeLooks(
     const frame = () => new Promise<void>((done) => held.frame(() => done()));
     await frame();
     if (!looks.stands) return looks;
-    const shape = await inSteps(timed("map roads", layRoads(world)), held);
+    const shape = await inSteps(timed("map roads", layRoads(world, first?.bridges)), held);
     if (!looks.stands) return looks;
     const roads = performance.now();
     p.custom((gl) => {
@@ -1178,7 +1178,7 @@ export class CountryView {
     this.#fade = ground.fade;
     this.#haze = ground.haze;
     took("map programs");
-    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)));
+    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world, country.picturesOn([0, 0])?.pictures.bridges)));
     took("map roads");
     this.#woods = looks.woods ?? makeWoods(gl);
     this.#hedges = new Hedges(

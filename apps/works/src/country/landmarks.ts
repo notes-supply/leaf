@@ -1,10 +1,12 @@
 import type { StreetInput } from "@sequoia-leaf/core";
 import { teacherAt, workshop } from "@sequoia-leaf/core/places.ts";
-import { BAY, garage } from "@sequoia-leaf/country/city/buggy.ts";
+import { BAY, garage, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { near } from "@sequoia-leaf/country/city/range.ts";
 import { shopTrail, type Streets, threshold, trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { FOOT, SQUARE, TILE_PX } from "@sequoia-leaf/factory";
 import { patterns } from "@sequoia-leaf/factory/field.ts";
-import { BARK, CORAL, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
@@ -45,6 +47,37 @@ function stop(text: string, at: Pt, walk: StreetInput, paint: (g: Ctx) => void):
       { x, y, way: "right" },
     ],
   };
+}
+
+export function waypoint(streets: Streets, car: Walk["car"], at: Pt): Label | null {
+  const edge = car?.driving ? Math.ceil(tyreRadius(car.model)) + FOOT : FOOT;
+  const place = near(streets.places, at);
+  let point: Pt | null = null;
+  let best = Infinity;
+  const tryAt = (x: number, y: number) => {
+    const d = (x - at.x) ** 2 + (y - at.y) ** 2;
+    if (d >= best || !streets.room(x, y, edge) || near(streets.places, { x, y }) !== place) return;
+    point = { x, y };
+    best = d;
+  };
+  tryAt(at.x, at.y);
+  if (!point) {
+    const reach = 3 * TILE_PX;
+    for (let i = -reach; i <= reach; i += SQUARE)
+      for (let j = -reach; j <= reach; j += SQUARE) tryAt(at.x + i, at.y + j);
+  }
+  if (!point) return null;
+  const text = (car?.driving ? "Drive" : "Walk") + (place?.danger ? " · PvP" : " here");
+  const mark = (p: Pt) =>
+    stop(text, p, { kind: "travel", x: p.x, y: p.y, ...(place?.danger ? { pvp: place.id } : {}) }, (g) => {
+      R(g, 5, 2, 1, 9, INK);
+      R(g, 6, 2, 5, 5, INK);
+      R(g, 11, 3, 2, 3, INK);
+      R(g, 6, 3, 4, 3, place?.danger ? CORAL : GOLD[0]);
+      R(g, 10, 4, 2, 1, place?.danger ? CORAL : GOLD[0]);
+      R(g, 4, 10, 3, 1, BARK[2]);
+    });
+  return { ...mark(point), keep: true };
 }
 
 function wheel(g: Ctx) {

@@ -25,6 +25,7 @@ import { readGrey } from "@sequoia-leaf/world/png";
 import { findWay } from "../figure/way.ts";
 import { apron, motor } from "./buggy.ts";
 import { reaches } from "./combat.ts";
+import { crossings, islandAt } from "./crossings.ts";
 import { errands } from "./errands.ts";
 import { Field } from "./hunt.ts";
 import { approach, edge, near, openLand, ranges } from "./range.ts";
@@ -37,11 +38,13 @@ const data = (name: string) => readFileSync(import.meta.resolve("@sequoia-leaf/w
 const world = readWorld(data("world.json").toString());
 const ground = readGrey(data("ground.png")).bytes,
   sites = readGrey(data("sites.png")).bytes;
+const bridges = crossings(ground, sites);
 function survey(seed?: number) {
   const tiles = ground.slice();
   const lots = unpackCity(buildCity(tiles, sites, seed));
   wearAtStops(tiles, sites, stopsFor(world.towns));
   const s = new Streets(lots, {
+    bridges,
     ground: (x, y) => tiles[y * SIZE + x],
     site: (x, y) => sites[y * SIZE + x],
     stands: townStands(world),
@@ -133,6 +136,60 @@ test("walk both ways between the city and every gate and sign without crossing t
     check(p.name, p, walk.body);
   }
 }, 15000);
+
+function roundTrip(s: Streets, a: Point, b: Point) {
+  for (const [from, to] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    for (const model of [null, ...vehicles]) {
+      const w = new Walk(s);
+      w.place(from, 0);
+      if (model) {
+        w.car = motor({ ...apron(model, "Juniper"), ...from });
+        w.car.driving = true;
+      }
+      w.input({ kind: "travel", ...to });
+      for (let i = 0; i < 30 * 300 && (w.body.going || w.drive.goal || w.car?.speed); i++) w.step(1 / 30);
+      expect(Math.hypot(w.body.x - to.x, w.body.y - to.y)).toBeLessThan(20);
+    }
+  }
+}
+
+test("a pin across the river uses the bridge even when the nearest junction is on this bank", () => {
+  const s = survey();
+  s.boundaries([]);
+  roundTrip(s, { x: 1252 * 16, y: 2237 * 16 }, { x: 1277 * 16, y: 2151 * 16 });
+});
+
+test("reach the island from open land on both sides of the timber crossing, leaving the water either side impassable", () => {
+  const s = survey();
+  const island = { x: 973 * 16, y: 1625 * 16 };
+  const link = islandAt(bridges, island);
+  if (!link) throw Error("No path onto the island");
+  expect(islandAt(bridges, { x: link.land.x * 16, y: link.land.y * 16 })).toBeUndefined();
+  const a = Math.min(link.isle.x, link.land.x),
+    b = Math.max(link.isle.x, link.land.x);
+  let river = false;
+  for (let i = a; i <= b; i++) {
+    const { y } = link.land;
+    expect(s.tyre(i * 16, y * 16)).toBeTrue();
+    if (s.ground(Math.floor(i), Math.floor(y)) === "bank") {
+      river = true;
+      expect(s.surface(i * 16, y * 16)).toBe(2);
+      expect(s.trails?.bed.covers(i, y + 3)).toBeFalse();
+    }
+  }
+  expect(river).toBeTrue();
+  roundTrip(s, { x: (link.land.x + 30) * 16, y: (link.land.y + 24) * 16 }, island);
+});
+
+test("a strip of reeds is rough going, but only the river requires a deck", () => {
+  const s = new Streets([], { ground: (x) => (x > 0 ? 4 : 8), site: () => 0, stands: [] });
+  expect(s.tyre(0, 0)).toBeTrue();
+  expect(s.surface(0, 0)).toBe(0);
+  expect(s.tyre(16, 0)).toBeFalse();
+});
 
 test("take the wheel at the garage, reach gates across the bridges and turn round on narrow lanes", () => {
   const s = survey();

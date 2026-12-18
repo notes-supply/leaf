@@ -314,7 +314,15 @@ const OFFICE_WINGS = [
 ] as const;
 
 const scenes: Record<string, Scene> = {
-  // Both banks and the transition from a straight road to a bend.
+  "island-bridge": {
+    page: "tour",
+    stage: "orders",
+    open: (phone) => `works.close();
+      const stops = worksRests();
+      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 12 : 24}) - stops.length + 1);
+      worksCountryAt(1104.5, 1648.5);`,
+    visible: canvas,
+  },
   "river-bend": {
     page: "tour",
     stage: "orders",
@@ -670,6 +678,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
     visible: canvas,
   },
+  "country-pin": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-map": {
     page: "works",
     stage: "orders",
@@ -747,6 +756,7 @@ const cityVisit =
   name === "city-sign" ||
   name === "city-inn" ||
   name === "city-trails" ||
+  name === "country-pin" ||
   name === "city-map" ||
   name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
@@ -2279,7 +2289,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
               ]
             : []),
           ...(i === 0 && fieldVisit && canvasSpeech ? openEquipment() : hasBook && i === 0 ? readFieldBook() : []),
-          ...(name === "city-map" && i === 0
+          ...((name === "city-map" || name === "country-pin") && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
                 until(
@@ -2288,6 +2298,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ),
                 ["wait", 2100] as const,
               ]
+            : []),
+          ...(name === "country-pin" && i === 0
+            ? [["tapAt", "worksScreenAt(2960,2060)"] as const, ["wait", 380] as const]
             : []),
           ...(name === "city-streets" && i === 0
             ? [

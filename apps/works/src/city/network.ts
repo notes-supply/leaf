@@ -157,6 +157,7 @@ export function state(v: unknown): v is StreetState {
     (v.field === undefined || field(v.field)) &&
     (v.book === undefined || isBook(v.book)) &&
     (v.places === undefined || (Array.isArray(v.places) && v.places.every(place))) &&
+    (v.held === undefined || (Array.isArray(v.held) && v.held.every(Number.isSafeInteger))) &&
     (v.gates === undefined ||
       (Array.isArray(v.gates) &&
         v.gates.every((g) => isRecord(g) && point(g) && number(g.site) && typeof g.name === "string"))) &&
@@ -359,6 +360,7 @@ export class StreetLink {
     this.parked = s.car ?? null;
     if (s.places) w.streets.mark(s.places);
     if (s.gates) w.gates = s.gates;
+    if (s.held) w.streets.boundaries(s.held);
     if (s.book) w.book = s.book;
     if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, book: w.book });
     if (s.field) {

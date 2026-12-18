@@ -1,16 +1,18 @@
 import { expect, test } from "bun:test";
 
 import { PLACES } from "@sequoia-leaf/core/places.ts";
+import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
-import { hostAt, shopTrail, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
 import { placeLabels } from "../country/card.ts";
-import { landmarks } from "../country/landmarks.ts";
+import { landmarks, waypoint } from "../country/landmarks.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -168,6 +170,113 @@ test("the next street waits for a walker to step clear of the new foundations", 
   expect(s.stage).toBe(1);
 });
 
+test("a route home walks down both flights and through the door, and can be interrupted on the landing", () => {
+  const d = threshold(inn),
+    s = stairs(inn);
+  const gate = { x: d.x + 54, y: d.y + 92, site: 2, name: "Moor" };
+  const fromTop = () => {
+    const w = new Walk(street());
+    w.gates = [gate];
+    w.place({ x: s.x, y: s.y + 19 }, 2);
+    play(w, 0.4);
+    w.input({ kind: "gate", index: 2 });
+    return w;
+  };
+  const walk = fromTop();
+  const levels = new Set<number>();
+  let cameThrough = false;
+  for (let i = 0; i < 360; i++) {
+    walk.step(1 / 60);
+    if (walk.room) levels.add(walk.floor);
+    if (Math.abs(walk.body.y - d.y) < 3 && Math.abs(walk.body.x - d.x) < 12) cameThrough = true;
+  }
+  expect([...levels]).toEqual([2, 1, 0]);
+  expect(cameThrough).toBeTrue();
+  expect(walk.gateNearby()).toBe(gate);
+  const stop = fromTop();
+  for (let i = 0; i < 60 && stop.floor === 2; i++) stop.step(1 / 60);
+  expect(stop.floor).toBe(1);
+  stop.input({ kind: "stop" });
+  play(stop);
+  expect(stop.floor).toBe(1);
+  expect(stop.room).toBe(inn);
+});
+
+test("a shortcut to a maker from upstairs reaches their actual counter", () => {
+  const other: Shop = { ...inn, use: "tailor", x: inn.x + 13, w: 8, floors: PLACES.tailor.rooms.length };
+  const w = new Walk(new Streets([inn, other], { site: () => 0, ground: () => 0, stands: [] }));
+  w.place(stairs(inn), 2);
+  play(w, 0.4);
+  w.input({ kind: "track", index: trailTo.tailor });
+  play(w, 8);
+  expect(w.room).toBe(other);
+  expect(w.floor).toBe(0);
+  expect(w.conversation?.who).toBe(PLACES.tailor.host);
+});
+
+test("mark an open patch on the map, see the red flags before setting off and stop clear of a bank", () => {
+  const restore = standInCanvases(new FakeCard());
+  try {
+    const p = { x: 1208, y: 1208 };
+    const s = new Streets([], { site: () => 0, ground: (x) => (x < 72 ? 4 : 0), stands: [] });
+    s.mark([
+      { id: 0, name: "The cut", beast: firstBeast, danger: true, ...p, radius: 32, post: { x: p.x, y: p.y + 80 } },
+    ]);
+    const w = new Walk(s);
+    w.place({ x: p.x, y: p.y + 96 }, 0);
+    const pin = waypoint(s, null, p);
+    expect(pin?.text).toContain("PvP");
+    expect(w.body.going).toBeFalse();
+    if (!pin?.walk) throw Error("missing map directions");
+    w.input({ kind: "travel", x: p.x, y: p.y });
+    play(w);
+    expect(w.body.y).toBeGreaterThan(p.y + 40);
+    w.input(pin.walk);
+    play(w);
+    expect(Math.hypot(w.body.x - p.x, w.body.y - p.y)).toBeLessThan(3);
+    const ride = motor(apron(unmarkedModel(), "Juniper"));
+    ride.driving = true;
+    const bank = waypoint(s, ride, { x: 72 * 16 - 4, y: p.y });
+    expect(bank?.text).toBe("Drive here");
+    expect(bank?.x).toBeGreaterThan(72);
+    expect(waypoint(s, null, { x: 60 * 16, y: p.y })).toBeNull();
+    expect(waypoint(s, null, { x: 100 * 16, y: p.y })?.text).toBe("Walk here");
+  } finally {
+    restore();
+  }
+});
+
+test("walk and drive over vacant country without entering an estate or losing a hunting reserve", () => {
+  const d = threshold(inn);
+  const g = { x: d.x + 160, y: d.y + 40 };
+  const tile = Math.floor(g.x / 16);
+  const streets = new Streets([], {
+    site: (x) => (x === tile ? 2 : x === tile + 2 ? 5 : 0),
+    ground: (_x, y) => (y === Math.floor(g.y / 16) + 1 ? 4 : 0),
+    stands: [],
+  });
+  const w = new Walk(streets);
+  w.place({ x: g.x - 12, y: g.y }, 0);
+  expect(w.solid.at(g.x + 8, g.y)).toBe("estate");
+  streets.boundaries([4]);
+  expect(w.solid.at(g.x + 8, g.y)).toBeNull();
+  expect(streets.room(g.x + 8, g.y, 5)).toBeTrue();
+  expect(streets.wild(tile, Math.floor(g.y / 16))).toBeFalse();
+  expect(w.solid.at(g.x + 40, g.y)).toBe("estate");
+  expect(w.solid.at(g.x + 8, g.y + 16)).toBe("bank");
+  w.input({ kind: "travel", x: g.x + 18, y: g.y });
+  play(w);
+  expect(w.body.x).toBeGreaterThan(g.x + 16);
+  const old = w.solid.version();
+  streets.boundaries([1, 4]);
+  expect(w.solid.version()).not.toBe(old);
+  expect(w.solid.at(g.x + 8, g.y)).toBe("estate");
+  expect(streets.room(g.x + 8, g.y, 5)).toBeFalse();
+  const current = w.solid.version();
+  streets.boundaries([1, 4]);
+  expect(w.solid.version()).toBe(current);
+});
+
 for (const use of STORES) {
   test("the door, each host and both directions on the stairs at " + use, () => {
     const shop = PLACES[use];
@@ -249,7 +358,7 @@ test("a passer-by waits for you to come over, offers directions and goes on agai
   expect(walk.room).toBe(inn);
 });
 
-test("a bank and a member's plot both stop a walk out of town", () => {
+test("walk into marsh, but stop before water, rock faces and a member’s plot", () => {
   for (const kind of [4, 7, 8, 10, "plot"]) {
     const streets = new Streets([], {
       ground: (x) => (typeof kind === "number" && x > WEST_GATE.x + 1 ? kind : 0),
@@ -259,7 +368,8 @@ test("a bank and a member's plot both stop a walk out of town", () => {
     const w = new Walk(streets);
     w.steer(1, 0);
     play(w, 1);
-    expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
+    if (kind === 8) expect(w.body.tile.x).toBeGreaterThan(WEST_GATE.x + 1);
+    else expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
   }
 });
 

@@ -9,6 +9,7 @@
  * ride across a square is not drawn. Its pixels are marked in their alpha (`MARK`) for the fade below 16 a tile.
  */
 
+import type { Crossing } from "@sequoia-leaf/country/city/crossings.ts";
 import { type EdgeKind, ROAD_HALF, SIZE, type World } from "@sequoia-leaf/world";
 import { PAVEMENT, SETTS } from "@sequoia-leaf/world/city";
 
@@ -31,7 +32,7 @@ export const MARK = { road: 0.5, bridge: 0.25 } as const;
  * and radius) and what (0 straight, 1 arc, 2 round; its style; an arc's angles). The rounds first, where two ways or
  * more meet, then the ways narrowest first, so that a road crosses over the end of a lane.
  */
-function* makePieces(world: World): Generator<void, Float32Array> {
+function* makePieces(world: World, bridges: readonly Crossing[]): Generator<void, Float32Array> {
   const out: number[] = [];
   const widest = new Map<number, number>();
   const meeting = new Map<number, number>();
@@ -65,6 +66,7 @@ function* makePieces(world: World): Generator<void, Float32Array> {
           out.push(cx, cy, r, 0, 1, style, a0 + ((a1 - a0) * k) / n, a0 + ((a1 - a0) * (k + 1)) / n);
       }
     }
+  for (const { land, isle } of bridges) out.push(land.x, land.y, isle.x, isle.y, 0, STYLE.road, 0, 0);
   return new Float32Array(out);
 }
 
@@ -317,8 +319,8 @@ export interface RoadShapes {
 }
 
 /** Lay out the network off the card so a long road can be made across turns. */
-export function* layRoads(world: World): Generator<void, RoadShapes> {
-  const pieces = yield* makePieces(world);
+export function* layRoads(world: World, bridges: readonly Crossing[] = []): Generator<void, RoadShapes> {
+  const pieces = yield* makePieces(world, bridges);
   const boxes = yield* boxesOf(pieces);
   return { pieces, boxes };
 }

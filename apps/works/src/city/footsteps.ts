@@ -16,12 +16,20 @@ export function footing(byte: number | undefined) {
   if (ground === "road") return bridged(detail) ? "wood" : "earth";
   if (ground === "stone" || ground === "rock") return "stone";
   if (ground === "sand") return "sand";
+  if (ground === "marsh") return "reeds";
   if (ground === "clay" || ground === "lying") return "earth";
   if (ground === "water" || ground === "shallows") return null;
   return "grass";
 }
 
-const floor = { grass: rgb(GREEN[2]), earth: rgb(EARTH[1]), sand: rgb(PAPER[0]), wood: null, stone: null };
+const floor = {
+  reeds: rgb(GREEN[3]),
+  grass: rgb(GREEN[2]),
+  earth: rgb(EARTH[1]),
+  sand: rgb(PAPER[0]),
+  wood: null,
+  stone: null,
+};
 
 /** Feet hit the floor on the walker's stride. A roll only kicks up the spot it
  * left, once, on the same clock as its pose. The yard's particles land on their own row. */
@@ -44,15 +52,21 @@ export class Footsteps {
   step(w: Walk) {
     if (w.map || w.connecting || w.car?.driving) return;
     const { x, y } = w.body;
-    const kind = w.room ? "wood" : footing(this.#ground(x, y));
+    const kind = w.room
+      ? "wood"
+      : (footing(this.#ground(x, y)) ?? (w.streets.trails?.bed.covers(x / 16, y / 16) ? "wood" : null));
     this.#left = !this.#left;
     if (!kind || kind === "earth" || kind === "sand") {
       if (lessMotion()) sfx.step();
       else this.dust.footfall(w.body, false);
       return;
     }
+    if (kind === "reeds" && !lessMotion()) this.dust.scatter(w.body, true);
     within("kit.steps", () => {
-      if (kind === "wood") {
+      if (kind === "reeds") {
+        noise(0.115, this.#left ? 1180 : 940, { vol: 0.034, q: 1.4, slide: 0.36 });
+        tone(264, 0.07, { vol: 0.012, at: 0.038, slide: 1.6 });
+      } else if (kind === "wood") {
         tone(this.#left ? 147 : 133, 0.079, { vol: 0.022, type: "sine", slide: 0.68 });
         noise(0.048, 860, { vol: 0.024 });
       } else if (kind === "stone") {

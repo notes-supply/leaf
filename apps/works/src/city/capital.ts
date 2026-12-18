@@ -18,9 +18,11 @@ import { CityPaint } from "./street.ts";
 
 export { city };
 export async function makeCapital(country: Country, held: Scope): Promise<void> {
-  const bytes = country.picturesOn([0, 0])?.pictures.city;
+  const pictures = country.picturesOn([0, 0])?.pictures;
+  const bytes = pictures?.city;
   if (!bytes?.length) return;
   const streets = new Streets(unpackCity(bytes), {
+    bridges: pictures?.bridges ?? [],
     ground: (x, y) => country.groundAt(x, y),
     site: (x, y) => country.siteAt(x, y),
     stands: townStands(country.world),
