@@ -22,55 +22,49 @@ test` over several files stops at once and says so; one file alone runs as it is
 
 ## What to read for which work
 
-| Work on                                     | Read                                                                               |
-| ------------------------------------------- | ---------------------------------------------------------------------------------- |
-| opening, the loop, the canvas               | `main.ts`                                                                          |
-| the yard on Leaf: commands, catching up     | `yard.ts`, `sync.ts` (the link and the room as values), `test/fake-leaf.ts`        |
-| a visit (`?of=<player>`)                    | `yard.ts` (`Follow`), `visit.test.ts`                                              |
-| a yard on a land of its own (a site's)      | `lands.ts` (records fetched from Leaf before the yard is read), `yard.ts` (`take`) |
-| what is in hand, drags, Escape              | `hand.ts` (one value, one `step`), `tools.ts`, `input.ts`                          |
-| building, runs, Select, blueprints, undo    | `tools.ts`, `undos.ts`; `doNow` (`yard.ts`) is the one place a price is judged     |
-| a blueprint's name: Save's field, Rename    | `ui/naming.ts` (the fields, kept as the line is drawn again), `ui/places.ts`       |
-| Upgrade and Upgrade belts, on Select's line | `ui/dock.ts`, `ui/belt-upgrade.ts`, `tools.ts` (`upgradeMark`)                     |
-| Clear this line, on a belt's card           | `ui/clear-line.ts` (the button), `belt-line.ts` (the line, lit by `pinned.ts`)     |
-| the line over the dock, the dock            | `ui/dock.ts` (a print of the hand)                                                 |
-| a finger's line and its cross               | `ui/finger.ts` (`fingerLine`, `awayButton`), `hand.ts`'s `done`                    |
-| a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts` |
-| a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)          |
-| drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`    |
-| a plot drawn by its tiles: borders          | `shapes.ts` (each plot's shape, once a land), `borders.ts`, `layout.ts`            |
-| plots that are not rectangles, to look at   | `test/lands.ts` (the lands), `review/plots.ts`, `shapes.test.ts`                   |
-| the dusk, and the lamps cut out of it       | `lamplight.ts` (the yard's lamps by `lamps.ts`, the country's by its things)       |
-| the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`      |
-| a ground the floor paints, the country      | `ground-source.ts` (below), `art/ground.ts` (a yard alone's), `origin.ts`          |
-| the yard's lane: its gate, the door, docks  | `lane.ts` (the generator), `figure/gate.ts` (the gate), `review/lanes.ts` (judged) |
-| the country's ground art, what stands on it | `art/country/` (`source.ts` first)                                                 |
-| the far steps and the map                   | `plan.ts`, `far.ts`, `zoom.ts`, `camera.ts`                                        |
-| the country's land: its plan from Leaf      | `country.ts` (`openCountry`, `CountryRegion`)                                      |
-| a yard on its site, the country round it    | `countryside.ts` (below), `site.ts`, `art/sited.ts`                                |
-| choosing a home: the offer, the chooser     | `home/` (below): `offer.ts`, then `chooser.ts`, `choosing.ts`, `routes.ts`         |
-| by Guild Town's gate, with no yard here     | `wander.ts`, `figure/square.ts`, `home/here.ts`, `settle.ts` (below)               |
-| the square's Works and signpost             | `square-press.ts`, `home/signpost.ts`, `home/offer.ts`'s `chooseAsked` (below)     |
-| a map of a town: its steps, ground, sites   | `map/` (below): `draw.ts`, `zoom.ts`, `townmap.ts`, `tiles.ts`, `looks.ts`         |
-| the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)            |
-| cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`     |
-| a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                     |
-| endless research (tier 10), on Research     | `ui/tracks.ts`; a launch pad's rockets in `kinds/launchpad.ts`                     |
-| the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`   |
-| numbers a minute on a card                  | `ui/numbers.ts`                                                                    |
-| a piece's clock: its card, section, Match   | `clock/section.ts`, `clock/match.ts`, `clock/view.ts`, `ui/clocks.ts` (the mount)  |
-| lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                      |
-| Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)     |
-| moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                      |
-| orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`    |
-| you in your yard: walking, the view, reach  | `figure/you.ts`, `figure/character.ts`, `figure/follow.ts`, `figure/reach.ts`      |
-| how anything moves: steps, the one rounding | "How things move" (below): `figure/ticks.ts`, `figure/walker.ts`, `follow.ts`      |
-| you in the country: walking, taps, the trap | `figure/abroad.ts` (below), `figure/route.ts`, `figure/trap.ts`, `figure/solid.ts` |
-| the trap: its pace, the road's help, ways   | `figure/trap.ts`, `figure/reins.ts`, `figure/lines.ts`, `figure/trap-way.ts`       |
-| out of your gate on a yard on its site      | `figure/out.ts`, `figure/gate.ts` (the fence and the gate), `ui/keys-shown.ts`     |
-| the interface out of the gate; whose sites  | `ui/abroad.ts` (the bar, the interface stepping back), `figure/claims.ts`          |
-| people in the country; a visit's visitors   | `figure/crowd.ts`, `figure/others.ts`, `figure/skins.ts`, `figure/drawn.ts`        |
-| the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`          |
+| Work on                                     | Read                                                                                  |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- |
+| opening, the loop, the canvas               | `main.ts`                                                                             |
+| the yard on Leaf: commands, catching up     | `yard.ts`, `sync.ts` (the link and the room as values), `test/fake-leaf.ts`           |
+| a visit (`?of=<player>`)                    | `yard.ts` (`Follow`), `visit.test.ts`                                                 |
+| a yard on a land of its own (a site's)      | `lands.ts` (records fetched from Leaf before the yard is read), `yard.ts` (`take`)    |
+| what is in hand, drags, Escape              | `hand.ts` (one value, one `step`), `tools.ts`, `input.ts`                             |
+| building, runs, Select, blueprints, undo    | `tools.ts`, `undos.ts`; `doNow` (`yard.ts`) is the one place a price is judged        |
+| a blueprint's name: Save's field, Rename    | `ui/naming.ts` (the fields, kept as the line is drawn again), `ui/places.ts`          |
+| Upgrade and Upgrade belts, on Select's line | `ui/dock.ts`, `ui/belt-upgrade.ts`, `tools.ts` (`upgradeMark`)                        |
+| Clear this line, on a belt's card           | `ui/clear-line.ts` (the button), `belt-line.ts` (the line, lit by `pinned.ts`)        |
+| the line over the dock, the dock            | `ui/dock.ts` (a print of the hand)                                                    |
+| a finger's line and its cross               | `ui/finger.ts` (`fingerLine`, `awayButton`), `hand.ts`'s `done`                       |
+| a kind of piece: picture, card, lamps, map  | `kinds/<kind>.ts` (one module a kind, listed in `kinds/index.ts`), `kinds/kind.ts`    |
+| a piece of more than one tile on the page   | `big.ts` (its box, drawn once from its own tile; its ways out; its marks)             |
+| drawing a frame                             | `scene.ts` (`drawYard`, a layer at a time), `lamps.ts`, `layout.ts`, `art/*.ts`       |
+| a plot drawn by its tiles: borders          | `shapes.ts` (each plot's shape, once a land), `borders.ts`, `layout.ts`               |
+| plots that are not rectangles, to look at   | `test/lands.ts` (the lands), `review/plots.ts`, `shapes.test.ts`                      |
+| the dusk, and the lamps cut out of it       | `lamplight.ts` (the yard's lamps by `lamps.ts`, the country's by its things)          |
+| the graphics card, the ground on it         | `@sequoia-leaf/kit/painter.ts` (boxes, the atlas, sheets, layers), `floor.ts`         |
+| the ground under a yard                     | `ground-source.ts`, `art/ground.ts`, `made-ground.ts`                                 |
+| the yard's lane: its gate, the door, docks  | `lane.ts` (the generator), `figure/gate.ts` (the gate), `review/lanes.ts` (judged)    |
+| the country under and around the yards      | `country-behind.ts`, `view/country.ts`, `view/roads.ts`                               |
+| zoom, map signs and yard plans              | `camera.ts`, `country/card.ts`, `country/landmarks.ts`, `far.ts`, `map/plan-sheet.ts` |
+| choosing a first home or moving to a site   | `country/wired.ts`, `country/card.ts`                                                 |
+| other yards on the page                     | `neighbours.ts`, `kept-yards.ts`, `stills/`                                           |
+| the interface hidden (H), the belt arrows   | `bare.ts`, `arrows.ts`, `ui/view-tab.ts` (the settings menu's View tab)               |
+| cards                                       | `ui/card.ts`, `ui/refs.ts`, `ui/prints.ts` (what a card prints), `ui/cards.ts`        |
+| a goal anywhere, the tier's screen          | `ui/goal.ts`, `ui/standing.ts`, `ui/tier.ts`, `ui/research.ts`                        |
+| endless research (tier 10), on Research     | `ui/tracks.ts`; a launch pad's rockets in `kinds/launchpad.ts`                        |
+| the yard's sheet: map, trouble, makes/needs | `ui/views.ts`, `ui/table.ts`, `trouble.ts`, `walk.ts`, `flows.ts`, `arrivals.ts`      |
+| numbers a minute on a card                  | `ui/numbers.ts`                                                                       |
+| a piece's clock: its card, section, Match   | `clock/section.ts`, `clock/match.ts`, `clock/view.ts`, `ui/clocks.ts` (the mount)     |
+| lessons and nudges                          | `teach.ts` (`nudge`, and `stepLessons` for when one is taken)                         |
+| Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)        |
+| moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                         |
+| orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`       |
+| the gate between a yard and its road        | `figure/you.ts`, `country/wired.ts`, `city/network.ts`                                |
+| walking and driving                         | `../../packages/country/src/figure/walker.ts`, `../../packages/country/src/city/`     |
+| people and signs                            | `figure/others.ts`, `city/street.ts`, `city/controls.ts`, `city/speech.ts`            |
+| gear and maker sketches                     | `ui/equipment.ts`, `../../packages/factory/src/content/gear/`                         |
+| city residents, shops and animals           | `../../packages/core/src/places/`, `../../packages/core/src/hunts/`                   |
+| the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`             |
 
 ## What must hold
 
@@ -81,9 +75,9 @@ test` over several files stops at once and says so; one file alone runs as it is
 - **Flat arrays, numbers throughout.** The page reads the rules' arrays where it draws and decides;
   it makes no object for each piece or tile. Things, kinds, plots and goals are numbers; names are
   used only on the wire and where art and words are looked up.
-- **The rules count changes.** `y.rev` moves with every command done and every goal finished.
-  Whatever is worked out from the yard and kept (the layout, the plan, trouble, flows, an aim) is kept
-  by the yard object and `y.rev`, and nothing else.
+- **The rules count changes.** `y.rev` advances with every successful command and completed goal.
+  Layout, lanes and yard pictures use `layoutRevision` to skip automatic payments from the till.
+  A new copy of the yard always gets its own layout.
 - **The link to Leaf is one value** (`sync.ts`): closed, in step, giving way to Leaf's yard, or ended.
   While it gives way the yard takes no input (`gate`). Every page of a yard is in the yard's room on
   Leaf; the owner's page lets its own batches go and takes Leaf's yard when another of its pages
@@ -128,15 +122,10 @@ test` over several files stops at once and says so; one file alone runs as it is
   rectangles, its outline as runs and corners, its point furthest in), never from its box, which is
   for the camera, culling and a first guess. On the guild land each plot is one rectangle, and is
   drawn exactly as it was when the page took plots for boxes.
-- **One working space.** The page works in the running yard's art pixels (its land's corner at 0,
-  0). Where that corner lies in the country is one value, kept by `origin.ts` alone; a yard alone
-  lies at zero.
-- **One view: the world.** With the world open, wherever the painter can draw it (the graphics card's), the page is the
-  country with the running yard on its site (`country-behind.ts`, `countryFor`): no switch, and no yard alone in a
-  box. Close in the interface is the yard's wherever the view looks; further out than 8 screen pixels a tile it is the
-  map's (`mapShown`). On the 2D painter, and with the world shut, a yard is alone, bounded by its own ground, as it
-  always was. A yard's zoom is kept as its steps on a yard alone's ladder and opened on the country's at the scale it
-  drew, never further out than the yard as itself (`setYardZoom`, `yardZoomSteps`).
+- **One camera covers the country.** A yard's corner is its local origin. `country-behind.ts` keeps
+  that corner in world tiles as `place`. The Works draws the road, city and other yards relative to it.
+  `camera.ts` handles zoom and pan. The distant view draws the same yards from their plans.
+  A standalone yard can still run when the country is unavailable.
 - **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
   home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
   saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the
@@ -145,27 +134,13 @@ test` over several files stops at once and says so; one file alone runs as it is
   into view the first time they are said on the page, and never while you are on your way anywhere
   (`figure/you.ts`'s `onTheWay`). Hidden meanwhile (out of the fence, the letter, the interface put
   away) and said again, the tip waits where it is: the view stays with you.
-- **The yard's zoom and the country's are kept apart** (`yard.ts`'s `zoomKept`, `keepZoom`): a page
-  opened by Guild Town's gate keeps the country's, any other the yard's, so a zoom kept far out on the
-  square is never taken up by the Works' door, and the yard opens as the member left it. With the
-  country shut no page opens by the gate, and the yard's zoom is kept as it always was.
-- **On a phone, near in, the zoom's ladder is folded** to one button that names the rung stood at
-  (`ui/rungs.ts`); a press opens it, a rung chosen or Escape folds it again (`foldLadder`, first of
-  what Escape puts away), each change telling what covers the map (`coversMoved`), and the pinch zooms as ever.
 - **A kind of piece is one module here and one in the rules.** How a kind looks, lights and reads
   is asked of its module (`pageOf`).
 - **Nothing in `src/` reaches `review/` or `test/`** (`shipped.test.ts`): the page ships without them.
 
-The screen keeps only its own settings in the browser: `works.screen.v1` (the lessons taken, the
-yard's zoom and the country's by Guild Town's gate, the grade chosen for each kind, whether plot borders show, whether filled orders are handed
-over by the page itself (kept as turned, and doing nothing until the yard has studied the order
-clerk, tier 8 research, while `ui/autohand.ts` shows the switch in Orders locked), and whether belt
-arrows move, once the player has chosen: `arrows.ts`), `works.view.v1` (the yard's sheet's last view),
-`works.home.v1` (when the card offering a home was last put off: `home/offer.ts`),
-`works.folds.v1` (what is folded: lists, goal cards, the card in the corner), `works.card.v1` (a
-card has been pinned from the yard, so the line over the dock stops saying how), `works.abroad.v1`
-(you were last out of your gate, so the page opens just outside it) and `works.cat.v2` (Fika has
-been asked once, so it wears no "?").
+The page remembers screen preferences, lessons, grades, zoom, borders and automatic handover in
+`works.screen.v1`. Views, folded cards, pinned card help and Fika's first question have their own
+keys. Ownership, place in the country, purchases, research and equipment come from Leaf.
 
 ## The ground source
 
@@ -189,73 +164,21 @@ negative places or far past the land.
   for changed chunks out of view.
 - A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of the page's one budget for
   what is made ahead (`aheadUntil`, `@sequoia-leaf/kit/pace.ts`: from a frame's beginning half the
-  screen's frame time, at most 8 ms; 8 at 60 frames a second, 3.5 at 144), which the far map's work
-  made ahead after the frame shares (`main.ts`). The country's
-  grounds are held to 200 ns a pixel: 2.5 ms a chunk, 4.0 measured in
-  Firefox (`works.chunkMs`).
-- **In the country the land's workers paint the floor** (`floor-help.ts`, `map/pool.ts`): a chunk of
-  the country's ground alone (`GroundSource.plain`: no yard's land over it) is given to them, with
-  the page's own function on the same region (`art/country/paint.ts`, `paintAll`: the same to the
-  pixel, `map/floor-job.test.ts`), in the order painting ahead would paint it, two at a time a worker,
-  64 at most out (in hand, or come and not yet put); what comes back is put on the sheet in the same
-  share of the frame, one a frame at least, and only if it is still wanted (what is not is let go
-  however long the frame ran). What they have no room for stays on the list for them while they keep
-  up; once a view is laid with a chunk still in their hands, the page paints it too for a second. A
-  chunk a yard's land lies over is still painted on the page's thread, and so is one they could not
-  paint or held a second (taken back). A view that outruns them is laid rough where they have its
-  chunks in hand, never painted in its frame. At a
-  far rung the floor paints the near view the view comes back in to (`backIn`), once, and again only
-  once that view has moved a third of itself; the view waits for it, the far picture shown, before it
-  comes back in (`camera.ts`), the page painting beside the workers meanwhile what they have not taken
-  (four a worker in hand): Leaf is told past 500 ms (`HELD_MS`), and only past 2 s (`HELD_MOST`,
-  a stopped worker) does the view come in all the same, what lacks in its tiles' flat colours. What
-  the workers paint is put on the card in bursts, with frames between that send it nothing. What
-  stands round the view (`countryside.ts`, `Rounds`) is asked of them ahead too; an answer not come in
-  a second is given up, and the page finds it itself for five seconds. A wait a frame does not ask
-  for (the trap gone back out) is given up (`BackInWait`).
-- When the yard that runs changes (`origin.ts`, `runAt`), the floor's chunks go with the page's
-  places: each stays where it lies in the country, showing what it showed, and only one whose key now
-  says another thing is painted again (a source turns places of the page into the country's with
-  `toCountry`). A land of yours keys the same running or laid beside the one that runs
-  (`yoursTag`, `art/sited.ts`), so coming to build in another of your yards paints nothing again.
-
-The country's nearest views fit half the window each way (`furthestNear`, `zoom.ts`), so painting
-ahead has room; a yard alone keeps every zoom step it has.
+  screen's frame time, at most 8 ms). Yard plans and city drawings share that budget.
+- At street scale the country is drawn below the yard. Other yards keep small pictures of the parts
+  in view. The camera can move and zoom while the page prepares missing pictures.
 
 ## How things move
 
-One model for everything that moves on the page: you on foot, you in the trap, and other people. Its
-numbers are `feel.ts` (`STRIDE` on foot, `DRIVE` in the trap, `VIEW` for the view).
+Leaf runs the country clock, owns the traveller and resolves doors, shops, drives, attacks, hits
+and rewards. The page predicts movement with the same rules. Player input passes through
+`input.ts` and `city/network.ts`. On foot, both sides use `Walker`. Crossing a gate carries the
+last foot position into the next part of the walk while the welcome is on its way.
 
-- **Fixed steps** (`figure/ticks.ts`): moving is worked out in steps of a 120th of a second, as many as
-  a frame's time holds, the rest carried to the next frame; what is drawn lies between the last two
-  steps. Keys come with the moment they changed (`steer(dx, dy, ago)`), held from the first step whose
-  middle comes after it. So the same keys held for the same time go the same distance at any frame rate
-  and on a frame that stalled. (The page tells its keys as the frame reads them; the lab, with their
-  moments.)
-- **One rounding**: places are kept as they are, not rounded. Once a frame the view's corner is put on
-  the screen's grid from the mover it goes with (`onGrid`, `figure/follow.ts`), and everything that
-  moves is drawn at whole pixels of that grid from it (`seenFrom`), so a mover and the ground never step
-  against each other. Something at rest stands on a whole art pixel: a walker stops on the pixel ahead,
-  a trap creeps onto it, a way ends on one.
-- **On foot** (`figure/walker.ts`): one pace (`STRIDE.pace`, 112 pixels a second), reached in a few
-  hundredths of a second when a key goes down and held as long as the key, no run by a timer; a tapped
-  way at the same pace, followed as a smooth line (`figure/course.ts`: heading for a point a little
-  along it, so its corners are rounded and it never pauses at one; how far along only grows, so a
-  hairpin is gone round), easing only into its last half tile. Against something it slides along at
-  the pace's share along it, and rounds the corner of a small thing met head on.
-- **A finger is a key** (`figure/finger.ts`, `FINGER` in `feel.ts`): one finger drawn over the ground
-  with nothing in hand holds a way while it is down, as the walking keys do, from a point that trails
-  it by at most a thumb's reach (so a turn back is a short move), steady against a hand's tremor; back
-  within a tap's length of that point it lets go. Until it is a drag, where it went down settles after
-  it (`FINGER.settle`): a thumb resting on the ground that creeps never starts a walk, and a quick
-  flick is a short drag (a step or two, a pixel in the trap), never a tap. A tap still goes there, a
-  long press still asks what is there, and two fingers zoom and move the view. With a tool in hand, in a visit, with the interface
-  put away, at the map's far steps on foot, or with today's walk in a yard alone, one finger moves the
-  view as it always has. The lab plays each scene held by keys again by a finger (`lab-scenes.ts`).
-- **A yard alone keeps today's walk** (`character.ts`, and the view's `FollowAxis`) until the game's
-  owner turns `WALKS.yards` on (`feel.ts`); the country has the new one. With it off, a yard alone is
-  step for step and pixel for pixel as before. When it is turned on, `character.ts` and `FollowAxis` go.
+`packages/country/src/city/` contains steering, road contact, hunt rules, ballistics and interactions.
+Each vehicle supplies its own motion and art. An automatic shipment or a postal ride can still be
+in transit while the owner is doing something else. `city/words.ts` supplies keyboard and pointer
+targets for the actions drawn in the world. The Works cards handle management.
 
 ## Looking at it from outside
 
@@ -286,7 +209,7 @@ kept under the user runtime directory and never cached. Never publish them. Remo
 A review page is the page's own entry with a file of `review/` in place of `src/main.ts`, built and
 served by the play server on this machine (`apps/api/test/play.ts`). The tour page is built by the
 image's own build (`packages/kit/tools/build-pages.ts`), so it is as a player's: minified, in parts,
-the pages' guard in its head, and its workers (the land's, `land.worker.js`) beside it:
+the pages' guard in its head and its workers alongside.
 
 ```sh
 bun apps/works/review/build-tour.ts <site>         # then /play/works-tour/tour.html
@@ -332,36 +255,14 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
 - `review/queue.ts`: the line of clearings (`src/queue.ts`, drawn by `ui/clearing.ts` and `ui/land.ts`,
   bought by `queue-buys.ts`) on the game's own land, a yard that owns the first ring with a line of
   three. `bun review/queue-shots.ts <out-dir> [chromium|firefox]` plays its plan the same way.
-- The movement lab: how moving looks, as numbers. A scene (`review/lab.ts`) is what a player does at
-  moments of its own clock (keys, a tap, the trap called or sent along stops); it is played on a rig
-  at frames of 60 or 144 a second or jittering between 8 and 33 ms, and each frame records the
-  mover's place, where it and a point of the ground are drawn on the screen, its speed and its
-  facing. `review/lab-measures.ts` makes the numbers: the true pace and its swing, frames whose step
-  against the ground is a screen pixel off or that shake, seconds stood. `review/lab-yard.ts` (built
-  as `bench.ts` is) plays a scene in a yard alone (`lab.play(name, rate)`, `lab.begin`, `lab.next`;
-  `?walk=new` for the new walk).
-- A scene in a real Firefox on the graphics card, as a player has it (headless browsers are not:
-  headless Chromium never ran a drive short where a real Firefox did, one second in):
-  `bun review/real-firefox.ts <base> <stand|drive-home|walk> [WxH] [seconds] [out-dir]` starts a sway of its
-  own on the machine's card (wlroots' headless backend; nothing on the desktop's screens) with a Firefox
-  on a profile of its own in it, plays the scene on the play server at `<base>` (the
-  tour page built by `review/build-tour.ts`), and gives back each of the page's own frames, its length
-  beside its work by part (`works.record(ms)`), the picture's size and its pixels to an art pixel, the
-  view's scale and the floor's chunks still to paint, and a screenshot. It records only a page as a
-  player's is (`review/as-players.ts`), and says what is not: the window's focus, resting, WebGL on a
-  hardware card, the picture not lowered for frames that ran short, the window asked, the image's build,
-  and the land's workers answering. The state it prints says the picture's real resolution: at 4K close
-  in a fresh profile draws 6 of 12 pixels to an art pixel under the 5,000,000-pixel cap. Each frame's
-  row says too whether the card was behind as it began and the pixels it copied up to the card (the
-  resolution rule's own readings, below). On the Linux rig, set `LEAF_GPU=610m` for the integrated
-  Radeon in both Firefox and Chromium (Vulkan). It takes precedence over Firefox's `RENDER` node.
-  For example, run `LEAF_GPU=610m bun apps/works/review/cost.ts HEAD vulkan --scene door`
-  or change `vulkan` to `firefox`. `REFRESH=144` sets the Firefox screen's rate. `BEFORE=<expression>` is run in
-  the page before it is judged (`works.pixelCap(1e9)` lifts the cap, `works.noLowering()` holds the
-  resolution, `works.roadStep(null)` drives roads at the furthest near step), `CLIP=<frames>` screenshots a
-  held walk frame by frame instead of recording, and `KEEP=1` keeps a recording refused for its frames
-  as `refused-frames.json`. The camera's and the floor's faults that only a real painter shows are
-  proved here.
+- `review/expedition.play.ts` starts with a synthetic home and four outposts. It enters from
+  Town's Works door, makes a weapon, walks to a hunt, visits a maker, then drives home.
+  Run `bun apps/works/review/expedition.play.ts <out-dir> desktop film` at the repository root.
+  Replace `desktop` with `phone` for the touch journey.
+- `review/cost.ts` accepts `--estate --scene door-lap --seconds 65` for zooming through the
+  same yard and taking live updates. Add `--phone --size 390x664 --dpr 2` for pinch gestures.
+- `review/real-firefox.ts` drives Firefox journeys and timing runs. Use `yard` for a stationary
+  yard, `walk` for a held movement key and `court` for views of neighbouring plots.
 - The picture's resolution is lowered only when the card is what frames waited on
   (`packages/kit/src/frame-report.ts`, `FrameTally.shortfall`). The painter sets a fence as each frame
   begins; the card is behind as a frame begins when it has not passed last frame's, that is not drawn

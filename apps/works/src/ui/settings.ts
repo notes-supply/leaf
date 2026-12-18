@@ -11,7 +11,6 @@ import { inputHooks, letGo } from "../input.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { WORKS_SOUNDS } from "../sound.ts";
 import { toTown } from "./hud.ts";
-import { KEYS_SHOWN } from "./keys-shown.ts";
 import { VIEW_TAB } from "./view-tab.ts";
 
 /**
@@ -24,7 +23,7 @@ export function startSettings(scope: Scope, refresh: () => void): Menu {
   const menu = settingsMenu(
     {
       sounds: [{ name: "The Works", sounds: WORKS_SOUNDS }],
-      keys: KEYS_SHOWN,
+      keys: WORKS_KEYS,
       tabs: [VIEW_TAB],
       page: () => "works",
       opened: (open) => {

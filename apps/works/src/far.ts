@@ -35,13 +35,9 @@ import { visibleOthers } from "./figure/others.ts";
 import { you } from "./figure/you.ts";
 import { heldBox, takenUp } from "./held.ts";
 import { type Layout, layout } from "./layout.ts";
-import { countryFar } from "./map/country.ts";
-import { countryMarkers, yardLamplight } from "./map/markers.ts";
 import { onSheet, prepareSheet } from "./map/plan-sheet.ts";
-import { drawMarked } from "./map/pressed.ts";
-import { type FarYard, FarYards } from "./map/yards.ts";
+import { FarYards } from "./map/yards.ts";
 import { dashes } from "./marks.ts";
-import { fromCountry, origin, toCountry } from "./origin.ts";
 import { hoverTiles, markedTiles, pinPulse } from "./pinned.ts";
 import {
   alarm,
@@ -58,9 +54,8 @@ import {
 import { plotAsked } from "./press.ts";
 import { lap } from "./spent.ts";
 import { builds, eyeX, eyeY, type Group, S, standsOn, tileNudge } from "./state.ts";
-import { type StillDrawn, stillsShown } from "./stills/drawn.ts";
+import type { StillDrawn } from "./stills/drawn.ts";
 import { troubled } from "./trouble.ts";
-import { mapCovers } from "./ui/covers.ts";
 
 /** A plan for each size a step is drawn at, made when first gone out to; and its picture on the card, with which painting of the plan it shows (-1 once the card took it back). */
 const plans = new Map<number, Plan>();
@@ -153,52 +148,27 @@ export function drawPlan(
   const P = Math.round(TILE * z);
   const dx = -Math.round((eyeX() + cornerX) * z);
   const dy = -Math.round((eyeY() + cornerY) * z);
-  // In the country, the land round the yard, the towns and the country under it (`map/country.ts`);
-  // out past 2 screen pixels a tile, the yard is its site on that map, and its plan is not drawn.
-  const country = countryFar.now;
-  let near: readonly FarYard[] = [];
-  if (country !== null && view) {
-    const o = origin();
-    const c = { x: Math.round((eyeX() + cornerX + o.x) * z), y: Math.round((eyeY() + cornerY + o.y) * z) };
-    country.ownLand(y.land, L.owned);
-    const stills = neighboursFar(dx, dy, z);
-    country.stillLands(stills);
-    lap("plan");
-    country.frame(g, { s: TILE * z, c, w: view[0], h: view[1] }, performance.now());
-    lap("far tiles");
-    if (P < 2) return [dx, dy];
-    near = stills;
-  }
-  // The neighbours' yards as your own is drawn, under it: those the page holds still, then those on their sites round
-  // the view, each a plan of its own kept while in view (`map/yards.ts`), in one draw.
-  if (P >= 2 && near.length + neighbours.length > 0)
+  if (P >= 2 && neighbours.length > 0)
     farYards.draw(
       g,
-      [
-        ...near,
-        ...neighbours.map((d) => ({
-          yard: d.yard,
-          layout: layout(d.yard),
-          x: Math.round(dx + d.at.x * z),
-          y: Math.round(dy + d.at.y * z),
-        })),
-      ],
+      neighbours.map((d) => ({
+        yard: d.yard,
+        layout: layout(d.yard),
+        x: Math.round(dx + d.at.x * z),
+        y: Math.round(dy + d.at.y * z),
+      })),
       P,
       view,
     );
   lap("nearby plans");
   if (view && (dx > view[0] || dy > view[1] || dx + y.land.w * P < 0 || dy + y.land.h * P < 0)) return [dx, dy];
-  // Only the older country cuts the plan to a canvas mask. The card can take the pixels directly.
-  const plan = !country && g.webgl ? sheetFor(P, y) : planFor(P);
-  const pic =
-    country && "g" in plan ? country.cut(paintPlan(plan, y, L), y, L.owned, P, plan.painted) : paintPlan(plan, y, L);
+  const plan = g.webgl ? sheetFor(P, y) : planFor(P);
+  const pic = paintPlan(plan, y, L);
   lap("plan");
   const sheet = "g" in plan ? onCard(g, plan, pic) : onSheet(g, plan, dx, dy, view);
   g.from(sheet, 0, 0, pic.width, pic.height, dx, dy);
   lap("plan upload");
   overPlan(g, plan, y, dx, dy, S.borders, view, plotAsked(y));
-  // In the country, the yard's own lamplight over its plan, as the land round it has its towns' (`map/markers.ts`).
-  if (country !== null) yardLamplight(g, y, L, dx, dy, z);
   return [dx, dy];
 }
 
@@ -216,7 +186,7 @@ export function preparePlan(
   until: number,
   neighbours: readonly StillDrawn[] = [],
 ): void {
-  if (!g.webgl || countryFar.now !== null || performance.now() >= until) return;
+  if (!g.webgl || performance.now() >= until) return;
   const px = Math.min(8, Math.round(TILE * S.view.z));
   for (const next of adjacent[px] ?? []) {
     if (performance.now() >= until) return;
@@ -280,38 +250,8 @@ const farYards = new FarYards();
 /** A neighbour's still let go by the stills' store (`scene.ts`'s `letStillGo`): its plan in hand far out, and its site's map, go with it. */
 export function farStillGone(y: Yard): void {
   farYards.forget(y);
-  countryFar.now?.stillGone(y);
 }
 
-/**
- * The neighbours' yards the page holds still (`stills/`), as the far rungs draw them: each yard, its
- * layout and which plots it owns, its land's corner in the country's tiles, and on the picture (the
- * running yard's corner at `dx`, `dy`, `z` of the picture's pixels to the yard's).
- */
-function neighboursFar(dx: number, dy: number, z: number) {
-  return stillsShown().map((d) => {
-    const L = layout(d.yard);
-    const at = fromCountry(d.at.x, d.at.y);
-    return {
-      yard: d.yard,
-      layout: L,
-      owned: L.owned,
-      x: Math.round(dx + at.x * z),
-      y: Math.round(dy + at.y * z),
-      tiles: { x: d.at.x / TILE, y: d.at.y / TILE },
-    };
-  });
-}
-
-/** The yard's plan at `P` pixels a tile as the far rungs lay it (`drawPlan`: cut to its plots in the country), for the rung drawn under the near view as the view moves to it or from it (`under.ts`). */
-export function planAt(y: Yard, L: Layout, P: number): HTMLCanvasElement {
-  lap("nearby plans");
-  const plan = planFor(P);
-  const painted = paintPlan(plan, y, L);
-  return countryFar.now?.cut(painted, y, L.owned, P, plan.painted) ?? painted;
-}
-
-/** The plan as the marks over it are drawn: where to draw, the yard, a tile's size, and where a tile is. */
 interface Over {
   readonly g: Pen;
   readonly y: Yard;
@@ -377,23 +317,8 @@ export function drawPlanMarks(g: Pen, y: Yard, dx: number, dy: number): void {
   const P = Math.round(TILE * z);
   // Out at the country's far rungs the yard is a site on the map: you, and the people about, alone.
   if (P >= 2) yardMarks(g, y, dx, dy, P);
-  // In the country, markers as large as the words, facing the way they go (`map/markers.ts`).
-  const far = countryFar.now;
-  if (far !== null) {
-    // The place pressed on the map, marked while its card is up (`map/pressed.ts`), under the markers.
-    drawMarked(g, dx, dy, z, far.px);
-    countryMarkers(g, dx, dy, z, far.px, {
-      // The names clear of you, your trap and the interface over the map.
-      names: (mine) => far.plates(g, [...mine, ...mapCovers()]),
-      onSquare: (px, py) => {
-        const at = toCountry(px, py);
-        return far.onSquare(Math.floor(at.x / TILE), Math.floor(at.y / TILE));
-      },
-    });
-  } else {
-    planYou(g, dx, dy, z);
-    planOthers(g, dx, dy, z);
-  }
+  planYou(g, dx, dy, z);
+  planOthers(g, dx, dy, z);
   const nudged = tileNudge();
   if (!nudged) return;
   // The place a nudge is about.

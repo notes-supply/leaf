@@ -9,13 +9,11 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { groundOf, HALF_YARD, layNeighbours } from "./kept-yards.ts";
 import { floorOn } from "./made-ground.ts";
-import { origin } from "./origin.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 
 function yard(x: number, width = 128): StillDrawn {
-  const at = origin();
   return {
-    at: { x: at.x + x, y: at.y },
+    at: { x, y: 0 },
     yard: create({ land: bareLand(width, 128, [], [12, 4]), tier: 4, seed: 1 }),
     tag: "view" + x,
     t: 0,

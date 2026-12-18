@@ -32,13 +32,12 @@ import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } fr
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
-import { callTrap, outside as outOfGate } from "./figure/out.ts";
 import { halt, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
 import { isWhole } from "./plans.ts";
-import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
+import { askedAt, pointSign, saleSigns } from "./press.ts";
 import { lap, spent } from "./spent.ts";
 import { S, tileAt, toPage, toYard } from "./state.ts";
 import {
@@ -73,7 +72,6 @@ import { closeCard, frameArmAim, openCard, pointTile, stillPointer } from "./ui/
 import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
-import { beyondYard, foldLadder } from "./ui/rungs.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
 import { wheelSteps } from "./wheel.ts";
 
@@ -94,18 +92,11 @@ export const inputHooks: {
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
 
-/**
- * How many times a walking key has gone down (not its repeats), or a finger begun to steer: a fresh
- * press is told from a key held by it (the trap's road, `figure/reins.ts`), however quickly it was let go
- * and pressed again.
- */
-const presses = { n: 0 };
 const last = { dx: 0, dy: 0, wheel: false, visitor: null as typeof city.walk };
 
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
   held.add(placeOf(e));
-  if (!e.repeat) presses.n++;
   e.preventDefault();
 }
 
@@ -127,7 +118,6 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
     if (S.world.inside) fitFloor();
     else if (!countryHome()) holdView(true);
   },
-  trap: callTrap,
   zoomIn: () => zoom(1),
   zoomOut: () => zoom(-1),
   map: toMap,
@@ -188,10 +178,10 @@ const LOOKING: readonly WorksAction[] = [
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
 const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
 /** What may be done with the interface put away (`bare.ts`), out of the gate or beyond the yard's rungs (`ui/rungs.ts`): look about, come back to your figure, call the trap, and bring it back. */
-const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home", "trap"]);
+const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
-const building = (): boolean => !city.walk && !isBare() && !outOfGate() && !beyondYard();
+const building = (): boolean => !city.walk && !isBare() && !mapShown();
 /**
  * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
  * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
@@ -273,11 +263,9 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
   const who = callerAt(p.x, p.y);
   if (who && !S.visiting) return inputHooks.caller(who.order);
-  if (pressedSign(p)) return;
   // What is there is asked about (`press.ts`); ground is walked to, on a yard on its site anywhere you can stand.
   // Beyond the yard's rungs the page is a map: no piece's card (with its Remove), only the walk.
-  const asked = beyondYard() ? null : askedAt(S.world, tx, ty, p, pressingNow(), outOfGate());
-  if (beyondYard() && !you()) return;
+  const asked = askedAt(S.world, tx, ty, p);
   if (you() && asked === null) {
     closeCard();
     // A walk asked for takes hold of the view again, as the keys do: a phone has no Space.
@@ -349,7 +337,7 @@ function lift(e: PointerEvent): void {
   const t = tileAt(e.clientX, e.clientY);
   if (d.finger) {
     if (d.moved || !lifted) return;
-    if (S.hand.is === "idle" || mapShown()) ask(...onYard(e, t), e.clientX, e.clientY);
+    if (S.hand.is === "idle" || mapShown()) ask(t.x, t.y, e.clientX, e.clientY);
     else {
       fingerTap(t.x, t.y);
       if (S.tool === LEAPFROG && S.aim?.why === null) frameArmAim(e.clientX, e.clientY, cardScale);
@@ -359,7 +347,7 @@ function lift(e: PointerEvent): void {
   if (d.doing === "hand") {
     if (lifted) dragEnd(d.id);
     else dragLost();
-  } else if (d.doing === "pan" && !d.moved && lifted && e.button === 0) ask(...onYard(e, t), e.clientX, e.clientY);
+  } else if (d.doing === "pan" && !d.moved && lifted && e.button === 0) ask(t.x, t.y, e.clientX, e.clientY);
 }
 
 /** What input uses of the yard's canvas: its events, holding a press, and marking it for the cards. */
@@ -442,16 +430,15 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   }
   if (steering(d)) {
     d.steer = new Finger(d.x, d.y, when);
-    presses.n++;
   }
   if (city.walk) return;
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(
     LONG_PRESS,
     () => {
-      if (d.moved || downs.get(d.id) !== d || isBare() || beyondYard() || mapShown()) return;
+      if (d.moved || downs.get(d.id) !== d || isBare() || mapShown()) return;
       d.moved = true;
-      openCard(...onYard({ clientX: d.x, clientY: d.y }, t), true, d);
+      openCard(t.x, t.y, true, d);
     },
     "long press",
   );
@@ -463,13 +450,13 @@ function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void 
     d.doing = "pan";
     return;
   }
-  if (e.button === 2 && !S.visiting && !isBare() && !beyondYard()) {
+  if (e.button === 2 && !S.visiting && !isBare() && !mapShown()) {
     // With pieces in hand it lets them go: taking one away would leave the hand holding what is not
     // there. With a tunnel's way in set, it lets that go.
     if (S.group || S.hand.is === "tunnel") cancel();
     else {
       d.doing = "take";
-      takeAway(...onYard(e, t), true);
+      takeAway(t.x, t.y, true);
     }
     return;
   }
@@ -655,7 +642,6 @@ function escape(e: KeyboardEvent, enter: boolean): void {
   if (enter) return;
   // What it puts away, it puts away: the mouse resting where it is opens no card of what is under it.
   stillPointer(mouse);
-  if (foldLadder()) return;
   if (!S.panel && mapShown() && countryHome()) return;
   if (shown()) closeCard();
   else if (S.panel) closePanel();
@@ -711,7 +697,7 @@ export function stepInput(dt: number): void {
     city.tick(dt);
     if (city.walk) track(dt);
   } else if (you() && !mapShown()) {
-    steerYou(dx, dy, presses.n);
+    steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
     if (throughGate(dx, dy)) return;
@@ -749,7 +735,7 @@ export function pointInFrame(): void {
   }
   pointed.on = true;
   // A plot for sale's sign pointed at outlines the plot (`borders.ts`); beyond the yard's rungs no sign stands.
-  pointSign(beyondYard() ? null : toYard(mouse.x, mouse.y));
+  pointSign(mapShown() ? null : toYard(mouse.x, mouse.y));
   const t = tileAt(mouse.x, mouse.y);
   hoverOn(t);
   pointTile(mouse, t, S.tool === null);

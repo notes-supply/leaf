@@ -14,7 +14,6 @@ import type { Site, World } from "@sequoia-leaf/world";
 
 import { TILE } from "./art/belts.ts";
 import { signTag } from "./art/signs.ts";
-import { yoursTag } from "./art/sited.ts";
 import { countryWorld, joined } from "./country-behind.ts";
 import { keepClaims } from "./country/claims.ts";
 import { isSign, shelf } from "./country/signs.ts";
@@ -351,7 +350,7 @@ export function yoursIn(view: Box, lead: number): readonly StillDrawn[] {
       at.y !== box.y ||
       !sameSign(held.still?.sign ?? null, sign)
     ) {
-      const tag = `${yoursTag(yard.land)}:${++yoursLaid.n}`;
+      const tag = `yours:${yard.land.id ?? ""}:${++yoursLaid.n}`;
       const still: StillDrawn = { yard, sign, at: { x: box.x, y: box.y }, t: S.t, lead, runs: true, art: null, tag };
       held = { player: "", asked: 0, still, lands: [], asking: false, laid: false, ground: false };
       yoursHeld.set(yard, held);

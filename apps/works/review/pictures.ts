@@ -625,12 +625,12 @@ const scenes: Record<string, Scene> = {
   input: breaker,
   "input-card": breaker,
   slag: breaker,
-  home: { page: "tour", stage: "hall", open: () => "works.homeOffer()", visible: ".here-card" },
+  home: { page: "works", stage: "mid", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   offers: {
     page: "tour",
     stage: "hall",
     open: () => "works.sendTo()",
-    visible: ".send-card, .c-towns, .c-status, .here-card",
+    visible: ".send-card, .c-towns, .c-status",
   },
   // Catch a group crossing behind the redwood and a nap on the bench at its foot.
   townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
@@ -698,7 +698,7 @@ const scenes: Record<string, Scene> = {
     page: "works",
     stage: "free",
     open: (_, site) => `await worksFindOutpost(); worksPickGate(${site})`,
-    visible: ".c-dock, .here-card",
+    visible: ".c-dock",
   },
   "tenth-gate": {
     page: "works",

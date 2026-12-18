@@ -3300,7 +3300,7 @@ if (import.meta.main) {
     const size = screen?.size ?? viewport;
     const args =
       engine === "firefox"
-        ? [join(import.meta.dir, "real-firefox.ts"), "-", "drive-home", size, "1", output]
+        ? [join(import.meta.dir, "real-firefox.ts"), "-", "yard", size, "1", output]
         : ["packages/kit/tools/drive.ts", "-", output, import.meta.path];
     return Bun.spawn([process.execPath, ...args], {
       ...(writer

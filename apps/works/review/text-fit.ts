@@ -73,7 +73,7 @@ export function textFit(
   measureCard: typeof cardRoom,
   root: Element = document.body,
 ) {
-  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
+  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .k-plaque, .k-tip, [role=dialog]";
   const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
   const steps = new Set<string>();

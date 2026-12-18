@@ -5,7 +5,7 @@ import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 
 import { readForPlay } from "./catch-up.ts";
-import { gateOf, prepareGate, tellGate } from "./figure/gate.ts";
+import { gateOf, prepareGate, siteSolid, tellGate } from "./figure/gate.ts";
 import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
 import { layout, layoutSteps } from "./layout.ts";
 import { atOnce } from "./steps.ts";
@@ -301,6 +301,31 @@ function gatedTo(side: keyof typeof SIDES, tell = true): { y: F.Yard; tile: read
 }
 
 describe("the yard's gate", () => {
+  test("the walk reaches beyond bought plots, around the same trees and water, without opening them to building", () => {
+    const home = F.create({ tier: 0, seed: 3 });
+    const onFoot = siteSolid(home);
+    const building = F.yardSolid(home);
+    const { land } = home;
+    const cases = new Set<string>();
+    for (const [i, plot] of land.plot.entries()) {
+      if (plot === F.NONE) continue;
+      const x = (i % land.w) * F.TILE_PX + 8;
+      const y = Math.floor(i / land.w) * F.TILE_PX + 8;
+      const reason = building.at(x, y);
+      if (reason !== "outside") {
+        if (onFoot.at(x, y) !== reason) throw Error("The property changed at " + i);
+        continue;
+      }
+      const obstacle = land.water[i] === 1 && land.ford[i] !== 1 ? "water" : F.redwoodAt(home, i) ? "in-the-way" : null;
+      if (cases.has(obstacle ?? "path")) continue;
+      expect(onFoot.at(x, y)).toBe(obstacle);
+      expect(building.at(x, y)).toBe("outside");
+      cases.add(obstacle ?? "path");
+    }
+    expect(cases.size).toBe(3);
+    expect(onFoot.at(-1, land.depot[1] * F.TILE_PX)).toBe("edge");
+  });
+
   test("a live read catches up one tick per step before handing the yard to the next frame", () => {
     const home = F.create({ tier: 9, seed: 3 });
     const land = { ...F.LAND, id: "5".repeat(64) };

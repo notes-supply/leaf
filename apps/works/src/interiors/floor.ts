@@ -7,7 +7,6 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import type { Character } from "../figure/character.ts";
-import { out } from "../figure/out.ts";
 import { shadeOf, yourLook } from "../figure/you.ts";
 
 export const SIDE = 112;
@@ -31,7 +30,7 @@ export function surface(floor: HTMLCanvasElement) {
 }
 
 export function figures(g: Ctx) {
-  const body = out()?.abroad.body ?? yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
+  const body = yourLook() ?? bake(paintSkin(lookFor("Pipwick")));
   const put = (pic: HTMLCanvasElement, x: number, y: number) => g.drawImage(pic, Math.round(x), Math.round(y));
   return {
     g,

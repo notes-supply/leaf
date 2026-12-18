@@ -11,14 +11,11 @@ import { clamp, type Ctx } from "@sequoia-leaf/kit/util.ts";
 import { walkers } from "./actors.ts";
 import { TILE } from "./art/belts.ts";
 import { plotWords } from "./borders.ts";
-import { inView } from "./camera.ts";
+import { otherNameplates } from "./figure/others.ts";
 import { floaters } from "./fx.ts";
 import { walkerOrigin } from "./gate-walk.ts";
-import { otherNameplates } from "./people.ts";
 import { wipes } from "./scene.ts";
-import { signpostTip } from "./square-press.ts";
 import { builds, eyeX, eyeY, S, tileTip } from "./state.ts";
-import { yardOnly } from "./ui/rungs.ts";
 
 /** A dark plate with a line on it, centred over a point of the canvas. */
 function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour: string): void {
@@ -134,16 +131,8 @@ function trackBox(): { x0: number; y0: number; x1: number; y1: number } | null {
   };
 }
 
-/** Whether a point of the page is in view, with nothing to spare: where a tip may stand over what it points at. */
-const seen = (x: number, y: number): boolean => inView(x, y, 0);
-
-/**
- * A lesson's tip over its tile, or the square's signpost's for a member with no home (`square-press.ts`),
- * unless the member is being told why something cannot go where they pointed (`quiet`), or the page is a
- * map (`yardOnly`).
- */
 function nudgeWords({ ctx, px, z, cx, cy, wide }: Words, quiet: boolean, clear: number): string {
-  const tip = yardOnly(tileTip() ?? signpostTip(seen));
+  const tip = tileTip();
   if (!tip || quiet) return "";
   const { text } = tip;
   const hx = Math.round((tip.x - cx) * z);

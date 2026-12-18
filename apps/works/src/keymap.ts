@@ -6,7 +6,6 @@ export const WORKS_KEYS = keymap("works", {
   ...WALKING,
   home: { shelf: "Walking", does: "Bring the view back to you", keys: ["Space"] },
   // Only on a yard on its site, outside the fence.
-  trap: { shelf: "Walking", does: "Call the pony trap, or get down", keys: ["KeyV"] },
   zoomIn: { shelf: "Looking about", does: "Zoom in", keys: ["Shift+Equal", "NumpadAdd"], repeats: true },
   zoomOut: { shelf: "Looking about", does: "Zoom out", keys: ["Shift+Minus", "NumpadSubtract"], repeats: true },
   // Only on a yard in the country: out to the whole of it, your home marked; Yard in the corner, where Map was, brings you back.

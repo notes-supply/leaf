@@ -35,7 +35,6 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { countedOver, reached } from "../arrivals.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
-import { out } from "../figure/out.ts";
 import { cellOf, flowRows, said, SHORT, yardFlows } from "../flows.ts";
 import { layout } from "../layout.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -73,7 +72,7 @@ const lastView = (): View => {
 
 /** The first land grant gives the member a way to find the first plot they can buy. */
 export const hasViews = (): boolean =>
-  S.world.plots.length > 1 || (S.world.open.land > 0 && S.world.land.plots.length > 1) || out() !== null;
+  S.world.plots.length > 1 || (S.world.open.land > 0 && S.world.land.plots.length > 1);
 /** How many pieces are in trouble, for the count on the button. */
 export const wrongCount = (): number => (hasViews() ? troubled(S.world).count : 0);
 

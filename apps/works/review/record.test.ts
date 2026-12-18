@@ -14,7 +14,6 @@ const drawn = () => ({
   picture: [8, 8] as const,
   z: 4,
   scale: 4,
-  rung: null,
   waiting: 0,
   resting: false,
   lowered: false,

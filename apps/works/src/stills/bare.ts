@@ -1,25 +1,11 @@
-/**
- * A free site's land as the scene draws it (`free.ts`): no yard, only its land. Its undergrowth over
- * every plot but the one a new yard would own there (`ownedFirst`: the homestead stamp at its
- * smallest, a small clearing that says a home could stand here), its redwoods all standing and their
- * shade, and its stream's glints; no depot, gate, fence or lamps. The scene lends its list of what
- * stands (`Stand`) and its painter. Undergrowth is laid by one function, the yards' and a free land's
- * alike (`standUnder`).
- */
-import { type Land, ownedFirst, type Plot } from "@sequoia-leaf/factory";
-import type { Pen } from "@sequoia-leaf/kit/pix.ts";
-import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import type { Land, Plot } from "@sequoia-leaf/factory";
 
 import { TILE } from "../art/belts.ts";
-import { glintsIn } from "../art/ground.ts";
 import type { Art, Under } from "../art/index.ts";
 import type { Sprite } from "../art/pal.ts";
 import { GATE_VERGE, siteGateOf } from "../figure/gate.ts";
-import { waterIndex } from "../layout.ts";
 import { CLEARS } from "../made-ground.ts";
 import { S } from "../state.ts";
-import { drawShades } from "../trees.ts";
-import { type FreeDrawn, freesShown, inSight } from "./drawn.ts";
 
 /** What the scene lends: a picture listed with everything that stands, at a depth. */
 export type Stand = (s: Sprite, x: number, y: number, z: number) => void;
@@ -91,66 +77,4 @@ function standGrowth(
     const s = art.growth[under.pic[k] ?? 0];
     if (s) stand(s, x, y, uy + lz);
   }
-}
-
-/** The plots of a land kept clear: the one a new yard would own there. */
-const clears = new WeakMap<Land, ReadonlySet<number>>();
-const clearOf = (land: Land): ReadonlySet<number> => {
-  const had = clears.get(land);
-  if (had) return had;
-  const made = new Set<number>(ownedFirst(land));
-  clears.set(land, made);
-  return made;
-};
-
-/** Whether a plot of a free site's land is laid as cleared ground: the small clearing a new yard would own. */
-export const clearedOf =
-  (land: Land) =>
-  (n: number): boolean =>
-    clearOf(land).has(n);
-
-/** The free sites' lands in sight of a view whose corner lies at (`cx`, `cy`) of the page (the page's origin at `o`, in the country), each with its own corner in the view. */
-export function freesIn(
-  o: Pt,
-  cx: number,
-  cy: number,
-  W: number,
-  H: number,
-): { d: FreeDrawn; cx: number; cy: number }[] {
-  const out: { d: FreeDrawn; cx: number; cy: number }[] = [];
-  for (const d of freesShown()) {
-    const [x, y] = [cx - (d.at.x - o.x), cy - (d.at.y - o.y)];
-    if (inSight(x, y, W, H, d.land, 0)) out.push({ d, cx: x, cy: y });
-  }
-  return out;
-}
-
-/** A free site's undergrowth and redwoods, listed with all that stands (`art`, the page's: its pictures of undergrowth). */
-export function standFree(d: FreeDrawn, art: Pick<Art, "growth">, v: Seen, stand: Stand): void {
-  const { cx, cy, W, H, lz } = v;
-  for (const tr of d.art.trunks) {
-    const [x, y] = [tr.x - cx, tr.y - cy];
-    if (x >= -40 && x <= W + 40 && y >= -4 && y <= H + 80) stand(tr.s, x, y, tr.y + lz);
-  }
-  const clear = clearOf(d.land);
-  standUnder(
-    { under: d.art.under, growth: art.growth },
-    d.land,
-    (n) => !clear.has(n),
-    () => undefined,
-    v,
-    stand,
-  );
-}
-
-/** A free site's floor: its redwoods' shade, and its stream's glints. */
-export function floorFree(g: Pen, d: FreeDrawn, art: Pick<Art, "shade">, v: Seen): void {
-  const { cx, cy, W, H, t } = v;
-  drawShades(g, { shade: art.shade, trunks: d.art.trunks }, () => 1, cx, cy, W, H);
-  const { land } = d;
-  const water = waterIndex(land);
-  const [tx0, ty0] = [Math.max(0, Math.floor(cx / TILE) - 2), Math.max(0, Math.floor(cy / TILE) - 2)];
-  const tx1 = Math.min(land.w - 1, Math.ceil((cx + W) / TILE) + 2);
-  const ty1 = Math.min(land.h - 1, Math.ceil((cy + H) / TILE) + 2);
-  glintsIn(g, land, water.tiles, water.rows, tx0, ty0, tx1, ty1, cx, cy, t);
 }

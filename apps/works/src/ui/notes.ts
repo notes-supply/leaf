@@ -9,7 +9,6 @@ import { whole } from "@sequoia-leaf/kit/say.ts";
 import { timedTask } from "@sequoia-leaf/kit/scope.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { homeAsked } from "../home/offer.ts";
 import { S } from "../state.ts";
 import { setTool } from "../tools.ts";
 import { coins } from "../yard.ts";
@@ -53,7 +52,6 @@ export function feed(text: string, tone: Tone = "gold", names?: readonly Mention
   else row.textContent = text;
   f.append(row);
   while (f.children.length > 3) f.firstElementChild?.remove();
-  // At the far rungs, clear of the ladder, the key, the bar and a place's card.
   placeFeed();
   setTimeout(
     timedTask("toast", () => row.classList.add("gone")),
@@ -84,14 +82,13 @@ export const unreadNotices = (): number => unread;
 
 // The square zooms back in, so leaving the map alone does not mean we're home.
 export const inYard = (): boolean =>
-  S.visiting === null && !document.body.matches(".on-map,.carded,.c-picking,.at-post,.far,.abroad,.yardless,.bare");
+  S.visiting === null && !document.body.matches(".on-map,.carded,.c-picking,.at-post,.bare");
 
 export const canAnnounce = (): boolean =>
   inYard() &&
   !S.panel &&
   !shown() &&
   !dialogOpen() &&
-  !homeAsked() &&
   S.world.away === null &&
   $("letter").hidden &&
   $("catsay").hidden === true;
