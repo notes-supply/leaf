@@ -695,6 +695,7 @@ if (name === "--list") {
 }
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
+const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
 const hasBook =
   (fieldVisit || name === "yard-gate") && (await Bun.file(join(tree, "apps/works/src/city/fieldbook.ts")).exists());
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
@@ -1083,11 +1084,13 @@ async function prepare(
     yard.done = [...yard.done.filter((g) => g !== hall), hall];
     yard.told = yard.done.length - 1;
   }
+  if (buggy && canvasSpeech) F.deliver(yard, F.item("fieldbuggy"), 1);
   await stage(base, "works", [{ text: F.encode(yard) }]);
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
-  if (name === "yard-gate" && hasBook) return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
+  if (name === "yard-gate" && (hasBook || canvasSpeech))
+    return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
@@ -1211,7 +1214,14 @@ const tapElement = (target: string): Step => [
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
 ];
+const ink = (label: string) =>
+  `[...document.querySelectorAll("#words button")].find(b=>b.textContent===${JSON.stringify(label)})`;
+const useInk: Step = ["key", "e", "KeyE"];
 const streetPress = (label: string): Step[] => {
+  if (canvasSpeech) {
+    const c = ink(label === "Drive buggy" ? "Drive Ridge buggy" : label);
+    return [until(c, "No " + label), ["wait", 300], ["eval", `(${c}.click(),true)`]];
+  }
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
@@ -2078,7 +2088,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       ? [
           ...press("Walk out of the gate"),
           until(
-            'document.querySelector(".city-action")?.innerText === "Through my gate"',
+            canvasSpeech
+              ? ink("Through my gate")
+              : 'document.querySelector(".city-action")?.innerText === "Through my gate"',
             "Did not arrive outside the gate",
           ),
           until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
@@ -2090,7 +2102,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 340],
           ["keyDown", outward],
           until(
-            'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
+            canvasSpeech
+              ? 'document.body.matches(".on-foot")'
+              : 'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
             "Could not walk out of my yard",
           ),
           ["wait", 450],
@@ -2099,8 +2113,20 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(hasCity
       ? [
-          until('document.querySelector("body:is(.on-foot,.walking) .city-walk")', "Guild City closed"),
-          ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
+          until(
+            canvasSpeech
+              ? 'document.body.matches(".on-foot")'
+              : 'document.querySelector("body:is(.on-foot,.walking) .city-walk")',
+            "Guild City closed",
+          ),
+          ...(i === 0
+            ? [
+                until(
+                  canvasSpeech ? ink("Enter The Nightjar") : 'document.querySelector(".city-action")?.offsetWidth',
+                  "No welcome at the inn",
+                ),
+              ]
+            : []),
           ...(hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0
             ? [
@@ -2132,7 +2158,10 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ...((name === "city-sign" || cityMarket || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
-                until('document.querySelector(".city-talk")?.offsetWidth', "Sign did not open"),
+                until(
+                  canvasSpeech ? ink("The Nightjar") : 'document.querySelector(".city-talk")?.offsetWidth',
+                  "Sign did not open",
+                ),
               ]
             : []),
           ...(buggy && i === 0
@@ -2145,7 +2174,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                         ...streetPress("Marigold"),
                         ...streetPress("Drive buggy"),
                         until(
-                          'document.querySelector(".city-action")?.innerText.includes("Park")',
+                          canvasSpeech
+                            ? ink("Park")
+                            : 'document.querySelector(".city-action")?.innerText.includes("Park")',
                           "Did not sit in the buggy",
                         ),
                       ]
@@ -2167,13 +2198,21 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             : []),
           ...(cityMarket && i === 0
             ? [
-                tapElement('[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))'),
+                ...(canvasSpeech
+                  ? streetPress("Walk to Guild hall")
+                  : [
+                      tapElement(
+                        '[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))',
+                      ),
+                    ]),
                 until("worksScreenAt(2009.75,1817.35).x<innerWidth*0.68", "Could not walk from the inn to the market"),
                 ["tapAt", "worksScreenAt(2009.75,1817.35)"],
                 ...(hasCounters
                   ? [
                       until(
-                        'document.querySelector(".city-talk")?.innerText.includes("Sid")',
+                        canvasSpeech
+                          ? 'document.querySelector("#words")?.textContent.includes("Sid")'
+                          : 'document.querySelector(".city-talk")?.innerText.includes("Sid")',
                         "The baker did not answer",
                       ),
                     ]
@@ -2182,13 +2221,18 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             : []),
           ...(name === "city-inn" && i === 0
             ? [
-                tapElement('document.querySelector(".city-action")'),
+                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
                 until(
-                  'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
+                  canvasSpeech
+                    ? ink("Talk to Nell")
+                    : 'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
                   "Did not reach the counter",
                 ),
-                tapElement('document.querySelector(".city-action")'),
-                until('document.querySelector(".city-talk")?.offsetWidth', "Nell did not answer"),
+                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
+                until(
+                  canvasSpeech ? ink("Hunting trails") : 'document.querySelector(".city-talk")?.offsetWidth',
+                  "Nell did not answer",
+                ),
               ]
             : []),
           ["wait", 600],
