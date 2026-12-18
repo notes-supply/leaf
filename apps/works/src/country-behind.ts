@@ -210,7 +210,7 @@ export function askCountry(
         if ("error" in result) throw result.error;
         if (!result.country) return failed(null);
         const world = await openCountry(p, held, result.country);
-        await opened(world);
+        return opened(world);
       })
       .catch(failed);
   };

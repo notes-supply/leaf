@@ -715,8 +715,8 @@ export function pointInFrame(): void {
   if (city.controls) {
     const can = city.controls.hover(downs.size || isBare() ? null : mouse);
     const cursor = can ? "pointer" : "";
-    const surface = document.getElementById("words");
-    if (surface && surface.style.cursor !== cursor) surface.style.cursor = cursor;
+    const overlay = document.getElementById("words");
+    if (overlay && overlay.style.cursor !== cursor) overlay.style.cursor = cursor;
   }
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
   if (city.walk || !mouse || isBare()) {
