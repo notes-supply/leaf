@@ -266,8 +266,12 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
 
   function preferred(t: number): Goal | undefined {
     const here = all.filter((g) => tierOf(g) === t);
+    // The lessons have their own tier stop. An optional drawing can never
+    // displace the lesson the player came back to see.
+    const lesson = ALL_GOALS.findLast((g) => tierOf(g) === t && GOALS[g]?.kind === "lesson");
     return (
       S.world.line.find((g) => here.includes(g)) ??
+      lesson ??
       here.find((g) => ready(S.world.open, g)) ??
       here.find((g) => S.world.open.done[g] !== 1) ??
       here[0] ??

@@ -98,7 +98,7 @@ import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
-import { drawWords } from "./words.ts";
+import { drawWords, forgetWords } from "./words.ts";
 import {
   gate,
   keepScreen,
@@ -918,8 +918,10 @@ async function boot(): Promise<Page | null> {
     tickCountry();
     lap("map tick");
     if (!drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace })) return false;
-    if (city.controls) city.controls.draw(ctx, wordPx);
-    else drawWords(ctx, wordPx, inset.top * S.view.dpr);
+    if (city.controls) {
+      forgetWords();
+      city.controls.draw(ctx, wordPx);
+    } else drawWords(ctx, wordPx, inset.top * S.view.dpr);
     lap("words");
     return true;
   }

@@ -4,6 +4,27 @@
     order: 1;
   }
 }
+/* The return shortcut sits over the book column on phones. Leave all
+   eight thumb positions and the bottom edge of map cards in reach. */
+@media (max-width: 2040px) {
+  #corner > button.way-home {
+    width: calc(var(--u) * 20);
+    padding-inline: 0;
+  }
+  #corner > button.way-home > .words {
+    display: none;
+  }
+}
+@media (max-width: 659px) and (min-height: 501px) {
+  #corner .way-home {
+    position: fixed;
+    right: var(--edge);
+    top: max(var(--top), calc(var(--at) - var(--u) * 23));
+  }
+  body:is(.in-hq, .hq-pending) #corner .way-home {
+    display: none;
+  }
+}
 body:is(.in-hq, .hq-pending) #corner .way-home {
   visibility: hidden;
   pointer-events: none;
@@ -60,10 +81,13 @@ body.on-map #power * {
  * And the corner, where it always is: Map (hidden out here), Back to town and the gear. Nothing of the map's stands where
  * they do, so a press on the map or a picker's Back never leaves Back to town under the mouse as the yard comes back.
  */
-body.on-map #corner > *,
-body.on-map #corner > * * {
+body.on-map #corner > :not([data-book]),
+body.on-map #corner > :not([data-book]) * {
   visibility: visible !important;
   pointer-events: auto !important;
+}
+body.on-map #corner > [data-book] {
+  display: none;
 }
 /* While a place is picked, the picker's Back is the way back: the corner's Yard keeps its place, unseen and unpressed. */
 body.c-picking #corner > .map-out,

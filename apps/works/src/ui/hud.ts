@@ -420,7 +420,8 @@ function bookButtons(gear: HTMLElement): () => void {
   const board = make("board", "board", () => "Top yards", "board");
   const tierBtn = make("tier", "projects", tierName, "tier");
   const researchBtn = make("research", "research", () => "Research", "research");
-  make("equipment", "equipment", () => "Equipment", "equipment");
+  const equipment = make("equipment", "equipment", () => "Equipment", "equipment");
+  if (!S.visiting) $("corner").prepend(equipment);
   const depotBtn = make("depot", "depot", () => "The depot", "depot");
   // The same sheet once the yard owns a second plot, with its map and its list of trouble: the yard's button.
   const yardBtn = iconButton("wood pip bad", yardIcon("map"), "The yard", () => {
@@ -463,7 +464,7 @@ function bookButtons(gear: HTMLElement): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
-  bookDrawer([board, trapBtn, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
+  bookDrawer([equipment, board, trapBtn, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);

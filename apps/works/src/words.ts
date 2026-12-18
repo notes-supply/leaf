@@ -39,7 +39,11 @@ function plate(ctx: Ctx, text: string, x: number, y: number, px: number, colour:
 }
 
 /** What the words' canvas shows, as a line that changes when any of it does; and each thing on it, to be written. */
-const shown = { written: "" };
+const shown: { written: string | null } = { written: null };
+/** A street prompt uses this same canvas. Even an empty yard must repaint after it. */
+export function forgetWords() {
+  shown.written = null;
+}
 const todo: (() => void)[] = [];
 
 /**

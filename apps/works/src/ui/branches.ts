@@ -25,7 +25,7 @@ function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
     for (const p of parents) add(p);
   };
   for (const g of studies) if (GOALS[g]?.tier === tier) add(g);
-  const early = !found.size;
+  const early = ![...found.keys()].some((g) => GOALS[g]?.kind === "research" && !GOALS[g]?.equipment);
   for (const g of studies) {
     for (const p of GOALS[g]?.needs ?? []) if (isNode(p) && GOALS[p]?.tier === tier) add(p);
   }
@@ -33,7 +33,7 @@ function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
   for (const g of ALL_GOALS) {
     const info = GOALS[g];
     if (info?.tier !== tier || !isNode(g)) continue;
-    if (early || info.kind === "commission") add(g);
+    if (early || info.kind !== "project") add(g);
     if (info.kind === "lesson") {
       if (lesson !== undefined) found.get(g)?.push(lesson);
       lesson = g;
@@ -93,7 +93,9 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
             gate,
           );
     const here = [...family.keys()].filter((g) => GOALS[g]?.tier === t);
-    const last = here.findLast((g) => GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson");
+    const last = ALL_GOALS.findLast(
+      (g) => GOALS[g]?.tier === t && (GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson"),
+    );
     const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
     const depth = (g: Goal): number => Math.max(0, ...local(g).map((p) => 1 + depth(p)));
     const width = Math.max(2, 1 + Math.max(...here.map(depth)));
