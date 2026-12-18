@@ -1,5 +1,5 @@
-import { type Crossing, crossings, isCrossing } from "@sequoia-leaf/country/city/crossings.ts";
-import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
+import { type Crossing, isCrossing } from "@sequoia-leaf/country/city/crossings.ts";
+import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
 // The country by region on the page (`view/country.ts` draws it): the first region from the page's own files, each
 // region grown since from Leaf by its tag (`/v1/game/world/regions`), the world joined from them all, and each region's
 // pictures fetched and read only once one of its squares comes into view (`want`), off the page's thread
@@ -9,11 +9,11 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { buildCity } from "@sequoia-leaf/world/city";
+import { type StreetPlan, streetsOf } from "@sequoia-leaf/world/city";
 import {
   cellsOf,
   type Grown,
-  joinRegions,
+  joinCountry,
   readRegion,
   REGION,
   type Region,
@@ -69,6 +69,7 @@ export interface SiteIn {
 }
 
 interface Held {
+  readonly streets: readonly StreetPlan[];
   readonly region: Region;
   /** Its pictures' addresses: ground, heights, sites. */
   readonly urls: readonly [string, string, string];
@@ -196,11 +197,12 @@ export class Country {
     tints: Uint8Array,
     asking: { readonly files: Ask; readonly wilds: Ask; readonly close: () => void },
   ) {
-    this.world = joinRegions(files);
+    this.world = joinCountry(files);
     this.#tints = tints;
     [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
     this.#held = this.world.regions.map((region, k) => ({
       region,
+      streets: k && files[k] ? streetsOf(files[k]) : [],
       urls: urls[k] ?? ["", "", ""],
       heights: null,
       far: null,
@@ -222,7 +224,7 @@ export class Country {
     first: { readonly file: RegionFile; readonly urls: readonly [string, string, string] },
     grown: Promise<{ readonly files: readonly RegionFile[]; readonly urls: readonly [string, string, string][] }>,
     tints: Uint8Array,
-    here: (urls: readonly [string, string, string]) => Promise<Pictures>,
+    here: (urls: readonly [string, string, string], streets: readonly StreetPlan[]) => Promise<Pictures>,
     workers?: { readonly files: Ask; readonly wilds: Ask },
   ): Promise<Country> {
     const [files, wilds] = [new Asking("country-files"), new Asking("country-wild")];
@@ -231,10 +233,11 @@ export class Country {
       wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
       close: () => [files, wilds].forEach((a) => a.close()),
     };
-    const reading = asking.files((id) => ["files", id, ...first.urls, tints, stopsFor(first.file.towns)]);
+    const streets = streetsOf(first.file);
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints, streets]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
-    const read = picturesOf(await reading) ?? (await here(first.urls));
+    const read = picturesOf(await reading) ?? (await here(first.urls, streets));
     const held = country.#held[0];
     if (held !== undefined) country.#whole(held, read);
     return country;
@@ -367,7 +370,7 @@ export class Country {
   }
 
   async #readWhole(h: Held): Promise<void> {
-    const read = picturesOf(await this.#files((id) => ["files", id, ...h.urls, this.#tints]));
+    const read = picturesOf(await this.#files((id) => ["files", id, ...h.urls, this.#tints, h.streets]));
     // Not read (a phone dropped it): asked again, its far colours and heights too, as anything not had.
     if (read === null) this.#notRead(h);
     else this.#whole(h, read);
@@ -389,7 +392,7 @@ export class Country {
   }
 
   async #readFar(h: Held): Promise<void> {
-    const said = await this.#files((id) => ["far", id, ...h.urls, this.#tints]);
+    const said = await this.#files((id) => ["far", id, ...h.urls, this.#tints, h.streets]);
     const [height, wide, blocks] = (said ?? []).slice(2).map(bytes);
     if (height && wide && blocks) [h.far, h.heights] = [{ height, wide, blocks }, height];
     else this.#notRead(h);
@@ -512,12 +515,14 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 }
 
 /** A region's pictures read on the page's own thread, where no worker can (some 100 ms each on a phone). */
-export async function readPictures(urls: readonly string[], tints: Uint8Array, stops?: Int16Array): Promise<Pictures> {
+export async function readPictures(
+  urls: readonly string[],
+  tints: Uint8Array,
+  streets: readonly StreetPlan[],
+): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
-  const bridges = crossings(ground, sites);
-  const city = buildCity(ground, sites);
-  if (stops) wearAtStops(ground, sites, stops);
+  const { city, bridges } = layStreets(ground, sites, streets);
   const side = Math.round(Math.sqrt(ground.length));
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);

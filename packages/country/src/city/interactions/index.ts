@@ -36,7 +36,7 @@ const key = (x: number, y: number) => x + y * 65536;
 /** Index permanent places once. Per-frame work touches one block, or the
  * current storey. A moving target never invalidates the static index. */
 export class Actions {
-  readonly mentors = new Map<number, Prompt>();
+  readonly guides = new Map<number, Prompt>();
   readonly byAddress = new Map<string, Prompt>();
   readonly traders: Trader[] = [];
   readonly outdoors: Prompt[] = [];
@@ -49,7 +49,7 @@ export class Actions {
   }
   survey(places: readonly Clearing[]) {
     this.byAddress.clear();
-    this.mentors.clear();
+    this.guides.clear();
     this.traders.length = 0;
     this.outdoors.length = 0;
     this.#cells.clear();
@@ -64,7 +64,8 @@ export class Actions {
     }
   }
   #add(p: Prompt) {
-    if (p.bench) this.mentors.set(teachers[p.bench].trail, p);
+    if (p.bench) this.guides.set(teachers[p.bench].trail, p);
+    if (p.trail !== undefined) this.guides.set(p.trail, p);
     if (p.address) this.byAddress.set(p.address, p);
     if (p.trader) this.traders.push(p.trader);
     if (p.inside) {

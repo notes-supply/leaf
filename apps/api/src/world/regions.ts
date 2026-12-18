@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import type { Site } from "@sequoia-leaf/world";
-import { marketStreet } from "@sequoia-leaf/world/market";
+import { layTown } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
-import { firstRegion, type Grown, joinRegions, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
-import { Context, Effect, Layer, Metric, Schema } from "effect";
+import { firstRegion, type Grown, joinCountry, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
+import { Context, Effect, Layer, Metric, Schema, type Scope } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
@@ -41,7 +41,7 @@ export interface Sited {
   readonly region: number;
   readonly place: number;
 }
-/** The world grown so far: its regions in the order they were made, and the world they make (`joinRegions`). */
+/** The world grown so far: its regions in the order they were made, and the world they make (`joinCountry`). */
 export interface Country {
   readonly regions: readonly Region[];
   readonly world: Grown;
@@ -59,11 +59,19 @@ const dataFile = (f: string): Uint8Array =>
   readFileSync(fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`)));
 const tagOf = (r: RegionFiles): string =>
   `"${new Bun.CryptoHasher("sha256").update(r.text).update(r.ground).update(r.sites).update(r.height).digest("hex").slice(0, 32)}"`;
-const held = (files: RegionFiles, file: RegionFile): Region => ({ ...files, file, etag: tagOf(files) });
+const held = (files: RegionFiles, source: RegionFile): Region => {
+  if (!source.region || !source.towns.length) return { ...files, file: source, etag: tagOf(files) };
+  const ground = readGrey(files.ground).bytes;
+  const sites = readGrey(files.sites).bytes;
+  const towns = source.towns.map((town) => ({ ...town, district: layTown(town, source, ground, sites) }));
+  const file = { ...source, towns };
+  const page = { ...files, text: JSON.stringify(file) };
+  return { ...page, file, etag: tagOf(page) };
+};
 
 /** The world as the regions make it, with each site's region and place. */
 function countryOf(regions: readonly Region[]): Country & { readonly sited: ReadonlyMap<number, Sited> } {
-  const world = joinRegions(regions.map((r) => r.file));
+  const world = joinCountry(regions.map((r) => r.file));
   const sited = new Map<number, Sited>();
   regions.forEach((r, region) => r.file.sites.forEach((site, place) => sited.set(site.id, { site, region, place })));
   return { regions, world, sited };
@@ -77,12 +85,11 @@ export class WorldRegions extends Context.Service<
   {
     /** The world grown so far, while it is open; null while shut. */
     readonly now: () => Country | null;
+    readonly onGrowth: (tell: (world: Grown) => void) => Effect.Effect<void, never, Scope.Scope>;
     /** Drawing and footing share the already decoded ground. Treat these arrays as immutable. */
     readonly terrain: (region: number) => WorldGround | undefined;
     /** A site of the world, while it is open. */
     readonly site: (id: number) => Sited | undefined;
-    /** Number of shop plots on a town's own ground, unchanged as regions grow. */
-    readonly marketPlots: (town: number) => number;
     /**
      * The ground a site's land is made from (`worldSiteGround`): its region's ground, heights and sites, and the site
      * set in that region's own tiles. Decoded when first asked; the first region's and the last few others' are kept.
@@ -137,25 +144,18 @@ export class WorldRegions extends Context.Service<
         for (const k of grounds.keys()) if (grounds.size > KEPT_GROUNDS && k !== 0) grounds.delete(k);
         return made;
       };
-      const streets = new Map<number, number>();
-      const marketPlots = (town: number): number => {
-        const kept = streets.get(town);
-        if (kept !== undefined) return kept;
-        const region = country?.regions.find(
-          ({ file: f }) => town >= f.from.towns && town < f.from.towns + f.towns.length,
-        );
-        if (!country || !region) return 0;
-        const {
-          at: [x0, y0],
-          size,
-        } = region.file;
-        const { ground } = groundOf(region, region.file.region);
-        const n = marketStreet(country.world, town, (x, y) => ground[(y - y0) * size + x - x0]).length;
-        streets.set(town, n);
-        return n;
-      };
+      const listeners = new Set<(world: Grown) => void>();
       return WorldRegions.of({
-        marketPlots,
+        onGrowth: (tell) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              listeners.add(tell);
+            }),
+            () =>
+              Effect.sync(() => {
+                listeners.delete(tell);
+              }),
+          ),
         terrain: (n) => {
           const region = country?.regions[n];
           return region && groundOf(region, n);
@@ -179,6 +179,7 @@ export class WorldRegions extends Context.Service<
                       ${files.ground}, ${files.sites}, ${files.height}, ${now})
             `.pipe(sql.withTransaction, Effect.orDie);
             country = next;
+            for (const tell of listeners) tell(next.world);
             yield* Metric.update(worldRegions, next.regions.length);
             return region;
           }),

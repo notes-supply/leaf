@@ -15,6 +15,7 @@ import {
   boxDesignAt,
   boxPrice,
   BURNS,
+  cardRaise,
   CARTDOCK,
   clearingState,
   clearingWant,
@@ -99,7 +100,6 @@ import {
   plotPrice,
   plotState,
   POWER,
-  priceAt,
   PYLON,
   REACTOR,
   ready,
@@ -454,7 +454,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const preview = drawing !== undefined && st?.state !== "unpowered";
   const flow = flowOf(w, i, saysNumbers(w), preview ? null : st, drawing);
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
-  const raise = !g && isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
+  const raise = cardRaise(w, i);
+  const refund = refundAt(w, i);
   // A sorter or arm is told one thing the yard can make or has at the depot.
   const arm = sets(k, "hop");
   const can = arm || sets(k, "sort") ? new Set(makeable(w)) : null;
@@ -501,9 +502,11 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const outletNamed = cause && !st?.missing?.length;
   const made =
     !own && isMaker(k)
-      ? g || FRONT_INPUTS[k] || outletNamed
-        ? makingAt(k, flow?.out)
-        : recipeAt(w, i, k, flow?.out, !!cause)
+      ? g
+        ? { ...makingAt(k, flow?.out), next: "Feeds all sides." }
+        : FRONT_INPUTS[k] || outletNamed
+          ? makingAt(k, flow?.out)
+          : recipeAt(w, i, k, flow?.out, !!cause)
       : null;
   const purpose = arm
     ? armAt(w, i)
@@ -534,7 +537,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     // A placed shell shows its own receipt. Only the tool quotes the next shell.
     machine: {
       ...machinePrint(k, Math.max(1, grade), w.span[i], pace),
-      ...(g ? { price: g.tiles.reduce((n, t) => n + worthAt(w, t), 0), graded: false } : {}),
+      ...(g ? { price: refund, graded: false } : {}),
       facing: dirAt(w, i),
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
       ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
@@ -589,7 +592,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     studying,
     ...(study && !S.visiting && helpLeft(w) ? { help: helpLeft(w) } : {}),
     research: researchOpen() && S.panel !== "research",
-    raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
+    raise: raise === null ? null : { to: raise.raise.grade, cost: raise.price, enough: coins() >= raise.price },
     open: r < 0 || h.open[r] === 1,
     frontInputs: FRONT_INPUTS[k] ? w.ins[i] === 1 : null,
     goods,
@@ -601,8 +604,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clears: clearsAt(i),
     factory: k === BOX ? factoryPrint(w, i) : null,
     ...(isFactory(k) || k === HATCH ? { mill: millPrint(w, i, S.hover) } : {}),
-    refund: refundAt(w, i),
-    free: w.free[i] === 1,
+    refund,
+    free: !g && w.free[i] === 1,
     // A piece whose ways out its card presses, a step at a time (a splitter's).
     ways: sets(k, "way") ? waysPrint(i) : null,
     mouthIn: mouthInPrint(i, k),

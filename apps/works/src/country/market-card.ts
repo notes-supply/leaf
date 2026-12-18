@@ -6,16 +6,16 @@ import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
 
 /** The book belongs to the rider. Shops belong to everybody who delivers here. */
 export function marketRows(market: MarketView, marks: number): HTMLElement[] {
-  const { sent, towns, at, plots, visit } = market;
+  const { sent, towns, at, visit } = market;
   if (at === "kites") return market.flight ? [market.flight.body] : [];
-  const count = shopsAt(marks, plots);
-  const next = count < plots ? SHOPS[count] : undefined;
+  const count = shopsAt(marks);
+  const next = SHOPS[count];
   const shop = count > 0 ? SHOPS[at ?? 0] : undefined;
   const front = el(
     "div",
     "c-pair",
     {},
-    el("strong", "k-gold", {}, shop?.name ?? "Market square"),
+    el("strong", "k-gold", {}, shop?.name ?? "Market"),
     count > 1
       ? el("button", "k-btn sm wood", { type: "button", onclick: () => visit(((at ?? 0) + 1) % count) }, "Next shop")
       : null,
@@ -47,7 +47,7 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
       "div",
       "c-pair k-s",
       {},
-      el("span", "k-dim", {}, `Shops ${count} / ${plots}`),
+      el("span", "k-dim", {}, `Shops ${count} / ${SHOPS.length}`),
       next
         ? `${next.name} · ${whole(marks)} / ${whole(next.at)} ${next.at === 1 ? "mark" : "marks"}`
         : `${whole(marks)} marks`,

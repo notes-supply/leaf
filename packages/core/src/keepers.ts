@@ -59,10 +59,10 @@ export function nextMark(board?: Trade): number {
   return postGoods(postMarks(0, total) + 1) - total;
 }
 
-export function shopsAt(marks: number, plots: number): number {
+export function shopsAt(marks: number): number {
   let n = 0;
   for (const shop of SHOPS) {
-    if (marks < shop.at || n >= plots) break;
+    if (marks < shop.at) break;
     n++;
   }
   return n;

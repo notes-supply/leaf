@@ -43,14 +43,7 @@ export interface PostReceipt {
   readonly marks: number;
 }
 
-export function postAt(
-  world: World,
-  town: Town,
-  post: Post,
-  board: Board | undefined,
-  last?: PostReceipt | null,
-  plots = 0,
-) {
+export function postAt(world: World, town: Town, post: Post, board: Board | undefined, last?: PostReceipt | null) {
   const place = world.towns.indexOf(town);
   const sent = post.sent[place] ?? 0;
   const n = sent + 1;
@@ -65,10 +58,9 @@ export function postAt(
   return {
     sent,
     receipt: receipt?.paid ?? 0,
-    opened: receipt ? SHOPS.findIndex((s, i) => i < plots && s.at === stamped) : -1,
+    opened: receipt ? SHOPS.findIndex((s) => s.at === stamped) : -1,
     received,
     place,
-    plots,
     // Another delivery may have happened since, or the latest cart may still be missing from the board.
     marks,
     kite: townKite(town, marks, board, received),

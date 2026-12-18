@@ -2,7 +2,6 @@
 import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
-import { crossings } from "@sequoia-leaf/country/city/crossings.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import { Field } from "@sequoia-leaf/country/city/hunt.ts";
@@ -10,12 +9,12 @@ import type { Link } from "@sequoia-leaf/country/city/interactions/kind.ts";
 import { approach, ranges } from "@sequoia-leaf/country/city/range.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
-import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
+import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
-import { SIZE } from "@sequoia-leaf/world";
-import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
+import { SIZE, type World } from "@sequoia-leaf/world";
+import { cityStage, streetsOf, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -28,11 +27,12 @@ import { type Entry, remember, travellers } from "./travellers.ts";
 export function survey(regions: WorldRegions["Service"]): Streets | null {
   const country = regions.now();
   const first = regions.terrain(0);
-  if (!country || !first?.sites) return null;
-  let streetsGround: Uint8Array = new Uint8Array(first.ground);
-  const lots = unpackCity(buildCity(streetsGround, first.sites));
+  const source = country?.regions[0];
+  if (!country || !first?.sites || !source) return null;
+  const streetsGround = new Uint8Array(first.ground);
+  const { city, bridges } = layStreets(streetsGround, first.sites, streetsOf(source.file));
+  const lots = unpackCity(city);
   if (!lots.length) return null;
-  wearAtStops(streetsGround, first.sites, stopsFor(country.world.towns));
   const tile = (x: number, y: number, sites: boolean): number | undefined => {
     if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return (sites ? first.sites : streetsGround)?.[y * SIZE + x];
     const part = regions
@@ -44,7 +44,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     return sites && n ? part.from.sites + n : n;
   };
   const streets = new Streets(lots, {
-    bridges: crossings(first.ground, first.sites),
+    bridges,
     ground: (x, y) => tile(x, y, false),
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),
@@ -56,7 +56,6 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     /* consume the page's sliced survey at startup */
   }
   streets.mark(ranges(streets));
-  streetsGround = first.ground;
   return streets;
 }
 
@@ -68,6 +67,7 @@ interface Trip {
   sentNotes: number;
   ready: boolean;
   held?: readonly number[] | undefined;
+  outlying?: readonly number[];
   seed: number;
   seq: number;
   at: number;
@@ -128,6 +128,14 @@ export class Street {
     this.#field = new Field(streets.places);
     this.streets = streets;
     this.refresh = refresh;
+  }
+  connect(world: World) {
+    const first = this.streets.connect(world, townStands(world));
+    for (const _ of errands(this.streets, first)) {
+    }
+    this.streets.mark(ranges(this.streets, first));
+    this.#field.extend(this.streets.places);
+    for (const trip of this.#here.values()) trip.last = "";
   }
   get size(): number {
     return this.#here.size;
@@ -303,20 +311,20 @@ export class Street {
     }
     // All simultaneous route searches share one slice. Rotate first place so a long search cannot starve the next.
     const all = [...this.#here];
-    const order = this.streets.order;
-    if (
-      order &&
-      !all.some(([, { walk }]) =>
-        this.streets.growingUnder(walk.body, order.filled, walk.car?.driving ? tyreRadius(walk.car.model) : 0),
+    for (const town of this.streets.districts) {
+      const order = town === undefined ? this.streets.order : this.streets.boards[town];
+      if (!order || cityStage(order.filled) <= this.streets.age(town)) continue;
+      if (
+        all.some(([, { walk }]) => {
+          const car = walk.car;
+          return (
+            this.streets.growingUnder(walk.body, order.filled, car?.driving ? tyreRadius(car.model) : 0, town) ||
+            (car && !car.driving && this.streets.growingUnder(car, order.filled, tyreRadius(car.model), town))
+          );
+        })
       )
-    ) {
-      // A street can fill in while its driver is indoors. Leave their keys at the garage.
-      for (const [, { walk }] of all) {
-        const car = walk.car;
-        if (car && !car.driving && this.streets.growingUnder(car, order.filled, tyreRadius(car.model)))
-          walk.car = motor(apron(car.model, car.paint));
-      }
-      this.streets.filled(order.filled);
+        continue;
+      this.streets.filled(order.filled, undefined, town);
     }
     sliceBegins(2);
     const cells = new Map<number, { trip: Trip; actor: Visitor }[]>();
@@ -428,6 +436,7 @@ export class Street {
         state.gates = walk.gates;
       }
       if (this.streets.held && (!trip.last || this.streets.held !== trip.held)) state.held = this.streets.held;
+      if (!trip.last || this.streets.outlying !== trip.outlying) state.outlying = this.streets.outlying;
       if (trip.sentBook !== trip.fighter.revision) state.book = trip.fighter.book;
       state.field = this.#field.view(
         trip.fighter,
@@ -439,6 +448,7 @@ export class Street {
         trip.last = frame;
         trip.sentBook = trip.fighter.revision;
         trip.held = this.streets.held;
+        trip.outlying = this.streets.outlying;
         trip.revision = pauses.revision;
         trip.sent = now;
         trip.hall = false;
@@ -467,5 +477,7 @@ export const sharedStreet = Effect.gen(function* () {
     if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
-  return new Street(streets, refresh, yield* travellers);
+  const city = new Street(streets, refresh, yield* travellers);
+  yield* regions.onGrowth((world) => city.connect(world));
+  return city;
 });

@@ -313,7 +313,37 @@ const OFFICE_WINGS = [
   "observatory",
 ] as const;
 
+const outer = new Map([
+  ["country-town", { region: 1, zoom: 8 }],
+  ["country-woods", { region: 2, zoom: 8 }],
+  ["town-lane", { region: 1, zoom: 30 }],
+]);
+async function outerRegion(region: number) {
+  const dir = process.env["LEAF_REVIEW_REGIONS"] ?? join(to, "regions");
+  const path = join(dir, String(region), "world.json");
+  if (!(await Bun.file(path).exists())) {
+    const make = Bun.spawn(["bun", "packages/world/tools/grow.ts", String(region), dir], {
+      cwd: repo,
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    if ((await make.exited) !== 0) throw Error("Could not grow the region for this picture");
+  }
+  return ["--regions", dir + ":" + region];
+}
+const outerTown = (region: number, zoom: number): Scene => ({
+  page: "tour",
+  stage: "orders",
+  open: (phone) => `works.close();
+    const response=await fetch("/v1/game/world/regions/${region}/world.json");
+    const {square:q}=(await response.json()).towns[0];
+    const stops = worksRests();
+    works.zoom(50);works.zoom(stops.findLastIndex(x=>x<=${phone ? zoom / 2 : zoom})-stops.length+1);
+    worksCountryAt(q.x+q.w/2,q.y+q.h/2);`,
+  visible: canvas,
+});
 const scenes: Record<string, Scene> = {
+  ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
   "island-bridge": {
     page: "tour",
     stage: "orders",
@@ -2059,6 +2089,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
   const reframe =
     standalone ||
     name === "map-plan" ||
+    outer.has(name) ||
     view.lesson ||
     view.frame ||
     view.commission ||
@@ -2999,6 +3030,8 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
       : name === "top-yards"
         ? ["--crowd", "1"]
         : [];
+  const distant = outer.get(name);
+  if (distant) flags.push(...(await outerRegion(distant.region)));
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus, outward } = await prepare(base, view.stage);

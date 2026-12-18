@@ -1,0 +1,10 @@
+{
+  "id": "joined-mills-raise-remove",
+  "at": "2026-12-18T22:24Z",
+  "title": "Joined Mills can be raised and removed from their card",
+  "lines": [
+    "Press Raise on a joined building to move every machine up one grade, with the combined price shown. Machines already at the top stay put.",
+    "Remove clears the whole building and refunds each machine. Anything inside is lost, and Undo brings back the empty building.",
+    "Join and Split now stay in the same place beside the building."
+  ]
+}
