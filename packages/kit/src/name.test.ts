@@ -33,3 +33,14 @@ test("settings read the titles held, taken off and put back on from Leaf's answe
   expect(readTitles(body("DELETE /v1/game/me/title"))).toEqual({ held: ["founder"], worn: null });
   expect(readTitles(body("PUT /v1/game/me/title/founder"))).toEqual(got);
 });
+
+test("a worn Works title opens its accolade with the original date and how it was earned", () => {
+  for (const id of ["makes-everything", "all-on-one-plot"] as const) {
+    const title = readPlayerName({ title: { id, at: Date.UTC(2026, 11, 18) } }).title;
+    if (!title) throw new Error("Missing title");
+    const card = describe(titleRef(title));
+    expect(card?.name).toBe(id === "makes-everything" ? "Makes Everything" : "All on One Plot");
+    expect(card?.glance).toContain("every good");
+    expect(card?.tag).toBe("18 Dec 2026");
+  }
+});

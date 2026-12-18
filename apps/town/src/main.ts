@@ -183,6 +183,11 @@ async function boot(): Promise<void> {
   }
 
   let screen: Stood = { at: "playing", place: "town" };
+  hooks.accolade = (text) => {
+    if (screen.at === "inside" && screen.game === "works" && screen.visit.state() === "inside")
+      screen.visit.accolade(text);
+    else hooks.feed(text, "gold");
+  };
   let heldStill = false;
   let asked = 0;
 

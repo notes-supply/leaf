@@ -61,7 +61,7 @@ export interface Opened {
   readonly answer: (ctx: Ctx) => unknown;
   readonly visit: ((ctx: Ctx) => unknown) | null;
   readonly standing: () => Standing | null;
-  readonly awards: () => readonly string[];
+  readonly awards: (held: readonly string[]) => readonly string[];
   /** Work the state asks Leaf to do off the thread that serves (`Game.asks`): a Works design to measure. */
   readonly asks: () => readonly Ask[];
 }
@@ -271,7 +271,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       answer: (at) => (game.answer ? game.answer(current(), at) : game.view(current(), at)),
       visit: game.visit ? (at) => game.visit?.(current(), at) : null,
       standing: () => game.standing?.(current()) ?? null,
-      awards: () => game.awards?.(current()) ?? [],
+      awards: (owned) => game.awards?.(current(), owned) ?? [],
       asks: () => game.asks?.(current()) ?? [],
     };
     const holding: Held = {
