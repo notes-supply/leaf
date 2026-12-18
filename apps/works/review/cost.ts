@@ -361,6 +361,13 @@ function steps(visit: string, country: boolean): unknown[][] {
           ],
           ["wait", 1550],
         );
+      const checkMap = (shown: boolean, walking: boolean) =>
+        ev(`(() => {
+        const w=${room}, states=w.document.body.classList, px=w.works.view().z*16;
+        if (states.contains("on-foot")!==${walking} || states.contains("on-map")!==${shown} || (${shown} ? px>1 : px<8))
+          throw Error("Expected ${walking ? "street" : "yard"} ${shown ? "map" : "close up"}, saw "+states+" at "+px);
+        return true;
+      })()`);
       const x = Math.round(width * 0.48),
         y = Math.round(height * 0.54);
       const zoom = (out: boolean) => {
@@ -380,11 +387,16 @@ function steps(visit: string, country: boolean): unknown[][] {
         return true;
       })()`);
       press("map-out");
+      checkMap(true, true);
       press("map-out");
+      checkMap(false, true);
       press("way-home");
+      checkMap(false, false);
       ev(`(() => {
         const w = ${room};
-        if(w.document.querySelector("#words")?.textContent.includes("Enter The Nightjar")) throw Error("Failed to get home");
+        const {x,y,w:width,h}=w.worksYardBox(), a=w.worksScreenAt(x,y), b=w.worksScreenAt(x+width,y+h);
+        if(!(Math.min(innerWidth,b.x)-Math.max(0,a.x)>32 && Math.min(innerHeight,b.y)-Math.max(0,a.y)>32))
+          throw Error("My yard left the camera outside the yard");
         window.nearYard = w.works.view().z;
         w.readYard();
         return true;
@@ -397,8 +409,11 @@ function steps(visit: string, country: boolean): unknown[][] {
         return true;
       })()`);
       zoom(false);
+      checkMap(false, false);
       press("map-out");
+      checkMap(true, false);
       press("map-out");
+      checkMap(false, false);
       ev(`(async () => {
         const sample=await window.lapSample;
         const w=${room};

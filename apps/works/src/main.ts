@@ -174,12 +174,11 @@ function measure(): void {
     changed = true;
   }
   Object.assign(inset, read.inset);
+  coversMoved();
+  if (changed) return measureAgain();
   placeCat();
   // Keep an active Replace? confirmation slot in view when rotating between portrait and landscape strips.
   $("hand").querySelector(".place.asking")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-  coversMoved();
-  // What stands where the page's properties say is read again after the next frame is drawn, the page laid out by then.
-  if (changed) measureAgain();
   // The corner feed: near in clear of the tools, at the far rungs clear of what covers the map (`ui/feed-place.ts`).
   placeFeed();
 }
@@ -977,16 +976,14 @@ async function boot(): Promise<Page | null> {
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
+    if (!hidden || !told) measureRung();
+    lap("measure");
     if (!S.held) advance(dt, now);
     lap("page");
     // Keep advancing the yard in browsers that send background frames. Town
     // still gets its first picture when the door was opened just before hiding.
     if (hidden && told) return;
     const pictured = document.body.classList.contains("choosing") || draw(now);
-    // What a rung changed over the page, read after the frame is drawn, the page laid out by then (`tellRung`): the
-    // feed placed again with it, so a note said on the map is not left behind the tools once the view steps back in.
-    measureRung();
-    lap("measure");
     if (told || !pictured) return;
     if (city.waiting || (city.walk && !countryShown())) {
       if (approaching === undefined) {

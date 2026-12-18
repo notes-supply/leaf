@@ -238,8 +238,14 @@ async function measure(view: string, ms: number): Promise<Sample> {
   let previous = performance.now();
   onGap = () => {
     const time = performance.now();
-    if (time - previous > 32 && stalls.length < 60)
-      stalls.push({ gap: time - previous, frame: diagnostic("worksFrameParts") });
+    if (time - previous > 24 && stalls.length < 60)
+      stalls.push({
+        gap: time - previous,
+        frame: diagnostic("worksFrameParts"),
+        elapsed: time - first,
+        walking: document.body.classList.contains("on-foot"),
+        map: document.body.classList.contains("on-map"),
+      });
     previous = time;
   };
   const rec = await w.record(ms);

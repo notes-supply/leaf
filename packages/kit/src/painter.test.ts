@@ -77,6 +77,24 @@ describe("the painter", () => {
     }
   });
 
+  test("preparing offscreen art sends no boxes and never evicts the current picture", () => {
+    const p = open();
+    const sprite = pic(16, 16);
+    const large = pic(1024, 1024);
+    p.begin(null);
+    const before = p.atlas;
+    p.prepare(sprite);
+    p.prepare(large);
+    p.prepare(sprite);
+    expect(p.atlas).toEqual({ ...before, pictures: before.pictures + 1 });
+    expect(p.sent.boxes).toBe(0);
+    expect(p.sent.uploaded).toBe(256);
+    p.pic(sprite, 0, 0);
+    p.end();
+    expect(p.sent.boxes).toBe(1);
+    expect(p.sent.uploaded).toBe(256);
+  });
+
   test("draws boxes in the order asked, in one batch while nothing but the boxes changes", () => {
     const p = open();
     const [a, b] = [pic(16, 16), pic(8, 24)];

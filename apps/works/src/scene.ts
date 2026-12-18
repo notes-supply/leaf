@@ -801,6 +801,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("map top");
     if (!duskLaid) on.dusk.release();
   }
+  if (city.walk) city.paint?.ahead(g, city.walk, aheadUntil(spent.window?.start ?? t));
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
   if ((!near || !S.group) && held.for !== null) {
