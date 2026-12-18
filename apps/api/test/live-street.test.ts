@@ -12,6 +12,7 @@ import { Effect, Schema } from "effect";
 
 import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
+import { keepers } from "../src/world/keepers.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
@@ -125,6 +126,43 @@ test("a vacant site stays walkable until another yard takes it, then the travell
     expect(land.sites[indexOf(inside)]).toBe(site.id + 1);
     expect(land.sites[indexOf(blocked)]).toBe(0);
     expect(Math.hypot(blocked.x - inside.x, blocked.y - inside.y)).toBeGreaterThan(16);
+  } finally {
+    await close();
+  }
+});
+
+test("a keeper recognises the person actually at the counter, on foot and without a post ride", async () => {
+  const { one, two, press, pass, leaf, close } = await pair();
+  const finish = (player: typeof first, town: number, shop: number, moves: number[]) =>
+    leaf.run(
+      Effect.flatMap(keepers, ({ change }) =>
+        change(player, { action: "finish", town, shop, moves }, Date.UTC(2026, 10, 5)),
+      ),
+    );
+  try {
+    await leaf.query(
+      (sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0),(1,${second},0)`,
+    );
+    await leaf.query((sql) => sql`INSERT INTO post_received(town,received) VALUES(0,3),(1,3)`);
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const who of [one, two]) press(who, { kind: "begin" });
+    await pass(250);
+    press(one, { kind: "tap", x: x - 44, y: y + 14 });
+    await pass(1200);
+    expect(last(one)).toMatchObject({ line: { who: "West Gate" } });
+    press(one, { kind: "reply", index: 1 });
+    await pass(250);
+    expect(last(one)).toMatchObject({
+      line: { choices: expect.arrayContaining([expect.objectContaining({ link: { id: "orders", index: 0 } })]) },
+    });
+    const run = [0, 0, 1, 2, 2];
+    expect(await finish(second, 0, 0, run)).toEqual({ refused: "away" });
+    expect(await finish(first, 1, 0, [0, 1, 2, 2])).toEqual({ refused: "away" });
+    expect(await finish(first, 0, 0, run)).toEqual({ earned: [{ town: 0, shop: 0 }], hung: null });
+    press(one, { kind: "close" });
+    await pass(250);
+    expect(await finish(first, 0, 1, [3, 0])).toEqual({ refused: "away" });
   } finally {
     await close();
   }

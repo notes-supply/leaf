@@ -31,7 +31,7 @@ import { underfoot } from "./green.ts";
 import { ignition, type Workshop } from "./interactions/drive.ts";
 import { stairs } from "./interactions/houses.ts";
 import { Actions, speak } from "./interactions/index.ts";
-import { type Dialogue, type Line, offset, type Prompt, type Speaker } from "./interactions/kind.ts";
+import { type Dialogue, type Line, type Link, offset, type Prompt, type Speaker } from "./interactions/kind.ts";
 import { greet } from "./interactions/people.ts";
 import { type CityOrder, PLACES, type Visit } from "./neighbours.ts";
 import { plan, wall } from "./plan.ts";
@@ -451,6 +451,11 @@ export class Walk {
   gateNearby(range = 33) {
     if (this.room || this.connecting) return;
     return this.gates.find((g) => distance(g.x - this.body.x, g.y - this.body.y) < range);
+  }
+  offers({ id, index, value }: Link): boolean {
+    return !!this.conversation?.choices.some(
+      ({ link }) => link?.id === id && link.index === index && link.value === value,
+    );
   }
   get prompt(): Prompt | null {
     return this.streets.actions.find(this, null);

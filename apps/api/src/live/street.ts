@@ -5,6 +5,7 @@ import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequo
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import { Field } from "@sequoia-leaf/country/city/hunt.ts";
+import type { Link } from "@sequoia-leaf/country/city/interactions/kind.ts";
 import { approach, ranges } from "@sequoia-leaf/country/city/range.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
@@ -141,6 +142,10 @@ export class Street {
   }
   walking(p: Player): boolean {
     return this.#here.has(p);
+  }
+  offers(p: Player, link: Link): boolean {
+    const trip = this.#here.get(p);
+    return !!trip?.ready && trip.fighter.online && trip.walk.offers(link);
   }
   #keep(p: Player, t: Trip, leaving = false) {
     if (!t.ready || (!leaving && t.walk.car?.driving)) return;
