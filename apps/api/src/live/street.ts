@@ -2,19 +2,18 @@
 import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
-import { crossings } from "@sequoia-leaf/country/city/crossings.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import { Field } from "@sequoia-leaf/country/city/hunt.ts";
 import { approach, ranges } from "@sequoia-leaf/country/city/range.ts";
 import { report, type Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { townStands } from "@sequoia-leaf/country/city/squares.ts";
-import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
+import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { SIZE, type World } from "@sequoia-leaf/world";
-import { buildCity, cityStage, marketLanes, unpackCity } from "@sequoia-leaf/world/city";
+import { cityStage, streetsOf, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -27,13 +26,12 @@ import { type Entry, remember, travellers } from "./travellers.ts";
 export function survey(regions: WorldRegions["Service"]): Streets | null {
   const country = regions.now();
   const first = regions.terrain(0);
-  if (!country || !first?.sites) return null;
-  let streetsGround: Uint8Array = new Uint8Array(first.ground);
-  const lots = unpackCity(buildCity(streetsGround, first.sites));
+  const source = country?.regions[0];
+  if (!country || !first?.sites || !source) return null;
+  const streetsGround = new Uint8Array(first.ground);
+  const { city, bridges } = layStreets(streetsGround, first.sites, streetsOf(source.file));
+  const lots = unpackCity(city);
   if (!lots.length) return null;
-  wearAtStops(streetsGround, first.sites, stopsFor(country.world.towns));
-  for (const street of country.world.highStreets ?? [])
-    if (!street.town.district) marketLanes(street, streetsGround, first.sites, SIZE);
   const tile = (x: number, y: number, sites: boolean): number | undefined => {
     if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return (sites ? first.sites : streetsGround)?.[y * SIZE + x];
     const part = regions
@@ -45,7 +43,7 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     return sites && n ? part.from.sites + n : n;
   };
   const streets = new Streets(lots, {
-    bridges: crossings(first.ground, first.sites),
+    bridges,
     ground: (x, y) => tile(x, y, false),
     site: (x, y) => tile(x, y, true),
     stands: townStands(country.world),
@@ -57,7 +55,6 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
     /* consume the page's sliced survey at startup */
   }
   streets.mark(ranges(streets));
-  streetsGround = first.ground;
   return streets;
 }
 

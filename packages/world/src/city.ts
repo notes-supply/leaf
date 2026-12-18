@@ -373,6 +373,30 @@ export function marketLanes(
   });
 }
 
+export interface StreetPlan extends HighStreet {
+  left: number;
+  top: number;
+}
+export function streetsOf(file: RegionFile): StreetPlan[] {
+  return file.towns.map((town) => ({
+    left: file.at[0],
+    top: file.at[1],
+    town,
+    lanes: town.district ? [] : approachRoads(file, town).lanes,
+  }));
+}
+export function surfaceStreets(plan: readonly StreetPlan[], ground: Uint8Array, sites: Uint8Array, size: number) {
+  for (const street of plan) {
+    const { town, left, top } = street;
+    if (!town.district) marketLanes(street, ground, sites, size, left, top);
+    else
+      paveTown(town, (x, y, code) => {
+        if (x < left || y < top || x >= left + size || y >= top + size) return;
+        const i = (y - top) * size + x - left;
+        if (code !== ROAD || groundKind(ground[i]) !== ROAD) ground[i] = code === ROAD ? 53 : code;
+      });
+  }
+}
 export function townLots(town: Town): Building[] {
   if (!town.district) return [];
   const { x, y } = middleOf(town);
