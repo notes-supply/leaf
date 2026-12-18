@@ -2998,6 +2998,9 @@ const visits = {
       ["Remove a Splitter over the tools after four turns", () => turnPiece(j, "Splitter", 3)],
       ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],
       ["Loading dock, Send to and Back", () => sendBack(j)],
+    ]),
+  map: (j: Journey) =>
+    j.rows([
       ["Map", () => map(j)],
       ["Every step of the wheel", () => zoom(j)],
       ["Drag to four corners from home", () => corners(j)],
@@ -3215,7 +3218,7 @@ if (import.meta.main) {
   const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
-  const hall = !part || part === "yard";
+  const hall = !part || part === "map";
   const start = () =>
     serve(
       repo,
