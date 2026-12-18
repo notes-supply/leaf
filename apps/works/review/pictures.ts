@@ -290,6 +290,29 @@ const roadViews = new Map([
   ["bakehouse", "Wheatley"],
   ["green", "Guild Town"],
 ]);
+const officeScene: Scene = {
+  page: "tour",
+  stage: "depot",
+  open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
+  visible: canvas,
+};
+/** `old-glasshouse` is the overgrown find, opened but not repaired, with the hidden room west of the office. */
+const OFFICE_WINGS = [
+  "archive",
+  "glasshouse",
+  "old-glasshouse",
+  "kitchen",
+  "studio",
+  "lounge",
+  "empty",
+  "corridor",
+  "bedroom",
+  "quarters",
+  "lab",
+  "armoury",
+  "observatory",
+] as const;
+
 const scenes: Record<string, Scene> = {
   // Both banks and the transition from a straight road to a bend.
   "river-bend": {
@@ -460,12 +483,9 @@ const scenes: Record<string, Scene> = {
     visible: canvas,
   },
   // A tier 7 office with a furnished Study through its east door: the rooms the interiors are judged by.
-  office: {
-    page: "tour",
-    stage: "depot",
-    open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
-    visible: canvas,
-  },
+  office: officeScene,
+  // Each other plan, furnished, east of a plain office, the whole floor framed.
+  ...Object.fromEntries(OFFICE_WINGS.map((kind) => [`office-${kind}`, officeScene])),
   drawing: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   bench: {
     page: "tour",
@@ -846,6 +866,7 @@ function turnBench(first: boolean, phone: boolean): Step[] {
 
 function depotYard(): F.Yard {
   if (name === "office") return F.create({ tier: 7, seed: 3 });
+  if (name.startsWith("office-")) return F.create({ tier: 9, seed: 3 });
   if (name !== "drawing") return F.create({ tier: 1, seed: 3 });
   const y = F.create({ tier: 3, seed: 3 });
   y.done = [...y.done.filter((g) => g !== F.goal("drawing")), F.goal("planchest")];
@@ -1561,8 +1582,9 @@ const hasOrbit =
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
+const officeVisit = name === "office" || name.startsWith("office-");
 const hasHall =
-  (name === "headquarters" || name === "office") &&
+  (name === "headquarters" || officeVisit) &&
   (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
@@ -1570,9 +1592,9 @@ const hasRefund =
 const hasOffice = hasHall && (await Bun.file(join(tree, "apps/api/src/world/offices.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
-  if (name === "depot-card" || ((name === "headquarters" || name === "office") && !hasHall))
+  if (name === "depot-card" || ((name === "headquarters" || officeVisit) && !hasHall))
     return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
-  if (name !== "headquarters" && name !== "office")
+  if (name !== "headquarters" && !officeVisit)
     return [
       tap,
       ...press("Tier"),
@@ -1592,7 +1614,7 @@ function depotSteps(first: boolean): Step[] {
     until('document.querySelector(".hq-canvas")', "No hall"),
     ["wait", 850],
   ];
-  if (name !== "office") return enter;
+  if (!officeVisit) return enter;
   const leave = '[...document.querySelectorAll("#visit button")].find(b => b.innerText.trim() === "Leave")';
   return [
     ...enter,
@@ -1601,11 +1623,15 @@ function depotSteps(first: boolean): Step[] {
     tapElement(leave),
     until('!document.querySelector(".hq")', "Still inside"),
     ...enter,
+    ...(name === "office" ? [] : ([until(whole, "No floor view"), tapElement(whole), ["wait", 600]] satisfies Step[])),
   ];
 }
+const whole = 'document.querySelector("#corner [data-toggle=floor]")';
 
 /** The office the journey leaves: a birch floor with a woven frame painted mirrored, a lamp and shelves
- * on the wall, and a furnished Study east of it. Sent as the owner's own edits, so both sides judge one plan. */
+ * on the wall, and a furnished Study east of it. For another plan, that room furnished east of a plain
+ * office instead. Sent as the owner's own edits, so both sides judge one plan. */
+const wing = name.replace(/^office-?/, "");
 const furnishOffice = `(async () => {
   const send = async (order) => {
     const r = await fetch("/v1/game/world/office", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
@@ -1616,10 +1642,31 @@ const furnishOffice = `(async () => {
   let hq = await send({action:"enter"});
   const frame = Array.from({length:10}, (_, y) => Array.from({length:15}, (_, x) =>
     ((y === 2 || y === 9) && x >= 3 && x <= 14 && (x <= 7 || x >= 10)) || ((x === 3 || x === 14) && y >= 2) ? "woven" : null));
-  for (const change of [
-    {action:"build",room:0,kind:"study",door:"east",furnished:true},
-    {action:"finish",room:0,floor:"birch",wall:"plaster",mosaic:frame,mounts:[{kind:"pendant",x:4},{kind:"window",x:7},{kind:"shelves",x:12}]},
-  ]) hq = await send({action:"edit",id:hq.id,rev:hq.rev,change});
+  const wing = ${JSON.stringify(wing)};
+  const changes = !wing
+    ? [
+        {action:"build",room:0,kind:"study",door:"east",furnished:true},
+        {action:"finish",room:0,floor:"birch",wall:"plaster",mosaic:frame,mounts:[{kind:"pendant",x:4},{kind:"window",x:7},{kind:"shelves",x:12}]},
+      ]
+    : wing === "old-glasshouse"
+      ? [
+          {action:"build",room:0,kind:"glasshouse",door:"east",source:{from:"old"}},
+          {action:"discover",room:1},
+          {action:"build",room:0,kind:"observatory",door:"west",source:{from:"old"}},
+        ]
+      : wing === "observatory"
+        ? [
+            {action:"build",room:0,kind:"observatory",door:"east",source:{from:"old"}},
+            {action:"discover",room:1},
+            {action:"discover",room:1},
+          ]
+        : wing === "corridor"
+          ? [
+              {action:"build",room:0,kind:"corridor",door:"east",furnished:true},
+              {action:"build",room:0,kind:"bedroom",door:"up",furnished:true},
+            ]
+          : [{action:"build",room:0,kind:wing,door:"east",furnished:true}];
+  for (const change of changes) hq = await send({action:"edit",id:hq.id,rev:hq.rev,change});
   return 0;
 })()`;
 
