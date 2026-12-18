@@ -23,6 +23,7 @@ import {
   BOX,
   boxDesignAt,
   boxOf,
+  cardRaise,
   carrying,
   clockAt,
   type Dir,
@@ -49,12 +50,13 @@ import {
   lineOf,
   LOADING,
   locked,
+  machineAt,
   NONE,
   type Offer,
   otherMouth,
   pickupForHop,
   type Piece,
-  pieceOf,
+  pieceRefund,
   piecesAt,
   placed,
   priceAt,
@@ -372,15 +374,12 @@ function lifted(x: number, y: number, cost: number): void {
  */
 export function raiseAt(tx: number, ty: number): boolean {
   const w = S.world;
-  const { i, k, x, y } = pieceOn(S.world, tx, ty);
-  if (!isKind(k) || FIXED[k] === 1) return false;
-  const grade = (w.grade[i] ?? 0) + 1;
-  const cost = priceAt(w, k, x, y, grade);
-  // It names the piece as the card saw it, and its price: if something else stands there, or the price
-  // is another, by the time Leaf has it, it is refused.
-  const did = doNow({ do: "upgrade", tiles: [i], raise: { kind: k, from: grade - 1, grade }, price: cost });
+  const { i, x, y } = pieceOn(w, tx, ty);
+  const quote = cardRaise(w, i);
+  if (!quote) return false;
+  const did = doNow({ do: "upgrade", tiles: [i], ...quote });
   if (refused(did)) return false;
-  lifted(x, y, cost);
+  lifted(x, y, quote.price);
   toolHooks.changed();
   return true;
 }
@@ -395,7 +394,7 @@ export function takeAway(x: number, y: number, quiet = false): boolean {
 
 function removeOne(x: number, y: number, quiet: boolean, dismantle?: readonly number[]): boolean {
   const w = S.world;
-  const i = pieceOf(w, at(w, x, y));
+  const closes = S.picked >= 0 && machineAt(w, S.picked) === machineAt(w, at(w, x, y));
   const did = doNow({ do: "remove", x, y, ...(dismantle && { dismantle }) });
   if ("refused" in did) {
     if (!quiet) go({ do: "aim", aim: aimed(x, y, did.why, 0) });
@@ -410,7 +409,7 @@ function removeOne(x: number, y: number, quiet: boolean, dismantle?: readonly nu
   if (refund > 0) float(px, py - 10, `+${refund}`, GOLD[2], 1);
   yardSfx.take();
   // The card of what was taken away has nothing to be about.
-  if (S.picked === i) closeCards();
+  if (closes) closeCards();
   // A piece taken out of a marked area is no longer marked.
   const m = remarked();
   if (m) go({ do: "marked", mark: m.pieces.length > 0 ? m : null });
@@ -846,7 +845,7 @@ function markTiles(box: Pick<Mark, "x0" | "y0" | "x1" | "y1">, tiles: readonly n
   const w = S.world;
   const pieces = piecesAt(w, tiles);
   // What they cost: what taking them away gives back.
-  const cost = pieces.reduce((sum, p) => sum + refundAt(w, at(w, p.x, p.y)), 0);
+  const cost = pieces.reduce((sum, p) => sum + pieceRefund(w, at(w, p.x, p.y)), 0);
   const stood = tiles.filter((i) => w.kind[i] !== NONE);
   return { x0: box.x0, y0: box.y0, x1: box.x1, y1: box.y1, tiles: stood, pieces, cost };
 }

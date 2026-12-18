@@ -14,7 +14,7 @@
  */
 import { whole as said } from "@sequoia-leaf/core";
 
-import { at, clearCarrier, remove, type Spent, worthAt } from "./build.ts";
+import { at, clearCarrier, removePiece, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
 import { filledFactory } from "./floors.ts";
 import { detach, link, linksOf, restoreJoined } from "./joined.ts";
@@ -165,7 +165,7 @@ export function placeYard(y: Yard, print: Print, coins: number, plan = yardPlan(
   const why = yardRefusal(y, plan, coins);
   if (why !== null) return { ok: false, why };
   // Everything that can refuse has been asked: what is taken up leaves its tiles bare for what is stood.
-  for (const p of plan.up) remove(y, p.x, p.y);
+  for (const p of plan.up) removePiece(y, p.x, p.y);
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
   stand(y, plan.stood, Infinity, false, undefined, false);
   // Every piece is given the plan's clock in the plan's order, standing before or stood now (`placeClocks`).

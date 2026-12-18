@@ -236,6 +236,7 @@ export { join, lineOf, paint } from "./lines.ts";
 export * from "./orders.ts";
 export * from "./page.ts";
 export * from "./pieces.ts";
+export { cardRaise } from "./raised.ts";
 export * from "./designs.ts";
 export * from "./interior.ts";
 export * from "./measure.ts";
