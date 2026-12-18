@@ -247,7 +247,7 @@ describe("what the card offers", () => {
     expect(after(9, 36)).toMatchObject({ kite: { n: 2 }, newKite: false });
   });
 
-  test("a town: its free home sites of all, and Go to the square, greyed where the trap is", () => {
+  test("a town: its free home sites of all, and Ride there, greyed where the trap is", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
     expect(cardOf(c)?.town).toEqual({
@@ -260,10 +260,10 @@ describe("what the card offers", () => {
     const empty = { town: world.towns.indexOf(town), order: null, next: null, filled: 0, paid: null };
     expect(cardOf({ ...c, boards: [empty] })?.town?.order).toBeNull();
     expect(cardOf(at(NONE, { town: capital.id }))?.town?.away).toBe(0);
-    expect(labels(c)).toEqual(["Go to the square"]);
+    expect(labels(c)).toEqual(["Ride there"]);
     expect(cardOf(c)?.buttons[0]?.off).toBeUndefined();
     expect(cardOf(at(NONE, { town: capital.id }))?.buttons.map((b) => [b.label, b.off])).toEqual([
-      ["Go to the square", true],
+      ["Ride there", true],
     ]);
   });
 
@@ -298,9 +298,9 @@ describe("what the card offers", () => {
   });
 
   test("only the capital offers entry to the town hall while the sign is up", () => {
-    expect(labels({ ...at(NONE, { town: capital.id }), hall: false })).toEqual(["Go to the square"]);
-    expect(labels({ ...at(NONE, { town: capital.id }), hall: true })).toEqual(["Go to the square", "Town hall"]);
-    expect(labels({ ...at(NONE, { town: town.id }), hall: true })).toEqual(["Go to the square"]);
+    expect(labels({ ...at(NONE, { town: capital.id }), hall: false })).toEqual(["Ride there"]);
+    expect(labels({ ...at(NONE, { town: capital.id }), hall: true })).toEqual(["Ride there", "Town hall"]);
+    expect(labels({ ...at(NONE, { town: town.id }), hall: true })).toEqual(["Ride there"]);
   });
 
   test("the capital's hall opens from its door or tower, leaving the outdoor board and houses alone", () => {

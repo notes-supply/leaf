@@ -865,7 +865,7 @@ async function post(j: Journey): Promise<void> {
   );
   await j.press("Order", order);
   await j.picture("post-go");
-  await j.press("Go to the square", button("Go to the square", dock));
+  await j.press("Ride there", button("Ride there", dock));
   const takePost = button("Ride to Saltby", dock);
   await j.until("a passenger at Guild City", centre(takePost), 40000);
   await j.picture("post-start", 1250);

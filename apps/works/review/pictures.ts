@@ -1404,6 +1404,8 @@ function readFieldBook(): Step[] {
   }
   return steps;
 }
+const boardCart = `${button("Ride there")} ?? ${button("Go to the square")}`;
+const boardPost: Step[] = [until(`(${boardCart})`, "No ride to the post"), tapElement(boardCart)];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -2498,7 +2500,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             ? [
                 until('document.querySelector(".c-mail button")', "No post in the map bar"),
                 tapElement('document.querySelector(".c-mail button")'),
-                ...press("Go to the square"),
+                ...boardPost,
                 ...press("Ride to Saltby"),
                 ["wait", 4400],
               ]
@@ -2510,7 +2512,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(name === "kites" && i === 0
       ? [
-          ...press("Go to the square"),
+          ...boardPost,
           until(button("Market"), "Did not arrive in Saltby"),
           ...(hasKites ? press("Kites") : []),
           ["wait", 1200],
@@ -2518,7 +2520,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(name === "keeper" && i === 0
       ? [
-          ...press("Go to the square"),
+          ...boardPost,
           ...press("Market"),
           ...(hasJobs ? press("Help out") : []),
           until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
