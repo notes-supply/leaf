@@ -319,7 +319,11 @@ vec3 grassAt(int x, int y, uint d) {
   int idx = ((d >> 2) & 3u) >= 2u || (d & 3u) >= 2u ? 1 : 2;
   float tint = floor((n - 0.5) * 10.0 + 0.5) * 0.18;
   vec3 c = mix(GREEN[idx], GREEN[tint < 0.0 ? idx - 1 : idx + 1], abs(tint));
-  if ((d & 3u) == 1u && hash(x >> 1, y >> 1, 61) > 0.82) return mix(c, LILAC[2], 0.45);
+  float roll = vnoise(float(x)*.01 + float(y)*.00325, float(y)*.019375, 732);
+  float bankLight = roll * .76 + n*.24;
+  if (bankLight > .62) c = mix(c, (d >> 2) >= 2u ? DEEP[2] : GREEN[0], bankLight > .72 ? .49 : .24);
+  if (bankLight < .35) c = mix(c, (d & 3u) == 1u ? LILAC[3] : PAPER[0], bankLight < .24 ? .21 : .088);
+  if ((d & 3u) == 1u && hash(x >> 1, y >> 1, 61) > 0.90) return mix(c, LILAC[2], 0.37);
   if ((d & 3u) == 3u && hash(x >> 1, y, 62) > 0.97) return STONE[1];
   return sprig(x, y, n, c);
 }

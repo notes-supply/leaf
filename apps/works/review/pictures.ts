@@ -323,6 +323,15 @@ const scenes: Record<string, Scene> = {
       worksCountryAt(1104.5, 1648.5);`,
     visible: canvas,
   },
+  "open-road": {
+    page: "tour",
+    stage: "orders",
+    open: (phone) => `works.close();
+      const stops = worksRests();
+      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 36 : 50}) - stops.length + 1);
+      worksCountryAt(1887, 1680);`,
+    visible: canvas,
+  },
   "river-bend": {
     page: "tour",
     stage: "orders",
