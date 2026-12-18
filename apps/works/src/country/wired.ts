@@ -178,6 +178,8 @@ const NONE: Claims = {
 const clock = (): number => Date.now() / 1000;
 
 const on: {
+  beforeMap: number;
+  nextStep: StreetInput | null;
   world: World | null;
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
@@ -210,6 +212,8 @@ const on: {
   /** Whether a free home has room for the member's yard as the move lays it, measured in the same worker; none till then. */
   room: Room | null;
 } = {
+  beforeMap: 0,
+  nextStep: null,
   world: null,
   claims: NONE,
   boards: [],
@@ -387,20 +391,20 @@ function leaveByGate(next?: StreetInput) {
   draw();
   const here = youAt();
   if (!here) return;
-  if (mapShown())
+  if (mapShown() || S.view.z < 1)
     takeTo(
-      beforeMap,
+      restAt(on.beforeMap).scale >= 16 ? on.beforeMap : 0,
       () => youAt() ?? here,
       () => holdView(true),
     );
   else holdView(false);
-  const blocked = () => feed("I can’t get to the gate. Leave a path to the road.");
+  const blocked = () => feed(`I can’t get to the gate at ${site.name}. Leave a path to the road.`);
   if (
     !walkOut((reached) => {
       if (!reached) return blocked();
       setOut(site.id);
       if (next && city.walk) {
-        if (city.walk.connecting) nextStep = next;
+        if (city.walk.connecting) on.nextStep = next;
         else city.walk.input(next);
       }
     })
@@ -677,7 +681,6 @@ function walkToNode(w: World, node: number) {
   if (d) walkThere({ kind: "tap", x: d.x, y: d.y });
 }
 
-let nextStep: StreetInput | null = null;
 export function walkThere(input: StreetInput) {
   const walk = city.walk;
   if (!walk) return leaveByGate(input);
@@ -687,7 +690,7 @@ export function walkThere(input: StreetInput) {
   }
   pickCard(null);
   draw();
-  if (walk.connecting) nextStep = input;
+  if (walk.connecting) on.nextStep = input;
   else walk.input(input);
   backToMe();
 }
@@ -707,7 +710,6 @@ function rideToNode(w: World, node: number): void {
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
  * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
  */
-let beforeMap = 0;
 const mapName = () => (on.view === "map" ? (city.walk ? "Back" : "Yard") : "Map");
 
 function backToMe() {
@@ -717,7 +719,7 @@ function backToMe() {
   const here = youAt();
   if (!here) return;
   if (mapShown()) {
-    const near = restAt(beforeMap).scale >= 12 ? beforeMap : 0;
+    const near = restAt(on.beforeMap).scale >= 16 ? on.beforeMap : 0;
     takeTo(
       near,
       () => youAt() ?? here,
@@ -744,7 +746,7 @@ export function toMap(): void {
     return;
   }
   leaveMarket();
-  if (!mapShown()) beforeMap = zoomSteps();
+  if (!mapShown()) on.beforeMap = zoomSteps();
   halt();
   closePanel();
   setTool(null);
@@ -897,11 +899,11 @@ export function tickCountry(): void {
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   const walk = city.walk;
-  if (walk && nextStep && !walk.connecting) {
-    walk.input(nextStep);
-    nextStep = null;
+  if (walk && on.nextStep && !walk.connecting) {
+    walk.input(on.nextStep);
+    on.nextStep = null;
   }
-  if (!walk) nextStep = null;
+  if (!walk) on.nextStep = null;
   if (walk) walk.map = view === "map";
   if (view !== on.view || (mapButton.words && mapButton.words.textContent !== mapName())) stepped(view);
   if (w !== null) {
@@ -1507,16 +1509,16 @@ export async function openWorldUi(
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
-    frame: (place) => {
-      if (place === "far" || place === "near") {
-        zoom(place === "far" ? -1 : 1, innerWidth / 2, innerHeight / 2);
+    frame: (target) => {
+      if (target === "far" || target === "near") {
+        zoom(target === "far" ? -1 : 1, innerWidth / 2, innerHeight / 2);
         return;
       }
       const site = runningHome(w);
-      const q = place === "home" ? site : capital?.square;
+      const q = target === "home" ? site : capital?.square;
       if (!q) return;
-      const at = place === "home" && site ? site.gate : { x: q.x + q.w / 2, y: q.y + q.h / 2 };
-      const index = restsShown().findIndex((z) => z >= (place === "home" ? 3 : 1.5));
+      const at = target === "home" && site ? site.gate : { x: q.x + q.w / 2, y: q.y + q.h / 2 };
+      const index = restsShown().findIndex((z) => z >= (target === "home" ? 3 : 1.5));
       takeTo(furthestStep() + Math.max(0, index), () => yardPx(at));
     },
     map: () => {

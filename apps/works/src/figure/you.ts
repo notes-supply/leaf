@@ -180,10 +180,8 @@ export interface Seen {
   readonly x: number;
   readonly y: number;
   readonly moving: boolean;
-  readonly steered: boolean;
-  /** Where you are drawn, and whether by the new model (`walker.ts`, the country): the view is then put on the screen's grid from you. */
+  /** The foot that the camera and the ground snap to together. */
   readonly drawn: Place;
-  readonly fresh: boolean;
 }
 
 /** Whether you are on your way anywhere: walking, steered or sent, or driven. */
@@ -209,20 +207,17 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
     return {
       ...at,
       moving: onTheWay(),
-      steered: body.steered || body.going,
       drawn: relative({ x: body.drawX, y: body.drawY }),
-      fresh: true,
     };
   }
   const y = here.you;
   if (!y) return null;
   const c = y.character;
-  const fresh = c instanceof Walker;
   const feet = { x: c.drawX, y: c.drawY };
-  if (!y.going) return { ...feet, moving: c.moving, steered: c.steered || c.going, drawn: feet, fresh };
+  if (!y.going) return { ...feet, moving: c.moving, drawn: feet };
   const g = y.going;
   const at = g.view(most);
-  return { x: at.x, y: at.y, moving: g.moving, steered: g.moving, drawn: g.drawn, fresh: true };
+  return { x: at.x, y: at.y, moving: g.moving, drawn: g.drawn };
 }
 
 /** The ground the trap goes at while you are up in it: what the view is driven at goes by it (`camera.ts`); null on foot or with no figure. */
