@@ -5,7 +5,32 @@ export const books = store("books", {
   address: 3,
   name: "Second Read",
   site: [-131, -44, 10, 8],
-  front: { roof: "plum", masonry: true, ages: [0, 0, 1, 1] },
+  front: {
+    display: (g) => {
+      let i = 0;
+      for (const [h, c] of [
+        [11, g.CORAL],
+        [13, g.GREEN[0]],
+        [9, g.WATER[1]],
+        [11, g.SKY[4]],
+      ] as const) {
+        const x = -15 + 4 * i++;
+        g.rect(x, -h, 4, h, g.INK);
+        g.rect(x + 1, -h + 1, 3, h - 2, c);
+        g.rect(x + 1, -h + 3, 3, 1, g.GOLD[2]);
+        g.rect(x + 1, -3, 3, 1, g.PAPER[0]);
+      }
+      for (let n = 0; n < 3; n++) {
+        const x = 3 + (n === 1 ? 1 : 0),
+          y = -3 - 3 * n;
+        g.rect(x, y, 11, 3, g.BARK[0]);
+        g.rect(x + 2, y + 1, 9, 1, g.PAPER[2]);
+      }
+    },
+    roof: "plum",
+    masonry: true,
+    ages: [0, 0, 1, 1],
+  },
   sign: {
     offset: 1,
     words: "Find secondhand books downstairs and maps upstairs. Please leave the dried flowers where you find them.",

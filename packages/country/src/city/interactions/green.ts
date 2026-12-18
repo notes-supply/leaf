@@ -49,6 +49,7 @@ function spring(at: Point) {
   return target(at, {
     action: "well",
     label: "Listen at the well",
+    caption: "Listen",
     use: (w) => ({
       who: "The old well",
       object: true,

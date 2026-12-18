@@ -1,15 +1,16 @@
 import { must } from "@sequoia-leaf/core";
 /** Short visits between real doors. Survey the lanes once, then only advance the people in view. */
-import { type Dir, WALK } from "@sequoia-leaf/core/poses.ts";
+import { type Dir, POSE, WALK } from "@sequoia-leaf/core/poses.ts";
 import type { Point } from "@sequoia-leaf/world";
-import { type Building, door, shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, door, shop } from "@sequoia-leaf/world/city";
 
 import { hidesFolk } from "./squares.ts";
 import type { Streets } from "./walk.ts";
 
 const SIDE = 65536;
 const key = (x: number, y: number) => y * SIDE + x;
-const address = (l: Building) => key(door(l).x, door(l).y);
+const stepAt = (l: Building) => ({ x: Math.floor(door(l).x), y: door(l).y });
+const address = (l: Building) => key(stepAt(l).x, stepAt(l).y);
 const tile = (n: number) => ({ x: (n % SIDE) * 16 + 8, y: Math.floor(n / SIDE) * 16 + 8 });
 import { type Neighbour, neighbours } from "@sequoia-leaf/core/places.ts";
 export { neighbours, type Neighbour } from "@sequoia-leaf/core/places.ts";
@@ -48,15 +49,74 @@ export class Pauses {
   }
 }
 
+type Part = { left: number; right: number; top: number; bottom: number; who: Neighbour };
+function company() {
+  const nearby: Part[] = [];
+  return (steps: readonly Point[], seed: number): Neighbour => {
+    let left = Infinity,
+      top = Infinity,
+      right = -Infinity,
+      bottom = -Infinity;
+    for (const { x, y } of steps) {
+      left = Math.min(x, left);
+      right = Math.max(x, right);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    const crowd = new Map<Neighbour, number>();
+    for (const n of nearby) {
+      if (n.right + 24 * 16 < left || n.left > right + 24 * 16 || n.bottom + 20 * 16 < top || n.top > bottom + 20 * 16)
+        continue;
+      crowd.set(n.who, (crowd.get(n.who) ?? 0) + 1);
+    }
+    let who = must(neighbours[seed % neighbours.length]);
+    for (let i = 1; i < neighbours.length && crowd.has(who); i++) {
+      const other = must(neighbours[(seed + i) % neighbours.length]);
+      if ((crowd.get(other) ?? 0) < (crowd.get(who) ?? 0)) who = other;
+    }
+    nearby.push({ left, top, right, bottom, who });
+    return who;
+  };
+}
+
+function pavement(steps: readonly Point[], a: Building, b: Building) {
+  function sill(l: Building) {
+    const p = door(l);
+    return { x: p.x * 16, y: p.y * 16 - 4 };
+  }
+  const away = steps.map(({ x, y }, i) => {
+    const from = steps[i - 1],
+      to = steps[i + 1];
+    if (!from) return sill(a);
+    if (!to) return sill(b);
+    return { x: x + ((from.y - to.y) * 5) / 32, y: y + ((to.x - from.x) * 5) / 32 };
+  });
+  return {
+    away,
+    back: away.map((p, i) => {
+      const original = must(steps[i]);
+      return i === 0 || i === steps.length - 1 ? p : { x: original.x * 2 - p.x, y: original.y * 2 - p.y };
+    }),
+  };
+}
+
 export class Errand {
+  readonly #pavement?: ReturnType<typeof pavement>;
   readonly who: Neighbour;
   readonly steps: readonly Point[];
   readonly pace: number;
   readonly offset: number;
   readonly id: number;
-  constructor(steps: readonly Point[], seed: number, id = seed) {
+  constructor(
+    steps: readonly Point[],
+    seed: number,
+    id = seed,
+    who?: Neighbour,
+    between?: readonly [Building, Building],
+  ) {
+    if (between) this.#pavement = pavement(steps, ...between);
     this.id = id;
-    this.who = must(neighbours[Math.abs(seed) % neighbours.length]);
+    this.who = who ?? must(neighbours[Math.abs(seed) % neighbours.length]);
     this.steps = steps;
     this.pace = 2.45 + (seed % 11) * 0.13;
     this.offset = seed % 521;
@@ -66,18 +126,40 @@ export class Errand {
     const waiting = pause?.since ?? 0;
     const length = this.steps.length - 1;
     const t = (waiting || time) - (pause?.delay ?? 0) + this.offset;
-    const lap = length + 8;
+    const lap = length + (this.#pavement ? 4 : 8);
     const u = (t * this.pace) % (2 * lap);
     const back = u >= lap;
     const at = Math.min(length, back ? u - lap : u);
     const n = Math.min(length - 1, Math.floor(at));
-    const a = must(this.steps[back ? length - n : n]);
-    const b = must(this.steps[back ? length - n - 1 : n + 1]);
+    const lane = this.#pavement ? (back ? this.#pavement.back : this.#pavement.away) : this.steps;
+    const a = must(lane[back ? length - n : n]);
+    const b = must(lane[back ? length - n - 1 : n + 1]);
     const x = a.x + (b.x - a.x) * (at - n);
     const y = a.y + (b.y - a.y) * (at - n);
     const resting = waiting || at >= length;
-    const dir: Dir = waiting ? 0 : resting ? 3 : b.x > a.x ? 2 : b.x < a.x ? 1 : b.y > a.y ? 0 : 3;
-    return { x, y, dir, pose: resting ? 0 : (WALK[Math.floor(t * 8) % 4] ?? 0) };
+    const rest = t % 4.3;
+    const dir: Dir = waiting
+      ? 0
+      : resting
+        ? rest < 2
+          ? 0
+          : 3
+        : Math.abs(b.x - a.x) > Math.abs(b.y - a.y)
+          ? b.x > a.x
+            ? 2
+            : 1
+          : b.y > a.y
+            ? 0
+            : 3;
+    const opacity = this.#pavement ? Math.min(1, Math.min(at, length - at) * 1.6) : 1;
+    const pose = resting
+      ? rest < 0.13
+        ? POSE.blink
+        : rest < 0.65
+          ? POSE.breath
+          : POSE.stand
+      : (WALK[Math.floor(t * 8) % 4] ?? 0);
+    return { x, y, dir, pose, opacity, loaded: !back && (waiting !== 0 || !resting || u - length < 1.9) };
   }
 }
 
@@ -91,13 +173,16 @@ function errand(
   clear: (x: number, y: number) => boolean,
   destination: (n: number, visited: number) => boolean | "finish",
   origin: Point,
+  part: ReturnType<typeof company>,
+  search = 190,
+  doors?: ReadonlyMap<number, Building>,
 ): Errand | null {
   if (!clear(d.x, d.y)) return null;
   const start = key(d.x, d.y);
   const prev = new Map([[start, -1]]);
   const queue = [start];
   let end = -1;
-  for (let i = 0; i < 190 && i < queue.length; i++) {
+  for (let i = 0; i < search && i < queue.length; i++) {
     const n = must(queue[i]);
     if (Math.abs((n % SIDE) - d.x) + Math.abs(Math.floor(n / SIDE) - d.y) >= 6) {
       const doorHere = destination(n, queue.length);
@@ -117,18 +202,23 @@ function errand(
     const p = tile(n);
     steps.push({ x: p.x + origin.x * 16, y: p.y + origin.y * 16 });
   }
-  return new Errand(steps.toReversed(), seed, id);
+  const between = doors ? ([must(doors.get(start)), must(doors.get(end))] as const) : undefined;
+  steps.reverse();
+  return new Errand(steps, seed, id, part(steps, seed), between);
 }
 
 /** Homes, shops and working stops all send people out on the same street clock. */
 export function* errands(streets: Streets): Generator<void> {
   const doors = new Map(streets.lots.map((l) => [address(l), l]));
   const lane = (x: number, y: number) => streets.lane(x, y);
+  const shops = streets.shops.map(stepAt);
+  const part = company();
+  const visits = new Map<number, Set<number>>();
   for (const home of streets.lots) {
     const seed = home.x * 47 + home.y * 71 + home.look * 89;
-    if (!shop(home) && seed % 5 > 1) continue;
-    const d = door(home);
-    if (Math.abs(d.x - WEST_GATE.x) < 18 && Math.abs(d.y - WEST_GATE.y) < 12 && !shop(home)) continue;
+    const d = stepAt(home);
+    const highStreet = shops.some((p) => Math.abs(p.x - d.x) < 15 && Math.abs(p.y - d.y) < 13);
+    if (!highStreet && seed % 5 > 1) continue;
     yield;
     const resident = errand(
       d,
@@ -137,12 +227,23 @@ export function* errands(streets: Streets): Generator<void> {
       lane,
       (n, visited) => {
         const dest = doors.get(n);
-        if (!dest || dest.stage > home.stage) return false;
-        return visited >= 110 || shop(dest) ? "finish" : true;
+        if (!dest || dest.stage > home.stage || visits.get(address(home))?.has(n) || (visits.get(n)?.size ?? 0) >= 2)
+          return false;
+        return visited >= (highStreet ? 300 : 110) || shop(dest) ? "finish" : true;
       },
       { x: 0, y: 0 },
+      part,
+      highStreet ? 460 : 190,
+      doors,
     );
-    if (resident) streets.residents.set(resident.id, { home, resident });
+    if (resident) {
+      const end = must(resident.steps.at(-1));
+      const to = key(Math.floor(end.x / 16), Math.floor(end.y / 16));
+      const calls = visits.get(to) ?? new Set<number>();
+      calls.add(address(home));
+      visits.set(to, calls);
+      streets.residents.set(resident.id, { home, resident });
+    }
   }
   for (const town of streets.towns) {
     const q = town.square;
@@ -193,6 +294,7 @@ export function* errands(streets: Streets): Generator<void> {
         clear,
         (n, visited) => targets.has(n) && (visited >= 120 ? "finish" : true),
         q,
+        part,
       );
       if (resident)
         streets.residents.set(resident.id, { home: { x: q.x + d.x, y: q.y + d.y, w: 1, h: 0, stage: 0 }, resident });

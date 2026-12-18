@@ -6,7 +6,27 @@ export const clock = store("clock", {
   address: 6,
   name: "Small Hours",
   site: [63, 1, 8, 8],
-  front: { roof: "slate", masonry: true, dial: true, ages: [0, 1, 2, 3] },
+  front: {
+    display: (g) => {
+      const { BARK, CREAM, GOLD } = g;
+      for (const [x, r] of [
+        [-10, 4],
+        [0, 6],
+        [10, 3],
+      ] as const) {
+        g.rect(x - r, -4, r * 2 + 1, 4, BARK[0]);
+        g.oval(x, -r - 2, r, r, BARK[0]);
+        g.oval(x, -r - 2, r - 1, r - 1, CREAM);
+        g.line(x, -r - 2, x + 1, -2 * r, GOLD[0]);
+        g.line(x, -r - 2, x - 2, -r - 3, BARK[0]);
+        g.rect(x - r + 1, -2, r * 2 - 1, 1, BARK[3]);
+      }
+    },
+    roof: "slate",
+    masonry: true,
+    dial: true,
+    ages: [0, 1, 2, 3],
+  },
   sign: {
     offset: 1,
     words: "Bells tuned and clocks mended. Ask Bram about the missing note. Mind the ropes upstairs.",

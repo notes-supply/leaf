@@ -11,6 +11,7 @@ import type { Point } from "@sequoia-leaf/world";
 
 import { inset } from "../camera.ts";
 import { S } from "../state.ts";
+import { type Box, promptCentre } from "./position.ts";
 
 export interface Action {
   label: string;
@@ -22,12 +23,11 @@ export interface Action {
   glow?: string;
   icon?: HTMLCanvasElement;
 }
-type Box = { x: number; y: number; w: number; h: number };
 type Hit = Box & { action: Action };
 const covers = (b: Box, p: Point) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 export class Targets {
   readonly hits: Hit[] = [];
-  readonly #down = new Map<number, Action>();
+  readonly #down = new Map<number, { action: Action; x: number; y: number }>();
   readonly #fallback = el("div", "", { "aria-live": "polite" });
   #stamp = "";
   #focus = -1;
@@ -43,7 +43,7 @@ export class Targets {
     });
   }
   clear() {
-    for (const a of this.#down.values()) a.hold?.(false);
+    for (const { action } of this.#down.values()) action.hold?.(false);
     this.#down.clear();
     this.hits.length = 0;
   }
@@ -57,19 +57,28 @@ export class Targets {
     target.action.press();
     return true;
   }
-  down(e: PointerEvent) {
+  down(e: Pick<PointerEvent, "button" | "pointerId" | "clientX" | "clientY">) {
     const a = this.at(e.clientX, e.clientY);
     if (!a || e.button !== 0) return false;
-    this.#down.set(e.pointerId, a);
+    this.#down.set(e.pointerId, { action: a, x: e.clientX, y: e.clientY });
     a.hold?.(true);
     return true;
   }
-  up(e: PointerEvent) {
-    const a = this.#down.get(e.pointerId);
-    if (!a) return false;
+  up(e: Pick<PointerEvent, "type" | "pointerId" | "clientX" | "clientY">) {
+    const down = this.#down.get(e.pointerId);
+    if (!down) return false;
     this.#down.delete(e.pointerId);
+    const a = down.action;
     if (a.hold) a.hold(false);
-    else if (e.type === "pointerup" && this.at(e.clientX, e.clientY)?.label === a.label) a.press();
+    else if (e.type === "pointerup") {
+      const current = this.at(e.clientX, e.clientY);
+      const same = (choice: Action) => choice.key === a.key && choice.label === a.label;
+      if (current) {
+        if (same(current)) current.press();
+      } else if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+        this.hits.find((hit) => same(hit.action))?.action.press();
+      }
+    }
     return true;
   }
   add(action: Action, box: Box) {
@@ -147,6 +156,23 @@ export class Words {
   caption(text: string, x: number, y: number, colour = CREAM, bold = true) {
     write(this.g, text, Math.round(x), Math.round(y), { px: this.px, bold, colour, align: "center", edge: INK });
   }
+  sign(a: Action, anchor: Point, player: Point, bob: number, alpha: number) {
+    const size = this.measure(a);
+    const head = this.project({ x: player.x - 9, y: player.y - 25 });
+    const foot = this.project({ x: player.x + 9, y: player.y + 3 });
+    const pos = promptCentre(
+      { x: this.left, y: this.top, w: this.width, h: this.height },
+      anchor,
+      { w: size.w, h: this.step },
+      { x: head.x, y: head.y, w: foot.x - head.x, h: foot.y - head.y },
+      2 * this.px,
+    );
+    const y = pos.y + bob;
+    this.g.globalAlpha = alpha;
+    this.button(a, pos.x, y, true);
+    this.g.globalAlpha = 1;
+    return y;
+  }
   measure(a: Action) {
     const key = S.finger ? "" : (a.key ?? "");
     const text = a.caption ?? a.label;
@@ -155,7 +181,7 @@ export class Words {
     return { key, text, ...size, w: size.w + (icon ? Math.round((icon.width * 15) / icon.height + 3) * this.px : 0) };
   }
   /** Centre the touch area around a sign. Hit areas never overlap the next row. */
-  button(a: Action, x: number, y: number) {
+  button(a: Action, x: number, y: number, name = false) {
     const { g, px } = this;
     const { w, h, key, text } = this.measure(a);
     const left = this.x(x, w),
@@ -164,12 +190,12 @@ export class Words {
     const dy = Math.floor((this.step - h) / 2);
     const active = this.targets.add(a, { x: left - 2 * px, y: top - dy, w: w + 4 * px, h: this.step });
     const lit = a.glow ?? (active ? GOLD[2] : undefined);
-    if (lit) {
+    if (lit && !name) {
       g.fillStyle = lit;
       g.fillRect(x0 - px, top - px, w - (x0 - left) + 2 * px, h + 2 * px);
     }
     if (a.cooling && a.cooling > 0) g.globalAlpha = 0.71;
-    prompt(g, key, text, x0, top, px);
+    prompt(g, key, text, x0, top, px, name ? (active ? GOLD[2] : CREAM) : undefined);
     g.globalAlpha = 1;
     if (a.icon) g.drawImage(a.icon, left, top + px, x0 - left - px, Math.round(15 * px));
     if (a.cooling !== undefined) {

@@ -5,7 +5,27 @@ export const bakery = store("bakery", {
   address: 5,
   name: "First Loaf",
   site: [-229, 74, 8, 8],
-  front: { roof: "tile", wing: "right", flue: 0.18, crates: true, ages: [0, 0, 1, 1] },
+  front: {
+    display: (g) => {
+      for (const x of [-13, -9, -5]) {
+        g.line(x, -4, x + 2, -14, g.BARK[0], 4);
+        g.line(x + 1, -4, x + 3, -13, g.GOLD[0], 2);
+        for (let i = 0; i < 3; i++) g.rect(x + 2, -12 + 3 * i, 2, 1, g.PAPER[2]);
+      }
+      g.rect(-14, -5, 16, 5, g.BARK[1]);
+      g.rect(-14, -5, 16, 1, g.GOLD[1]);
+      for (const x of [3, 9]) {
+        g.oval(x, -4, 5, 4, g.BARK[0]);
+        g.oval(x, -4, 4, 3, g.GOLD[0]);
+        g.line(x - 1, -6, x - 2, -4, g.CREAM);
+      }
+    },
+    roof: "tile",
+    wing: "right",
+    flue: 0.18,
+    crates: true,
+    ages: [0, 0, 1, 1],
+  },
   sign: {
     offset: 1,
     words: "Bread hot from the oven. Fern keeps a heel for the night shift at Five Seats.",

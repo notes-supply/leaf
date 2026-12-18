@@ -32,7 +32,6 @@ export const doors = activity({
         label: "Enter " + place.name,
         name: place.name,
         destination: offset(d, 0, -30),
-        caption: "",
         glyph: offset(d, 0, 13),
         aim: offset(d, 0, -8),
         footprint: T * Math.max(shop.w, shop.h) + 20,

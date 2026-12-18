@@ -5,7 +5,29 @@ export const garden = store("garden", {
   address: 4,
   name: "The Glasshouse",
   site: [-118, -107, 10, 8],
-  front: { roof: "moss", dome: "orchard", ages: [0, 0, 2, 3] },
+  front: {
+    display: (g) => {
+      const { CORAL, GOLD, LEAF, GREEN, BARK } = g;
+      for (const [x, h, c] of [
+        [-10, 9, CORAL],
+        [0, 13, GOLD[1]],
+        [10, 10, g.SKY[4]],
+      ] as const) {
+        g.rect(x, -h, 1, h, GREEN[1]);
+        g.line(x, -6, x - 3, -9, GREEN[2], 2);
+        g.line(x, -5, x + 2, -8, GREEN[3], 2);
+        g.oval(x, -h, 3, 3, GREEN[0]);
+        g.rect(x - 2, -h - 1, 5, 3, c);
+        g.rect(x, -h - 1, 1, 1, LEAF);
+        g.rect(x - 3, -4, 7, 4, BARK[1]);
+        g.rect(x - 4, -5, 9, 2, BARK[3]);
+        g.rect(x - 2, -3, 3, 2, CORAL);
+      }
+    },
+    roof: "moss",
+    dome: "orchard",
+    ages: [0, 0, 2, 3],
+  },
   sign: {
     offset: 1,
     words: "Take cuttings from the seed loft upstairs. If the windows have misted over, ask Rue about the pears.",

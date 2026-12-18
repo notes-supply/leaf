@@ -499,7 +499,7 @@ export class Walk {
         if (!path || this.room || path.home.stage > this.streets.stage) return;
         const { pauses } = this.streets;
         const p = path.resident.pose(now, pauses.by.get(input.index));
-        if (distance(p.x - this.body.x, p.y - this.body.y) > 128 * T) return;
+        if (!p.opacity || distance(p.x - this.body.x, p.y - this.body.y) > 128 * T) return;
         if (!this.send) pauses.hold(input.index, now);
         this.hail(path.resident, p.x, p.y);
         return;

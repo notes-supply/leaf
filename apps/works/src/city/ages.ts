@@ -9,6 +9,7 @@ import { type Building, shop } from "@sequoia-leaf/world/city";
 
 import { arch, planks, stones } from "../art/machines.ts";
 import { CLAY, HULL, IRON, spr, type Sprite, STEEL, TEAL } from "../art/pal.ts";
+import { displayAt, thresholdDoor, wares } from "./shopfront.ts";
 import { hanging } from "./signs.ts";
 import { dial, line, planter, roofOf } from "./woodwork.ts";
 
@@ -149,6 +150,9 @@ export function laterFront(l: Building, age: Age): Sprite {
       R(g, 5, h - 16, end - 4, 4, HULL[1]);
       R(g, 5, h - 16, end - 4, 1, HULL[3]);
     }
+    const x = displayAt(l);
+    wares(g, l, x, h - 10);
+    g.drawImage(thresholdDoor(0, age).c, mid - 20, h - 22);
     hanging(g, signOffset(l), h - 34, l.use);
   }
   if (age === 1) {
