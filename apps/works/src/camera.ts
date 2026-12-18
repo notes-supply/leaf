@@ -7,10 +7,11 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
-import { deckAt } from "@sequoia-leaf/factory";
+import { deckAt, TILE_PX } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { city } from "./city/state.ts";
+import { gateView, named } from "./country-behind.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
@@ -18,7 +19,8 @@ import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
-import { framing, madeBox } from "./view/camera.ts";
+import { hudLayout } from "./ui/measure.ts";
+import { framing, madeBox, place } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,
@@ -46,6 +48,7 @@ const edges: {
   figure: object | null;
   drawn: Pt | null;
   building: boolean;
+  arriving: boolean;
 } = {
   at: null,
   w: 0,
@@ -54,6 +57,7 @@ const edges: {
   figure: null,
   drawn: null,
   building: false,
+  arriving: false,
 };
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
@@ -580,7 +584,7 @@ export function track(dt: number): void {
   const m = middle();
   const r = { x: Math.round(m.x), y: Math.round(m.y) };
   const was = edges.at;
-  if (was && edges.w === S.view.w && edges.h === S.view.h && edges.z === S.view.z)
+  if (!edges.arriving && was && edges.w === S.view.w && edges.h === S.view.h && edges.z === S.view.z)
     follow.shift(r.x - was.x, r.y - was.y);
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
@@ -591,11 +595,30 @@ export function track(dt: number): void {
   // position under their feet. A distant arrival begins a fresh follow.
   if (figure !== edges.figure) {
     const p = edges.drawn;
-    if (!p || Math.hypot(p.x - c.drawn.x, p.y - c.drawn.y) > 48) follow.forget();
+    if (!p || Math.hypot(p.x - c.drawn.x, p.y - c.drawn.y) > 48) {
+      follow.forget();
+      edges.arriving = true;
+    }
     edges.figure = figure;
   }
+  edges.arriving &&= hudLayout.due;
   edges.drawn = c.drawn;
-  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
+  const walk = city.walk;
+  const gate = walk && !walk.conversation && !walk.map ? walk.gateNearby(96) : undefined;
+  const board = gate && named.roadside.find((p) => p.site.id === gate.site);
+  let focus: Pt = c;
+  if (gate && board && walk) {
+    const [x, y, w, h] = board.box;
+    focus = gateView(
+      c,
+      c.drawn,
+      [x - place.x * TILE_PX, y - place.y * TILE_PX, w, h],
+      { w: clear.w / 2, h: clear.h / 2 },
+      6 * k,
+      Math.hypot(walk.body.drawX - gate.x, walk.body.drawY - gate.y),
+    );
+  }
+  const mid = follow.track(focus.x, focus.y, dt, c.moving, clear);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
   const grid = resolution.grid(S.view.z);
@@ -630,7 +653,6 @@ function middleAt(): Pt {
   return { x: S.cam.x + Math.round(m.x), y: S.cam.y + Math.round(m.y) };
 }
 
-/** Whether the view may go with you at the step it stands at: any near step; at the plan's steps the yard is for looking about. */
 const goesWith = (): boolean => S.view.z >= (city.walk ? YARD_AT_FURTHEST : 1);
 
 /** Whether the view goes with the member's figure now. */

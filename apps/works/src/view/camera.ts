@@ -60,7 +60,7 @@ export const OFF_WORLD = -(1 << 18);
  * (1 near in; the zoom itself further out, where the yard is its plan and a frame pixel a screen
  * pixel), set by the scene; and `map`, whether the camera is over the map, set by the camera.
  */
-export const framing = { k: 1, map: false };
+export const framing = { k: 1, map: false, away: false };
 
 /**
  * On the Map, the screen pixels a tile from which a neighbour's yard is drawn on its site (`scene.ts`); further

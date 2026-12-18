@@ -36,12 +36,12 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
-import { city } from "../city/state.ts";
 import { livePositionOf } from "../figure/others.ts";
 import { BANNERS, type BenchPlan, benchStep, firstLine, showLine } from "../first-line.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
+import { offSite } from "../view/location.ts";
 import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { bookDrawer } from "./book-drawer.ts";
@@ -269,13 +269,13 @@ function tracker(): () => void {
   // On a short screen (a phone on its side) there is no room under the top bar for the card open:
   // it is folded until the player chooses, and turning the phone folds or opens it with it.
   const sideways = window.matchMedia("(max-height: 500px)");
-  let outside = !!city.walk;
+  let outside = offSite();
   const fold = foldedCard(
     () => title,
     full,
     $("study"),
     () => !S.world.inside && !sideways.matches,
-    () => !!city.walk,
+    offSite,
   );
   scope().on(sideways, "change", fold.again);
   activeYard.use(() => fold.again());
@@ -316,8 +316,8 @@ function tracker(): () => void {
     fold.named();
   });
   return () => {
-    if (outside !== !!city.walk) {
-      outside = !!city.walk;
+    if (outside !== offSite()) {
+      outside = offSite();
       fold.again();
     }
     draw();

@@ -98,6 +98,7 @@ import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
+import { offSite } from "./view/location.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords, forgetWords } from "./words.ts";
 import {
@@ -286,7 +287,7 @@ function sheetsRead(): {
   const stacked = (S.world.inside || deckAt(S.site)) && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
   const bottom = shown(handEl) ? hand.top : S.world.inside && dock.height ? dock.top : window.innerHeight;
-  const besideFloor = (S.world.inside || !!city.walk) && column.bottom > roof && column.left > window.innerWidth * 0.6;
+  const besideFloor = (S.world.inside || offSite()) && column.bottom > roof && column.left > window.innerWidth * 0.6;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
   const [status, picked] = [".c-status", ".c-dock"].map((q) => {

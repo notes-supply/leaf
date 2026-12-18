@@ -96,7 +96,8 @@ import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
-import { inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import { framing, inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { doNow, yardReadCost, yardReads } from "../yard.ts";
@@ -262,13 +263,6 @@ export const firstHome = { on: false };
  */
 export const homeless = { on: false, alone: false };
 
-/**
- * Whether the view is the map: further out than `YARD_TOOLS_FROM`, or a member choosing a home (a first, or one for a
- * built yard on no site, which is kept off the world). There the country's
- * status line, key and marks show, a press picks a site or a town, and the yard's own interface is put away. Close in
- * the view is the yard's wherever it looks: dragged past your land, the world goes on in the same view, nothing put away
- * or laid over it, and a press on a site or a town off your land still asks what it is (`countryPress`).
- */
 export function mapShown(): boolean {
   if (on.world === null || homeless.alone || S.world.inside || deckAt(S.site)) return false;
   return (!city.walk && (firstHome.on || homeless.on)) || TILE * S.view.z < YARD_TOOLS_FROM;
@@ -781,6 +775,12 @@ export function toMap(): void {
 
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
 export function drawCountryHud(): void {
+  const away = pastFence();
+  if (away !== framing.away) {
+    document.body.classList.toggle("off-site", away);
+    framing.away = away;
+    cameraHooks.resized();
+  }
   const to = mapShown() ? "map" : "yard";
   if (to === on.view && (!mapButton.words || mapButton.words.textContent === mapName())) return;
   on.view = to;

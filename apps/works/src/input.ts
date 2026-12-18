@@ -73,6 +73,7 @@ import { openTools, refreshDock } from "./ui/dock.ts";
 import { toggleBorders } from "./ui/hud.ts";
 import { closePanel, togglePanel } from "./ui/panels.ts";
 import { hasViews, toggleView } from "./ui/views.ts";
+import { offSite } from "./view/location.ts";
 import { wheelSteps } from "./wheel.ts";
 
 /** What input asks of the rest of the screen. */
@@ -180,7 +181,7 @@ const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
 const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
-const building = (): boolean => !city.walk && !isBare() && !mapShown();
+const building = (): boolean => !offSite() && !isBare() && !mapShown();
 /**
  * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
  * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
@@ -430,7 +431,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
   if (steering(d)) {
     d.steer = new Finger(d.x, d.y, when);
   }
-  if (city.walk) return;
+  if (offSite()) return;
   // A finger kept on a thing asks what it is (what rides a belt first): its card, pinned, even with a tool in hand.
   d.hold.after(
     LONG_PRESS,
@@ -445,7 +446,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
 
 /** A mouse button goes down: the right takes away, the middle or an empty hand moves the view, else the hand's drag begins. */
 function mouseDown(e: PointerEvent, d: Down, t: { x: number; y: number }): void {
-  if (city.walk || mapShown()) {
+  if (offSite() || mapShown()) {
     d.doing = "pan";
     return;
   }

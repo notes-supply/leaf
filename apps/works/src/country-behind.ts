@@ -344,6 +344,26 @@ export function signpostAt(s: Site, half: number): Pt {
   return { x: s.faces === "w" ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
 }
 
+export function gateView(
+  focus: Pt,
+  feet: Pt,
+  [x, y, w, h]: Box,
+  half: { w: number; h: number },
+  pad: number,
+  distance: number,
+): Pt {
+  const amount = clamp((96 - distance) / (96 - 33), 0, 1);
+  if (!amount) return focus;
+  function adjust(aim: number, foot: number, side: number, start: number, size: number) {
+    const space = side - pad;
+    if (space <= 0 || size > 2 * space) return aim;
+    const limit = side * 0.68;
+    const target = clamp(clamp(aim, start + size - space, start + space), foot - limit, foot + limit);
+    return aim + (target - aim) * amount;
+  }
+  return { x: adjust(focus.x, feet.x, half.w, x, w), y: adjust(focus.y, feet.y, half.h, y, h) };
+}
+
 export function entranceView(
   site: Site,
   home: { w: number; h: number },
