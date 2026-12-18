@@ -11,6 +11,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
+import { factoryGoals, factoryResearch } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { bareYard, crate, fill, put, pylons, until } from "./launch.ts";
 import { BIN, smelterYard as stagedYard, SMELTS } from "./smelteryard.ts";
@@ -125,9 +126,9 @@ describe("the scrap smelter's tables", () => {
   });
 
   test("its research comes after tier 9's: the smelter for 25,000 Steel folios once the Steel folio's lesson is done, and its grades on the scale of the furnace's", () => {
-    const ids = F.GOALS.map((g) => g.id);
+    const ids = factoryGoals.map((g) => F.GOALS[g]?.id);
     // Only tier 10's research (`thelongroad.test.ts`), the plan archive, Overclocking and the reactor's come after it.
-    const tens = F.RESEARCH.filter((r) => r.tier === 10).length + 3;
+    const tens = factoryResearch.filter((r) => r.tier === 10).length + 3;
     expect(ids.slice(-3 - tens, -tens)).toEqual(RESEARCH.map(([id]) => id));
     expect(ids.indexOf("smelting")).toBe(ids.indexOf("steelcrates") + 1);
     for (const [id, hours] of RESEARCH) {

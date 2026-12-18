@@ -21,7 +21,7 @@ describe("what a thing is for", () => {
     expect([at("tar", 5), at("salvage", 7), at("stone", 7)]).toEqual([
       "Nothing takes tar before tier 6, when it goes into pitch, creosote and spirit.",
       "Salvage goes into copper, ingots, glass and 2 more.",
-      "Stone goes into bricks.",
+      "Stone goes into bricks and stone slings.",
     ]);
   });
 });

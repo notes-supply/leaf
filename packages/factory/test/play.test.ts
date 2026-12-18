@@ -5,7 +5,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { designYard, factoryLine } from "./designed.ts";
+import { benchBlock, designYard, factoryLine, keep } from "./designed.ts";
 import { boardFilled, clearingFilled, clocksOpen, outpostless, Player, projectStart, withLaunches } from "./player.ts";
 import { generated } from "./yards.ts";
 
@@ -65,6 +65,19 @@ describe("random play", () => {
 
   test("a yard with an edited Factory, a copy and one of every size plays on", () => {
     new Player(designYard(), 7919, took, true).play(200, undefined, factoryLine);
+  });
+
+  test("a change of design on a running yard replays like any other command", () => {
+    const y = designYard();
+    expect(keep(y, benchBlock(y))).toBeNull();
+    expect(keep(y, benchBlock(y, 10, 20))).toBeNull();
+    const [a, b] = y.designs;
+    if (!a || !b) throw Error("missing measured designs");
+    new Player(y, 7919, took, true).play(32, undefined, [
+      { do: "build", kind: "box", x: 36, y: 15, dir: 0, design: a.id },
+      { do: "swapBox", x: 36, y: 15, design: b.id },
+    ]);
+    expect(took.has("swapBox")).toBe(true);
   });
 
   test("reached every kind of command and piece", () => {

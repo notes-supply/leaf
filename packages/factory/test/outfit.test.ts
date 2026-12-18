@@ -9,13 +9,20 @@ import { bareLand } from "./land.ts";
 const land = bareLand(32, 22, [], [28, 18]);
 function yard(tier: number) {
   const y = F.create({ land, tier: tier + 1, seed: 1 });
-  // Learn everything in reach except the equipment itself.
-  y.done = y.done.filter((g) => !F.GOALS[g]?.equipment);
-  F.reopen(y);
+  expect(y.done.some((g) => F.GOALS[g]?.equipment)).toBe(false);
   y.history = [];
   y.board = [];
   return y;
 }
+
+test("drawings add goods and studies after the existing numbers and cover each tier", () => {
+  const keys = products.map(gearName);
+  expect(F.ITEMS.slice(-keys.length)).toEqual(keys);
+  expect(F.GOALS.slice(-keys.length).map((g) => g.id)).toEqual(keys);
+  expect(F.RESEARCH.slice(-keys.length).map((r) => r.id)).toEqual(keys);
+  expect(new Set(keys).size).toBe(keys.length);
+  expect(new Set(products.map((id) => patterns[id].tier))).toEqual(new Set(F.TIERS.map((_, i) => i)));
+});
 
 test("a sample starts one drawing, removing it and queuing it again never pays twice", () => {
   const y = yard(0),

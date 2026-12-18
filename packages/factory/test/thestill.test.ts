@@ -10,6 +10,7 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
+import { factoryGoals } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
@@ -84,7 +85,8 @@ const OTHERS: ReadonlySet<string> = new Set(["tarlines"]);
 
 describe("tier 6's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {
-    const tier6 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 6)
+    const tier6 = factoryGoals
+      .filter((g) => F.GOALS[g]?.tier === 6)
       .map((g) => F.GOALS[g]?.id ?? "")
       .filter((id) => !OTHERS.has(id));
     expect(tier6.toSorted()).toEqual(HOURS.map(([id]) => id).toSorted());

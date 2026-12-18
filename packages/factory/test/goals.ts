@@ -7,6 +7,16 @@ import { gearName, type Product } from "../src/field.ts";
 import * as F from "../src/index.ts";
 import { must } from "./yards.ts";
 
+/** The industrial line-hours and unlock order predate the optional
+ * equipment drawings. Their relative prices and save indices stay put.
+ * outfit.test checks the entire new tail in the same tables. */
+export const factoryGoals = F.ALL_GOALS.filter((g) => !F.GOALS[g]?.equipment);
+export const factoryResearch = F.RESEARCH.filter((r) => !r.equipment);
+export const factoryItems = F.ITEMS.filter((_, n) => !F.ITEM_INFO[n]?.equipment);
+export const firstStudyTier = Math.min(
+  ...F.GOALS.filter((g) => g.kind === "research" && F.FOLIOS.some((f) => g.want[f])).map((g) => g.tier),
+);
+
 /** The research of a tier, in the order of its table. */
 export const researchOf = (tier: number): F.Goal[] =>
   F.ALL_GOALS.filter((g) => F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === tier);

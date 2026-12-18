@@ -14,13 +14,10 @@ import { describe, expect, test } from "bun:test";
 import type { Ctx } from "@sequoia-leaf/core";
 
 import * as F from "../src/index.ts";
-import { folioOf, freeResearch, idOf, researchOf } from "./goals.ts";
+import { firstStudyTier as tier, folioOf, freeResearch, idOf, researchOf } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
-const tier = Math.min(
-  ...F.GOALS.filter((g) => g.kind === "research" && F.FOLIOS.some((f) => g.want[f])).map((g) => g.tier),
-);
 const free = freeResearch(tier);
 /** The research of the tier with nothing needed that wants the most folios, its folio, and another that wants that folio. */
 const big = free.toSorted((a, b) => folioOf(b).n - folioOf(a).n)[0] ?? F.goal("oilpress");

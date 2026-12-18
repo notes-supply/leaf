@@ -9,7 +9,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { designYard } from "./designed.ts";
-import { learn } from "./goals.ts";
+import { factoryGoals, factoryResearch, learn } from "./goals.ts";
 import { give } from "./yards.ts";
 
 const CLERK = F.goal("clerk");
@@ -34,16 +34,16 @@ describe("the order clerk", () => {
     expect([info.kind, info.tier, info.title, info.needs]).toEqual(["research", 8, "Order clerk", []]);
     for (const n of F.ALL_ITEMS)
       expect([F.itemName(n), info.want[n]]).toEqual([F.itemName(n), kept.cost[F.itemName(n)] ?? 0]);
-    const others = F.ALL_GOALS.filter((g) => g !== CLERK && F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === 8);
+    const others = factoryGoals.filter((g) => g !== CLERK && F.GOALS[g]?.kind === "research" && F.GOALS[g]?.tier === 8);
     expect(others.length).toBeGreaterThan(0);
     // It saves presses, so it costs no more than the cheapest research of its tier (14-12, the lead).
     expect(folios(CLERK)).toBe(Math.min(...others.map(folios)));
     // After every goal there was before it, so that none moved its number (a yard's check counts by
     // them): only research put on the end since comes after it, tier 9's, tier 10's, the plan archive, Overclocking
     // and the reactor's.
-    expect(F.ALL_GOALS.slice(F.ALL_GOALS.indexOf(CLERK) + 1).map((g) => F.GOALS[g]?.id)).toEqual([
-      ...F.RESEARCH.filter((r) => r.tier === 9 && r.id !== "reactor").map((r) => r.id),
-      ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
+    expect(factoryGoals.slice(factoryGoals.indexOf(CLERK) + 1).map((g) => F.GOALS[g]?.id)).toEqual([
+      ...factoryResearch.filter((r) => r.tier === 9 && r.id !== "reactor").map((r) => r.id),
+      ...factoryResearch.filter((r) => r.tier === 10).map((r) => r.id),
       "planarchive",
       "overclocking",
       "reactor",

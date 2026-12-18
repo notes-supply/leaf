@@ -7,7 +7,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { learn } from "./goals.ts";
+import { factoryResearch, learn } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give } from "./yards.ts";
 
@@ -41,10 +41,11 @@ describe("the clock's unlocks", () => {
   });
 
   test("Overclocking is tier 7's research, priced at the median of the rest of tier 7's, in Star folios, and last in the list but the reactor's", () => {
-    const research = F.RESEARCH.at(-2);
-    expect(F.RESEARCH.at(-1)?.id).toBe("reactor");
+    const research = factoryResearch.at(-2);
+    expect(factoryResearch.at(-1)?.id).toBe("reactor");
     expect(research?.id).toBe("overclocking");
-    const rest = F.RESEARCH.filter((r) => r.tier === 7 && r.id !== "overclocking")
+    const rest = factoryResearch
+      .filter((r) => r.tier === 7 && r.id !== "overclocking")
       .map((r) => Object.values(r.cost).reduce((n, c) => n + (c ?? 0), 0))
       .toSorted((a, b) => a - b);
     expect([research?.tier, research?.cost.star, rest[Math.floor(rest.length / 2)]]).toEqual([7, 25_000, 25_000]);

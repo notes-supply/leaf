@@ -29,6 +29,7 @@ import {
   SLAG_OUT,
   STEEL,
 } from "./furnace.ts";
+import { factoryGoals, factoryItems, factoryResearch } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { bareYard, crate, fill, put, pylons, until } from "./launch.ts";
 import { must } from "./yards.ts";
@@ -104,7 +105,7 @@ const lineHours = (g: F.Goal): number =>
 const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"]);
 /** The tier's own goals, but those added since: tier 9's above and the reactor's (`reactor.test.ts`), and tier 8's plan archive. */
 const ownOf = (tier: number): F.Goal[] =>
-  F.ALL_GOALS.filter(
+  factoryGoals.filter(
     (g) =>
       F.GOALS[g]?.tier === tier &&
       !LATER.has(F.GOALS[g]?.id ?? "") &&
@@ -169,7 +170,7 @@ describe("tier 9's tables", () => {
   });
 
   test("its goals come after every goal there was: its nodes after the line grades', its research after the order clerk's, and only scrap smelting's after it", () => {
-    const ids = F.GOALS.map((g) => g.id);
+    const ids = factoryGoals.map((g) => F.GOALS[g]?.id);
     expect(ids.indexOf("coal")).toBe(ids.indexOf("rollers") + 1);
     const research = ids.indexOf("airworks2");
     expect(ids.slice(research, research + 7)).toEqual(HOURS.slice(-7).map(([id]) => id));
@@ -177,7 +178,7 @@ describe("tier 9's tables", () => {
     // After them only what was put on the end since: scrap smelting's, tier 10's (`thelongroad.test.ts`), the plan archive, Overclocking.
     expect(ids.slice(research + 7)).toEqual([
       ...LATER,
-      ...F.RESEARCH.filter((r) => r.tier === 10).map((r) => r.id),
+      ...factoryResearch.filter((r) => r.tier === 10).map((r) => r.id),
       "planarchive",
       "overclocking",
       "reactor",
@@ -198,7 +199,7 @@ describe("tier 9's tables", () => {
 
   test("its eight things are at the end of the list, but for tier 10's steel hull, within the depths a thing may have", () => {
     // Before the loads, one for each thing from the ground and seam size (`SEAMS`), and the reactor's two after them.
-    const things = F.ITEMS.slice(0, F.ITEMS.length - F.GROUND.length * F.SEAM_SIZES.length - 2);
+    const things = factoryItems.slice(0, factoryItems.length - F.GROUND.length * F.SEAM_SIZES.length - 2);
     expect([things.slice(-9, -1), things.slice(-1)]).toEqual([[...NINE], ["steelhull"]]);
     expect(NINE.map((n) => F.ITEM_INFO[F.item(n)]?.step)).toEqual([0, 1, 2, 2, 3, 3, 4, 4]);
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
@@ -246,7 +247,7 @@ describe("tier 9's tables", () => {
     for (const n of NINE.slice(1)) {
       const r = F.RECIPE[F.item(n)];
       if (!r) throw new Error(`no recipe for ${n}`);
-      const mine = F.RECIPES_N.filter((o) => o.by === r.by);
+      const mine = F.RECIPES_N.filter((o) => o.by === r.by && !F.ITEM_INFO[o.out]?.equipment);
       const at = mine.indexOf(r);
       // After every older recipe of its machine: the older ones all come before tier 9's, and only tier 10's and the reactor's rod after.
       expect(mine.slice(at + 1).every((o) => ofNine(o.out) || F.itemTier(o.out) === 10 || o.out === F.ROD)).toBe(true);
@@ -316,7 +317,7 @@ describe("tier 9's lessons", () => {
   });
 
   test("its research is paid in Steel folios, the dearest with Star folios too, each needing the Steel folio's lesson or the grade below; it unlocks the two machines' grades and one step each of the depot, the board and a crate", () => {
-    const research = F.RESEARCH.filter((r) => r.tier === 9);
+    const research = factoryResearch.filter((r) => r.tier === 9);
     for (const r of research) expect([r.id, (r.cost.steelfolio ?? 0) > 0]).toEqual([r.id, true]);
     const y = F.create({ seed: 1, tier: 10 });
     // Past tier 9 the depot makes 1,000, "Power for the town"'s step past the heavier main's (12-12).
@@ -599,7 +600,7 @@ describe("a yard with tier 9's pieces", () => {
 describe("a yard past the foundry, at tier 10", () => {
   test("is at the long road, whose goals are ready, none in hand by itself (`thelongroad.test.ts`)", () => {
     const y = F.create({ seed: 2, tier: 10 });
-    const ready = F.ALL_GOALS.filter((g) => F.ready(y.open, g)).map((g) => F.GOALS[g]?.id);
+    const ready = factoryGoals.filter((g) => F.ready(y.open, g)).map((g) => F.GOALS[g]?.id);
     expect([y.open.tier, F.tierName(10), y.hand, ready]).toEqual([10, "Tier 10: The long road", -1, ["hullplates"]]);
   });
 });
