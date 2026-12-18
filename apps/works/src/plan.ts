@@ -57,7 +57,6 @@ import { pageOf } from "./kinds/index.ts";
 import { layoutRevision } from "./layout-revision.ts";
 import { armsAt, type Layout } from "./layout.ts";
 import type { PlanSheet } from "./map/plan-sheet.ts";
-import type { Window } from "./map/plots.ts";
 
 // ---------- colours ----------
 
@@ -335,8 +334,6 @@ interface PlanTiles {
   drawn: Uint32Array;
   turn: number;
   land: Land | null;
-  /** The window of the land's tiles the picture holds: the whole land, or a neighbour's owned plots far out (`map/yards.ts`). */
-  window: Window | null;
   /** Counts each time any tile was painted, for whoever keeps a copy of the picture. */
   painted: number;
   /** The yard's look a painting was begun for (`look`'s turn; -1 for none), and the row of tiles it goes on from: one painted a share at a time (`paintPlan`, `until`). */
@@ -352,9 +349,6 @@ export interface Plan extends PlanTiles {
   readonly stop: HTMLCanvasElement;
   readonly study: HTMLCanvasElement;
 }
-
-const sameWindow = (a: Window | null, b: Window): boolean =>
-  a !== null && a.x0 === b.x0 && a.y0 === b.y0 && a.w === b.w && a.h === b.h;
 
 /** A mark large enough to find: a square for a cart stop, a diamond for a Study, each with a dark edge. */
 function mark(px: number, diamond: boolean, lit: string, shade: string): HTMLCanvasElement {
@@ -388,7 +382,6 @@ function blankPlan(px: number, sited: boolean): PlanTiles {
     drawn: new Uint32Array(0),
     turn: -1,
     land: null,
-    window: null,
     painted: 0,
     goal: -1,
     row: 0,
@@ -659,21 +652,12 @@ function block(g: TilePen, P: number, x: number, y: number, kind: number, lit: b
 /** Whether a plan is painted whole as the yard looks now. */
 export const planShown = (p: Plan, y: Yard): boolean => p.turn === look(y).turn;
 
-/**
- * Brings a plan up to date with the yard and gives its picture. `L` is the yard's layout (its
- * belts' arms) and `rev` its count of changes, as the layout is kept. Whatever the yard's size it
- * compares a number for each tile at most once a second, and paints only the tiles that differ. With a
- * window (`at`), the picture is that box of the land's tiles alone. Until `until` (the page's clock) at
- * most, a row of tiles at a time, going on next time from the row it reached; from the top again where
- * the yard changed meanwhile (`planShown` says once it is whole).
- */
-export function paintPlan<P extends Plan | SheetPlan>(p: P, y: Yard, L: Layout, at?: Window, until = Infinity): P["c"] {
+export function paintPlan<P extends Plan | SheetPlan>(p: P, y: Yard, L: Layout, until = Infinity): P["c"] {
   const s = look(y);
   const { land } = y;
-  const win = at ?? { x0: 0, y0: 0, w: land.w, h: land.h };
-  if (p.turn === s.turn && p.land === land && sameWindow(p.window, win)) return p.c;
+  if (p.turn === s.turn && p.land === land) return p.c;
   const depot = land.depot[1] * land.w + land.depot[0];
-  paintRows(p, land, win, s.turn, until, (i) => numberOf(s, y, L, i, depot, p.sited));
+  paintRows(p, land, s.turn, until, (i) => numberOf(s, y, L, i, depot, p.sited));
   return p.c;
 }
 
@@ -681,51 +665,49 @@ export function paintPlan<P extends Plan | SheetPlan>(p: P, y: Yard, L: Layout, 
  * those same tiles at another scale without looking at the yard a second time.
  * A change since this pass is still checked by paintPlan before the draw. */
 export function prepareScale(p: Plan | SheetPlan, shown: Plan | SheetPlan, until: number): void {
-  if (!shown.land || !shown.window || shown.turn < 0 || p.sited !== shown.sited) return;
-  if (p.land === shown.land && p.turn >= 0 && sameWindow(p.window, shown.window)) return;
-  paintRows(p, shown.land, shown.window, shown.turn, until, (i) => shown.drawn[i] ?? CLEAR, true);
+  if (!shown.land || shown.turn < 0 || p.sited !== shown.sited) return;
+  if (p.land === shown.land && p.turn >= 0) return;
+  paintRows(p, shown.land, shown.turn, until, (i) => shown.drawn[i] ?? CLEAR, true);
 }
 
 function paintRows(
   p: Plan | SheetPlan,
   land: Land,
-  win: Window,
   turn: number,
   until: number,
   code: (i: number) => number,
   strips = until === Infinity,
 ) {
   // A new picture's tiles all differ from what there is (`UNPAINTED`).
-  const fresh = p.land !== land || !sameWindow(p.window, win);
+  const fresh = p.land !== land || p.drawn.length === 0;
   if (fresh) {
     p.land = land;
-    p.window = win;
     if ("g" in p) {
-      p.c.width = win.w * p.px;
-      p.c.height = win.h * p.px;
+      p.c.width = land.w * p.px;
+      p.c.height = land.h * p.px;
     }
     p.drawn = new Uint32Array(land.w * land.h).fill(UNPAINTED);
     p.turn = -1;
     p.goal = -1;
   }
-  if (p.goal !== turn) [p.goal, p.row] = [turn, win.y0];
+  if (p.goal !== turn) [p.goal, p.row] = [turn, 0];
   const P = p.px;
   // A first pass remains a first pass across turns. If the yard changed
   // mid-paint, revisit the earlier rows with the usual per-tile comparisons.
-  const blank = p.drawn[p.row * land.w + win.x0] === UNPAINTED;
-  const strip = strips && blank && "g" in p ? firstPaint(p, (p.row - win.y0) * P) : null;
+  const blank = p.drawn[p.row * land.w] === UNPAINTED;
+  const strip = strips && blank && "g" in p ? firstPaint(p, p.row * P) : null;
   const pen = strip ?? ("g" in p ? p.g : p.pen);
   const cleared = !("g" in p);
   const card = fresh || "g" in p ? null : p.card;
   let painted = false;
-  for (let ty = p.row; ty < win.y0 + win.h; ty++) {
+  for (let ty = p.row; ty < land.h; ty++) {
     if (ty > p.row && performance.now() >= until) {
-      strip?.through((ty - win.y0) * P, true);
+      strip?.through(ty * P, true);
       p.row = ty;
       if (painted) p.painted++;
       return;
     }
-    for (let tx = win.x0; tx < win.x0 + win.w; tx++) {
+    for (let tx = 0; tx < land.w; tx++) {
       const i = ty * land.w + tx;
       const now = code(i);
       const was = p.drawn[i];
@@ -733,11 +715,11 @@ function paintRows(
       p.drawn[i] = now;
       // New image data starts transparent. A later change to clear must erase the tile.
       if (cleared && was === UNPAINTED && now === CLEAR) continue;
-      tile(pen, P, (tx - win.x0) * P, (ty - win.y0) * P, now);
-      card?.changed(tx - win.x0, ty - win.y0);
+      tile(pen, P, tx * P, ty * P, now);
+      card?.changed(tx, ty);
       painted = true;
     }
-    strip?.through((ty - win.y0 + 1) * P);
+    strip?.through((ty + 1) * P);
   }
   if (painted) p.painted++;
   p.turn = turn;

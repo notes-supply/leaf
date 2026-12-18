@@ -91,7 +91,7 @@ export class FarYards {
       }
       if (hand.plan.turn >= 0) prepareSheet(g, hand.plan);
       else if ("px" in source) prepareScale(hand.plan, source, until);
-      else paintPlan(hand.plan, source, layout(source), undefined, until);
+      else paintPlan(hand.plan, source, layout(source), until);
       return true;
     };
     if (typeof shown === "number") {

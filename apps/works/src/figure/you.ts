@@ -145,11 +145,6 @@ export function onTheWay(): boolean {
   return c.moving || c.steered || c.going;
 }
 
-/**
- * Where the view goes with you this frame (`most`, how far across and down it may look ahead): your
- * feet, or the trap and a look ahead the way it heads; whether you are going anywhere; and whether you
- * are steered or sent. Nothing without a figure.
- */
 export function seenOf(most: { readonly w: number; readonly h: number }): Seen | null {
   if (city.walk) {
     const { body } = city.walk;

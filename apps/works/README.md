@@ -126,10 +126,8 @@ test` over several files stops at once and says so; one file alone runs as it is
   that corner in world tiles as `place`. The Works draws the road, city and other yards relative to it.
   `camera.ts` handles zoom and pan. The distant view draws the same yards from their plans.
   A standalone yard can still run when the country is unavailable.
-- **A lesson is taken only when it is learnt** (`stepLessons`), never because something hid it. While a
-  home is asked of a new member (its card due or up, or the chooser shown) or told them (the card
-  saying the home just taken is yours, up until "To my yard": `home/offer.ts`'s `homeAsked`), the
-  lesson waits: one thing at a time.
+- **A lesson is taken only when it is learnt** (`stepLessons`). Opening the map or a panel pauses
+  the lesson until the player returns to the yard.
 - **A lesson's tip is said once per step** (`stepLessons`' `begun`): the first lessons bring their place
   into view the first time they are said on the page, and never while you are on your way anywhere
   (`figure/you.ts`'s `onTheWay`). Hidden meanwhile (out of the fence, the letter, the interface put

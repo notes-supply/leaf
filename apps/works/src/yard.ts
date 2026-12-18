@@ -944,12 +944,7 @@ export function letGo(): void {
   follow = null;
 }
 
-/**
- * The page leaves the yard's room for the country's (a yard on its site, `figure/out.ts`): Leaf holds one
- * presence connection a player, and the yard's visitors no longer see the owner. The page hears the
- * yard's room by a watch from the country's instead (`goOut`).
- */
-export function leaveRoom(): void {
+function leaveRoom(): void {
   if (room.is !== "out") room.room.close();
   streetLink.attach(null);
   detachLive();

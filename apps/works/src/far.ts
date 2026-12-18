@@ -192,7 +192,7 @@ export function preparePlan(
     if (performance.now() >= until) return;
     const plan = sheetFor(next, y);
     if (plan.turn < 0) {
-      if (px === 8) paintPlan(plan, y, L, undefined, until);
+      if (px === 8) paintPlan(plan, y, L, until);
       else prepareScale(plan, sheetFor(px, y), until);
       return;
     }

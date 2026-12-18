@@ -62,7 +62,7 @@ function picture(y: Yard, px: number, boxes?: Box[], from?: number, sited = fals
     prepareScale(plan, source, 0);
     prepareScale(plan, source, 0);
     prepareScale(plan, source, Infinity);
-  } else paintPlan(plan, y, layout(y), undefined, boxes ? Number.MAX_VALUE : Infinity);
+  } else paintPlan(plan, y, layout(y), boxes ? Number.MAX_VALUE : Infinity);
   return pixels;
 }
 

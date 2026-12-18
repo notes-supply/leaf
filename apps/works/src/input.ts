@@ -177,7 +177,6 @@ const LOOKING: readonly WorksAction[] = [
 ];
 /** What a visitor may do, who changes nothing: look about, and at the top yards. */
 const LOOKS: ReadonlySet<WorksAction> = new Set([...LOOKING, "board"]);
-/** What may be done with the interface put away (`bare.ts`), out of the gate or beyond the yard's rungs (`ui/rungs.ts`): look about, come back to your figure, call the trap, and bring it back. */
 const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */

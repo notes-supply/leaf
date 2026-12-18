@@ -881,14 +881,14 @@ describe("a plan's picture", () => {
     performance.now = () => (clock.t += 1);
     const share = makePlan(4);
     let calls = 0;
-    for (; !planShown(share, y) && calls < 100; calls++) paintPlan(share, y, layout(y), undefined, clock.t + 0.5);
+    for (; !planShown(share, y) && calls < 100; calls++) paintPlan(share, y, layout(y), clock.t + 0.5);
     performance.now = was;
     expect(calls).toBe(y.land.h);
     expect([...share.drawn]).toEqual([...whole.drawn]);
     // The yard changed halfway through: painted from the top again, and whole as it is now.
     const again = makePlan(4);
     performance.now = () => (clock.t += 1);
-    for (let k = 0; k < 4; k++) paintPlan(again, y, layout(y), undefined, clock.t + 0.5);
+    for (let k = 0; k < 4; k++) paintPlan(again, y, layout(y), clock.t + 0.5);
     performance.now = was;
     must(y, { do: "build", kind: "pylon", x: 10, y: 2, dir: 0 });
     for (let k = 0; k < 10; k++) step(y);

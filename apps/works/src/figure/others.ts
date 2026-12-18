@@ -6,16 +6,15 @@
  */
 import { RUN } from "@sequoia-leaf/factory";
 import { Flag, type LiveMember, type LiveRoom, type LiveStatus, type Step } from "@sequoia-leaf/kit/realtime.ts";
-import { type Dir, POSE } from "@sequoia-leaf/kit/skin.ts";
+import { type Dir, FOOT_X, FOOT_Y, POSE, posed } from "@sequoia-leaf/kit/skin.ts";
 import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { activeYard } from "../outposts/active.ts";
 import { S, seenFrom } from "../state.ts";
-import { drawBody } from "./drawn.ts";
 import { type Neighbour, Neighbours, present } from "./neighbours.ts";
 import { writePlate } from "./plate.ts";
 import { SKINS } from "./skins.ts";
-import { type Put, you } from "./you.ts";
+import { type Put, shadeOf, you } from "./you.ts";
 
 /** Bit in `Motion.flags` marking that the figure is hopped off the ground (smaller shadow). */
 const FLAG_HOP = 2;
@@ -198,7 +197,11 @@ export function drawOthers(put: Put, cx: number, cy: number): void {
   for (const f of liveState.fellows.people.values()) {
     const body = f.seen && f.alpha > 0 ? SKINS.of(f.member.player, f.member.name) : null;
     if (body === null) continue;
-    drawBody(put, body, { x: seenFrom(f.x) - cx, foot: seenFrom(f.y) - cy, z: f.y }, f.way, f.pose, f.up, f.alpha);
+    const x = seenFrom(f.x) - cx;
+    const foot = seenFrom(f.y) - cy;
+    put(shadeOf(f.up), x - 4, foot - 2, f.y - 3, f.alpha);
+    const frame = posed(body, f.way, f.pose);
+    if (frame) put(frame, x - FOOT_X, foot - FOOT_Y, f.y, f.alpha);
   }
 }
 

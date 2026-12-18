@@ -576,11 +576,6 @@ export function refreshHud(): void {
   refreshWalk();
 }
 
-/**
- * Where a finger's card stops along the bottom, from the window's top: above the line over the dock
- * (`hand`), or the dock where it has none; and out of the gate, above the country's bar in the tools'
- * place (`ui/abroad.ts`), which stands taller than the line it hides.
- */
 export function sheetFloor(hand: DOMRect, dock: DOMRect): number {
   return hand.height > 0 ? hand.top : dock.height > 0 ? dock.top : window.innerHeight;
 }
