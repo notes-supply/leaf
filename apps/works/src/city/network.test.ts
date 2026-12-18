@@ -12,6 +12,24 @@ import { StreetLink } from "./network.ts";
 
 const walk = () => new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
 
+test("crossing the gate keeps walking from the sill through the welcome", () => {
+  const page = walk();
+  const b = page.body;
+  const from = { x: b.x - 62, y: b.y + 14 };
+  const landing = { x: b.x, y: b.y };
+  b.crossFrom(from);
+  page.place(landing, 0);
+  expect([b.drawX, b.drawY]).toEqual([from.x, from.y]);
+  for (let frame = 0; frame < 60; frame++) {
+    const x = b.drawX;
+    page.step(1 / 60);
+    expect(b.drawX - x).toBeWithin(0, 3);
+    expect([b.x, b.y]).toEqual([landing.x, landing.y]);
+  }
+  expect(b.crossing).toBe(false);
+  expect([b.drawX, b.drawY]).toEqual([landing.x, landing.y]);
+});
+
 test("the page waits for a new welcome and can only ask for the answers on the current street", () => {
   const link = new StreetLink();
   const sent: StreetRequest[] = [];

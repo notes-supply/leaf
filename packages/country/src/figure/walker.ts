@@ -87,6 +87,19 @@ export class Walker extends Figure {
   #told: Place;
   #since = 0;
   #going: Going | null = null;
+  #crossing = false;
+  get crossing() {
+    return this.#crossing;
+  }
+  crossFrom(at: Place) {
+    const dx = this.x - at.x,
+      dy = this.y - at.y;
+    if (Math.hypot(dx, dy) > 2 * STRIDE.pace) return;
+    this.drawX = at.x;
+    this.drawY = at.y;
+    this.turn(dx, dy);
+    this.#crossing = true;
+  }
   /** The way waited on (`asking.ts`): the way from here, or the next stop's, added to the way being walked. */
   readonly #wanted = new Wanted<Found | null>();
   /** The land its ways are looked for over: the country's, whose solid it waits for; all there in a yard. */
@@ -228,7 +241,13 @@ export class Walker extends Figure {
 
   /** It is put somewhere: it stands there. */
   put(x: number, y: number): void {
-    [this.x, this.y, this.drawX, this.drawY] = [x, y, x, y];
+    if (!this.#crossing || this.x !== x || this.y !== y) {
+      this.#crossing = false;
+      this.drawX = x;
+      this.drawY = y;
+    }
+    this.x = x;
+    this.y = y;
     this.#was = { x, y };
     this.#told = { x, y };
     this.#going = null;
@@ -265,6 +284,18 @@ export class Walker extends Figure {
     });
     this.drawX = this.#was.x + (this.x - this.#was.x) * k;
     this.drawY = this.#was.y + (this.y - this.#was.y) * k;
+    if (this.#crossing) {
+      const dx = this.drawX - drawn.x,
+        dy = this.drawY - drawn.y;
+      const distance = Math.hypot(dx, dy);
+      const step = dt * (STRIDE.pace + this.speed * 0.7);
+      this.turn(dx, dy);
+      if (distance <= step) this.#crossing = false;
+      else {
+        this.drawX = drawn.x + (dx * step) / distance;
+        this.drawY = drawn.y + (dy * step) / distance;
+      }
+    }
     const was = this.moving;
     // The legs go as far as it is drawn going, frame by frame, whether or not a step fell in the frame.
     if (this.legs(Math.hypot(this.drawX - drawn.x, this.drawY - drawn.y), false, dt, STRIDE.pose))

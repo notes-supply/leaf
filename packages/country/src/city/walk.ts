@@ -375,6 +375,10 @@ export class Walk {
     if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
     return w.name;
   }
+  gateNearby(range = 33) {
+    if (this.room || this.connecting) return;
+    return this.gates.find((g) => distance(g.x - this.body.x, g.y - this.body.y) < range);
+  }
   get prompt(): Prompt | null {
     return this.streets.actions.find(this, null);
   }

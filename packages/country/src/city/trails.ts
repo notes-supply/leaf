@@ -1,5 +1,5 @@
 import type { Solid } from "@sequoia-leaf/factory";
-import { along, edgeLength, type Point, route, type World } from "@sequoia-leaf/world";
+import { along, edgeLength, pieceLength, type Point, route, type World } from "@sequoia-leaf/world";
 
 import { type Clearing, near } from "./range.ts";
 import { Roadbed } from "./roadbed.ts";
@@ -50,7 +50,7 @@ export class Trails {
     if (!edges) return [to];
     const stops: Point[] = [];
     const add = (p: Point) => {
-      if (dist(p, stops.at(-1) ?? from) > 10 * 16) stops.push(p);
+      if (dist(p, stops.at(-1) ?? from) > 2 * 16) stops.push(p);
     };
     add(a.at);
     let at = a.id;
@@ -58,11 +58,21 @@ export class Trails {
       const edge = this.#roads.edges[index];
       if (!edge) continue;
       const length = edgeLength(edge);
-      const n = Math.ceil(length / 42);
-      for (let i = 1; i <= n; i++) add(feet(along(edge, ((edge.a === at ? i : n - i) * length) / n)));
+      const forward = edge.a === at;
+      let d = 0;
+      for (const piece of forward ? edge.pieces : edge.pieces.toReversed()) {
+        const lengthHere = pieceLength(piece);
+        const stride = "arc" in piece ? Math.min(7, Math.sqrt(piece.arc[2] * 2)) : 42;
+        const n = Math.ceil(lengthHere / stride);
+        for (let i = 1; i <= n; i++) {
+          const by = d + (lengthHere * i) / n;
+          add(feet(along(edge, forward ? by : length - by)));
+        }
+        d += lengthHere;
+      }
       at = at === edge.a ? edge.b : edge.a;
     }
-    while (stops.length && dist(stops.at(-1) ?? to, to) < 16 * 16) stops.pop();
+    while (stops.length && dist(stops.at(-1) ?? to, to) < 4 * 16) stops.pop();
     stops.push(to);
     return stops;
   }

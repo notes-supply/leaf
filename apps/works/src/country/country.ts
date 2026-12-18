@@ -63,7 +63,6 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** Enter the town hall. */
   hall(): void;
-  walk(node?: number): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
   readonly plots: (town: Town) => number;
@@ -435,7 +434,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else if ("walk" in d) out.walk(d.walk === true ? undefined : d.walk);
     else if ("hall" in d) out.hall();
     else if ("post" in d) out.post(d.post);
     else if ("follow" in d) out.follow(d.follow);
@@ -513,7 +511,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does || "walk" in b.does).map(button) : []),
+        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does).map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -572,7 +570,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     const status = statusOf(s);
     const exploring = !s.first && !s.homeless && !s.pick;
     if (s.view !== "map") state.keyed = false;
-    const travelling = !!s.travelling;
+    const travelling = !!s.traveller && s.traveller.yard === undefined;
     keyButton.setAttribute("aria-expanded", String(state.keyed));
     compass.hidden = !exploring || s.picked !== null || s.view !== "map";
     const showMail = !travelling && !compass.hidden && !state.keyed && !("ride" in s.trap) && !s.post?.riding;
@@ -589,7 +587,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               "k-btn sm",
               { type: "button", disabled: !travelling && goHome.off, onclick: () => out.go(goHome.node) },
               icon("home"),
-              travelling ? "Walk home" : "Go home",
+              s.traveller?.driving ? "Drive home" : s.traveller ? "Walk home" : "Go home",
             ),
           ]),
       // Each outpost of yours, one press away from anywhere on the map, as home is.
@@ -659,9 +657,17 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     let drawn = "";
     if (card?.town) {
       // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
-      const { away, riding, ...town } = card.town;
-      const label = s.onFoot ? "On foot" : away === 0 ? "Your trap" : riding ? "On the way" : "Away";
-      const time = away === 0 ? "Here" : `${whole(away)} s`;
+      const { away, riding, distance, ...town } = card.town;
+      const label = s.traveller?.driving
+        ? "Driving"
+        : s.onFoot || s.traveller
+          ? "On foot"
+          : away === 0
+            ? "Your trap"
+            : riding
+              ? "On the way"
+              : "Away";
+      const time = distance ?? (away === 0 ? "Here" : `${whole(away)} s`);
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;
       if (town.post && s.post && !s.post.riding && away === 0 && s.picked && "town" in s.picked) {
@@ -757,7 +763,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.
-        const trips = options.filter((b) => !("hall" in b.does) && !("walk" in b.does) && !b.off);
+        const trips = options.filter((b) => !("hall" in b.does) && !b.off);
         const facts = el("div", "k-col k-tight", {}, freeHomes(town.homes), travel);
         const first = trips[0];
         if (!first) buttons.replaceChildren(facts);

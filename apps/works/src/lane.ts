@@ -68,6 +68,7 @@ export interface Gate {
   readonly out: readonly [number, number];
   readonly tile: readonly [number, number];
   readonly mouth: readonly [number, number];
+  readonly half?: number;
 }
 
 /** A way of the lane: its middle line (the yard's pixels, x then y), and its half-width at each point. */
@@ -706,7 +707,19 @@ function* trace(y: Yard, gate: Gate, costs: Float32Array, before?: Lane, lap?: L
       const pts: number[] = [gate.mouth[0], gate.mouth[1], gate.x, gate.y];
       for (const t of tiles) pts.push(...middle(land, t));
       if (reached) pts.push(door[0] * TILE_PX + TILE_PX / 2, door[1] * TILE_PX + 2);
-      ways.push(shape(pts, WIDE.trunk, room, !reached));
+      const trunk = shape(pts, WIDE.trunk, room, !reached);
+      if (gate.half) {
+        for (let i = 0; i < trunk.half.length; i++) {
+          const x = trunk.at[i * 2] ?? 0,
+            y = trunk.at[i * 2 + 1] ?? 0;
+          const inward = Math.hypot(x - gate.mouth[0], y - gate.mouth[1]);
+          const taper = Math.max(0, Math.min(1, (inward - TILE_PX) / (3 * TILE_PX)));
+          if (taper === 1) break;
+          const width = trunk.half[i] ?? WIDE.trunk;
+          trunk.half[i] = width + (gate.half - width) * (1 - taper * taper * (3 - 2 * taper));
+        }
+      }
+      ways.push(trunk);
       // Each dock's branch: the cheapest way to a tile beside it, the dock nearest the trunk first, each later one from the
       // trunk or a branch already laid, so tracks to docks near each other fork late, as the desire line's do.
       const docks = docksOf(y);
@@ -827,7 +840,7 @@ export function laneFor(y: Yard, gate: Gate): Lane {
 /** The same lane for a layout that can give the browser a turn before it is shown. */
 export function* laneSteps(y: Yard, gate: Gate, lap?: LaneLap): Generator<void, Lane> {
   const had = kept.get(y);
-  const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()}`;
+  const gateKey = `${gate.x},${gate.y},${gate.out.join()},${gate.tile.join()},${gate.mouth.join()},${gate.half ?? 0}`;
   const depot = y.land.depot.join();
   if (had && had.rev === y.rev && had.gate === gateKey) return had.lane;
   const desire = yield* desireSteps(y, gate);

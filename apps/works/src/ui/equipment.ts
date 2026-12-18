@@ -99,7 +99,7 @@ export function equipment(
     body.scrollTop = 0;
   }
   function travel(title: string, input: StreetInput, about?: string) {
-    const why = walk?.floor ? "Go downstairs first" : walk?.car?.driving ? "Park first" : undefined;
+    const why = walk?.floor ? "Go downstairs first" : undefined;
     const b = button("wood", [title], () => {
       if (why) return;
       close();
@@ -275,7 +275,9 @@ export function equipment(
     }
   }
   function places() {
-    if (walk?.car) body.append(travel(patterns[walk.car.model].name, { kind: "track", index: trailTo.car }, "Parked"));
+    if (walk?.car?.driving) body.append(hint("Choose a stop. Steer to take over, or park to get out."));
+    else if (walk?.car)
+      body.append(travel(patterns[walk.car.model].name, { kind: "track", index: trailTo.car }, "Parked"));
     if (walk?.gates.length)
       body.append(label("Your gates"), line(...walk.gates.map((g) => travel(g.name, { kind: "gate", index: g.site }))));
     body.append(label("Guild City"), travel("West Gate", { kind: "track", index: trailTo.city }));

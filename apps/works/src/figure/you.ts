@@ -119,7 +119,7 @@ export function walkOut(finish: (arrived: boolean) => void) {
   return true;
 }
 
-export function insideGate() {
+export function insideGate(from?: Place) {
   const { land } = S.world;
   const c = you();
   if (!c || !siteGateOf(land)) return;
@@ -128,6 +128,7 @@ export function insideGate() {
   halt();
   c.put(at.x, at.y);
   c.way = g.out[0] > 0 ? 1 : g.out[0] < 0 ? 2 : g.out[1] > 0 ? 3 : 0;
+  if (from) c.crossFrom(from);
   if (here.you) here.you.plot = plotAt(land, at);
 }
 

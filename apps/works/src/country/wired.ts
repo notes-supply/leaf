@@ -70,7 +70,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, insideGate, leavingGate, walkOut, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, relative, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -180,6 +180,7 @@ const clock = (): number => Date.now() / 1000;
 const on: {
   beforeMap: number;
   nextStep: StreetInput | null;
+  nextRange: number;
   world: World | null;
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
@@ -214,6 +215,7 @@ const on: {
 } = {
   beforeMap: 0,
   nextStep: null,
+  nextRange: 0,
   world: null,
   claims: NONE,
   boards: [],
@@ -420,7 +422,6 @@ export function crossGate(dx: number, dy: number): boolean {
   if (!near) return false;
   const site = on.world.sites[near.site];
   if (!site || !{ n: dy > 0, s: dy < 0, e: dx < 0, w: dx > 0 }[site.faces]) return false;
-  city.end();
   void enterGate(near.site);
   return true;
 }
@@ -439,9 +440,12 @@ export function throughGate(dx: number, dy: number) {
 async function enterGate(gate: number) {
   const site = gate === on.claims.mine ? null : gate;
   if (S.visiting || deckAt(site) || !yardAt(S.home, site)) return;
+  const body = city.walk?.body;
+  const from = body && { x: body.drawX, y: body.drawY };
+  city.end();
   if (S.site !== site) await buildOn(site);
   if (S.site !== site || activeYard.leaving || city.walk || S.world.inside) return;
-  insideGate();
+  insideGate(from && relative(from));
   const at = youAt(false);
   if (at) {
     if (mapShown()) frameAt(0, at);
@@ -458,9 +462,21 @@ function placeYard(w: World): void {
   if (moved && far) lookAt(was.x, was.y, true);
 }
 
+function followingPost() {
+  return !!(on.post?.riding || (on.picked && "town" in on.picked && on.picked.viaPost));
+}
+
+function leavingFrom(w: World) {
+  if (!city.streets || countrySites() === undefined || S.visiting || firstHome.on || homeless.on || followingPost())
+    return;
+  return yardSite(w);
+}
 function draw(): void {
   if (on.world === null || on.ui === null) return;
   on.yard = yardReads();
+  const yard = !city.walk ? leavingFrom(on.world) : undefined;
+  const here = !city.dismiss && (city.walk || yard) ? youAt(false) : null;
+  on.nextRange = on.began + 350;
   on.ui.draw({
     world: on.world,
     claims: on.claims,
@@ -492,9 +508,17 @@ function draw(): void {
       : {}),
     many: manyOf,
     hall: !city.walk && hallOpens(),
-    travelling: !!city.walk && !city.dismiss,
+    ...(here
+      ? {
+          traveller: {
+            x: place.x + here.x / TILE,
+            y: place.y + here.y / TILE,
+            driving: !!city.walk?.car?.driving,
+            ...(yard ? { yard: yard.id } : {}),
+          },
+        }
+      : {}),
     onFoot: !!city.dismiss,
-    walk: !city.walk && city.streets !== null && countrySites() !== undefined && !S.visiting,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -684,8 +708,8 @@ function walkToNode(w: World, node: number) {
 export function walkThere(input: StreetInput) {
   const walk = city.walk;
   if (!walk) return leaveByGate(input);
-  if (walk.car?.driving || walk.floor) {
-    feed(walk.floor ? "Go downstairs to head out." : "Park first to set off on foot.");
+  if (walk.floor) {
+    feed("Go downstairs to head out.");
     return;
   }
   pickCard(null);
@@ -697,6 +721,8 @@ export function walkThere(input: StreetInput) {
 
 function rideToNode(w: World, node: number): void {
   if (city.walk) return walkToNode(w, node);
+  const fromYard = leavingFrom(w);
+  if (fromYard) return fromYard.node === node ? leaveByGate() : walkToNode(w, node);
   if (activeYard.leaving) return;
   on.market = null;
   on.trap = { ride: go(w, from(on.trap), node, clock()) };
@@ -903,7 +929,7 @@ export function tickCountry(): void {
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   const walk = city.walk;
-  if (walk && on.nextStep && !walk.connecting) {
+  if (walk && on.nextStep && !walk.connecting && !walk.body.crossing) {
     walk.input(on.nextStep);
     on.nextStep = null;
   }
@@ -913,7 +939,11 @@ export function tickCountry(): void {
   if (w !== null) {
     if (on.picked !== null || picking()) keepClaims(on.began);
     // Taking an outpost can deliver the yard's land after the map card opened.
-    if (on.yard !== yardReads()) draw();
+    if (
+      on.yard !== yardReads() ||
+      (on.picked && walk && on.began >= on.nextRange && (walk.body.going || walk.car?.speed))
+    )
+      draw();
   }
   if (w === null || !("ride" in on.trap)) return;
   const ride = on.trap.ride;
@@ -1096,7 +1126,7 @@ function top(p: Painter, corner: Pt): void {
   const sites = running === null ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
   drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), sites);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
-  if (city.walk) return;
+  if (city.walk || (!followingPost() && !("ride" in on.trap) && city.streets && yardSite(w))) return;
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
@@ -1560,10 +1590,6 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
-    walk: (target) => {
-      if (target === undefined) leaveByGate();
-      else walkToNode(w, target);
-    },
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),

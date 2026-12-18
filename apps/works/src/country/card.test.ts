@@ -263,6 +263,21 @@ describe("what the card offers", () => {
     ]);
   });
 
+  test("the map offers one journey from your feet or wheels, independent of the post carriage", () => {
+    const partner = world.nodes[town.node] ?? expect.unreachable("town centre");
+    const walker = { x: partner.x + 5, y: partner.y + 12, driving: false };
+    const here = { ...at(SETTLED, { town: town.id }, { at: town.node }), traveller: walker };
+    expect(labels(here)).toEqual(["Walk there"]);
+    expect(cardOf(here)?.town?.distance).toBe("13 tiles");
+    const away = { ...here, traveller: { ...walker, driving: true } };
+    expect(labels(away)).toEqual(["Drive there"]);
+    expect(cardOf(away)?.buttons[0]).toEqual({ label: "Drive there", does: { go: town.node }, tone: "go" });
+    const home = { ...at(SETTLED, { site: homeSite.id }, { at: homeSite.node }), traveller: away.traveller };
+    expect(labels(home)).toEqual(["Drive there"]);
+    expect(cardOf(home)?.buttons[0]?.off).toBeUndefined();
+    expect(labels({ ...home, traveller: { ...walker, yard: homeSite.id } })).toEqual(["Walk out of the gate"]);
+  });
+
   test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
     for (const tier of [3, 4]) {
       const yard = F.create({ tier, seed: 3 });
@@ -370,7 +385,6 @@ describe("what the card offers", () => {
         gift: idle,
         land: idle,
         hall: idle,
-        walk: idle,
         post: idle,
         market: idle,
         plots: idle,
