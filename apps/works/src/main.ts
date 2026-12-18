@@ -763,7 +763,7 @@ async function boot(): Promise<Page | null> {
 
   function fit(): void {
     measure();
-    resize();
+    resize(true);
     const dpr = window.devicePixelRatio || 1;
     const cw = Math.max(1, Math.round(window.innerWidth * dpr));
     const ch = Math.max(1, Math.round(window.innerHeight * dpr));

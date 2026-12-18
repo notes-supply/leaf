@@ -2099,12 +2099,16 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(hasCity
       ? [
-          until('document.querySelector("body:is(.on-foot,.walking) .city-walk")?.offsetWidth', "Guild City closed"),
+          until('document.querySelector("body:is(.on-foot,.walking) .city-walk")', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
+                until(
+                  'document.body.matches(".walking") || (document.body.matches(".on-map") && worksSigns().some(s=>s.of.town!==undefined) && worksSigns().some(s=>s.of.site!==undefined))',
+                  "The town and home are not on the same map",
+                ),
                 ["wait", 2100] as const,
               ]
             : []),

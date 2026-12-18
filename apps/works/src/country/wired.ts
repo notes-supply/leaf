@@ -50,6 +50,7 @@ import {
   restAt,
   restsShown,
   takeTo,
+  zoom,
   zoomSteps,
 } from "../camera.ts";
 import { city } from "../city/capital.ts";
@@ -92,7 +93,7 @@ import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
-import { inWorld, OFF_WORLD, place, signsAt, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import { inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { doNow, yardReadCost, yardReads } from "../yard.ts";
@@ -724,7 +725,7 @@ export function toMap(): void {
   if (city.walk) halt();
   closePanel();
   setTool(null);
-  takeTo(furthestStep(), () => ({ x: (w.size / 2 - place.x) * TILE, y: (w.size / 2 - place.y) * TILE }));
+  takeTo(furthestStep(), () => ({ x: worldBox.x + worldBox.w / 2, y: worldBox.y + worldBox.h / 2 }));
 }
 
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
@@ -1470,6 +1471,18 @@ export async function openWorldUi(
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
     yard: toYard,
+    frame: (place) => {
+      if (place === "far" || place === "near") {
+        zoom(place === "far" ? -1 : 1, innerWidth / 2, innerHeight / 2);
+        return;
+      }
+      const site = runningHome(w);
+      const q = place === "home" ? site : capital?.square;
+      if (!q) return;
+      const at = place === "home" && site ? site.gate : { x: q.x + q.w / 2, y: q.y + q.h / 2 };
+      const index = restsShown().findIndex((z) => z >= (place === "home" ? 3 : 1.5));
+      takeTo(furthestStep() + Math.max(0, index), () => yardPx(at));
+    },
     map: () => {
       const home = w.sites.find((s) => s.id === on.claims.mine);
       if (home !== undefined) overHome(w, home);

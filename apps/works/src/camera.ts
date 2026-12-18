@@ -62,6 +62,7 @@ type Picture = Pick<HTMLCanvasElement, "width" | "height"> & { readonly style: P
 let ground: Box | null = null;
 /** Steps of zoom the member has asked for, over or under the size that suits the screen. */
 let steps = 0;
+let wholeMap = false;
 /** How a view opens. Keep the last fitted yard zoom too, since Firefox
  * can already have removed the frame at pagehide. A floor stays fitted
  * across a phone turn only until the member moves the view. */
@@ -195,17 +196,26 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
 }
 
 /** Fits the picture to the window, keeping the middle of the view where it was. */
-export function resize(): void {
+export function resize(windowChanged = false): void {
   if (!canvas || !ground) return;
   const { dpr, cw, ch, base, clear, rests, at } = screen();
-  const mx = S.cam.x + S.view.w / 2;
-  const my = S.cam.y + S.view.h / 2;
+  const mapResize = windowChanged && framing.map && !S.world.inside && S.view.z < YARD_AT_FURTHEST;
+  const was = mapResize ? middle() : { x: S.view.w / 2, y: S.view.h / 2 };
+  const mx = S.cam.x + was.x;
+  const my = S.cam.y + was.y;
+  // A phone turn changes the number of stops on either side of the base.
+  // Keep the whole country fitted, or keep the same patch under the centre.
+  if (mapResize) {
+    steps = wholeMap ? -at : keptStep(rests, at, (S.view.z * dpr) / S.view.dpr);
+    goal = null;
+  }
   if (opening.steps !== null) {
     steps = countryStepFor(rests, at, base, opening.steps, yardFar(cw, clear), framing.map ? YARD_AT_FURTHEST : 0);
     opening.steps = null;
   }
   const i = clamp(at + steps, 0, rests.length - 1);
   steps = i - at;
+  wholeMap = framing.map && !S.world.inside && i === 0;
   const z = rests[i] ?? 1;
   if (!city.walk && !S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     opening.fitted = yardStepFor(base, z, yardFar(cw, clear));
@@ -223,8 +233,9 @@ export function resize(): void {
     opening.wholeFloor = true;
     return;
   }
-  S.cam.x = mx - S.view.w / 2;
-  S.cam.y = my - S.view.h / 2;
+  const next = mapResize ? middle() : { x: S.view.w / 2, y: S.view.h / 2 };
+  S.cam.x = mx - next.x;
+  S.cam.y = my - next.y;
   bound();
 }
 
@@ -240,7 +251,7 @@ export function rest(): void {
   const { rests, at } = screen();
   // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
   if (S.world.inside && opening.wholeFloor) return fitFloor();
-  steps = keptStep(rests, at, S.view.z);
+  steps = wholeMap ? -at : keptStep(rests, at, S.view.z);
   if (rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
   else bound();
 }
@@ -429,7 +440,9 @@ function takeStep(): void {
   // There, or as far out as the view goes with the point still out of view: the rest is a look, eased.
   const at = t.at();
   look(at.x, at.y);
-  if (t.there === "ride") return;
+  // A drag at the last stop may have left the destination off-screen.
+  // Centre it before continuing in, instead of ending the trip on the map.
+  if (t.there === "ride" || (!seen && wholeMap && t.step > steps)) return;
   taken.now = null;
   t.there();
 }
@@ -717,7 +730,7 @@ export function keepView(): () => void {
 activeYard.use((life) =>
   life.hold(() => {
     viewKept.now = null;
-    opening.wholeFloor = false;
+    opening.wholeFloor = wholeMap = false;
     taken.now = null;
     goal = null;
     Object.assign(eased, { from: 1, to: 1, t: 1, pending: null });

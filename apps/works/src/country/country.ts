@@ -54,6 +54,7 @@ export interface CountryOut {
   later(): void;
   /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
+  frame(at: "city" | "home" | "near" | "far"): void;
   /** A card said once (a founder's gift, a land refund) said: Leaf is told, and its card goes. */
   told(): void;
   /** A founder's gift's pictures, as its card shows them: their banner and their trap. */
@@ -376,7 +377,31 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     keyLine("trap", "Your trap"),
     keyLine("trap other", "Others' traps"),
   );
-  root.append(line, dock, key);
+  const compass = el("nav", "c-compass k-shelf", { "aria-label": "Map view", hidden: true });
+  const focus = (name: string, at: Parameters<typeof out.frame>[0], label = name) => {
+    return el("button", "k-btn sm wood", { type: "button", "aria-label": label, onclick: () => out.frame(at) }, name);
+  };
+  const keyButton = el(
+    "button",
+    "k-btn sm slate",
+    {
+      type: "button",
+      "aria-expanded": "false",
+      onclick: () => {
+        state.keyed = !state.keyed;
+        redraw();
+      },
+    },
+    "Key",
+  );
+  compass.append(
+    focus("−", "far", "Zoom out"),
+    focus("+", "near", "Zoom in"),
+    focus("Guild City", "city"),
+    focus("Home", "home", "Find my yard"),
+    keyButton,
+  );
+  root.append(line, dock, key, compass);
   const state: { shown: Shown | null; asked: Asked; busy: boolean; keyed: boolean; drawn: string; actions: string } = {
     shown: null,
     asked: NOTHING_ASKED,
@@ -543,6 +568,11 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     const picking = state.shown?.pick != null;
     state.shown = s;
     const status = statusOf(s);
+    const exploring = !s.first && !s.homeless && !s.pick;
+    if (s.view !== "map") state.keyed = false;
+    const travelling = !!s.travelling;
+    keyButton.setAttribute("aria-expanded", String(state.keyed));
+    compass.hidden = !exploring || s.picked !== null || s.view !== "map";
     const { goHome, buildAtHome } = status;
     // Each kept in its place, greyed where it does not apply (`Status`).
     const home = [
@@ -552,9 +582,9 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             el(
               "button",
               "k-btn sm",
-              { type: "button", disabled: goHome.off, onclick: () => out.go(goHome.node) },
+              { type: "button", disabled: !travelling && goHome.off, onclick: () => out.go(goHome.node) },
               icon("home"),
-              "Go home",
+              travelling ? "Walk home" : "Go home",
             ),
           ]),
       // Each outpost of yours, one press away from anywhere on the map, as home is.
@@ -580,27 +610,29 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       if (!picking) line.replaceChildren(...pickLine());
     } else
       line.replaceChildren(
-        el("span", "k-read c-said", {}, status.text),
-        ...postButtons(s, out),
-        ...home,
+        ...(!travelling ? [el("span", "k-read c-said", {}, status.text), ...postButtons(s, out)] : []),
+        ...(travelling ? home.slice(0, goHome ? 1 : 0) : home),
         // Back to the yard is the corner's Yard, where Map was (`wired.ts`); a yard on no site has no Map there.
         ...(s.homeless === true
           ? [el("button", "k-btn sm wood", { type: "button", onclick: () => out.yard() }, "Yard")]
           : []),
-        // On a narrow screen the key opens from here, so that it covers none of the map till asked (`country.css`).
-        el(
-          "button",
-          "k-btn sm slate c-keyed",
-          {
-            type: "button",
-            "aria-expanded": String(state.keyed),
-            onclick: () => {
-              state.keyed = !state.keyed;
-              redraw();
-            },
-          },
-          "Key",
-        ),
+        ...(!exploring
+          ? [
+              el(
+                "button",
+                "k-btn sm slate c-keyed",
+                {
+                  type: "button",
+                  "aria-expanded": String(state.keyed),
+                  onclick: () => {
+                    state.keyed = !state.keyed;
+                    redraw();
+                  },
+                },
+                "Key",
+              ),
+            ]
+          : []),
       );
     const card = pick === null ? cardOf({ ...s, plots: out.plots }, state.asked) : pick.card;
     dock.hidden = card === null;
@@ -609,8 +641,11 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     document.body.classList.toggle("at-gate", card?.buttons.some((b) => "buildHere" in b.does && !b.off) ?? false);
     // A card said once (a founder's gift, a land refund) is a moment: centred, on the kit's moment panel.
     dock.classList.toggle("moment", card?.gift !== undefined || card?.given !== undefined);
-    key.hidden = s.view !== "map" || pick !== null;
-    line.hidden = s.view !== "map" && pick === null;
+    key.hidden = s.view !== "map" || pick !== null || (exploring && (!state.keyed || !!s.picked));
+    line.hidden =
+      (s.view !== "map" && !pick) ||
+      (exploring && !state.keyed && (travelling || !("ride" in s.trap)) && !s.post?.riding);
+    line.classList.toggle("c-extra", exploring && state.keyed);
     root.classList.toggle("carded", card !== null);
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
@@ -737,7 +772,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
   ];
   /** What of the page the Map's labels keep clear of: the status line, the card and the key, where shown. */
   const clear = (): DOMRect[] =>
-    [line, dock, key]
+    [line, dock, key, compass]
       .filter((e) => !e.hidden && e.isConnected)
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 0);
