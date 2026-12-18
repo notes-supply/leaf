@@ -4,8 +4,9 @@ import { city } from "../city/state.ts";
 import { S } from "../state.ts";
 import { framing } from "./camera.ts";
 
-export function offSite(): boolean {
-  if (city.walk) return true;
+export const offSite = () => !!city.walk || framing.away;
+export function pastFence(): boolean {
+  if (city.walk) return false;
   if (!framing.map || S.visiting || S.inInterior || S.world.inside || deckAt(S.site) || S.hand.is !== "idle")
     return false;
   const { x, y } = S.cam;

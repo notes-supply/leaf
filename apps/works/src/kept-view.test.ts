@@ -11,7 +11,7 @@ import { S } from "./state.ts";
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
 Object.defineProperty(globalThis, "document", { value: { createElement: () => inert }, configurable: true });
-import { offSite } from "./view/location.ts";
+import { offSite, pastFence } from "./view/location.ts";
 const { keepView, pan, yardZoomSteps, zoom, zoomSteps } = await import("./camera.ts");
 
 useFakeLeaf();
@@ -48,13 +48,45 @@ test("yard tools follow the last tile out of view, and come back on the first ti
       [0, S.world.land.h * 16],
     ] as const) {
       Object.assign(S.cam, { x, y });
-      expect(offSite()).toBe(true);
-      Object.assign(S.cam, { x: x - Math.sign(x), y: y - Math.sign(y) });
+      expect(pastFence()).toBe(true);
       expect(offSite()).toBe(false);
+      Object.assign(S.cam, { x: x - Math.sign(x), y: y - Math.sign(y) });
+      expect(pastFence()).toBe(false);
     }
   } finally {
     Object.assign(S.cam, saved);
     framing.map = was;
+  }
+});
+
+test("a distant arrival settles in the gap between the bars before taps start holding tiles still", async () => {
+  await opened();
+  const { placeYou, doorOf, leave } = await import("./figure/you.ts");
+  const { inset, track } = await import("./camera.ts");
+  const { hudLayout } = await import("./ui/measure.ts");
+  const old = { inset: { ...inset }, view: { ...S.view }, due: hudLayout.due };
+  try {
+    const at = doorOf(S.world.land);
+    placeYou(at);
+    Object.assign(S.view, { dpr: 2, z: 4, w: 195, h: 332 });
+    Object.assign(inset, { top: 250, bottom: 154, left: 0, right: 0 });
+    hudLayout.due = true;
+    track(1 / 60);
+    inset.top = 284;
+    track(1 / 60);
+    inset.top = 294;
+    hudLayout.due = false;
+    track(1 / 60);
+    const centre = at.y - 201;
+    expect(Math.abs(centre - S.cam.y)).toBeLessThan(1);
+    inset.top = 168;
+    track(1 / 60);
+    expect(Math.abs(centre - S.cam.y)).toBeLessThan(1);
+  } finally {
+    leave();
+    Object.assign(S.view, old.view);
+    Object.assign(inset, old.inset);
+    hudLayout.due = old.due;
   }
 });
 

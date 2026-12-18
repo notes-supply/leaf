@@ -96,8 +96,8 @@ import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
-import { inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
-import { offSite } from "../view/location.ts";
+import { framing, inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { doNow, yardReadCost, yardReads } from "../yard.ts";
@@ -203,7 +203,6 @@ const on: {
   toHall: () => void;
   trap: Trap;
   picked: Picked;
-  away: boolean;
   view: View;
   ui: ReturnType<typeof countryUi> | null;
   second: number;
@@ -238,7 +237,6 @@ const on: {
   toHall: () => {},
   trap: { at: 0 },
   picked: null,
-  away: false,
   view: "yard",
   ui: null,
   second: -1,
@@ -777,10 +775,10 @@ export function toMap(): void {
 
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
 export function drawCountryHud(): void {
-  const away = !city.walk && offSite();
-  if (away !== on.away) {
+  const away = pastFence();
+  if (away !== framing.away) {
     document.body.classList.toggle("off-site", away);
-    on.away = away;
+    framing.away = away;
     cameraHooks.resized();
   }
   const to = mapShown() ? "map" : "yard";

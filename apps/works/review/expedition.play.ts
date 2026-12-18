@@ -21,7 +21,7 @@ export async function play(view: Screen, input: InputDevice) {
   const say = (...s: unknown[]) => console.log("+" + ((Date.now() - started) / 1000).toFixed(2), ...s);
   async function look(name: string, delay = 450) {
     await pause(delay);
-    if (process.env.DRIVE_MOVIE || /^(street|yard|pack|drawing|tree|studying|after-study)$/.test(name)) return;
+    if (process.env.DRIVE_MOVIE) return;
     await input(["shot", "ui-" + name]);
     say(
       name,
@@ -147,7 +147,7 @@ export async function play(view: Screen, input: InputDevice) {
       106000,
     );
     await look("trail-sign");
-    if (phone) await tap("Read the sign", 172, 433);
+    if (phone) await tap("Read the sign", 172, 417);
     else await input(["key", "e"]);
     await look("clearing");
     await choose("Enter clearing", 91, 452);
@@ -219,10 +219,10 @@ export async function play(view: Screen, input: InputDevice) {
     await look("on-road", 11400);
     await view.until("Back at my own gate", ink("Park at Windy Field"), 110000);
     await look("drive-end", 880);
-    await choose("Park at Windy Field", 172, 354);
+    await choose("Park at Windy Field", 209, 332);
     await view.until("Walk in", ink("Through my gate"), 6500);
     await look("unload", 1000);
-    await choose("Through my gate", 118, 516);
+    await choose("Through my gate", 153, 516);
     await view.until("Standing in the yard", "!document.body.classList.contains('on-foot')", 5500);
     await look("home-again", 1300);
   } catch (error) {
