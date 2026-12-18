@@ -33,13 +33,14 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
-import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { gateSign } from "../art/gate-sign.ts";
+import { isBare } from "../bare.ts";
 import {
   cameraHooks,
   frameAt,
@@ -1137,7 +1138,11 @@ function top(p: Painter, corner: Pt): void {
   const me = member();
   const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
   drawTrap(p, corner, t, clock(), () => (me === null ? null : SKINS.of(me.id, me.name)), founder, !!on.post?.riding);
-  on.boxes?.(deliveryAt(w));
+}
+
+export function drawDelivery(g: Ctx, px: number) {
+  if (!on.post?.riding || !on.world || !on.boxes || !city.targets || S.panel || S.inInterior || isBare()) return false;
+  return on.boxes(g, px, city.targets, deliveryAt(on.world));
 }
 
 /** The square whose boxes the player can use right now, including after a change of screen size. */
@@ -1533,7 +1538,7 @@ export async function openWorldUi(
     }
     draw();
   }
-  on.boxes = postBoxes(root, (box, pt) => {
+  on.boxes = postBoxes((box, pt) => {
     if (on.post?.riding) void sendPost(on.post.riding, pt, box);
   });
   on.ui = countryUi(root, life, {

@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { POST_PAY, postGoods } from "@sequoia-leaf/core";
+import { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -871,7 +872,17 @@ async function post(j: Journey): Promise<void> {
   await j.press("Ride to Saltby", takePost);
   await j.until("a letter for Saltby", button("Follow post", dock));
   await j.picture("post-road", 2300);
-  await j.until("three boxes in Saltby", 'document.querySelectorAll(".c-box").length === 3', 35000);
+  const saltby = testWorld.towns.find((t) => t.name === "Saltby");
+  if (!saltby) throw Error("No Saltby");
+  const boxes = boxesAt(saltby);
+  const showing = boxes.map((b) => "!!" + ink(b.name + " box")).join(" && ");
+  const points = boxes.map(({ x, y, name }) => ({ name, at: `win.worksScreenAt(${x},${y - 14 / 16})` }));
+  const postAt = async (name: string) => {
+    const box = points.find((p) => p.name === name);
+    if (!box) throw Error("No " + name + " box");
+    await j.tap(name + " box", await j.point(box.at));
+  };
+  await j.until("three boxes in Saltby", showing, 35000);
   await j.picture("post-arrival", 1400);
   if (!phone) await j.input("size", 412, 915);
   await j.press("Show boxes", button("Show boxes", dock));
@@ -879,7 +890,7 @@ async function post(j: Journey): Promise<void> {
   try {
     await j.until(
       "the three boxes are clear on a phone",
-      ["Sun", "Moon", "Star"].map((name) => centre(button(name + " box"))).join(" && "),
+      `(${showing}) && [${points.map((p) => p.at).join(",")}].every(({x,y})=>document.elementFromPoint(x,y)?.id==="words")`,
     );
   } catch (error) {
     // Record only control geometry and what took the press on the synthetic visit.
@@ -887,7 +898,8 @@ async function post(j: Journey): Promise<void> {
       "Phone post targets",
       await j.read(`JSON.stringify({
       w: win.innerWidth, h: win.innerHeight, scale: ${scale}, view: document.body.className,
-      boxes: [...document.querySelectorAll(".c-box,.c-dock,.c-buttons button")].map(b => {
+      boxes:[${points.map((p) => p.at).join(",")}].map(({x,y})=>[x,y,document.elementFromPoint(x,y)?.id]),
+      dock: [...document.querySelectorAll(".c-dock,.c-buttons button")].map(b => {
         const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
         const stack = document.elementsFromPoint(x, y).slice(0, 5).map(e => [e.tagName,e.id,e.className]);
         return [b.className, b.ariaLabel, x, y, stack];
@@ -896,14 +908,14 @@ async function post(j: Journey): Promise<void> {
     );
     throw error;
   }
-  await j.press("Star box");
+  await postAt("Star");
   await j.until("wrong box", 'document.querySelector(".c-dock [role=alert]")');
-  await j.press("Moon box");
-  await j.until("the letter is still waiting", 'document.querySelectorAll(".c-box").length === 3');
-  await j.press("Sun box");
+  await postAt("Moon");
+  await j.until("the letter is still waiting", showing);
+  await postAt("Sun");
   await j.until(
     "Saltby received the letter",
-    `document.querySelector(".c-post [role=status]")?.innerText.includes("+${whole(POST_PAY)}") && !document.querySelector(".c-box")`,
+    `document.querySelector(".c-post [role=status]")?.innerText.includes("+${whole(POST_PAY)}") && ${boxes.map((b) => "!" + ink(b.name + " box")).join(" && ")}`,
   );
   await j.picture("post-delivered", 1300);
 }

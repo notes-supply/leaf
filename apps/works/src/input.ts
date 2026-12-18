@@ -330,7 +330,7 @@ export function fingerTap(tx: number, ty: number): void {
  * not its pointer's (over already) is nothing.
  */
 function lift(e: PointerEvent): void {
-  if (city.controls?.up(e)) return;
+  if (city.targets?.up(e)) return;
   const d = downs.get(e.pointerId);
   downs.delete(e.pointerId);
   d?.hold.close();
@@ -373,7 +373,7 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
   inputBy(finger);
-  if (city.controls?.down(e)) {
+  if (city.controls ? city.controls.down(e) : city.targets?.down(e)) {
     canvas.setPointerCapture(e.pointerId);
     e.preventDefault();
     return;
@@ -720,8 +720,9 @@ const pointed = { on: false };
 export function pointInFrame(): void {
   // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
   tickPick(mouse);
-  if (city.controls) {
-    const can = city.controls.hover(downs.size || isBare() ? null : mouse);
+  if (city.controls || city.targets?.hits.length) {
+    const pt = downs.size || isBare() ? null : mouse;
+    const can = city.controls ? city.controls.hover(pt) : city.targets?.hover(pt);
     const cursor = can ? "pointer" : "";
     const overlay = document.getElementById("words");
     if (overlay && overlay.style.cursor !== cursor) overlay.style.cursor = cursor;
