@@ -1,5 +1,5 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
-import { isBench, isHat } from "@sequoia-leaf/core/places.ts";
+import { isBench, isHat, isStore } from "@sequoia-leaf/core/places.ts";
 import { finish, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
@@ -11,14 +11,12 @@ import { beasts, isBook, isOutfit, isVehicle, isWeapon, shapes } from "@sequoia-
 import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { LiveRoom, LiveStatus } from "@sequoia-leaf/kit/realtime.ts";
 import type { Point } from "@sequoia-leaf/world";
-import { type Store, STORES } from "@sequoia-leaf/world/city";
 
 import { type Attire, wardrobe } from "./attire.ts";
 import { city } from "./state.ts";
 
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const point = (v: unknown): v is Point => isRecord(v) && number(v.x) && number(v.y);
-const store = (v: unknown): v is Store => STORES.some((s) => s === v);
 const hat = (v: unknown): v is Hat | null => v === null || isHat(v);
 const dir = (v: unknown) => v === 0 || v === 1 || v === 2 || v === 3;
 const hit = (v: unknown) => v === undefined || (isRecord(v) && number(v.at) && number(v.loss));
@@ -169,7 +167,7 @@ export function state(v: unknown): v is StreetState {
     (v.movingAt === undefined || number(v.movingAt)) &&
     (v.parked === undefined ||
       (Array.isArray(v.parked) && v.parked.length <= NEAREST && v.parked.every((c) => point(c) && wheels(c)))) &&
-    (v.room === null || store(v.room)) &&
+    (v.room === null || isStore(v.room)) &&
     number(v.floor) &&
     v.floor >= 0 &&
     Number.isInteger(v.floor) &&

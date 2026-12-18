@@ -103,7 +103,7 @@ export function* prepareLandmarks(streets: Streets) {
   for (const shop of streets.shops) {
     const place = PLACES[shop.use];
     (place.address === 0 ? arrival : shops).push(
-      stop(place.name, threshold(shop), { kind: "track", index: shopTrail(shop.use) }, (g) =>
+      stop(place.name, threshold(shop), { kind: "track", index: shopTrail(shop.use, shop.town) }, (g) =>
         g.drawImage(emblem(shop.use), 1, 1),
       ),
     );

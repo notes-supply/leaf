@@ -8,6 +8,7 @@ import {
   frontage,
   frontOf,
   isStore,
+  shopsOf,
   type Store,
   type Use,
   uses,
@@ -15,9 +16,8 @@ import {
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
 import { approachRoads, type HighStreet, trace } from "./high-street.ts";
-import { marketStreet } from "./market.ts";
 import type { RegionFile } from "./regions.ts";
-import { type District, type Point, type Rect, SIZE, type Town, TOWN_KINDS } from "./world.ts";
+import { type District, type Point, type Rect, SIZE, type Stand, type Town, TOWN_KINDS } from "./world.ts";
 
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
@@ -395,6 +395,16 @@ export function paveTown(town: Town, put: (x: number, y: number, ground: number)
   }
 }
 
+export function replacedStand(t: Town, s: Stand) {
+  const q = t.square;
+  return (
+    (s.kind === "house" || s.kind === "shed" || s.kind === "crates" || s.kind === "lamp") &&
+    s.x - 10 < q.x + q.w &&
+    s.x + s.w + 10 > q.x &&
+    s.y - 10 < q.y + q.h &&
+    s.y + s.h + 10 > q.y
+  );
+}
 export function layTown(
   town: Town,
   file: RegionFile,
@@ -425,17 +435,8 @@ export function layTown(
       plots.fill(1, j * ACROSS + Math.max(0, Math.floor(l)), j * ACROSS + Math.min(ACROSS, Math.ceil(l + rect.w)));
     }
   }
-  for (const stand of file.stands) protect(stand);
+  for (const stand of file.stands) if (!replacedStand(town, stand)) protect(stand);
   for (const feature of file.features) if (feature.kind === "pond") protect(feature);
-  const plotsForTrade = marketStreet(
-    file,
-    town.id - file.from.towns,
-    (x, y) => ground[(y - file.at[1]) * file.size + x - file.at[0]],
-  );
-  for (const plot of plotsForTrade) {
-    protect(plot);
-    for (const tile of plot.path) protect({ ...tile, w: 1, h: 1 });
-  }
   const lots = plan(land, plots, seed, town);
   const paths: number[] = [];
   for (let y = 1; y < ACROSS - 1; y++)
@@ -469,9 +470,10 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
   const origin = town ? { x: 0, y: 0 } : REDWOOD;
   const key = (x: number, y: number) => (y + top) * n + x + left;
   const tile = town ? key : greenTile;
-  const centreW = town ? Math.ceil(town.square.w / 2) + 3 : 29;
-  const centreH = town ? Math.ceil(town.square.h / 2) + 3 : 25;
-  const central = (x: number, y: number) => Math.abs(x) < centreW && Math.abs(y) < centreH;
+  const centreW = town ? Math.ceil(town.square.w / 2) : 29;
+  const centreH = town ? Math.ceil(town.square.h / 2) : 25;
+  const central = (x: number, y: number) =>
+    Math.abs(town ? x + 0.5 : x) < centreW && Math.abs(town ? y + 0.5 : y) < centreH;
   const ward = town ? TOWN_KINDS.indexOf(town.kind) : undefined;
 
   const taken = new Uint8Array(n * n);
@@ -630,6 +632,71 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
         if (Math.hypot(x, y) > 68 + roll() * 18) continue;
         ways.push({ x, y });
       }
+    const mainWalk: Point[] = [];
+    for (let y = -25; y <= 25; y++)
+      for (let x = -25; x <= 25; x++) {
+        const g = ground[tile(x, y)];
+        if (g === PAVEMENT || g === SETTS || groundKind(g) === ROAD) mainWalk.push({ x, y });
+      }
+    const start = roll() * Math.PI * 2;
+    const frontDoor = (use: Use, w: number, h: number, floors: number, toward: Point, radius: number) => {
+      let best: { x: number; y: number; reach: Point; cost: number } | undefined;
+      for (let y = toward.y - radius; y <= toward.y + radius; y++) {
+        for (let x = toward.x - radius; x <= toward.x + radius; x++) {
+          const cost = Math.hypot(x - toward.x, y - toward.y);
+          if ((best && cost >= best.cost) || !canBuild(x - w / 2, y - h, w, h)) continue;
+          for (const p of mainWalk) {
+            const dx = p.x - x,
+              dy = p.y - y;
+            if (dy < -1 || Math.abs(dx) > 10 || dy > 11) continue;
+            const score = cost + Math.hypot(dx, dy) * 1.24 + Math.abs(dx) * 0.45;
+            if ((best && score >= best.cost) || !free(p.x, p.y)) continue;
+            let clear = true;
+            const n = Math.max(Math.abs(dx), Math.abs(dy), 1);
+            for (let j = 0; j <= n; j++) {
+              const u = x + Math.round((j * dx) / n),
+                v = y + Math.round((j * dy) / n);
+              if (!free(u, v) || taken[key(u, v)] === 2 || (v < y && Math.abs(u - x) < w / 2)) {
+                clear = false;
+                break;
+              }
+            }
+            if (clear) best = { x, y, reach: p, cost: score };
+          }
+        }
+      }
+      if (!best || !add(best.x, best.y, w, h, use, floors)) return false;
+      const { x, y, reach } = best;
+      const n = Math.ceil(Math.hypot(x - reach.x, y - reach.y));
+      for (let j = 0; j < n; j++) {
+        const t = j / n;
+        const u = x + (reach.x + 0.5 - x) * t,
+          v = y + 0.5 + (reach.y - y) * t;
+        pave(u, v, 1.18, false);
+        mainWalk.push({ x: Math.floor(u), y: Math.floor(v) });
+      }
+      return true;
+    };
+    for (const shop of shopsOf(town.kind)) {
+      const [x, y, w, h] = shop.site;
+      const to = { x: x + Math.round(roll() * 6 - 3), y: y + Math.round(roll() * 4 - 2) };
+      if (!frontDoor(shop.id, w, h, shop.rooms.length, to, 11)) frontDoor(shop.id, w, h, shop.rooms.length, to, 33);
+    }
+    for (let i = 0; i < 32; i++) {
+      const angle = start + i * 2.39996323;
+      const reach = 13 + 0.43 * i + roll() * 5;
+      const to = { x: Math.round(Math.cos(angle) * reach), y: Math.round(2 + Math.sin(angle) * reach * 0.8) };
+      const wide = roll() < 0.38,
+        use = i < 3 ? frontage.tower : wide && roll() < 0.37 ? frontage.plant : frontage.row;
+      frontDoor(
+        use,
+        wide ? 8 : roll() < 0.5 ? 6 : 4,
+        wide ? 5 : 4,
+        frontOf(use).tower ? 4 : roll() < 0.39 ? 3 : 2,
+        to,
+        5,
+      );
+    }
     const turn = Math.PI * 2;
     const spread = 5 + Math.floor(roll() * 3);
     const phase = roll() * turn;
@@ -650,7 +717,7 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
         v += Math.sin(t);
         const a = Math.floor(u),
           b = Math.floor(v);
-        if (!free(a, b) || central(a, b)) break;
+        if (!free(a, b) || central(a, b) || taken[key(a, b)] === 2) break;
         pave(u, v, 1.52 + Math.sin(t) * 0.18, true);
         if (j % 5 === 3) fronts.push({ x: a, y: b });
       }
@@ -678,7 +745,7 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       if (!free(ix, iy) || taken[key(ix, iy)] === 2 || central(ix, iy)) break;
       pave(u, v, 1.45, false);
       if (j % 6 === 5) fronts.push({ x: ix, y: iy });
-      if (j === length - 1) pave(u, v, 3 + roll() * 2, true);
+      if (j === length - 1) pave(u, v, town ? 1.65 + roll() * 0.55 : 3 + roll() * 2, true);
     }
   }
   // Keep the frontages reached by the streets, including stretches of the old trade roads between them.

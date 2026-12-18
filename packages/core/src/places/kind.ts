@@ -101,6 +101,7 @@ export interface Greeting {
   visit: Visit;
   stage: number;
   again: boolean;
+  town?: string | undefined;
   say: (text: string, replies?: Speech["replies"]) => Speech;
 }
 export interface Person {
@@ -159,6 +160,7 @@ export interface Shop {
   name: string;
   site: readonly [cx: number, foot: number, width: number, depth: number];
   address: number;
+  districts?: readonly string[];
   front: Front;
   sign: { offset: number; words: string; emblem: readonly string[] };
   mirror?: boolean;

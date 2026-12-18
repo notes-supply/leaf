@@ -1,4 +1,4 @@
-import { actorAt, PLACES, teacherAt } from "@sequoia-leaf/core/places.ts";
+import { actorAt, PLACES, type Store, teacherAt } from "@sequoia-leaf/core/places.ts";
 import { TILE_PX as T } from "@sequoia-leaf/factory";
 import type { Point } from "@sequoia-leaf/world";
 import { type Building, door, type Shop } from "@sequoia-leaf/world/city";
@@ -7,6 +7,10 @@ import { signOffset } from "../green.ts";
 import { along, plan } from "../plan.ts";
 import { activity, distance, near, offset, over, route, target } from "./kind.ts";
 
+export const shopTrail = (store: Store, town?: number) =>
+  town === undefined
+    ? (PLACES[store].guide?.trail ?? -1000 - PLACES[store].order)
+    : -100000 - town * 256 - PLACES[store].order;
 const feet = (x: number, y: number) => ({ x: x * T, y: y * T });
 export const threshold = (b: Building) => feet(door(b).x, door(b).y);
 export function hostAt(b: Shop, floor = 0): Point {
@@ -24,10 +28,13 @@ export const doors = activity({
     const d = threshold(shop),
       sign = { x: shop.x * T + signOffset(shop), y: d.y };
     const place = PLACES[shop.use];
+    const trail = shopTrail(shop.use, shop.town);
+    const address = shop.town === undefined ? shop.use : shop.town + "/" + shop.use;
     add(
       target(d, {
         action: "enter",
-        address: shop.use,
+        address,
+        trail,
         kerb: offset(d, 0, 28),
         label: "Enter " + place.name,
         name: place.name,
@@ -36,7 +43,7 @@ export const doors = activity({
         aim: offset(d, 0, -8),
         footprint: T * Math.max(shop.w, shop.h) + 20,
         priority: 30,
-        available: () => shop.stage <= streets.stage,
+        available: () => streets.active(shop),
         hit: (p) => p.x >= shop.x * T && p.x < (shop.x + shop.w) * T && p.y >= shop.y * T && p.y < d.y,
         score: (w) =>
           Math.abs(d.x - w.body.x) < (shop.w * T) / 2 && Math.abs(w.body.y - d.y) < T * 5.5
@@ -56,7 +63,7 @@ export const doors = activity({
         glyph: offset(sign, 0, -43),
         destination: offset(sign, 0, 12),
         priority: -2,
-        available: () => shop.stage <= streets.stage,
+        available: () => streets.active(shop),
         hit: over(offset(sign, 0, -27), 14, 13, 13),
         score: (w) =>
           Math.abs(w.body.x - sign.x) < 21 && Math.abs(w.body.y - sign.y) < 27
@@ -67,7 +74,7 @@ export const doors = activity({
           who: place.name,
           text: place.sign.words,
           object: true,
-          offers: route("Enter " + place.name, shop.use, streets),
+          offers: route("Enter " + place.name, address, streets),
         }),
       }),
     );
@@ -111,12 +118,14 @@ export const rooms = activity({
           score: (w) => 100 + distance(w.body, h),
           arrived: (w) => distance(w.body, h) < 48,
           use: ({ visit }) => {
-            const again = visit.met.has(actor.name);
-            visit.met.add(actor.name);
+            const person = inside.town === undefined ? actor.name : inside.town + "/" + actor.name;
+            const again = visit.met.has(person);
+            visit.met.add(person);
             return actor.greet({
               visit,
               again,
-              stage: streets.stage,
+              stage: streets.age(inside.town),
+              town: inside.town === undefined ? undefined : streets.towns[inside.town]?.name,
               say: (text, replies) => ({ who: actor.name, text, ...(replies ? { replies } : {}) }),
             });
           },

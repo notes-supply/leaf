@@ -68,6 +68,7 @@ export interface Prompt extends Point, Speaker {
   kerb?: Point;
   /** A known destination can be chosen from directions, regardless of distance. */
   address?: string;
+  trail?: number;
   name?: string;
   destination: Point;
   glyph: Point;

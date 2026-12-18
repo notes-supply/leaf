@@ -1,5 +1,5 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import { addresses, type Bench, benches as teachers, type Store } from "@sequoia-leaf/core/places.ts";
+import { type Bench, benches as teachers } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, SIZE, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -38,7 +38,7 @@ import { plan, wall } from "./plan.ts";
 import { type Clearing, type Gate, near } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import type { Stop } from "./stops.ts";
-export { hostAt, stairs, threshold } from "./interactions/houses.ts";
+export { hostAt, stairs, threshold, shopTrail } from "./interactions/houses.ts";
 import { safeWay, Trails } from "./trails.ts";
 
 export const trailTo = {
@@ -46,8 +46,6 @@ export const trailTo = {
   car: -2,
   ...(Object.fromEntries(teachers.map((t) => [t.id, t.trail])) as Record<Bench, number>),
 };
-export const shopTrail = (store: Store) => PLACES[store].guide?.trail ?? -1000 - PLACES[store].order;
-const destinations = new Map<number, Store>(addresses.map((s) => [shopTrail(s.id), s.id] as const));
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
@@ -73,7 +71,7 @@ export class Streets {
   }
   readonly residents = new Map<number, { home: Rect & Pick<Building, "town" | "stage">; resident: Errand }>();
   lots: readonly Building[];
-  readonly shops: readonly Shop[];
+  shops: readonly Shop[] = [];
   readonly centre: Point;
   readonly size: Point;
   readonly #blocks = new Map<number, Building[]>();
@@ -124,7 +122,6 @@ export class Streets {
   constructor(lots: readonly Building[], land: Land) {
     this.#land = land;
     this.lots = lots;
-    this.shops = lots.filter(shop);
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,
@@ -154,6 +151,7 @@ export class Streets {
     this.districts = [...this.districts, ...districts.map((t) => t.id)];
     for (const town of districts) paveTown(town, (x, y, code) => this.#paving.set(x + y * 65536, code));
     this.lots = this.lots.concat(districts.flatMap(townLots)).toSorted((a, b) => a.y + a.h - b.y - b.h);
+    this.shops = this.lots.filter(shop);
     this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
     this.#blocks.clear();
     for (const l of this.lots) {
@@ -475,14 +473,8 @@ export class Walk {
         if (this.car && !this.car.driving) this.act(ignition(this.car));
         return;
       }
-      const mentor = this.streets.actions.mentors.get(input.index);
-      if (mentor) return this.act(mentor);
-      const place = destinations.get(input.index);
-      if (place) {
-        const to = this.streets.actions.byAddress.get(place);
-        if (to) this.act(to);
-        return;
-      }
+      const stop = this.streets.actions.guides.get(input.index);
+      if (stop) return this.act(stop);
       const dest = this.streets.places[input.index];
       if (dest) this.#route(dest.post);
       return;

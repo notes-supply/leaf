@@ -123,7 +123,7 @@ function small(l: Building): Sprite {
   return { c, ax: w / 2 + 1, ay: h + 4 };
 }
 const looks = new Map<string, Look>();
-for (const place of addresses) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
+for (const place of Object.values(PLACES)) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
 for (const [id, c] of Object.entries(callers)) looks.set(id, c.look);
 for (const c of barrows) looks.set(c.who, c.look);
 for (const c of STOPS) looks.set(c.hand, c.look);
@@ -256,6 +256,7 @@ export class CityPaint {
   }
   *prepare(): Generator<void> {
     for (const l of this.#streets.shops) {
+      if (l.town !== undefined) continue;
       this.#house(l, false);
       yield;
     }

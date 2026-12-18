@@ -9,7 +9,7 @@ import { POST } from "@sequoia-leaf/core";
  * pays nothing for them.
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
-import { REDWOOD } from "@sequoia-leaf/world/city";
+import { REDWOOD, replacedStand } from "@sequoia-leaf/world/city";
 
 import { type Frontage, frontage, stopAt } from "./stops.ts";
 
@@ -169,13 +169,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     return { town, stands, moved, front: undefined, cross: { x: cx, y: cy } };
   }
   if (town.district) {
-    for (const s of world.stands)
-      if (
-        (s.kind === "house" || s.kind === "shed" || s.kind === "crates" || s.kind === "lamp") &&
-        near(s, round, 8) &&
-        !moved.includes(s)
-      )
-        moved.push(s);
+    for (const s of world.stands) if (replacedStand(town, s) && !moved.includes(s)) moved.push(s);
   }
   const stop = stopAt(town);
   const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
