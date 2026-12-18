@@ -293,6 +293,7 @@ export const press = (on: EventTarget | null = null): void => heard({ is: "down"
 
 const matchesOne = (e: Part, one: string): boolean =>
   one === e.localName ||
+  (/^\[[\w-]+\]$/.test(one) && e.hasAttribute(one.slice(1, -1))) ||
   (/^\.[\w-]+$/.test(one) && e.className.split(" ").includes(one.slice(1))) ||
   (one === "[role='button']" && e.getAttribute("role") === "button") ||
   (one === "a[href]" && e.localName === "a" && e.getAttribute("href") !== null);

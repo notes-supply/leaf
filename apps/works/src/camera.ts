@@ -248,6 +248,10 @@ export function resize(windowChanged = false): void {
   bound();
 }
 
+/** A card may leave only the top third of a phone for the fitted map.
+ * Keep the same point in the new clear area, including after a drag. */
+export const mapCentre = (): Pt | null => (opening.wholeMap ? middleAt() : null);
+
 /** What the map's interface asks of the page: to have what its line and card cover measured again (`main.ts`). */
 export const cameraHooks: { remeasure: () => void; resized: () => void } = { remeasure: () => {}, resized: () => {} };
 
@@ -255,13 +259,14 @@ export const cameraHooks: { remeasure: () => void; resized: () => void } = { rem
  * What the map's line and card cover changed: the camera is bounded again in what they leave free, and sized again
  * only where the rest it stands on changed (the whole world, furthest out). Nearer in, the picture keeps its buffers.
  */
-export function rest(): void {
+export function rest(atMap: Pt | null): void {
   if (!canvas || !ground) return;
   const { rests, at } = screen();
   // The ladder's far end moves with the free area: the view keeps the rest it stood on (`keptStep`).
   if (S.world.inside && opening.wholeFloor) return fitFloor();
   steps = opening.wholeMap ? -at : keptStep(rests, at, S.view.z);
   if (rests[clamp(at + steps, 0, rests.length - 1)] !== S.view.z) resize();
+  if (atMap && opening.wholeMap) look(atMap.x, atMap.y, true);
   else bound();
 }
 

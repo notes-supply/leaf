@@ -1,0 +1,9 @@
+{
+  "id": "phone-map-tap-after-card",
+  "at": "2026-12-18T11:26Z",
+  "title": "Tapping a town on the phone map works right after closing a card",
+  "lines": [
+    "On the phone map, a tap on a town sign could be ignored just after you closed a town card. Now it opens.",
+    "The map also keeps the same spot in the middle when a card opens or closes."
+  ]
+}

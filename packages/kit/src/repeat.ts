@@ -87,7 +87,7 @@ function area(b: HTMLElement | null, e: Point): Last["box"] {
     : { left: x - STILL, right: x + STILL, top: y - STILL, bottom: y + STILL };
 }
 
-const inside = ({ box: b }: Last, e: Point): boolean =>
+const inside = (b: Last["box"], e: Point): boolean =>
   b.left <= e.clientX && e.clientX <= b.right && b.top <= e.clientY && e.clientY <= b.bottom;
 
 function swallow(e: Event): void {
@@ -150,9 +150,13 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     return !!b && reading.has(b);
   }
   function changed(e: PointerEvent): boolean {
-    if (!last || !inside(last, e) || quietLeft(last.at) <= 0) return false;
+    if (!last || quietLeft(last.at) <= 0) return false;
     const b = button(e.target);
-    return !!b && different(b, last);
+    if (!b) return false;
+    // The map and a sheet can overlap in either direction. A finger going back
+    // to the map owns the same small patch as one coming from it.
+    const box = last.touch && b.hasAttribute("data-press-surface") ? area(null, last.touch) : last.box;
+    return inside(box, e) && different(b, last);
   }
   function down(e: PointerEvent): void {
     if (!e.isPrimary || e.button !== 0) {
@@ -160,7 +164,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
       return;
     }
     blocked = null;
-    if (last?.sheet && inside(last, e) && e.target instanceof Element && last.sheet.contains(e.target)) {
+    if (last?.sheet && inside(last.box, e) && e.target instanceof Element && last.sheet.contains(e.target)) {
       blocked = e.pointerId;
       forget();
       swallow(e);
@@ -207,7 +211,7 @@ export function guardPresses(life: Scope, win: EventTarget, confirming: (on: Eve
     win,
     "pointermove",
     (e) => {
-      if (last && !inside(last, e)) forget();
+      if (last && !inside(last.box, e)) forget();
       if (blocked === e.pointerId) swallow(e);
       else if (muted && !early(e.target) && !changed(e)) release();
     },

@@ -45,6 +45,7 @@ import {
   inView,
   look,
   lowerResolution,
+  mapCentre,
   pan,
   resize,
   rest,
@@ -755,8 +756,9 @@ async function boot(): Promise<Page | null> {
   cameraHooks.remeasure = (): void => {
     mapResized = false;
     const was = covered();
+    const at = mapCentre();
     measure();
-    if (covered() !== was) rest();
+    if (covered() !== was) rest(at);
   };
   rungHooks.changed = (): void => (mapResized || S.world.inside ? cameraHooks.remeasure() : measure());
   followCards(pan, cardScale);
