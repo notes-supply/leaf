@@ -1220,9 +1220,9 @@ export async function openWorldUi(
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) {
           if (streets && !S.visiting && !firstHome.on && !homeless.on) {
-            if (on.pin) all.unshift(on.pin);
             const free = all.findIndex((l) => l.room);
             all.splice(free < 0 ? all.length : free, 0, ...landmarks(streets, car ?? null, scale));
+            if (on.pin) all.push(on.pin);
           }
           const inside = browsing ? atSquare(world) : undefined;
           return inside ? all.filter((l) => l.text !== inside.name) : all;
