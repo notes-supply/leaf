@@ -30,13 +30,13 @@ const repeat = TILE * 16;
 const woods = {
   oak: { gap: BARK[0], grain: BARK[1], faces: [BARK[2], BARK[3]], lit: BARK[3], odd: BARK[1] },
   birch: { gap: BARK[1], grain: EARTH[0], faces: [EARTH[1], EARTH[2]], lit: EARTH[2], odd: BARK[2] },
-  walnut: { gap: INK, grain: BARK[0], faces: [BARK[1], BARK[2]], lit: BARK[3], odd: SKY[1] },
+  walnut: { gap: INK, grain: BARK[0], faces: [BARK[1], BARK[2]], lit: BARK[3], odd: BARK[0] },
 } as const;
 /** Joint, faces from most to fewest, lit edge. */
 const stone = {
   limestone: { joint: STONE[1], faces: [STONE[2], EARTH[2], STONE[3]], lit: PAPER[0] },
   slate: { joint: IRON[0], faces: [IRON[2], IRON[1], IRON[3]], lit: IRON[4] },
-  terracotta: { joint: BARK[0], faces: [CLAY[0], BARK[3], CLAY[1]], lit: CLAY[2] },
+  terracotta: { joint: BARK[0], faces: [BARK[2], CLAY[0], BARK[3]], lit: BARK[4] },
 } as const;
 
 /** Flagstones as a mason sets them: courses of a few depths, stones of any length, the odd one cracked. */
@@ -107,13 +107,13 @@ function chequer(g: Ctx, seed: number) {
     for (let x = 0; x < repeat; x += TILE) {
       const pale = ((x + y) / TILE) % 2 === 0;
       const v = hash(x, y, seed);
-      const face = pale ? (v > 0.7 ? STONE[2] : PAPER[0]) : v > 0.85 ? IRON[2] : IRON[1];
+      const face = pale ? (v > 0.7 ? STONE[1] : EARTH[1]) : v > 0.85 ? IRON[2] : IRON[1];
       R(g, x + 1, y + 1, TILE - 1, TILE - 1, face);
-      R(g, x + 1, y + 1, TILE - 2, 1, pale ? PAPER[1] : IRON[3]);
+      R(g, x + 1, y + 1, TILE - 2, 1, pale ? EARTH[2] : IRON[2]);
       if (v < 0.08) R(g, x + 1, y + TILE - 3, 3, 2, IRON[0]);
       if (pale)
         for (let k = 0; k < 4; k++)
-          R(g, x + 2 + Math.floor(hash(k, x, seed) * 11), y + 3 + Math.floor(hash(y, k, seed) * 11), 2, 1, STONE[2]);
+          R(g, x + 2 + Math.floor(hash(k, x, seed) * 11), y + 3 + Math.floor(hash(y, k, seed) * 11), 2, 1, EARTH[0]);
     }
 }
 
@@ -165,9 +165,9 @@ export function ragAt(v: number) {
   const band = Math.floor(v / 5);
   const lead = hash(band, 0, 41);
   // Mostly the two deep blues; the warm strips are the few the weaver had to hand.
-  const main = lead < 0.34 ? RAGS[0] : lead < 0.62 ? RAGS[1] : lead < 0.74 ? RAGS[2] : lead < 0.84 ? RAGS[5] : RAGS[7];
+  const main = lead < 0.45 ? RAGS[0] : lead < 0.8 ? RAGS[1] : lead < 0.9 ? RAGS[2] : RAGS[7];
   const fleck = pick(RAGS, hash(band, 1, 41));
-  const thin = hash(band, 2, 41) > 0.82 ? (hash(band, 3, 41) > 0.5 ? RAGS[3] : RAGS[6]) : null;
+  const thin = hash(band, 2, 41) > 0.92 ? (hash(band, 3, 41) > 0.5 ? RAGS[3] : RAGS[6]) : null;
   return { main, fleck, thin };
 }
 
@@ -178,8 +178,8 @@ function wool(g: Ctx) {
     R(g, 0, y, repeat, 1, colour);
     // Each pass of the weft shows as short stitches, offset row to row.
     for (let x = (y * 3) % 4; x < repeat; x += 4) {
-      if (hash(x, y, 43) < 0.18) R(g, x, y, 2, 1, fleck);
-      else if (hash(x, y, 44) < 0.4) R(g, x, y, 1, 1, colour === main ? INK + "33" : main);
+      if (hash(x, y, 43) < 0.08) R(g, x, y, 2, 1, fleck);
+      else if (hash(x, y, 44) < 0.25) R(g, x, y, 1, 1, colour === main ? INK + "22" : main);
     }
   }
 }

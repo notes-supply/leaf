@@ -21,7 +21,7 @@ import {
   type Wing,
 } from "@sequoia-leaf/core/interiors.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { CORAL, GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { CORAL, GOLD, LEAF, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
@@ -68,9 +68,9 @@ export function outline(g: Ctx, r: Rect, colour: string, handles = false) {
   }
   for (const u of [x, x + w - 8])
     for (const v of [y, y + h - 8]) {
-      R(g, u - 1, v - 1, 10, 10, "#21152b");
+      R(g, u - 1, v - 1, 10, 10, SKY[0]);
       R(g, u, v, 8, 8, colour);
-      R(g, u + 2, v + 2, 4, 4, "#fff9c1");
+      R(g, u + 2, v + 2, 4, 4, PAPER[2]);
     }
 }
 
@@ -176,7 +176,7 @@ export function construction(
     },
     draw(g) {
       const valid = !!art;
-      const colour = valid ? "#82f5ca" : CORAL;
+      const colour = valid ? LEAF : CORAL;
       const { x, y, w, h } = pixels(current.plot);
       if (!valid) R(g, x, y, w, h, CORAL + "49");
       outline(g, current.plot, colour, free);

@@ -2,7 +2,7 @@
  * same paths as you do. A faraway first sighting starts where Leaf last saw them. */
 import { absolute, type Building, canStand, type Colleague, LIMITS, type Tile } from "@sequoia-leaf/core/interiors.ts";
 import type { Solid } from "@sequoia-leaf/factory";
-import { INK } from "@sequoia-leaf/kit/palette.ts";
+import { INK, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bake, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
 
@@ -25,7 +25,7 @@ export function colleagues(canvas: ReturnType<typeof figures>, mine: Actor) {
       },
       draw() {
         canvas.figure(who, body);
-        write(canvas.g, label, who.drawX, who.drawY - 35, { align: "center", edge: INK, colour: "#a3efda" });
+        write(canvas.g, label, who.drawX, who.drawY - 35, { align: "center", edge: INK, colour: WATER[3] });
       },
     };
   }

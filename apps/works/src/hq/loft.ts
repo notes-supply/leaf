@@ -450,9 +450,9 @@ function brickwork(g: Ctx, width: number, seed: number) {
     while (x < width) {
       const long = hash(x, r, seed + 1) > 0.86 ? 6 : 11 + Math.floor(hash(r, x, seed + 2) * 5);
       const v = hash(x, r, seed + 3);
-      const face = v > 0.9 ? BARK[2] : v > 0.55 ? CLAY[0] : v > 0.2 ? BARK[3] : CLAY[1];
+      const face = v > 0.88 ? BARK[1] : v > 0.5 ? BARK[2] : v > 0.12 ? CLAY[0] : BARK[3];
       R(g, x + 1, y + 1, long - 1, 5, face);
-      R(g, x + 1, y + 1, long - 1, 1, face === CLAY[1] ? CLAY[2] : face === BARK[2] ? BARK[3] : CLAY[1]);
+      if (v > 0.3 && v < 0.6) R(g, x + 1, y + 1, long - 1, 1, face === BARK[2] ? BARK[3] : CLAY[1]);
       if (v < 0.06) R(g, x + 3, y + 3, Math.min(4, long - 4), 2, BARK[1]);
       x += long;
     }
