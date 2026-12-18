@@ -108,9 +108,6 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     const actions = (city.controls = controls(visit, document.body, walk, {
       byGate: (range) => atGate(range)?.name,
       throughGate,
-      pause: () => {
-        if (!walk.conversation && !walk.seat) walk.input({ kind: "stop" });
-      },
       tap: (u, v) => {
         const { x, y } = world(u, v);
         holdView(false);
@@ -122,7 +119,6 @@ export function cityDoor(life: Scope, fromTown: boolean) {
         if (gate) walk.input({ kind: "tap", x: gate.x, y: gate.y });
       },
       project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
-      model: (gear, pose) => city.paint?.mannequin(walk, gear, pose),
       portrait: (who) => city.paint?.portrait(walk, who),
       hint: (u, v) => {
         const { x, y } = world(u, v);

@@ -43,8 +43,12 @@ export function gives(g: Goal) {
 
 /** Whether the tier has a screen of its own: from tier 1 on, and not in somebody else's yard. */
 export const tierOpen = (): boolean => S.world.open.tier >= 1 && S.visiting === null;
-/** Whether research has a screen: once the yard may build a Study, and not in somebody else's yard. */
-export const researchOpen = (): boolean => locked(S.world.open, { build: STUDYING }) === null && S.visiting === null;
+/** The first equipment studies use spare deliveries at the depot. */
+export const researchOpen = () =>
+  S.visiting === null &&
+  (S.world.open.tier > 0 ||
+    ALL_GOALS.some((g) => GOALS[g]?.equipment && ready(S.world.open, g)) ||
+    locked(S.world.open, { build: STUDYING }) === null);
 
 /** A plan chest can be studied before the optional project that gives the Select tool. */
 export function savingPlans(): string {
@@ -192,7 +196,7 @@ function beginOf(g: Goal): Begin | null {
   const w = S.world;
   if (isNode(g)) return takeRefusal(w, g) === null ? "take" : null;
   if (!ready(w.open, g)) return null;
-  if (!studyStands()) return locked(w.open, { build: STUDYING }) === null ? "build" : null;
+  if (!GOALS[g]?.equipment && !studyStands()) return locked(w.open, { build: STUDYING }) === null ? "build" : null;
   return studyRefusal(w, g) === null ? "study" : null;
 }
 

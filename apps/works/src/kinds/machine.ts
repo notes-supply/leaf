@@ -39,7 +39,7 @@ const canMake = (p: MachinePrint): Row[] => [
     look: "lines",
     things: p.recipes.map((r) => ({
       ref: recipeRef(r),
-      note: perMinute(makes(p.kind, p.grade, RECIPE[r] ?? null) * p.clock),
+      note: ITEM_INFO[r]?.equipment ? "Make one" : perMinute(makes(p.kind, p.grade, RECIPE[r] ?? null) * p.clock),
     })),
   },
 ];
@@ -65,8 +65,10 @@ function recipes(art: Art, p: StandingPrint, hands: Hands): Setting["options"] {
       ref: recipeRef(out),
       icon: art.item(out),
       lit: p.set === out,
-      hint: `Only ${many(out)}`,
-      about: `From ${partsWords(out)}.${besideEach(out)} It takes in no other item.`,
+      hint: ITEM_INFO[out]?.equipment ? "Make one · " + ITEM_INFO[out]?.name : `Only ${many(out)}`,
+      about: ITEM_INFO[out]?.equipment
+        ? `From ${partsWords(out)}. Send it to the depot. The machine returns to automatic work after one.`
+        : `From ${partsWords(out)}.${besideEach(out)} It takes in no other item.`,
       on: () => pick(p.set === out ? null : out),
     })),
   ];

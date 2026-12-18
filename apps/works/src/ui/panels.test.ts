@@ -355,12 +355,12 @@ function section() {
 }
 
 describe("the tier's screen", () => {
-  test("is there from tier 1 and research from the tier that has a Study, and neither in a visit", () => {
+  test("opens the tier and the first depot studies before the Study building and neither in a visit", () => {
     yardAt(0);
     expect([tierOpen(), researchOpen()]).toEqual([false, false]);
     yardAt(1);
-    expect([tierOpen(), researchOpen()]).toEqual([true, false]);
-    expect(tierPrint().research).toBeNull();
+    expect([tierOpen(), researchOpen()]).toEqual([true, true]);
+    expect(studiable()).toContain(goal("fieldbow"));
     yardAt(3);
     expect([tierOpen(), researchOpen()]).toEqual([true, true]);
     S.visiting = { id: "q", name: "Somebody" };
@@ -436,7 +436,7 @@ describe("the tier's screen", () => {
       "upgrading: not begun",
       "brassfolio: not begun",
     ]);
-    expect(tierPrint().research).toMatchObject({ known: 0, all: 11 });
+    expect(tierPrint().research).toMatchObject({ known: 11, all: 26 });
     buildStudy(y);
     expect(waits(tierPrint().commission?.needs ?? [])[0]).toBe("oilpress: not begun: study");
     study(y, goal("oilpress"));
@@ -466,7 +466,7 @@ describe("the tier's screen", () => {
     y.done = [...y.done, goal("oilpress")];
     reopen(y);
     expect(waits(tierPrint().commission?.needs ?? [])[0]).toBe("oilpress: known");
-    expect(tierPrint().research).toMatchObject({ known: 1, all: 11 });
+    expect(tierPrint().research).toMatchObject({ known: 12, all: 26 });
   });
 
   test("the tier 5 commission offers each step through the shared Spark folio prerequisite once", () => {
@@ -566,14 +566,14 @@ describe("the tier's screen", () => {
   test("shows research beside the projects: what is being studied, else the first that can be begun and how", () => {
     const y = yardAt(3);
     // Nothing is being studied and no Study stands: the first that can be begun leads to building one.
-    expect(section()).toEqual({ known: 0, all: 11, studied: null, ready: "oilpress: build" });
+    expect(section()).toEqual({ known: 11, all: 26, studied: null, ready: "oilpress: build" });
     buildStudy(y);
-    expect(section()).toEqual({ known: 0, all: 11, studied: null, ready: "oilpress: study" });
+    expect(section()).toEqual({ known: 11, all: 26, studied: null, ready: "oilpress: study" });
     // Being studied: what it wants is printed as the research screen prints it, and a folio studied
     // moves a bar and prints the same.
     study(y, goal("workshop"));
     study(y, goal("oilpress"));
-    expect(section()).toEqual({ known: 0, all: 11, studied: "workshop", ready: null });
+    expect(section()).toEqual({ known: 11, all: 26, studied: "workshop", ready: null });
     expect(tierPrint().research?.studied).toEqual(researchPrint().first);
     const before = JSON.stringify(tierPrint());
     const got = y.got[goal("workshop")];
@@ -584,7 +584,7 @@ describe("the tier's screen", () => {
     y.line = [];
     y.done = [...y.done, ...ALL_GOALS.filter((g) => !isNode(g) && (GOALS[g]?.tier ?? 0) <= 3)];
     reopen(y);
-    expect(section()).toEqual({ known: 11, all: 11, studied: null, ready: null });
+    expect(section()).toEqual({ known: 26, all: 26, studied: null, ready: null });
   });
 
   test("the Research button counts the research that may be put in the line now", () => {
@@ -639,9 +639,14 @@ describe("research", () => {
     const y = yardAt(3);
     buildStudy(y);
     let p = researchPrint();
-    expect([p.first, p.next, p.full, p.left, p.known]).toEqual([null, [], false, true, []]);
-    // Eleven: Long reach is not listed while reach is off.
-    expect(p.todo.length).toBe(11);
+    expect([p.first, p.next, p.full, p.left, p.known]).toEqual([
+      null,
+      [],
+      false,
+      true,
+      ALL_GOALS.filter((g) => GOALS[g]?.equipment && (GOALS[g]?.tier ?? 3) < 3),
+    ]);
+    expect(p.todo.length).toBe(15);
     // Second-tier machines waits on the workshop: it may not be studied yet, and says what it waits on.
     const tooling = p.todo.find((o) => o.goal === goal("tooling"));
     expect([tooling?.may, tooling?.lock, waits(tooling?.needs ?? [])]).toEqual([

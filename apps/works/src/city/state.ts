@@ -1,9 +1,14 @@
+import type { StreetInput } from "@sequoia-leaf/core";
+import type { Beast, Bench } from "@sequoia-leaf/core/field.ts";
 import type { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 
 import type { controls } from "./controls.ts";
 import type { CityPaint } from "./street.ts";
 
+export type PackPage = "equipment" | "places" | "trails" | Beast | Bench;
 interface Capital {
+  route: (input: StreetInput) => void;
+  pack: (page: PackPage) => void;
   streets: Streets | null;
   paint: CityPaint | null;
   walk: Walk | null;
@@ -18,6 +23,8 @@ interface Capital {
 }
 const idle = () => {};
 export const city: Capital = {
+  route: idle,
+  pack: idle,
   streets: null,
   paint: null,
   walk: null,

@@ -174,7 +174,7 @@ export class CityPaint {
     this.#bodies.set(id, made);
     return made;
   }
-  mannequin(walk: Walk, gear: Outfit, pose: number): HTMLCanvasElement | undefined {
+  mannequin(hat: Hat | null, gear: Outfit, pose: number): HTMLCanvasElement | undefined {
     const frame = posed(this.#mine() ?? this.face("traveller"), 0, pose);
     if (!frame) return;
     const { c, g } = makeCanvas(34, 30);
@@ -185,7 +185,7 @@ export class CityPaint {
     g.drawImage(frame, x - FOOT_X, y - FOOT_Y);
     const coat = clothing(gear, 0, pose);
     if (coat) put(coat);
-    if (walk.visit.hat) put(headwear(walk.visit.hat), x, y - hatHeight(0, pose));
+    if (hat) put(headwear(hat), x, y - hatHeight(0, pose));
     if (gear.weapon !== "hands") put(weapon(gear.weapon, -0.79), x + 6, y - 8 + (pose === POSE.breath ? 1 : 0));
     return c;
   }

@@ -168,6 +168,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   tier: () => togglePanel("tier"),
   research: () => togglePanel("research"),
   depot: () => toggleView("needs"),
+  equipment: () => togglePanel("equipment"),
   back: (e) => escape(e, false),
 };
 
@@ -213,7 +214,13 @@ const takes = (id: WorksAction): boolean =>
   (!S.visiting || LOOKS.has(id)) &&
   (building() ||
     BARE.has(id) ||
-    (!!city.walk && (id === "orders" || id === "board" || id === "tier" || id === "research")));
+    (!!city.walk &&
+      (id === "equipment" ||
+        id === "depot" ||
+        id === "orders" ||
+        id === "board" ||
+        id === "tier" ||
+        id === "research")));
 
 interface Down {
   id: number;

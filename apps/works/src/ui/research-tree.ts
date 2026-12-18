@@ -1,5 +1,6 @@
 /** Choose a study without starting it. Only the Study button changes the line.
  * Moving around the tree never reconstructs the list of all the yard's studies. */
+import { hasLesson, makers, patterns, specimens } from "@sequoia-leaf/core/field.ts";
 import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
 import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, when } from "@sequoia-leaf/kit/dom.ts";
@@ -109,7 +110,21 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
   }
   reading.append(...links.map((l) => l.node));
   if (cost.length) reading.append(price);
-  if (facts) reading.append(facts);
+  if (info.equipment) {
+    const { detail, bench, sample, tier } = patterns[info.equipment];
+    const benefit = hasLesson(S.home.makerNotes ?? 0, info.equipment);
+    reading.append(el("p", "k-read", { text: detail }));
+    if (!done)
+      reading.append(
+        el("p", "k-s k-dim", {
+          text: benefit
+            ? "Sketches from " + makers[bench] + " count when this study begins."
+            : "Show a " + specimens[sample].sample.toLowerCase() + " to " + makers[bench] + " for a head start.",
+        }),
+      );
+    if (tier < 3 && !done)
+      reading.append(el("p", "k-read", { text: "Your depot counts spare deliveries after orders." }));
+  } else if (facts) reading.append(facts);
   if (first) reading.append(el("div", "study-pace k-read k-dim"));
   host.dataset.research = info.id;
   host.replaceChildren(head(g, studyAction(g, actions)), reading);

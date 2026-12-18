@@ -34,11 +34,11 @@ body.on-foot .city-counter > :not(.c-dock) {
 }
 .city-walk [hidden],
 body.on-map .city-walk,
+body.panel-open .city-walk,
 .city-walk[inert] {
   display: none !important;
 }
 .city-where,
-.city-links,
 .city-action,
 .city-talk,
 .city-hint {
@@ -56,10 +56,6 @@ body.on-map .city-walk,
 }
 .city-where > span {
   color: var(--k-gold-lt);
-}
-.city-links {
-  right: var(--edge);
-  bottom: var(--bottom);
 }
 .city-action,
 .city-talk,
@@ -92,7 +88,7 @@ body.on-map .city-walk,
   max-width: 180px;
   width: max-content;
 }
-.city-walk:has(.city-talk:not([hidden])) :is(.city-links, .city-action) {
+.city-walk:has(.city-talk:not([hidden])) .city-action {
   display: none;
 }
 .city-walk:has(.field-hands:not([hidden])) .city-where {
@@ -125,9 +121,6 @@ body.on-map .city-walk,
     bottom: auto;
     top: calc(var(--top) + var(--u) * 56);
     max-width: 60vw;
-  }
-  .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-links {
-    bottom: calc(var(--bottom) + var(--u) * 26);
   }
 }
 .city-talk canvas.portrait {

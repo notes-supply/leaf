@@ -1,16 +1,17 @@
-import { arms, canMake, fighting, lining, patterns, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
+import { arms, fighting, hasLesson, lining, patterns, pieces, specimens, stride } from "@sequoia-leaf/core/field.ts";
 import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Challenge, type FieldState, reaches, type Tell } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
-import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { S } from "../state.ts";
 import { equipmentIcon } from "./equipment.ts";
-import { journal, type JournalActions } from "./fieldbook.ts";
+import { city } from "./state.ts";
 
 function text(node: HTMLElement, value: string) {
   if (node.textContent !== value) node.textContent = value;
@@ -57,22 +58,7 @@ export function dodgeCue(t: Tell | undefined, at: Point, now: number) {
 
 /** Combat lives under the same fingers as walking. The stick stays down through
  * a dodge. Only a held strike repeats and it never carries into another fight. */
-export function fieldControls(
-  life: Scope,
-  root: HTMLElement,
-  links: HTMLElement,
-  where: HTMLElement,
-  w: Walk,
-  actions: JournalActions,
-) {
-  const book = journal(life, root, w, actions);
-  const link = el("button", "k-btn wood field-open", {
-    type: "button",
-    text: "Field book",
-    onclick: () => book.show(),
-    "aria-keyshortcuts": "I",
-  });
-  links.append(link);
+export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement, w: Walk) {
   const hp = meter("HP", "field-life"),
     breath = meter("STA", "field-breath");
   const warning = el("div", "field-warning", { "aria-live": "polite" });
@@ -106,7 +92,7 @@ export function fieldControls(
   let lastFight: string | undefined,
     lastSpar = "",
     lastCall = -1;
-  let gear = w.book;
+  let lastWeapon = "";
   let backAt = 0;
   function offerReturn(f: FieldState | null, now: number) {
     if (!f || f.place === undefined || f.self.pvp) return false;
@@ -114,7 +100,11 @@ export function fieldControls(
     if (!m?.back) return false;
     if (m.back !== backAt) {
       backAt = m.back;
-      const piece = pieces.find((p) => patterns[p].needs?.[m.beast] && canMake(w.book, p));
+      const piece = pieces
+        .filter((p) => patterns[p].sample === m.beast && !hasLesson(w.book.notes ?? 0, p) && !w.book.made.includes(p))
+        .toSorted(
+          (a, b) => Math.abs(patterns[a].tier - S.home.open.tier) - Math.abs(patterns[b].tier - S.home.open.tier),
+        )[0];
       const maker = piece && patterns[piece].bench;
       const route = (label: string, go: () => void) =>
         el("button", "k-btn wood", {
@@ -128,7 +118,9 @@ export function fieldControls(
       after.replaceChildren(route("Back to the sign", () => w.input({ kind: "track", index: m.id })));
       if (piece && maker) {
         const name = maker === "garage" ? mechanic : PLACES[maker].host;
-        const toMaker = route("Visit " + name + " · " + patterns[piece].name, () => book.visit(piece));
+        const toMaker = route("Visit " + name + " · " + patterns[piece].name, () =>
+          city.route({ kind: "track", index: trailTo[maker] }),
+        );
         toMaker.prepend(pic(equipmentIcon(piece)));
         after.prepend(toMaker);
       }
@@ -148,7 +140,7 @@ export function fieldControls(
   };
   function attempt(step: boolean) {
     const f = w.field;
-    if (!f || !live(f) || w.map || w.conversation || w.connecting || book.open) return;
+    if (!f || !live(f) || w.map || w.conversation || w.connecting || S.panel) return;
     const now = clock(w);
     const budget = step ? stride[w.book.outfit.boots].cost : arms[w.book.outfit.weapon].cost;
     if (f.stamina < budget || now < (step ? f.step : f.strike)) return;
@@ -160,18 +152,7 @@ export function fieldControls(
     }
   }
   function press(key: string) {
-    if (book.open) {
-      if (key === "escape" || key === "i" || key === "j") book.close();
-      return true;
-    }
-    if (!live(w.field)) {
-      if (key === "i" || key === "j") {
-        book.show(key === "j" ? "trails" : undefined);
-        return true;
-      }
-      return false;
-    }
-    if (w.map || w.conversation) return false;
+    if (!live(w.field) || w.map || w.conversation) return false;
     if (key === "f") {
       held = true;
       attempt(false);
@@ -222,16 +203,14 @@ export function fieldControls(
   }
 
   function refresh() {
-    book.refresh();
     const f = w.field;
     const active = live(f);
-    const hidden = !!(w.map || w.conversation || w.connecting || book.open);
+    const hidden = !!(w.map || w.conversation || w.connecting || S.panel);
     const now = clock(w);
     const clearGround = active && !hidden && offerReturn(f, now);
     if (!clearGround) show(after, false);
     const on = active && !hidden && !clearGround;
     const q = f?.challenge;
-    show(link, !!f && !active && !w.connecting);
     show(hands, on);
     show(spar, !!q && !hidden);
     invite(q);
@@ -244,11 +223,11 @@ export function fieldControls(
       clear();
       lastFight = key;
     }
-    if (gear !== w.book || link.dataset.ready === undefined) {
-      gear = w.book;
-      link.dataset.ready = String(pieces.some((p) => canMake(gear, p)));
-      strike.querySelector("canvas")?.remove();
-      strike.prepend(pic(equipmentIcon(fit.weapon)));
+    if (lastWeapon !== fit.weapon) {
+      lastWeapon = fit.weapon;
+      const arm = arms[fit.weapon];
+      const label = arm.arc ? "Strike" : fit.weapon === "sling" ? "Throw" : "Fire";
+      strike.replaceChildren(pic(equipmentIcon(fit.weapon)), el("kbd", "", { text: "F" }), label);
     }
     if (f && (on || recovering)) {
       hp.update(f.self.life, max);
@@ -310,7 +289,6 @@ export function fieldControls(
     return area?.name;
   }
   return {
-    book,
     press,
     move,
     release: (k: string) => {

@@ -1162,7 +1162,7 @@ describe("the cards of tiers 2 and 3", () => {
   test("a lesson Mill's products lead to the goods they go into as each tier opens", () => {
     S.world = staged("small");
     const plank = item("plank");
-    expect(useLinks(plank)).toEqual([itemRef(item("tool")), itemRef(item("frame"))]);
+    expect(useLinks(plank)).toEqual([itemRef(item("tool")), itemRef(item("frame")), itemRef(item("fieldmallet"))]);
     expect(useLinks(item("ingot"))).toContain(itemRef(item("tool")));
     expect(useLinks(item("brick"))).toContain(itemRef(item("frame")));
     S.world = create({ seed: 5, tier: 1 });

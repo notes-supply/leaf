@@ -78,6 +78,18 @@ const ICONS = {
   // Power: a bolt.
   bolt: ["....yyy", "...yyy.", "..yyy..", ".yyyyyy", "...yyy.", "..yyy..", ".yy....", "y......"],
   // Orders: a note with lines on it, pinned.
+  equipment: [
+    "...NNNN...",
+    "..Nb..bN..",
+    ".NNNNNNNN.",
+    "NnnnnnnnnN",
+    "nGllGGGGGn",
+    "nGGGyyGGgn",
+    "nnggYYggnn",
+    "nGGGnnGGgn",
+    "nggggggggn",
+    ".bbbbbbbb.",
+  ],
   orders: [
     "....rr....",
     ".wwwrrwww.",

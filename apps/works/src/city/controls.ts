@@ -5,20 +5,19 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { S } from "../state.ts";
 import { button as worksButton } from "../ui/parts.ts";
 import { sample } from "./buggy.ts";
 import { fieldControls } from "./field.ts";
-import type { JournalActions } from "./fieldbook.ts";
+import { city } from "./state.ts";
 
 interface Actions {
-  model: JournalActions["model"];
   byGate: (range?: number) => string | undefined;
   throughGate: () => void;
   tap: (x: number, y: number) => void;
   project: (at: Point) => Point;
   portrait: (who: string) => HTMLCanvasElement | undefined;
   hint: (x: number, y: number) => string;
-  pause: () => void;
 }
 
 const button = (text: string, go: () => void, cls = "") => worksButton("wood " + cls, [text], go);
@@ -29,7 +28,6 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const area = el("span", "k-s");
   const label = el("strong", "k-name");
   where.append(area, label);
-  const links = el("div", "city-links");
   const use = () => (actions.byGate() && !walk.prompt ? actions.throughGate() : walk.input({ kind: "use" }));
   const prompt = worksButton("city-action", [], use);
   prompt.setAttribute("aria-keyshortcuts", "E");
@@ -37,13 +35,13 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
   const page = el("div", "k-body");
   meet.append(page);
   const hint = el("div", "city-hint k-tip", { hidden: true });
-  const root = el("div", "city-walk", {}, where, links, prompt, meet, hint);
+  const root = el("div", "city-walk", {}, where, prompt, meet, hint);
   parent.append(root);
   life.hold(() => root.remove());
-  const field = fieldControls(life, root, links, where, walk, actions);
+  const field = fieldControls(life, root, where, walk);
   function key(k: string, repeat: boolean) {
     if (root.inert) return true;
-    if (repeat) return field.book.open;
+    if (repeat) return false;
     if (field.press(k)) return true;
     if (walk.map) return false;
     if (walk.conversation && Number(k) > 0) {
@@ -57,7 +55,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     return true;
   }
   function hover(pt: Point | null) {
-    const caption = pt && !walk.map && !walk.conversation && !field.book.open ? actions.hint(pt.x, pt.y) : "";
+    const caption = pt && !walk.map && !walk.conversation && !S.panel ? actions.hint(pt.x, pt.y) : "";
     if (hint.textContent !== caption) hint.textContent = caption;
     if (hint.hidden !== !caption) hint.hidden = !caption;
     if (pt && caption) {
@@ -158,9 +156,9 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
       replies.append(
         button(trail.danger ? "Enter open PvP" : "Enter clearing", () => walk.input({ kind: "route", index: 0 })),
       );
-    if (bench && walk.field && !line.paints) services.append(button("Make gear", () => field.book.show(bench)));
+    if (bench && walk.field && !line.paints) services.append(button("Show samples", () => city.pack(bench)));
     if (walk.field && (line.routes || line.counter !== undefined || line.who === PLACES.inn.host || trail))
-      services.append(button("Hunting trails", () => field.book.show("trails", trail?.beast)));
+      services.append(button("Hunting trails", () => city.pack(trail?.beast ?? "trails")));
     const counter = line.counter;
     if (counter !== undefined && walk.streets.counter) {
       const box = line.box;
@@ -209,7 +207,7 @@ export function controls(life: Scope, parent: HTMLElement, walk: Walk, actions: 
     release: field.release,
     tap: actions.tap,
     get busy() {
-      return root.inert || field.book.open;
+      return root.inert || !!S.panel;
     },
   };
 }

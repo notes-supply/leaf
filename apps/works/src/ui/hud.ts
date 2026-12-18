@@ -392,6 +392,7 @@ export function bookNames(
     ["tier", said(title("tier"), p.open, "to take")],
     ["research", said(title("research"), p.study, "to study")],
     ["depot", title("depot")],
+    ["equipment", title("equipment")],
     ["yard", said("The yard", p.wrong, "in trouble")],
   ]);
 }
@@ -419,6 +420,7 @@ function bookButtons(gear: HTMLElement): () => void {
   const board = make("board", "board", () => "Top yards", "board");
   const tierBtn = make("tier", "projects", tierName, "tier");
   const researchBtn = make("research", "research", () => "Research", "research");
+  make("equipment", "equipment", () => "Equipment", "equipment");
   const depotBtn = make("depot", "depot", () => "The depot", "depot");
   // The same sheet once the yard owns a second plot, with its map and its list of trouble: the yard's button.
   const yardBtn = iconButton("wood pip bad", yardIcon("map"), "The yard", () => {
