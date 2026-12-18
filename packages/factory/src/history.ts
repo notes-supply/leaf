@@ -65,7 +65,7 @@ import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, 
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { factoryLand, makeFactory } from "./floors.ts";
-import { detach, joinedTiles, joinTiles, restoreJoined } from "./joined.ts";
+import { detach, joinedTiles, joinTiles, linksOf, restoreJoined } from "./joined.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -94,6 +94,7 @@ import {
   gradeOf,
   isFactory,
   isKind,
+  JOINABLE,
   keptKind,
   type Kind,
   LEAPFROG,
@@ -518,7 +519,7 @@ function readId(r: Reader): string | null {
 }
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
-type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways">;
+type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways"> & { readonly joined?: boolean };
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const p of pieces) {
@@ -535,11 +536,13 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null)
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
   hop: hopKept(pieces),
+  ...(pieces.some((p) => p.joined || (JOINABLE[p.kind] && p.ways)) ? { joined: true } : {}),
   ...(pieces.some((p) => p.paidFactory) ? { paidFactory: true } : {}),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
 });
 /** What an entry asks of a piece as it stood. */
 const asked = (s: Setting): Asked => ({
+  ...(s.interior?.pieces.some((p) => linksOf({ kind: p.kind, ...p.kept })) ? { joined: true } : {}),
   ...(s.interior?.paid ? { paidFactory: true } : {}),
   span: s.span,
   kind: s.kind,

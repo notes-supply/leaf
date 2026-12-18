@@ -213,7 +213,7 @@ describe("decode refuses whole", () => {
       "",
       "not json",
       "[]",
-      JSON.stringify({ ...rec, v: F.DOCK_QUEUES + 1 }),
+      JSON.stringify({ ...rec, v: F.JOINED_MACHINES + 1 }),
       JSON.stringify({ ...rec, v: 5 }),
       JSON.stringify({ ...rec, cells: undefined }),
       JSON.stringify({ ...rec, cells: "!!!!" }),

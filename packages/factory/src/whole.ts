@@ -17,6 +17,7 @@ import { whole as said } from "@sequoia-leaf/core";
 import { at, clearCarrier, remove, type Spent, worthAt } from "./build.ts";
 import { type Clock, clockAt, hasClock, placeClocks, sameClock } from "./clocks.ts";
 import { filledFactory } from "./floors.ts";
+import { detach, link, linksOf, restoreJoined } from "./joined.ts";
 import {
   blueprintPieces,
   type Piece,
@@ -29,8 +30,8 @@ import {
   tilesOf,
 } from "./pieces.ts";
 import { pieceOf } from "./sizes.ts";
-import { type Kind, locked, NONE, SPAN_MOST } from "./tables.ts";
-import { holderOf, type Print, type Yard } from "./yard.ts";
+import { JOINABLE, type Kind, locked, NONE, SPAN_MOST } from "./tables.ts";
+import { changed, holderOf, type Print, type Yard } from "./yard.ts";
 
 /** Every tile of a yard's land. */
 export const everyTile = (y: Yard): number[] => Array.from({ length: y.kind.length }, (_, i) => i);
@@ -69,6 +70,7 @@ function same(a: Piece, b: Piece): boolean {
 export interface YardPlan {
   /** The pieces taken up: every piece that does not stand as the plan has it. */
   readonly up: readonly Piece[];
+  readonly joins: readonly Piece[] | null;
   /** The tiles they stand on, both mouths of a tunnel. */
   readonly tiles: readonly number[];
   /** The plan's pieces that stand as it has them, by their own tiles, each with the clock it has them at (`clocks.ts`). */
@@ -97,11 +99,15 @@ export function yardPlan(
   const standing = new Map(now.map((p) => [at(y, p.x, p.y), p]));
   const stays = new Map<number, Clock | null>();
   const stood: Piece[] = [];
+  let regroup = false;
   for (const p of plan) {
     const i = at(y, p.x, p.y);
     const there = standing.get(i);
-    if (i >= 0 && there && same(there, p) && !stays.has(i)) stays.set(i, p.clock ?? null);
-    else stood.push(p);
+    const keep = there && JOINABLE[p.kind] ? { ...there, shut: p.shut, first: p.first } : there;
+    if (i >= 0 && keep && same(keep, p) && !stays.has(i)) {
+      stays.set(i, p.clock ?? null);
+      if (there && linksOf(there) !== linksOf(p)) regroup = true;
+    } else stood.push(p);
   }
   const up = now.filter((p) => !stays.has(at(y, p.x, p.y)));
   const tiles = tilesOf(y, up);
@@ -121,6 +127,7 @@ export function yardPlan(
   const clocks = plan.flatMap((p) => (hasClock(p.kind) ? [[at(y, p.x, p.y), p.clock ?? null] as const] : []));
   return {
     up,
+    joins: regroup || up.some(linksOf) || stood.some(linksOf) ? plan.filter(linksOf) : null,
     tiles,
     stays: [...stays],
     clocks,
@@ -147,7 +154,8 @@ export function yardRefusal(y: Yard, plan: YardPlan, coins: number): string | nu
   const why = plan.why.find((r) => r !== null);
   if (why !== undefined) return why;
   const retimed = plan.stays.some(([i, c]) => !sameClock(clockAt(y.holders, holderOf(y, pieceOf(y, i))), c));
-  if (plan.up.length === 0 && plan.stood.length === 0 && !retimed && !anyCarrying(y))
+  if (plan.joins && plan.joins.length && !y.open.joining) return locked(y.open, { joining: true });
+  if (!plan.joins && plan.up.length === 0 && plan.stood.length === 0 && !retimed && !anyCarrying(y))
     return "The yard already stands as this plan has it";
   const short = plan.price - coins;
   return short > 0 ? `Not enough Coins: ${said(short)} short` : null;
@@ -162,7 +170,7 @@ export function placeYard(y: Yard, print: Print, coins: number, plan = yardPlan(
   for (let i = 0; i < y.kind.length; i++) clearCarrier(y, i);
   stand(y, plan.stood, Infinity, false, undefined, false);
   // Every piece is given the plan's clock in the plan's order, standing before or stood now (`placeClocks`).
-  placeClocks(y, plan.clocks);
+  restorePlan(y, plan);
   return { ok: true, cost: plan.price };
 }
 
@@ -178,4 +186,17 @@ export function saveYard(y: Yard, slot: number): string | null {
   // A plan of an outpost names it: its tiles are its land's (`outposts.ts`).
   if (why === null) y.blueprints[slot] = { ...printOf(pieces, true), ...(y.site === null ? {} : { site: y.site }) };
   return why;
+}
+
+export function restorePlan(y: Yard, plan: YardPlan): void {
+  if (plan.joins) {
+    for (const g of y.joined.values()) detach(y, g, true);
+    for (const p of plan.joins) link(y, at(y, p.x, p.y), linksOf(p));
+    restoreJoined(
+      y,
+      plan.joins.map((p) => at(y, p.x, p.y)),
+    );
+    changed(y);
+  }
+  placeClocks(y, plan.clocks);
 }

@@ -74,6 +74,7 @@ import {
   needsCrateSizes,
   needsFrontInputs,
   needsGoods,
+  needsJoined,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -324,6 +325,7 @@ const SOCKET_FLOORS = 47;
 export const FACTORY_FLOORS = 48;
 /** A reader must keep the distinction between loads in flight and loads ready to unload. */
 export const DOCK_QUEUES = 49;
+export const JOINED_MACHINES = 50;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -348,7 +350,8 @@ const inThousandths = (v: unknown): boolean =>
   v === TOWN_HELP ||
   v === SOCKET_FLOORS ||
   v === FACTORY_FLOORS ||
-  v === DOCK_QUEUES;
+  v === DOCK_QUEUES ||
+  v === JOINED_MACHINES;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -434,7 +437,9 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
   const townHelp =
     y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
   const dockQueues = y.routes.some((r) => r.queued);
+  const joined = needsJoined(y);
   const clocked =
+    joined ||
     dockQueues ||
     y.factorySerial > 0 ||
     townHelp ||
@@ -480,7 +485,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
       y.history.some((e) => e.paidFactory) ||
       y.redo.some((e) => e.paidFactory);
     return JSON.stringify({
-      v: dockQueues ? DOCK_QUEUES : purchased ? FACTORY_FLOORS : SOCKET_FLOORS,
+      v: joined ? JOINED_MACHINES : dockQueues ? DOCK_QUEUES : purchased ? FACTORY_FLOORS : SOCKET_FLOORS,
       ...rec,
       factorySerial: y.factorySerial,
       floors,
@@ -494,6 +499,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
       })),
     });
   }
+  if (joined) return JSON.stringify({ v: JOINED_MACHINES, ...rec });
   if (dockQueues) return JSON.stringify({ v: DOCK_QUEUES, ...rec });
   if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
@@ -764,6 +770,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  JOINED_MACHINES,
   DOCK_QUEUES,
   FACTORY_FLOORS,
   SOCKET_FLOORS,
@@ -1103,7 +1110,7 @@ function* vouchSteps(
   earn(y, yield* stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
   if (!(yield* outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)))) return null;
-  const purchased = raw.v === FACTORY_FLOORS || raw.v === DOCK_QUEUES;
+  const purchased = raw.v === FACTORY_FLOORS || raw.v === DOCK_QUEUES || raw.v === JOINED_MACHINES;
   if (raw.factorySerial !== undefined) {
     const serial = whole(raw.factorySerial, 0xffffffff);
     if (
@@ -1184,7 +1191,8 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
     raw.v === TOWN_HELP ||
     raw.v === SOCKET_FLOORS ||
     raw.v === FACTORY_FLOORS ||
-    raw.v === DOCK_QUEUES
+    raw.v === DOCK_QUEUES ||
+    raw.v === JOINED_MACHINES
   )
     y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];

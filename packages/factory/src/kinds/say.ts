@@ -319,6 +319,12 @@ function carriedAt(k: Kit, y: Yard, to: number): number {
  */
 function carriedAhead(k: Kit, y: Yard, i: number): number {
   if (i < 0) return Infinity;
+  const group = y.joined.get(i);
+  if (group) {
+    let capacity = 0;
+    for (const o of group.outlets) capacity += carriedAt(k, y, o.to);
+    return capacity || Infinity;
+  }
   const outs = k.outsOf(y, i);
   const kind = y.kind[i] ?? k.NONE;
   // One that grows gives more than one a run, on the whole (`grownPerRun`): 3 for every 2 of a grower's.
@@ -357,14 +363,30 @@ export function rateOf(k: Kit, y: Yard, i: number, recipe: Recipe | null): Machi
   const share = lit ? k.pace(y) : 0;
   // A clock makes it turn out its share of its grade's flat out (`clocks.ts`).
   const c = i < 0 ? null : k.clockAt(y.holders, k.holderOf(y, i));
-  const nominal = flatOut(k, y, i, kind, grade, recipe) * (c ? c.n / c.d : 1);
+  let nominal = flatOut(k, y, i, kind, grade, recipe) * (c ? c.n / c.d : 1);
+  let draw = lit ? k.drawOf(y, i) / k.POWER : 0;
+  let running = nominal;
+  const g = y.joined.get(i);
+  if (g) {
+    const power = k.litOf(y);
+    nominal = running = draw = 0;
+    for (const t of g.tiles) {
+      const each = k.clockAt(y.holders, y.row[t] ?? -1);
+      const rate = flatOut(k, y, t, kind, y.grade[t] ?? 0, recipe) * (each ? each.n / each.d : 1);
+      nominal += rate;
+      if (power[t]) {
+        running += rate;
+        draw += k.drawOf(y, t) / k.POWER;
+      }
+    }
+  }
   const ahead = nominal > 0 ? carriedAhead(k, y, i) : Infinity;
-  const effective = Math.min(nominal * share, ahead);
+  const effective = Math.min(running * share, ahead);
   return {
     nominal,
     share,
     effective,
-    draw: lit ? k.drawOf(y, i) / k.POWER : 0,
-    most: nominal * share > ahead ? ahead : null,
+    draw,
+    most: running * share > ahead ? ahead : null,
   };
 }

@@ -76,6 +76,7 @@ export function wants(k: Kit, y: Yard, i: number, n: number): boolean {
  */
 export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): number {
   const r = k.holderOf(y, i);
+  const copies = y.joined.get(i)?.inputs ?? 1;
   const kind = y.kind[i] ?? k.NONE;
   const only = y.set[i] ?? k.NONE;
   if (only !== k.NONE) {
@@ -83,7 +84,7 @@ export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): nu
     const rec = k.RECIPE[only];
     if (!rec) return 0;
     const amount = needWith(k, y.holders, r, rec, n);
-    return k.ITEM_INFO[only]?.equipment ? amount : k.BUFFER * amount * k.timesOf(kind, rec);
+    return copies * (k.ITEM_INFO[only]?.equipment ? amount : k.BUFFER * amount * k.timesOf(kind, rec));
   }
   const recipes = wire.recipes[kind] ?? NO_RECIPES;
   let least = 0;
@@ -93,13 +94,14 @@ export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): nu
     const need = needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
     if (need > 0 && (least === 0 || need < least)) least = need;
   }
-  return k.BUFFER * least;
+  return copies * k.BUFFER * least;
 }
 
 /** Whether it has room for the thing `n`: while it holds fewer than it takes (`takesUpTo`). */
 export function room(k: Kit, y: Yard, i: number, n: number, _side: number, wire: Wire): boolean {
   const r = k.holderOf(y, i);
   const have = k.held(y.holders, r, n);
+  if (y.joined.size && y.joined.has(i)) return have < takesUpTo(k, y, i, n, wire);
   const kind = y.kind[i] ?? k.NONE;
   const only = y.set[i] ?? k.NONE;
   if (only !== k.NONE) {
@@ -287,7 +289,7 @@ function heldOut(k: Kit, y: Yard, i: number, r: number): { n: Item; also: boolea
 function waitsOn(k: Kit, y: Yard, i: number, r: number): { n: Item; also: boolean } | null {
   const held = heldOut(k, y, i, r);
   if (!held) return null;
-  const more = (y.holders.more[r] ?? 0) + 1 < (k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
+  const more = (y.holders.more[r] ?? 0) + 1 < (y.joined.get(i)?.capacity ?? k.TIMES_MOST[y.kind[i] ?? k.NONE] ?? 1);
   return more && stuckAs(k, y, i, held.n, held.also) < TROUBLE ? null : held;
 }
 

@@ -211,6 +211,7 @@ export interface Paced {
 
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
+  readonly joined: readonly import("./joinedwork.ts").JoinedWork[];
   /** Stable tile order, independent of the order the player built them in. */
   readonly factories: readonly Factory[];
   /**
@@ -311,6 +312,7 @@ export interface Wire {
 export interface Entry {
   /** True when putting a paid shell back needs the new floor record. */
   readonly paidFactory?: boolean;
+  readonly joined?: boolean;
   readonly id: string;
   readonly bytes: Uint8Array;
   /** The yard its command was done in, by its site's number; null for the home (`outposts.ts`). */

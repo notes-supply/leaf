@@ -14,6 +14,11 @@ export interface Joined {
   readonly tiles: readonly number[];
   readonly outs: readonly Out[];
   readonly capacity: number;
+  readonly inputs: number;
+  readonly spare: number[];
+  readonly outlets: { to: number; side: number }[];
+  readonly neighbours: number[];
+  readonly limits: Map<number, number>;
   readonly jobs: number[];
   readonly take: Map<number, number>;
   readonly put: Map<number, number>;
@@ -120,7 +125,12 @@ function attach(y: Yard, tiles: readonly number[]): void {
     tiles,
     outs,
     capacity: (TIMES_MOST[y.kind[i] ?? NONE] ?? 1) * tiles.length * JOINED.outputs,
+    inputs: tiles.length * JOINED.inputs,
     jobs: [],
+    spare: [],
+    outlets: [],
+    neighbours: [],
+    limits: new Map(),
     free: tiles.length,
     first: tiles.length,
     take: new Map(),
@@ -138,7 +148,10 @@ function attach(y: Yard, tiles: readonly number[]): void {
       put(a, r, stack & 255, stack >>> 8);
     }
     if (a.making[s] !== NONE) g.jobs.push(t);
-    else spare += a.work[s] ?? 0;
+    else if (a.work[s]) {
+      spare += a.work[s] ?? 0;
+      g.spare.push(t);
+    }
     if (a.last[r] === NONE && a.last[s] !== NONE) a.last[r] = a.last[s] ?? NONE;
     if (a.out[s] === NONE) g.free = Math.min(g.free, j);
     else {

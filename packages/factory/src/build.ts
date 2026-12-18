@@ -376,7 +376,7 @@ const farMouthAt = (y: Yard, i: number): boolean => i >= 0 && SPANS[y.kind[i] ??
 export function turnable(y: Yard, x: number, z: number): boolean {
   const i = at(y, x, z);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
-  if (there === NONE || FIXED[there] === 1) return false;
+  if (there === NONE || FIXED[there] === 1 || y.joined.has(i)) return false;
   if (FAST[there] !== 1) return true;
   return farMouthAt(y, i) && y.open.mouths;
 }
