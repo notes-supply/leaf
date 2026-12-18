@@ -2,6 +2,7 @@ import type { AccoladeId } from "@sequoia-leaf/core";
 
 import { CHARGED, ROCKET_OF } from "./launch.ts";
 import { yardsOf } from "./outposts.ts";
+import { TROUBLE } from "./kinds/say.ts";
 import { condition, flowAtFull, STATES } from "./status.ts";
 import {
   ALL_ITEMS,
@@ -12,13 +13,9 @@ import {
   loadHolds,
   locked,
   makersOf,
-  NONE,
-  REACTOR,
-  TIMES_MOST,
-  UNPACKER,
 } from "./tables.ts";
 import { floorPace } from "./wire.ts";
-import { type Counts, counts, holderOf, type Yard } from "./yard.ts";
+import { type Counts, counts, type Yard } from "./yard.ts";
 
 const loads = ALL_ITEMS.flatMap((n) => {
   const load = loadHolds(n);
@@ -31,13 +28,10 @@ function production(y: Yard) {
   const plots = new Map<number, Counts>();
   const needed = counts();
   function add(w: Yard, i: number, plot: number) {
-    // A full outlet stops work. Don't walk a blocked belt just to find out why it stopped.
-    const k = w.kind[i] ?? NONE;
-    const r = holderOf(w, i);
-    const h = w.holders;
-    if (k !== REACTOR && k !== UNPACKER && h.out[r] !== NONE && (h.more[r] ?? 0) + 1 >= (TIMES_MOST[k] ?? 1)) return;
-    const state = STATES[condition(w, i)];
-    if (state !== "working" && state !== "giving") return;
+    // A line backed up behind a full belt or depot still makes its good: a finished yard is mostly full.
+    // A piece only waiting for parts does not count, or a recipe picked on an empty machine would.
+    const state = STATES[condition(w, i) % TROUBLE];
+    if (state !== "working" && state !== "giving" && state !== "blocked") return;
     let made = plots.get(plot);
     if (!made) {
       made = counts();
