@@ -1,5 +1,5 @@
 import type { StreetInput } from "@sequoia-leaf/core";
-import { addresses, teacherAt } from "@sequoia-leaf/core/places.ts";
+import { addresses, teacherAt, teacherName } from "@sequoia-leaf/core/places.ts";
 import { garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { apart } from "@sequoia-leaf/country/city/combat.ts";
 import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
@@ -48,8 +48,8 @@ import { itemRef } from "./refs.ts";
 import { researchOpen } from "./standing.ts";
 
 const label = (text: string) => el("div", "k-label", { text });
-const read = (text: string) => el("p", "k-read", { text });
-const hint = (text: string) => el("span", "k-s k-dim", { text });
+const read = (text: string) => el("div", "k-read", { text });
+const hint = (text: string) => el("span", "k-d", { text });
 const name = (text: string) => el("strong", "k-name", { text });
 const line = (...nodes: (Node | null | string)[]) => el("div", "k-row k-wrap", {}, ...nodes);
 const stack = (...nodes: (Node | null | string)[]) => el("div", "k-col k-tight", {}, ...nodes);
@@ -96,13 +96,13 @@ export function equipment(
   }
   function travel(title: string, input: StreetInput, about?: string) {
     const why = walk?.floor ? "Go downstairs first" : walk?.car?.driving ? "Park first" : undefined;
-    const b = button("wood", [stack(name(title), about ? hint(about) : null)], () => {
+    const b = button("wood", [title], () => {
       if (why) return;
       close();
       city.route(input);
     });
     b.disabled = !!why;
-    return b;
+    return stack(line(b, why ? hint(why) : null), about ? hint(about) : null);
   }
   function known(id: Product) {
     return S.home.open.done[goal(gearName(id))] === 1;
@@ -125,35 +125,39 @@ export function equipment(
     const piecesHere = book.made.filter((p) => slotOf(p) === type);
     const id = selected && piecesHere.includes(selected) ? selected : isPiece(worn) ? worn : undefined;
     const model = city.paint?.mannequin(wardrobe.worn?.hat ?? null, book.outfit, 0);
-    avatar = model ? pic(model, 2) : undefined;
-    const equipped = stack(
-      ...slots.map(([key, title]) => {
-        const current = book.outfit[key];
-        return line(hint(title), isPiece(current) ? goods(current) : name(mounts[key].label));
-      }),
-    );
+    avatar = model ? pic(model) : undefined;
+    const count = Object.values(book.samples).reduce((a, b) => a + b, 0);
+    const wearing = slots.flatMap(([slot]) => {
+      const current = book.outfit[slot];
+      return isPiece(current) ? [current] : [];
+    });
+    const rank = ranks[rankOf(book)]?.title ?? ranks[0].title;
     body.append(
       section(
-        line(avatar ?? yardIcon("equipment", 2), equipped),
-        hint(
-          (ranks[rankOf(book)]?.title ?? "Rambler") +
-            " · " +
-            Object.values(book.samples).reduce((a, b) => a + b, 0) +
-            " hunts",
-        ),
-      ),
-    );
-    body.append(
-      line(
-        ...slots.map(([key, title]) =>
-          option(
-            title,
-            () => {
-              type = key;
-              selected = undefined;
+        line(
+          avatar ?? yardIcon("equipment", 2),
+          stack(name(rank), hint(count + (count === 1 ? " hunt" : " hunts"))),
+          ...wearing.map((p) => {
+            const b = button("wood sm", [pic(equipmentIcon(p))], () => {
+              type = slotOf(p);
+              selected = p;
               choose("equipment");
-            },
-            key === type,
+            });
+            b.setAttribute("aria-label", patterns[p].name);
+            return b;
+          }),
+        ),
+        line(
+          ...slots.map(([key, title]) =>
+            option(
+              title,
+              () => {
+                type = key;
+                selected = undefined;
+                choose("equipment");
+              },
+              key === type,
+            ),
           ),
         ),
       ),
@@ -192,8 +196,9 @@ export function equipment(
       );
     } else {
       body.append(
-        read(
-          "Study a design, choose it on a machine and run the finished item to your depot. Your first one goes straight on.",
+        line(
+          name(mounts[type].label),
+          hint("Research a design and make one in your yard. Equip it by delivering it to the depot."),
         ),
       );
     }
@@ -223,25 +228,20 @@ export function equipment(
         (a, b) =>
           Number(a.danger) - Number(b.danger) || (walk ? apart(a.post, walk.body) - apart(b.post, walk.body) : 0),
       );
-    const face = pic(animal(m, 1).c, 2);
+    const face = pic(animal(m, 1).c);
     preview = study(m, face);
-    const choices = beasts.map((b) =>
-      option(
-        specimens[b].name,
-        () => {
-          subject = b;
-          choose("trails");
-        },
-        b === m,
-      ),
-    );
+    const choices = beasts.map((b) => {
+      const pick = button(b === m ? "down blue sm" : "wood sm", [pic(specimen(b).c)], () => {
+        subject = b;
+        choose("trails");
+      });
+      pick.setAttribute("aria-label", specimens[b].name);
+      pick.setAttribute("aria-pressed", String(b === m));
+      return pick;
+    });
     body.append(
       line(...choices),
-      section(
-        line(face, stack(name(info.name), line(pic(specimen(m).c), hint(info.sample + " × " + book.samples[m])))),
-        read(specimens[m].hint),
-        hint("Dodge just before a hit to recover the stamina you spent."),
-      ),
+      section(line(face, stack(name(info.name), hint(info.sample + " × " + book.samples[m]))), read(specimens[m].hint)),
     );
     for (const p of routes)
       body.append(
@@ -254,18 +254,18 @@ export function equipment(
       );
     body.append(
       hint(
-        "Red flags allow attacks after the warning. Elsewhere in the wild, both players must accept a duel. You keep everything if you fall.",
+        "Red flags mark open PvP after a warning. Elsewhere in the wild, duels need both players’ consent. You keep your gear and goods.",
       ),
     );
-    body.append(label("Take a " + info.sample.toLowerCase() + " to"));
+    body.append(label("Show the " + info.sample.toLowerCase() + " to"));
     for (const bench of benches) {
       const helps = products.filter((p) => patterns[p].sample === m && canTeach(bench, p));
       if (helps.length)
         body.append(
           travel(
-            makers[bench],
+            "Visit " + teacherName(bench),
             { kind: "track", index: trailTo[bench] },
-            helps.map((p) => patterns[p].name).join(" · "),
+            makers[bench] + " · " + helps.map((p) => patterns[p].name).join(" · "),
           ),
         );
     }
@@ -275,7 +275,13 @@ export function equipment(
     for (const g of walk?.gates ?? []) body.append(travel(g.name, { kind: "gate", index: g.site }, "Yard gate"));
     body.append(label("Guild City"), travel("West Gate", { kind: "track", index: trailTo.city }));
     for (const bench of benches)
-      body.append(travel(makers[bench], { kind: "track", index: trailTo[bench] }, teachers[bench].subject));
+      body.append(
+        travel(
+          "Visit " + teacherName(bench),
+          { kind: "track", index: trailTo[bench] },
+          makers[bench] + " · " + teachers[bench].subject,
+        ),
+      );
     for (const shop of addresses)
       if (!teacherAt(shop.id))
         body.append(

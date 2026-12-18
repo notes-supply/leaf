@@ -1,5 +1,5 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import { addresses, type Bench, benches as teachers, type Store, workshop } from "@sequoia-leaf/core/places.ts";
+import { addresses, type Bench, benches as teachers, type Store } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -43,10 +43,7 @@ export const trailTo = {
   ...(Object.fromEntries(teachers.map((t) => [t.id, t.trail])) as Record<Bench, number>),
 };
 export const shopTrail = (store: Store) => PLACES[store].guide?.trail ?? -1000 - PLACES[store].order;
-const destinations = new Map<number, Store | typeof workshop.id>([
-  ...addresses.map((s) => [shopTrail(s.id), s.id] as const),
-  ...teachers.map((t) => [t.trail, t.place] as const),
-]);
+const destinations = new Map<number, Store>(addresses.map((s) => [shopTrail(s.id), s.id] as const));
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
@@ -378,6 +375,8 @@ export class Walk {
         if (this.car) this.act(ignition(this.car));
         return;
       }
+      const mentor = this.streets.actions.mentors.get(input.index);
+      if (mentor) return this.act(mentor);
       const place = destinations.get(input.index);
       if (place) {
         const to = this.streets.actions.byAddress.get(place);

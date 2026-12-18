@@ -1127,7 +1127,14 @@ async function prepare(
     yard.told = yard.done.length - 1;
   }
   if (buggy && canvasSpeech) F.deliver(yard, F.item("fieldbuggy"), 1);
-  await stage(base, "works", [{ text: F.encode(yard) }]);
+  // A revision before equipment cannot load the later studies. Both garages
+  // receive the same Tier 8 yard using the study names each one recognises.
+  let text = F.encode(yard);
+  if (buggy && !canvasSpeech) {
+    const before: typeof F = await import(join(tree, "packages/factory/src/index.ts"));
+    text = before.encode(before.create({ tier: 8, seed: 3 }));
+  }
+  await stage(base, "works", [{ text }]);
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);

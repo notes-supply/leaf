@@ -129,7 +129,6 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
   }
   function visit(maker: Bench) {
     follow({ kind: "track", index: trailTo[maker] });
-    if (walk.room) follow({ kind: "use" });
     expect(walk.conversation?.bench).toBe(maker);
     for (const specimen of beasts) {
       if (!p.book.samples[specimen]) continue;
