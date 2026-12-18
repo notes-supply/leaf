@@ -77,7 +77,9 @@ function isStep(v: unknown): v is Step {
 
 const [url, outDir, stepsPath, siteDir] = process.argv.slice(2);
 if (!url || !outDir || !stepsPath) throw new Error("usage: drive.ts <url> <out-dir> <steps.json> [<site-dir>]");
-const visiting = stepsPath.endsWith(".journey.ts");
+const playing = stepsPath.endsWith(".play.ts");
+const visiting = playing || stepsPath.endsWith(".journey.ts");
+if (playing && (process.env.DRIVE_INIT || startup)) throw Error("A playthrough must run on the unmodified page");
 const parsed: unknown = visiting ? [] : await Bun.file(stepsPath).json();
 if (!Array.isArray(parsed) || !parsed.every(isStep)) throw new Error("steps must be a list of steps");
 const steps: Step[] = parsed;
@@ -367,27 +369,35 @@ async function lookTo(expression: string, want: number): Promise<void> {
  * The page as it plays for `ms` (`["record", name, ms]`): its frames as JPEGs in `<out>/<name>/`, and
  * `frames.txt`, each frame and how long it showed, for `ffmpeg -f concat -i frames.txt <name>.mp4`.
  */
-async function record(name: string, ms: number): Promise<void> {
+async function record(name: string, during: number | (() => Promise<void>)): Promise<void> {
   const dir = `${outDir}/${name}`;
   mkdirSync(dir, { recursive: true });
   const shown: { file: string; at: number }[] = [];
+  const writes: Promise<number>[] = [];
   screencast.frame = (f) => {
     void send("Page.screencastFrameAck", { sessionId: f.sessionId });
     const at = isRecord(f.metadata) && typeof f.metadata.timestamp === "number" ? f.metadata.timestamp : 0;
     if (typeof f.data !== "string") return;
     const file = `${String(shown.length).padStart(5, "0")}.jpg`;
     shown.push({ file, at });
-    void Bun.write(`${dir}/${file}`, Buffer.from(f.data, "base64"));
+    writes.push(Bun.write(`${dir}/${file}`, Buffer.from(f.data, "base64")));
   };
-  await send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: 960, maxHeight: 960, everyNthFrame: 2 });
-  await Bun.sleep(ms);
-  await send("Page.stopScreencast");
-  screencast.frame = null;
-  const list = shown.map(
-    (s, i) => `file '${s.file}'\nduration ${Math.max(0.001, (shown[i + 1]?.at ?? s.at + 0.05) - s.at).toFixed(3)}`,
-  );
-  await Bun.write(`${dir}/frames.txt`, `${list.join("\n")}\n`);
-  console.log(`${dir}: ${shown.length} frames`);
+  const opts = typeof during === "number" ? { quality: 70, maxWidth: 960, maxHeight: 960 } : { quality: 94 };
+  await send("Page.startScreencast", { format: "jpeg", ...opts, everyNthFrame: 2 });
+  try {
+    if (typeof during === "number") await Bun.sleep(during);
+    else await during();
+  } finally {
+    await send("Page.stopScreencast");
+    screencast.frame = null;
+    await Promise.all(writes);
+    const list = shown.map(
+      (s, i) =>
+        `file '${s.file}'\noption framerate 1000\nduration ${Math.max(0.001, (shown[i + 1]?.at ?? s.at + 0.05) - s.at).toFixed(3)}`,
+    );
+    await Bun.write(`${dir}/frames.txt`, `${list.join("\n")}\n`);
+    console.log(`${dir}: ${shown.length} frames`);
+  }
 }
 
 /** `d`, no further from 0 than `m`. */
@@ -673,9 +683,20 @@ try {
   const finish = gc ? await gcStart(debugPort) : null;
   if (journey) {
     const plan: unknown = await import(fullPath(stepsPath));
-    if (!isRecord(plan) || typeof plan.visit !== "function") throw Error("Expected a journey with visit()");
-    await plan.visit(journey);
-    journey.finish();
+    if (playing) {
+      // Only dispatch real inputs. No injected witness, synthetic page actions or page capture hooks.
+      if (!isRecord(plan) || typeof plan.play !== "function") throw Error("Expected a playthrough with play()");
+      const play = plan.play;
+      const trip = async () => {
+        await play(journey, run);
+      };
+      if (process.env.DRIVE_MOVIE) await record("film", trip);
+      else await trip();
+    } else {
+      if (!isRecord(plan) || typeof plan.visit !== "function") throw Error("Expected a journey with visit()");
+      await plan.visit(journey);
+      journey.finish();
+    }
   }
   await steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
   if (gc && finish) await Bun.write(gc, JSON.stringify(await finish()));
