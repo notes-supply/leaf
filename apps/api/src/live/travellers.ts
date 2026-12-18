@@ -30,11 +30,11 @@ const Journal = Schema.Struct({
     Schema.Struct({ model: Schema.optional(model), x: Schema.Finite, y: Schema.Finite, angle: Schema.Finite }),
   ),
 });
-const Profile = Schema.Struct({
+export const TravellerProfile = Schema.Struct({
   journal: Schema.NullOr(Schema.fromJsonString(Journal)),
   paint: Schema.NullOr(Schema.Literals(FINISHES)),
 });
-type Saved = typeof Profile.Type;
+type Saved = typeof TravellerProfile.Type;
 type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
 type Job = { player: PlayerId } & (
   | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
@@ -62,7 +62,7 @@ export const travellers = Effect.gen(function* () {
   const queue = yield* Queue.unbounded<Job>();
   const load = SqlSchema.findAll({
     Request: Schema.String,
-    Result: Profile,
+    Result: TravellerProfile,
     execute: (player) => sql`SELECT
       (SELECT journal FROM works_travellers WHERE player_id=${player}) AS journal,
       (SELECT paint FROM works_buggies WHERE player_id=${player}) AS paint`,
