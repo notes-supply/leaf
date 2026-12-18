@@ -1,7 +1,8 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
+import { isBench, isHat } from "@sequoia-leaf/core/places.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
-import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
+import { type Hat, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
 import type { Clearing } from "@sequoia-leaf/country/city/range.ts";
 import type { Spoken, StreetState, Visitor } from "@sequoia-leaf/country/city/report.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -17,7 +18,7 @@ import { city } from "./state.ts";
 const number = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const point = (v: unknown): v is Point => isRecord(v) && number(v.x) && number(v.y);
 const store = (v: unknown): v is Store => STORES.some((s) => s === v);
-const hat = (v: unknown): v is Hat | null => v === null || (typeof v === "string" && Object.hasOwn(HATS, v));
+const hat = (v: unknown): v is Hat | null => v === null || isHat(v);
 const dir = (v: unknown) => v === 0 || v === 1 || v === 2 || v === 3;
 const hit = (v: unknown) => v === undefined || (isRecord(v) && number(v.at) && number(v.loss));
 const maybe = (v: unknown) => v === undefined || number(v);
@@ -107,7 +108,7 @@ function said(v: unknown): v is Spoken {
     isRecord(v) &&
     typeof v.who === "string" &&
     typeof v.text === "string" &&
-    (v.bench === undefined || v.bench === "tailor" || v.bench === "clock" || v.bench === "garage") &&
+    (v.bench === undefined || isBench(v.bench)) &&
     (v.rest === undefined || typeof v.rest === "boolean") &&
     (v.hall === undefined || typeof v.hall === "boolean") &&
     (v.garage === undefined || typeof v.garage === "boolean") &&

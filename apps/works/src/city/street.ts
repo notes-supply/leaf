@@ -1,3 +1,4 @@
+import { addresses, barrows, callers, frontOf, type Look, PLACES, workshop } from "@sequoia-leaf/core/places.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { facing, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
@@ -6,9 +7,10 @@ import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/count
 import { type Hat, hostName, passer } from "@sequoia-leaf/country/city/neighbours.ts";
 import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
+import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { dressed as wearing, fighting, isPiece, type Outfit, specimens } from "@sequoia-leaf/factory/field.ts";
-import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -105,41 +107,14 @@ function small(l: Building): Sprite {
   for (let x = 3; x < w - 1; x += 5) R(g, x, h + 1, 2, 1, GOLD[1]);
   return { c, ax: w / 2 + 1, ay: h + 4 };
 }
-// An apron, cap or work shirt identifies the person on both sides of the counter.
-const outfits: Record<string, [string, string, "apron" | "scarf" | "belt" | "buttons"]> = {
-  Winnie: ["#416661", GOLD[1], "belt"],
-  Sid: ["#965240", PAPER[2], "apron"],
-  Pearl: [GREEN[2], PAPER[1], "apron"],
-  May: ["#634467", GOLD[1], "buttons"],
-  Ada: ["#3a5263", "#c57642", "scarf"],
-  Otis: ["#60443a", GOLD[1], "belt"],
-  Marley: ["#455778", PAPER[2], "apron"],
-  Rowan: ["#7f4036", "#cc8949", "belt"],
-  Ira: ["#62653e", GOLD[1], "scarf"],
-  Alba: ["#79384c", PAPER[2], "apron"],
-};
+const looks = new Map<string, Look>();
+for (const place of addresses) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
+for (const [id, c] of Object.entries(callers)) looks.set(id, c.look);
+for (const c of barrows) looks.set(c.who, c.look);
+for (const c of STOPS) looks.set(c.hand, c.look);
+looks.set(workshop.host, workshop.look);
 function customer(id: string): Body {
-  const look = lookFor(id);
-  const kit = outfits[id];
-  if (kit) {
-    [look.top, look.trim, look.detail] = kit;
-    look.style = id === "Winnie" || id === "Sid" || id === "Marley" || id === "Ada" ? "cap" : "short";
-    look.sleeves = "short";
-    look.hair = id === "Pearl" || id === "Ira" ? WOOD[3] : WOOD[1];
-    look.light = WOOD[4];
-    if (id === "May") look.glasses = true;
-  } else if (neighbours.some((n) => n === id)) {
-    look.detail = id === "porter" || id === "weaver" ? "scarf" : id === "cook" || id === "baker" ? "apron" : "belt";
-    look.sleeves = "short";
-    look.trim = look.detail === "apron" ? PAPER[1] : GOLD[1];
-  }
-  if (id === "inn1")
-    Object.assign(look, { style: "cap", top: "#455778", detail: "apron", trim: "#b67648", hair: WOOD[2] });
-  if (id === "garden0")
-    Object.assign(look, { style: "long", top: GREEN[2], detail: "apron", trim: PAPER[1], hair: WOOD[1] });
-  if (id === "inn0")
-    Object.assign(look, { style: "long", top: "#88403d", detail: "apron", trim: PAPER[1], hair: WOOD[2] });
-  return bake(paintSkin(look));
+  return bake(paintSkin(Object.assign(lookFor(id), looks.get(id))));
 }
 const ease = (t: number) => t * t * (3 - 2 * t);
 /** The map and the street use the same lots. Roofs at map scale cost a tiny shared picture each.
@@ -208,9 +183,9 @@ export class CityPaint {
     const books = far ? this.#distant : this.#nearest[age];
     const old = books?.get(l);
     if (old) return old;
-    const id = `${far ? "mini" : "front" + age}/${l.use}/${l.w}/${l.floors}/${l.use === "cottage" ? l.look % 6 : roofOf(l)[2]}`;
+    const id = `${far ? "mini" : "front" + age}/${l.use}/${l.w}/${l.floors}/${frontOf(l.use).detached ? l.look % 6 : roofOf(l)[2]}`;
     const sprite = this.#keep(id, () =>
-      far ? small(l) : l.use === "garage" ? garageFront(age) : age ? laterFront(l, age) : front(l),
+      far ? small(l) : frontOf(l.use).bay ? garageFront(age) : age ? laterFront(l, age) : front(l),
     );
     books?.set(l, sprite);
     return sprite;
@@ -220,7 +195,7 @@ export class CityPaint {
       this.#house(l, false);
       yield;
     }
-    for (const id of ["traveller", ...neighbours, "inn0"]) {
+    for (const id of ["traveller", ...neighbours, ...addresses.slice(0, 1).map((a) => a.id + 0)]) {
       this.face(id);
       yield;
     }
@@ -334,15 +309,15 @@ export class CityPaint {
       if (l.stage > this.#streets.stage) continue;
       const x = (l.x + l.w / 2) * 16 - left,
         y = (l.y + l.h) * 16 - top;
-      if (l.use === "garage") {
+      if (frontOf(l.use).bay) {
         glow(x - 14, y - 36, 36, 0.86);
         glow(x + 42, y - 36, 36, 0.86);
         glow(x + 12, y - 11, 28, 0.53);
       } else if (shop(l)) {
         glow(x - 19, y - 20, 35, 0.74);
         glow(x + 19, y - 20, 35, 0.74);
-        if (l.use !== "inn") glow(x - 8 * l.w + 6, y - 5, 44, 0.9);
-      } else if (l.use === "cottage") {
+        if (!frontOf(l.use).tree) glow(x - 8 * l.w + 6, y - 5, 44, 0.9);
+      } else if (frontOf(l.use).detached) {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
       } else glow(x, y - 20, 42, 0.42);
     }
@@ -556,8 +531,9 @@ export class CityPaint {
           p.rect(Math.round((x - 11 - left) * k), Math.round((y - 25 - top) * k), 22 * k, 25 * k, WOOD[0]);
           p.rect(Math.round((x - 10 - left) * k), Math.round((y - 5 - top) * k), 20 * k, 5 * k, GOLD[0]);
         }
-        if (ageOf(l, this.#streets.stage) > 0 || (l.use !== "inn" && l.use !== "kitchen" && l.use !== "bakery")) return;
-        const chimney = x - 8 * l.w + Math.floor(l.w * 16 * (l.use === "inn" ? 0.14 : 0.18)) + 4;
+        const flue = frontOf(l.use).flue;
+        if (ageOf(l, this.#streets.stage) > 0 || !flue) return;
+        const chimney = x - 8 * l.w + Math.floor(l.w * 16 * flue) + 4;
         for (let i = 0; i < 4; i++) {
           const a = (t * 0.32 + i / 4) % 1;
           const size = 2 + Math.floor(a * 7);
@@ -591,8 +567,8 @@ export class CityPaint {
       if (l !== light) actors.push({ y, draw: facade });
       if (!street) continue;
       if (shop(l)) {
-        if (l.use === "inn" || l.use === "bakery") object("crates", crates, x + 8 * l.w - 9, y + 6);
-        if (l.use !== "inn") object("lamp", lamp, x - 8 * l.w + 6, y + 14);
+        if (frontOf(l.use).crates) object("crates", crates, x + 8 * l.w - 9, y + 6);
+        if (!frontOf(l.use).tree) object("lamp", lamp, x - 8 * l.w + 6, y + 14);
       }
     }
     const a = WEST_GATE.x * 16,
@@ -627,13 +603,7 @@ export class CityPaint {
         const { who, y } = trader;
         const x =
           trader.x +
-          (trader.action === "garage"
-            ? -23
-            : trader.action === "work"
-              ? trader.stop.side * 20
-              : trader.seller.place === "garden"
-                ? -16
-                : 16);
+          (trader.action === "garage" ? -23 : trader.action === "work" ? trader.stop.side * 20 : trader.seller.offset);
         if (!seen(x, y, 36)) continue;
         const face =
           body && Math.abs(body.y - y) < 44 && Math.abs(body.x - x) < 54
@@ -788,7 +758,7 @@ export class CityPaint {
       const d = threshold(light);
       const f = walk.floor;
       const landing = ease(walk.landing);
-      const supper = light.use === "kitchen" && walk.visit.supper;
+      const supper = !!PLACES[light.use].services?.includes("supper") && walk.visit.supper;
       const drawRoom = (floor: number, fade: number, slide: number) => {
         if (fade <= 0) return;
         const age = ageOf(light, this.#streets.stage);

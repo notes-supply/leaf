@@ -1,4 +1,5 @@
 /** Repeated details for a street front and the room behind it. Each brush works in art pixels. */
+import { frontOf } from "@sequoia-leaf/core/places.ts";
 import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, rng } from "@sequoia-leaf/kit/util.ts";
@@ -12,26 +13,9 @@ export type Ramp = readonly [string, string, string, string];
 const [purple, tile, moss] = ROOFS;
 const slate = [STEEL[0], STEEL[1], STEEL[2], STEEL[3]] as const;
 export function roofOf(lot: Building): Ramp {
-  switch (lot.use) {
-    case "kitchen":
-    case "bakery":
-    case "mill":
-      return tile;
-    case "garden":
-    case "tailor":
-      return moss;
-    case "inn":
-    case "books":
-      return purple;
-    case "garage":
-    case "clock":
-    case "loft":
-      return slate;
-    case "cottage":
-    case "terrace":
-    case "tower":
-      return [moss, slate, tile, purple][(lot.ward + (lot.look % 2)) % 4] ?? tile;
-  }
+  const choice = frontOf(lot.use).roof;
+  if (choice) return { tile, moss, plum: purple, slate }[choice];
+  return [moss, slate, tile, purple][(lot.ward + (lot.look % 2)) % 4] ?? tile;
 }
 export function roof(g: Ctx, x: number, y: number, w: number, h: number, c: Ramp, seed: number) {
   const cut = Math.round(h * 0.32);

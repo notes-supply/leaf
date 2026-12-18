@@ -1,6 +1,5 @@
 export * from "./hunts/index.ts";
-export type Bench = "tailor" | "clock" | "garage";
-export const makers = { tailor: "Ida at Thimble", clock: "Bram at Small Hours", garage: "Winnie at West Gate Garage" };
+export * from "./places/makers.ts";
 
 /** One shared clock in milliseconds. Reach and movement are measured in art pixels. */
 export const fighting = {

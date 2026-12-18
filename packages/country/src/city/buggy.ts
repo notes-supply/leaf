@@ -1,5 +1,6 @@
-/** A single-seat buggy. Distances are country pixels, steering and heading are in radians. */
 import { clamp } from "@sequoia-leaf/core";
+/** A single-seat buggy. Distances are country pixels, steering and heading are in radians. */
+import { workshop } from "@sequoia-leaf/core/places.ts";
 import type { Point } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -10,10 +11,10 @@ export type Finish = (typeof FINISHES)[number];
 export type Parking = { x: number; y: number; angle: number; paint: Finish };
 export type Wheels = { paint: Finish; angle: number; speed: number };
 export type Motor = Parking & { driving: boolean; speed: number; turn: number };
-export const BAY = { x: (WEST_GATE.x + 10) * 16, y: (WEST_GATE.y + 10) * 16 };
+export const BAY = { x: (WEST_GATE.x + workshop.counter[0]) * 16, y: (WEST_GATE.y + workshop.counter[1]) * 16 };
 export const apron = (paint: Finish): Parking => ({ x: BAY.x + 16, y: BAY.y + 42, angle: 0, paint });
-export const mechanic = "Winnie";
-export const garage = "West Gate Garage";
+export const mechanic = workshop.host;
+export const garage = workshop.name;
 export const finish = (v: unknown): v is Finish => FINISHES.some((name) => name === v);
 export const motor = (at: Parking): Motor => ({ ...at, driving: false, speed: 0, turn: 0 });
 

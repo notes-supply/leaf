@@ -176,6 +176,9 @@
     },
     "packages/world": {
       "name": "@sequoia-leaf/world",
+      "dependencies": {
+        "@sequoia-leaf/core": "workspace:*",
+      },
       "devDependencies": {
         "@types/bun": "1.4.5",
       },

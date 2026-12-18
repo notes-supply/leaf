@@ -70,7 +70,7 @@ export function landmarks(streets: Streets, car: Walk["car"], scale: number): La
       const label = stop(PLACES[shop.use].name, door, { kind: "tap", x: door.x, y: door.y - 8 }, (g) =>
         g.drawImage(emblem(shop.use), 1, 1),
       );
-      if (shop.use === "inn") list.unshift(label);
+      if (PLACES[shop.use].address === 0) list.unshift(label);
       else list.push(label);
     }
     list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo.garage }, wheel));

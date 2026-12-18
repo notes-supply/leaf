@@ -1,12 +1,12 @@
+import type { Room } from "@sequoia-leaf/core/places.ts";
 import type { Fixture } from "@sequoia-leaf/country/city/plan.ts";
 /** The stock, tools and furniture of the public rooms. Every piece has a footprint in the plan. */
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
-import type { Shop } from "@sequoia-leaf/world/city";
 
 import { CLAY, IRON, LILAC, STEEL } from "../art/pal.ts";
-import { bar, boards, bookshelf, dial, lamp, line, planter, roofOf, WOOD } from "./woodwork.ts";
+import { bar, boards, bookshelf, dial, lamp, line, planter, type Ramp, WOOD } from "./woodwork.ts";
 
 function meal(g: Ctx, x: number, y: number): void {
   ell(g, x + 1, y + 2, 8, 4, WOOD[1]);
@@ -24,9 +24,9 @@ function bench(g: Ctx, x: number, y: number, w: number): void {
   R(g, x - 1, y + 6, w + 2, 1, WOOD[5]);
   for (const i of [x, x + w - 5]) bar(g, i, y + 6, 5, 10);
 }
-function goods(g: Ctx, x: number, y: number, use: Shop["use"]): void {
+function goods(g: Ctx, x: number, y: number, use: Room["table"]): void {
   switch (use) {
-    case "inn":
+    case "keys":
       for (let i = 0; i < 3; i++) {
         R(g, x + 2 + i * 9, y - 4, 7, 6, PAPER[0]);
         R(g, x + i * 9, y - 6, 8, 6, CREAM);
@@ -36,7 +36,7 @@ function goods(g: Ctx, x: number, y: number, use: Shop["use"]): void {
       ell(g, x + 40, y - 2, 5, 4, GOLD[1]);
       R(g, x + 39, y - 8, 2, 4, INK);
       break;
-    case "tailor":
+    case "cloth":
       for (let i = 0; i < 4; i++) {
         const c = [CLAY[2], PAPER[0], GREEN[3], SKY[4]][i] ?? INK;
         R(g, x + 2 * i, y - i * 3, 19, 3, c);
@@ -45,19 +45,17 @@ function goods(g: Ctx, x: number, y: number, use: Shop["use"]): void {
       line(g, x + 35, y - 6, x + 46, y + 1, IRON[4], 2);
       line(g, x + 46, y - 6, x + 35, y + 1, IRON[4], 2);
       break;
-    case "kitchen":
-    case "bakery":
+    case "meal":
       meal(g, x + 6, y);
       meal(g, x + 35, y);
       break;
-    case "garden":
+    case "pots":
       planter(g, x + 4, y - 2, 36);
       break;
-    case "clock":
+    case "dial":
       dial(g, x + 18, y - 8);
       break;
-    case "books":
-    case "loft":
+    case "ledger":
       R(g, x, y - 3, 26, 6, CLAY[0]);
       R(g, x + 1, y - 4, 12, 6, PAPER[1]);
       R(g, x + 14, y - 4, 11, 6, PAPER[0]);
@@ -99,16 +97,15 @@ function sack(g: Ctx, x: number, y: number): void {
   R(g, x - 5, y - 14, 10, 2, WOOD[3]);
   R(g, x - 2, y - 9, 5, 5, CLAY[1]);
 }
-export function fitting(g: Ctx, b: Shop, f: Fixture, supper: boolean): void {
+export function fitting(g: Ctx, b: Room, f: Fixture, supper: boolean, r: Ramp): void {
   const { x, y, w, h } = f;
-  const r = roofOf(b);
   const a = x + Math.floor(w / 2),
     v = y + h;
   R(g, x - 1, y + 4, w + 4, h - 1, "#1b0e2545");
   switch (f.kind) {
     case "desk":
       bench(g, x, y, w);
-      goods(g, x + 5, y + 2, b.use);
+      goods(g, x + 5, y + 2, b.table);
       break;
     case "bed":
       bar(g, x - 1, y - 8, w + 2, h + 6);
@@ -178,7 +175,7 @@ export function fitting(g: Ctx, b: Shop, f: Fixture, supper: boolean): void {
       else if (supper) meal(g, a, y + 4);
       else lamp(g, a, y + 1);
       break;
-    case "books":
+    case "bookcase":
       for (let j = 0; j < h - 8; j += 18) bookshelf(g, x, y + j - 7, w);
       break;
     case "chart":
@@ -227,7 +224,7 @@ export function fitting(g: Ctx, b: Shop, f: Fixture, supper: boolean): void {
       bench(g, x, y, w);
       for (let i = 0; i < 3; i++) loaf(g, x + 11 + i * 19, y + 3);
       break;
-    case "clock":
+    case "pendulum":
       bar(g, x, y - 17, w, 33);
       R(g, a - 3, y - 7, 7, 19, INK);
       R(g, a, y - 6, 1, 13, GOLD[0]);

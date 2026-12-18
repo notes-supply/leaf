@@ -1,4 +1,5 @@
 import type { PlayerId } from "@sequoia-leaf/core";
+import { isHat } from "@sequoia-leaf/core/places.ts";
 import { FINISHES } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import {
@@ -16,7 +17,7 @@ import { SqlClient, SqlSchema } from "effect/sql";
 
 const Journal = Schema.Struct({
   book: Schema.Unknown,
-  hat: Schema.NullOr(Schema.Literals(["rust", "pine", "straw"])),
+  hat: Schema.NullOr(Schema.declare(isHat)),
   met: Schema.Array(Schema.String),
   supper: Schema.Boolean,
   tune: Schema.Boolean,
