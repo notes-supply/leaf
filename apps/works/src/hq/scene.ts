@@ -90,17 +90,18 @@ function stonework() {
 const PAGE = "#120e1c";
 function fade(g: Ctx, { x, y, w, h }: Rect) {
   const edge = 28;
-  for (const [x0, y0, x1, y1] of [
-    [x, 0, x + edge, 0],
-    [x + w, 0, x + w - edge, 0],
-    [0, y, 0, y + edge],
-    [0, y + h, 0, y + h - edge],
+  // Each strip is filled only where it shades, so the whole view is not painted four more times a frame.
+  for (const [x0, y0, x1, y1, bx, by, bw, bh] of [
+    [x, 0, x + edge, 0, x, y, edge, h],
+    [x + w, 0, x + w - edge, 0, x + w - edge, y, edge, h],
+    [0, y, 0, y + edge, x, y, w, edge],
+    [0, y + h, 0, y + h - edge, x, y + h - edge, w, edge],
   ] as const) {
     const shade = g.createLinearGradient(x0, y0, x1, y1);
     shade.addColorStop(0, PAGE);
     shade.addColorStop(1, PAGE + "00");
     g.fillStyle = shade;
-    g.fillRect(x, y, w, h);
+    g.fillRect(bx, by, bw, bh);
   }
 }
 
