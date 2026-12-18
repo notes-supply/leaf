@@ -799,6 +799,7 @@ const FLAGGED = [
   "board",
   "first",
   "ins",
+  "joining",
   "felling",
   "mouths",
   "autohand",

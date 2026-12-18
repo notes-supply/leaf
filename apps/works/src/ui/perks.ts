@@ -30,6 +30,7 @@ const FLAGS = [
   "board",
   "first",
   "ins",
+  "joining",
   "felling",
   "mouths",
   "autohand",
@@ -61,6 +62,7 @@ export const PERK_ART: Readonly<Record<Numbered | Flag, (art: Art) => HTMLCanvas
     return c;
   },
   ins: (art) => art.waysIn,
+  joining: () => yardIcon("print"),
   felling: () => stump(5, false),
   mouths: (art) => art.icon(TUNNEL),
   autohand: () => yardIcon("orders"),

@@ -114,6 +114,7 @@ export type Unlock = Said &
     | { readonly is: "board"; readonly hooks: number }
     | { readonly is: "first" }
     | { readonly is: "ins" }
+    | { readonly is: "joining" }
     | { readonly is: "felling" }
     | { readonly is: "mouths" }
     | { readonly is: "autohand" }
@@ -160,6 +161,11 @@ const studyName = (id: string): string => GOALS[goal(id)]?.title ?? "";
 
 /** What each unlock that is one thing or none lets the yard do. */
 const FLAGS = [
+  {
+    is: "joining",
+    name: "Join machines",
+    says: "Place matching machines in a full rectangle. Press Join on any of them to share their storage and clock. Split puts them back.",
+  },
   {
     is: "first",
     name: "First way",

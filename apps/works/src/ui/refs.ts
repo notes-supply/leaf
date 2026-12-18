@@ -75,12 +75,16 @@ export const sharesRef = (i: number): string => `shares:${i}`;
 /** The unlocks that are one thing or none, each its own card. */
 type Flag = Extract<
   Unlock,
-  { is: "board" | "first" | "ins" | "felling" | "mouths" | "autohand" | "tracks" | "underclock" | "overclock" }
+  {
+    is:
+      "board" | "first" | "ins" | "joining" | "felling" | "mouths" | "autohand" | "tracks" | "underclock" | "overclock";
+  }
 >;
 const FLAGS: ReadonlySet<string> = new Set([
   "board",
   "first",
   "ins",
+  "joining",
   "felling",
   "mouths",
   "autohand",

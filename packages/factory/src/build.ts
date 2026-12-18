@@ -10,6 +10,7 @@ import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { fellPriceAt } from "./content/plots.ts";
 import { factoryWhy, filledFactory, makeFactory, shellPrice } from "./floors.ts";
 import { coverRefusal } from "./footprint.ts";
+import { detach, restoreJoined } from "./joined.ts";
 import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
@@ -204,6 +205,7 @@ export function refusal(
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
   if (FIXED[there] === 1) return `The ${lower(there)} stands here`;
+  if (there !== NONE && y.joined.has(i)) return "Split these machines first";
   const why = standsOver(y, k, i, d, g, lay);
   if (why !== null) return why;
   if (there !== k && MOST[k] === "stops") {
@@ -410,6 +412,8 @@ export function turn(y: Yard, x: number, z: number, d: Dir): boolean {
 export function takeAway(y: Yard, t: number): void {
   // What a piece is, as its own tile keeps it, whichever of its tiles is named.
   const i = pieceOf(y, t);
+  const g = y.joined.get(i);
+  if (g) detach(y, g, true);
   const k = y.kind[i] ?? NONE;
   if (y.free[i] === 1) y.spare[k] = (y.spare[k] ?? 0) + 1;
   const f = y.factories.get(i);
@@ -472,6 +476,17 @@ function setter<S extends keyof Setters>(
  * with `was`, the rocket its card showed (`kinds/launchpad.ts`). Says why it could not, or nothing.
  */
 export function setRecipe(y: Yard, x: number, z: number, out: Item | null, was?: Item): string | null {
+  const g = y.joined.get(at(y, x, z));
+  if (g) {
+    detach(y, g);
+    let why: string | null = null;
+    for (const t of g.tiles) {
+      why = setRecipe(y, t % y.land.w, Math.floor(t / y.land.w), out, was);
+      if (why) break;
+    }
+    restoreJoined(y, g.tiles);
+    return why;
+  }
   const s = setter(y, x, z, "recipe");
   return s ? s.set(KIT, y, s.i, out, was) : "That cannot make it";
 }
@@ -509,6 +524,14 @@ export function tipOut(y: Yard, x: number, z: number, only: Item | null = null):
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   if (i < 0 || !holds(y.kind[i] ?? NONE)) return 0;
+  const g = y.joined.get(i);
+  if (g) {
+    detach(y, g);
+    let total = 0;
+    for (const t of g.tiles) total += tipOut(y, t % y.land.w, Math.floor(t / y.land.w), only);
+    restoreJoined(y, g.tiles);
+    return total;
+  }
   const h = y.holders;
   const r = holderOf(y, i);
   if (h.count[r] === 0) return 0;

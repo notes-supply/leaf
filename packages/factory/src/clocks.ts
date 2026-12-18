@@ -25,6 +25,7 @@
  * for the count is taken of the pieces as they stand.
  */
 import { BURNS } from "./burns.ts";
+import { joinedTiles } from "./joined.ts";
 import { RULES } from "./kinds/list.ts";
 import { pieceOf } from "./sizes.ts";
 import {
@@ -235,7 +236,7 @@ export function eachOn(y: Yard, tiles: readonly number[], each: readonly Clock[]
     const i = t >= 0 && t < y.kind.length ? pieceOf(y, t) : -1;
     const c = each[k];
     if (i < 0 || !c || own.has(i) || !hasClock(y.kind[i] ?? NONE) || holderOf(y, i) < 0) return null;
-    own.set(i, c);
+    for (const t of y.joined.get(i)?.tiles ?? [i]) own.set(t, c);
   }
   return [...own];
 }
@@ -243,7 +244,7 @@ export function eachOn(y: Yard, tiles: readonly number[], each: readonly Clock[]
 /** The pieces with a clock on some tiles, each once, by its own tile. */
 export function clockedOn(y: Yard, tiles: readonly number[]): number[] {
   const own = new Set<number>();
-  for (const t of tiles) {
+  for (const t of joinedTiles(y, tiles)) {
     const i = t >= 0 && t < y.kind.length ? pieceOf(y, t) : -1;
     if (i >= 0 && hasClock(y.kind[i] ?? NONE) && holderOf(y, i) >= 0) own.add(i);
   }
