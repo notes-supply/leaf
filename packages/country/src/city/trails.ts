@@ -58,7 +58,7 @@ export class Trails {
     if (gate) return gate;
     const first = this.closest(p);
     if (!first || !this.#separated(p, first.at)) return first;
-    const nearest = this.#junctions.map((node) => ({ node, d: dist(p, node.at) })).sort((a, b) => a.d - b.d);
+    const nearest = this.#junctions.map((node) => ({ node, d: dist(p, node.at) })).toSorted((a, b) => a.d - b.d);
     const tried = new Map<number, number>();
     for (const { node } of nearest) {
       const bearing = Math.round((Math.atan2(node.at.y - p.y, node.at.x - p.x) * 6) / Math.PI);

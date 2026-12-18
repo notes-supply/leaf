@@ -358,7 +358,7 @@ test("a passer-by waits for you to come over, offers directions and goes on agai
   expect(walk.room).toBe(inn);
 });
 
-test("a bank and a member's plot both stop a walk out of town", () => {
+test("walk into marsh, but stop before water, rock faces and a member’s plot", () => {
   for (const kind of [4, 7, 8, 10, "plot"]) {
     const streets = new Streets([], {
       ground: (x) => (typeof kind === "number" && x > WEST_GATE.x + 1 ? kind : 0),
@@ -368,7 +368,8 @@ test("a bank and a member's plot both stop a walk out of town", () => {
     const w = new Walk(streets);
     w.steer(1, 0);
     play(w, 1);
-    expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
+    if (kind === 8) expect(w.body.tile.x).toBeGreaterThan(WEST_GATE.x + 1);
+    else expect(w.body.tile.x).toBe(WEST_GATE.x + 1);
   }
 });
 

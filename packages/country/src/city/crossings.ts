@@ -26,9 +26,9 @@ interface Island {
   rows: number[];
   span?: { land: Point; isle: Point; length: number };
 }
+const point = (p: unknown) =>
+  typeof p === "object" && !!p && "x" in p && "y" in p && Number.isFinite(p.x) && Number.isFinite(p.y);
 export function isCrossing(v: unknown): v is Crossing {
-  const point = (p: unknown) =>
-    typeof p === "object" && !!p && "x" in p && "y" in p && Number.isFinite(p.x) && Number.isFinite(p.y);
   return (
     !!v &&
     typeof v === "object" &&
