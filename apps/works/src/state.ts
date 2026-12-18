@@ -403,11 +403,6 @@ export const standsOn = (aim: Tile): Tile => (S.hand.is === "tunnel" ? S.hand.fr
 /** The nudge being said over a tile of the yard, if the one being said is. */
 export const tileNudge = (): Nudge | null => (S.nudge?.part === undefined ? S.nudge : null);
 
-/**
- * Words pointing at a thing of the page, in its pixels: in a bubble over it, its tail on `x` at `y`; where
- * there is no room over it, under it, from `under`. A lesson's over its tile, and the square's signpost's
- * for a member with no home (`square-press.ts`).
- */
 export interface Tip {
   readonly text: string;
   readonly x: number;

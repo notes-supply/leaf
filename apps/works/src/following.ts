@@ -1,5 +1,5 @@
 /**
- * Following a yard live (`yard.ts`'s visit, and a neighbour's yard you walk into, `stills/watched.ts`):
+ * Following a yard live:
  * the batches Leaf tells of it, each command done to the copy as it reaches the command's tick, a
  * little behind Leaf's clock (`hold`) so that it hears of a command before it gets there; at the
  * tick of each batch's answer the copy is held to Leaf's check, and the orders Leaf hung are put on

@@ -38,7 +38,6 @@ import { coversMoved, shows } from "../ui/covers.ts";
 import { closePanel, openPanel } from "../ui/panels.ts";
 import { SMALL } from "../ui/screens.ts";
 import { hasViews, showView, viewHooks } from "../ui/views.ts";
-import { wander } from "../wander.ts";
 import { type Ask, asked, ASKS, FIKA, type Open, type Show, SHOWN, type Step } from "./asks.ts";
 
 /** Kept on this device once the cat has been tapped: it wears its "?" until then. */
@@ -51,7 +50,7 @@ export const TITLE = "How do I ...";
 const LIT_MS = 2400;
 
 /** The bars along the bottom the cat sits on, the one on top first: the map's card across the foot, the line over the toolbar, the toolbar, the country's bar, the map's key. */
-const BARS = [".c-root > .c-dock", "#hand", "#dock", "#abroad", ".c-root > .c-key"] as const;
+const BARS = [".c-root > .c-dock", "#hand", "#dock", ".c-root > .c-key"] as const;
 /** The cat's size, in the interface's pixels: the town's drawing, 7 by 8, at twice. */
 const CAT_W = 14;
 const CAT_H = 16;
@@ -152,8 +151,7 @@ function spot(): { x: number; y: number } {
 
 /** Fika stays with the yard tools when the member takes the post or visits a square.
  * The square's card changes height between shops, moving her under a second press. */
-const here = (): boolean =>
-  S.visiting === null && !wander.yardless && !S.alone && !document.body.classList.contains("at-post");
+const here = (): boolean => S.visiting === null && !S.alone && !document.body.classList.contains("at-post");
 
 /** Puts the cat on the bar under it (`spot`), or away where it is not here. Called whenever the page is laid out again, and as a card's sheet comes or goes. */
 export function placeCat(): void {

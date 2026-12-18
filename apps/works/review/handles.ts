@@ -40,9 +40,6 @@ import { shelf } from "../src/country/signs.ts";
 import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
-import { floorHelp } from "../src/floor-help.ts";
-import { STARTING } from "../src/home/choosing.ts";
-import { cardOnPage } from "../src/home/here.ts";
 import { fingerTap } from "../src/input.ts";
 import { layout } from "../src/layout.ts";
 import type { Page } from "../src/main.ts";
@@ -106,8 +103,6 @@ function yours(): Record<string, unknown> | null {
 /** A goal's id, as a script reads it; null for none. */
 const goalId = (g: number): string | null => GOALS[g]?.id ?? null;
 
-/** An answer that never comes: a stalled worker's (`stallFloorWorkers`). */
-const never = (): Promise<never> => new Promise(() => undefined);
 /** A tool as a script names it, as the page holds it; undefined for a name that is none. */
 function toolNamed(name: Named): Tool | undefined {
   if (name === null || name === "remove" || name === "select" || name === "paint") return name;
@@ -183,7 +178,6 @@ declare global {
       redrawCard: () => void;
       /** A loading dock beside the depot (hall yard) built if need be and its Send to pressed: the towns told, or why not; and a sample free site's offer on the same page. */
       sendTo: () => number | string;
-      homeOffer: () => void;
       look: (x: number, y: number) => void;
       zoom: (by: number) => void;
       plot: (id: string) => boolean;
@@ -226,12 +220,6 @@ declare global {
       record: (ms: number) => Promise<Recording>;
       /** The pixel cap set (`resolution.ts`), the picture fitted again; gives its pixels to an art pixel. For measuring what the cap buys. */
       pixelCap: (n: number) => number;
-      /** The floor's workers stall from now: what they are given never comes back (to see the way back in wait its longest). */
-      stallFloorWorkers: () => boolean;
-      /** Where the floor's chunks were painted (by the land's workers, on the page's thread, of those a yard's land lies over), and what came from the workers no longer wanted. */
-      floorCounts: () => unknown;
-      /** Paints `n` of the floor's chunks round the view, all cleared, off the screen: milliseconds a chunk. */
-      chunkMs: (n: number) => number | null;
       /** No lowering from here on, whatever the frames: for measuring a resolution held. */
       noLowering: () => boolean;
       /** What says whether this page is as a player's, for the rig to judge (`as-players.ts`). */
@@ -461,42 +449,6 @@ export function installHandles(p: Page): void {
       const why: unknown = sendFrom(x, y);
       return typeof why === "string" ? why : S.home.towns.ways.filter((n) => n !== null).length;
     },
-    homeOffer() {
-      const page = cardOnPage();
-      const site = {
-        site: 1,
-        name: "Heron Bank",
-        number: 1,
-        x: 0,
-        y: 0,
-        w: 80,
-        h: 60,
-        area: 4800,
-        road: 172,
-        wood: 0,
-        water: 0,
-        larger: false,
-        next: [],
-      };
-      const close = () => page.draw(null);
-      page.draw({
-        site,
-        shown: {
-          c: { ...STARTING, picked: 1, choices: [{ site: 1, free: true, holds: true, kind: "home", yours: false }] },
-          facts: new Map([[1, site]]),
-          marks: new Map([[1, { is: "free" }]]),
-          suggestions: [],
-          friend: { typed: "", found: null },
-          preview: null,
-          picture: null,
-          now: 0,
-          owned: 0,
-          stays: null,
-          others: [],
-        },
-        acts: { pick: close, take: close },
-      });
-    },
     look(x, y) {
       look(x * TILE + 8, y * TILE + 8, true);
     },
@@ -557,13 +509,6 @@ export function installHandles(p: Page): void {
       return picture.canvas.toDataURL("image/png");
     },
     record: (ms) => recordFrames(ms, drawnNow),
-    floorCounts: () => ({ floor: null }),
-    stallFloorWorkers() {
-      // Workers that take what they are given and never answer: the floor's chunks and what stands alike.
-      floorHelp.now = () => ({ room: 8, workers: 4, takes: true, ground: never, stands: never });
-      return true;
-    },
-    chunkMs: (): null => null,
     noLowering() {
       onFrameShortfall(
         new Scope(),
@@ -655,7 +600,6 @@ function drawnNow(): Drawn {
   return {
     picture: [c.width, c.height],
     z: S.view.z,
-    rung: null,
     waiting: null,
     scale: resolution.scale,
     resting: resolution.resting,

@@ -83,12 +83,12 @@ import { cardOf, type Face, type Hands, rowFace, STATUS } from "./cards.ts";
 import { clockBusy, clockNode, feedClock, keepClock } from "./clocks.ts";
 import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { showFactoryRates } from "./factory-rates.ts";
+import { hudLayout } from "./measure.ts";
 import { enterMill, leaveMill, showLayouts } from "./mills.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { researchHooks } from "./research.ts";
-import { rungHooks } from "./rungs.ts";
 import { PHONE, SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { helpCard } from "./town-pay.ts";
@@ -474,8 +474,8 @@ export function openCard(x: number, y: number, held = false, press?: At): boolea
     if (lastVia() === "touch" && sheetScreen()) {
       // Only on the first tap on this device. The hint sets the floor, then the
       // new floor decides whether the books take one column or two.
-      rungHooks.changed();
-      rungHooks.changed();
+      hudLayout.changed();
+      hudLayout.changed();
     }
   }
   const b = tileBox(x, y, ref);

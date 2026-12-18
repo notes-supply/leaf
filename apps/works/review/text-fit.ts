@@ -13,9 +13,7 @@ export function cardRoom(card: HTMLElement, redraw?: () => void) {
   if (card.classList.contains("sheet")) {
     const gap = document.createElement("div");
     gap.style.cssText =
-      "position:fixed;visibility:hidden;top:var(--sheet-top,0px);bottom:max(var(--floor,var(--sheet-floor,0px)),var(--over-key,0px))";
-    if (card.matches("body:is(.far,.abroad) > :not(.top)"))
-      gap.style.top = "max(var(--sheet-top,0px),var(--sideb,0px))";
+      "position:fixed;visibility:hidden;top:var(--sheet-top,0px);bottom:var(--floor,var(--sheet-floor,0px))";
     card.append(gap);
     const available = gap.getBoundingClientRect();
     const gutter = 2 * parseFloat(getComputedStyle(gap).getPropertyValue("--u"));
@@ -24,7 +22,7 @@ export function cardRoom(card: HTMLElement, redraw?: () => void) {
     if (scrolls) spare = Math.max(0, available.height - r.height - gutter);
   } else if (scrolls) {
     let bottom = innerHeight;
-    for (const hud of document.querySelectorAll("#dock, #hand, #side button, #cat, #abroad")) {
+    for (const hud of document.querySelectorAll("#dock, #hand, #side button, #cat")) {
       const b = hud.getBoundingClientRect();
       // The line reserved for the next message stays clear even while quiet.
       if (b.bottom <= r.bottom || b.right <= r.left || b.left >= r.right) continue;
@@ -73,7 +71,7 @@ export function textFit(
   measureCard: typeof cardRoom,
   root: Element = document.body,
 ) {
-  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .here-card, .k-plaque, .k-tip, [role=dialog]";
+  const surfaces = ".k-info, .k-panel, .k-paper, .k-say, .c-dock, .k-plaque, .k-tip, [role=dialog]";
   const cards = surfaces + ", .k-card, .goal, .study-step, .road-tier, .study-ribbon, .study-tools";
   const findings = new Map<string, number>();
   const steps = new Set<string>();

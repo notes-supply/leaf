@@ -3,7 +3,6 @@
 
 import type { Yard } from "@sequoia-leaf/factory";
 import { clamp } from "@sequoia-leaf/kit/util.ts";
-import { mapShape, REGION } from "@sequoia-leaf/land";
 import { SIZE } from "@sequoia-leaf/world";
 
 /** The most steps the view may be zoomed in, and out, from the size that suits the screen. */
@@ -17,32 +16,6 @@ export const natural = (cw: number, ch: number): number => Math.max(1, Math.floo
  * pixels a tile is at each. A tile of the picture is sixteen of the yard's pixels.
  */
 export const FAR = [8, 4] as const;
-
-/**
- * The rung a trap is driven on, the country's first far rung (a yard on its site, and you out of its
- * gate): a tile `D` screen pixels, the land one tile a texel enlarged `D` times, `D` the screen's
- * shorter side over 220, whole, from 4 to 6: 4 on 1440 by 900, 5 on a phone 1081 pixels wide, 6 on
- * 2560 by 1440. At a road's pace (1,152 art pixels a second) the screen is crossed in four to six seconds.
- */
-export const drivingPx = (cw: number, ch: number): number => clamp(Math.round(Math.min(cw, ch) / 220), 4, 6);
-
-/**
- * The country's far rungs, in screen pixels a tile: the one a trap is driven on (`drivingPx`), then
- * 2, and each half the one before, out to the first that shows the whole country on a screen of `cw`
- * by `ch`, or a pixel a texel of the country's far map, whichever comes first. At the driving rung and 2 the yard is its plan on the land's own tiles; at 1 down to a
- * quarter the town round it and its sites; further out the country, its towns and its roads (`map/`).
- */
-export function countryFar(cw: number, ch: number): number[] {
-  const out = [drivingPx(cw, ch)];
-  for (let px = 2; out.length < 16; px /= 2) {
-    out.push(px);
-    if (REGION * px <= Math.max(cw, ch) || px <= FURTHEST) break;
-  }
-  return out;
-}
-
-/** No rung is further out than a pixel a texel of the country's far map, the finest picture of the whole country Leaf gives: a small screen pans the country there. */
-const FURTHEST = 1 / mapShape("region", { x: 0, y: 0 }).tiles;
 
 /**
  * Where the camera's corner rests along one axis (the yard's pixels): over the ground from `g0`, `g` long, in a view
@@ -165,10 +138,6 @@ export const openingZoom = (kept: number, zAt: (steps: number) => number): numbe
 export const tilePx = (step: number, rungs: FarRungs = FAR): number =>
   step >= 1 ? step * 16 : (rungs[-step] ?? rungs.at(-1) ?? 4);
 
-/** What a rung of the country's ladder shows, for the mark that says where you are: your yard, it on its site, the town, the country. */
-export type Rung = "yard" | "site" | "town" | "country";
-export const rungOf = (px: number): Rung => (px >= 16 ? "yard" : px >= 2 ? "site" : px >= 1 / 4 ? "town" : "country");
-
 /**
  * How many steps of the plan a window lets the view go out to, for a yard whose plots reach so many
  * tiles across and down: one more for as long as the yard is not whole in view at the step before,
@@ -181,15 +150,6 @@ export function farSteps(tilesAcross: number, tilesDown: number, clearW: number,
     px = FAR[steps] ?? px;
   return steps;
 }
-
-/**
- * The furthest-out near step (screen pixels to each of the yard's) for a canvas `cw` by `ch` whose
- * view fits half the floor's window each way (`win`, in art pixels, `floor.ts`'s `windowSize`): so
- * no near view needs more ground than the window holds with room to paint ahead. For the country; a
- * yard alone keeps every step it has.
- */
-export const furthestNear = (cw: number, ch: number, win: { readonly w: number; readonly h: number }): number =>
-  Math.max(1, Math.ceil(cw / Math.floor(win.w / 2)), Math.ceil(ch / Math.floor(win.h / 2)));
 
 /** How many tiles across and down the plots a yard owns reach, end to end: its plan's steps go out as far as it takes to show them (`farSteps`). */
 export function ownedSpan(y: Yard): { w: number; h: number } {
@@ -206,28 +166,6 @@ export function ownedSpan(y: Yard): { w: number; h: number } {
   }
   return { w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) };
 }
-
-/**
- * The step of the country's ladder a trap is driven on: its first far rung (`drivingPx`), which draws
- * the land live with movers as markers (`map/`), and where the view goes with the trap you drive on the
- * screen's grid, as near (`camera.ts`).
- */
-export const DRIVING_STEP = 0;
-
-/**
- * The step a road between towns is driven at: the driving rung (`DRIVING_STEP`, a tile 4 to 6 screen
- * pixels, you and other people as markers). At a road's pace (72 tiles a second) a road cannot be
- * driven near in. The view goes with the trap there, on the screen's grid, and eases out and back in a
- * second (`camera.ts`), once the rung's first picture is drawn (`under.ts`, `rungWaits`).
- */
-export const ROAD_STEP: number = DRIVING_STEP;
-
-/**
- * The step a road between towns is driven at now (`ROAD_STEP`; a test or a review page may set another,
- * or none, for the furthest near step), and whether the view is at it (or going out to it) just now
- * (`atRung`, the camera's): there a road is held more strongly as it is driven (`figure/reins.ts`).
- */
-export const drivenRoad: { step: number | null; atRung: boolean } = { step: ROAD_STEP, atRung: false };
 
 /**
  * How many times a trouble mark is enlarged at a size drawn. The view used to stop at a third of

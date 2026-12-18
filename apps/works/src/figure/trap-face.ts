@@ -33,14 +33,3 @@ export function faceOf(head: number, was: Face | null): Face {
     if (isFace(f) && Math.abs(wrap(head - (ANGLES[f] ?? 0))) < Math.abs(wrap(head - (ANGLES[best] ?? 0)))) best = f;
   return best;
 }
-
-/** A face as a message says it (0 to 7); a number of no face is down. */
-export const faceFrom = (n: number): Face => (isFace(n) ? n : 0);
-
-const isDir = (f: Face): f is Dir => f < 4;
-
-/** The kit's way (of four) a figure in the trap faces: across, on a diagonal. */
-export const sideOf = (f: Face): Dir => (isDir(f) ? f : f === 4 || f === 6 ? 1 : 2);
-
-/** A face's way, in radians from east. */
-export const angleOf = (f: Face): number => ANGLES[f] ?? 0;

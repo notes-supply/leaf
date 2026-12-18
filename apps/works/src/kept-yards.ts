@@ -17,7 +17,6 @@ import { type Ground, makeGround } from "./art/ground.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { layout } from "./layout.ts";
 import { floorOn, partsIn } from "./made-ground.ts";
-import { origin } from "./origin.ts";
 import type { StillDrawn } from "./stills/drawn.ts";
 
 /** How long a frame may spend making neighbours' parts, in milliseconds: one at least while any in view is wanted. */
@@ -114,12 +113,11 @@ export function layNeighbours(
       kept.delete(key);
       if (scale === 1) gone(y.yard);
     }
-  const o = origin();
   const until = performance.now() + MAKE_MS;
   let made = 0;
   for (const d of stills) {
     const { land } = d.yard;
-    const [ax, ay] = [d.at.x - o.x, d.at.y - o.y];
+    const [ax, ay] = [d.at.x, d.at.y];
     // The picture's origin reads an art pixel past its right and bottom edges (`readBy`).
     const seen = { x: view.x - ax, y: view.y - ay, w: view.w + 1, h: view.h + 1 };
     const y = kept.get(keyOf(d)) ?? {

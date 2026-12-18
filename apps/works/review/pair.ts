@@ -443,7 +443,7 @@ const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
  * wheel over the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card
  * moves nothing under it.
  */
-function offerViews(): View[] {
+function offerViews(home: number): View[] {
   const narrow = { w: 510, h: 780, ratio: 1 };
   const desk = { w: W, h: H, ratio: 1 };
   const SIDE = { w: PHONE.h, h: PHONE.w, ratio: PHONE.ratio };
@@ -455,7 +455,7 @@ function offerViews(): View[] {
   const back = [
     [
       "eval",
-      "(window.worksPicking?.().open ? document.querySelector('.c-status .k-btn.wood') : document.querySelector('.here-card .k-btn.wood'))?.click() ?? true",
+      "(window.worksPicking?.().open ? document.querySelector('.c-status .k-btn.wood') : document.querySelector('.c-dock [aria-label=Close]'))?.click() ?? true",
     ],
     ["wait", 1500],
   ];
@@ -560,8 +560,9 @@ function offerViews(): View[] {
       ...narrow,
       acts: [
         ...back,
-        ["eval", "works.homeOffer()"],
-        ["eval", "document.querySelector('.here-card').offsetHeight"],
+        ["eval", `worksSeeSite(${home})`],
+        ["wait", 1500],
+        ["eval", "document.querySelector('.c-dock').offsetHeight"],
         fonts,
       ],
     },
@@ -2037,7 +2038,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
           : ordersGiven
             ? orderViews(world, { w: W, h: H, ratio: 1 })
             : offers
-              ? offerViews()
+              ? offerViews(home)
               : machines
                 ? machineViews()
                 : timing

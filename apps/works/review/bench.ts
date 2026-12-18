@@ -27,7 +27,6 @@ import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { TILE } from "../src/art/belts.ts";
 import { inset, look, zoom } from "../src/camera.ts";
 import { runOn } from "../src/catch-up.ts";
-import { standsOn } from "../src/site.ts";
 import { S } from "../src/state.ts";
 import { ZOOM } from "../src/zoom.ts";
 import { installHandles } from "./handles.ts";
@@ -56,7 +55,6 @@ declare global {
 const params = new URLSearchParams(location.search);
 const study = params.has("running") ? await running(Number(params.get("running"))) : null;
 if (study) {
-  standsOn(Promise.resolve(null));
   S.world = study.yard;
 } else {
   const pieces = Number(params.get("pieces") ?? 1000);

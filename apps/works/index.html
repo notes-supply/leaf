@@ -376,48 +376,11 @@
         display: none;
       }
 
-      /*
-       * Out of the gate (`ui/abroad.ts`): what is for building and running the yard steps back, a little
-       * slid and faded as a panel comes in, and returns as you come in. The commission shows only its
-       * title. What stays: the purse, Back to town and the gear; and in the tools' place, the country's
-       * bar: where you are, the trap, Home, and the people nearest you.
-       */
       :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach, #track, #feed) {
         transition:
           opacity 0.18s ease-out,
           translate 0.18s ease-out,
           visibility 0s;
-      }
-      /* From the Site rung out nobody builds (`ui/rungs.ts`): the yard's building and its order step back too; the feed stays, placed clear of the map's own things (`ui/feed-place.ts`). */
-      body.far #track,
-      body.abroad :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach),
-      body.far :is(#power, #books, #study, #walk, #hand, #code, #dock, #coach) {
-        opacity: 0;
-        visibility: hidden;
-        pointer-events: none;
-        transition:
-          opacity 0.18s ease-out,
-          translate 0.18s ease-out,
-          visibility 0s linear 0.18s;
-      }
-      :is(body.abroad, body.far) #books {
-        translate: calc(var(--u) * 12) 0;
-      }
-      :is(body.abroad, body.far) :is(#hand, #code, #dock) {
-        translate: 0 calc(var(--u) * 12);
-      }
-      body.abroad #track .go > :nth-child(n + 3),
-      body.abroad #track .full > :not(.go) {
-        display: none;
-      }
-      /*
-       * With no yard of yours here (`wander.ts`): nothing of a yard's building or running is ever there,
-       * the order and the power too. Laid out as out of the gate, unseen, so the page measures the screen alike.
-       */
-      body.yardless :is(#gauge, #books, #study, #walk, #hand, #code, #dock, #coach) {
-        visibility: hidden;
-        pointer-events: none;
-        transition: none;
       }
       /* Keep the chooser still when the list scrolls. A plot's name opens its card,
          Show me goes to its sign, and each deposit opens that good. */
@@ -497,165 +460,6 @@
         .land-list {
           padding-inline: var(--k-label-gap);
         }
-      }
-      /* Where the view is on the zoom's ladder in the country (`ui/rungs.ts`): down the left side, the rung stood at lit. */
-      .rungs {
-        position: fixed;
-        z-index: 6;
-        left: var(--edge);
-        top: 50%;
-        transform: translateY(-50%);
-        display: flex;
-        flex-direction: column;
-        align-items: stretch;
-        gap: var(--k-label-gap);
-      }
-      .rungs[hidden],
-      .rungs > [hidden] {
-        display: none;
-      }
-      /*
-       * A card's button whose words are long (how far a way is and how long it takes: `places.ts`,
-       * Your places and a place's card): onto a second line where they do not fit, never cut.
-       */
-      .k-btn.wraps {
-        flex-wrap: wrap;
-        row-gap: 0;
-        white-space: normal;
-        text-align: center;
-        /* Two lines a letter's height apart (one line keeps the button's own, `kit.css`). */
-        line-height: var(--t-m);
-        padding-block: var(--k-label-gap);
-      }
-      /* The key to the outlines at the Town rung (`ui/outline-key.ts`): the bottom right corner, which the rung bar does not use. */
-      .outline-key {
-        position: fixed;
-        z-index: 6;
-        right: var(--edge);
-        bottom: calc(var(--bottom) + var(--u) * 4);
-        display: none;
-        padding: var(--k-label-gap) var(--k-row-gap);
-        font: var(--f-small);
-      }
-      body.town-rung .outline-key {
-        display: block;
-      }
-      .outline-key .outline-key-fold {
-        display: none;
-      }
-      .outline-key-list {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: grid;
-        gap: var(--k-label-gap);
-      }
-      .outline-key-list li {
-        display: flex;
-        align-items: center;
-        gap: var(--k-label-gap);
-      }
-      .outline-key .swatches {
-        display: inline-flex;
-        gap: var(--k-label-gap);
-      }
-      .outline-key .swatch {
-        width: calc(var(--u) * 4);
-        height: calc(var(--u) * 3);
-        border: var(--u) solid var(--fence);
-        background: #1b2a24;
-      }
-      @media (max-width: 659px) {
-        /* On a phone the key folds to a button over the country's bar, and opens over it. */
-        .outline-key {
-          padding: 0;
-          bottom: calc(var(--bottom) + var(--abroadh, 0px) + var(--u) * 3);
-        }
-        .outline-key .outline-key-fold {
-          display: inline-flex;
-        }
-        .outline-key-list {
-          display: none;
-        }
-        .outline-key.open .outline-key-list {
-          display: grid;
-          padding: var(--k-label-gap) var(--k-row-gap);
-        }
-      }
-      .rungs .back-to-you {
-        margin-top: var(--k-row-gap);
-      }
-      /* The button that names the rung, on a phone near in, opening the ladder: none elsewhere. */
-      .rungs > .rung-now {
-        display: none;
-      }
-      /* On a phone the whole bar shows once the page is a map (the town, the country): small plates down
-         the left, where the yard's own buttons have stepped back. Near in and at the rung a trap is driven
-         on, it is folded to one small button that names the rung stood at; a press opens it (`open`) in
-         its place, any rung chosen folds it again, and a pinch zooms as ever. */
-      @media (max-width: 659px) {
-        body:not(.map) .rungs:not(.open) > :not(.rung-now),
-        body:not(.map) .rungs.open > .rung-now {
-          display: none;
-        }
-        body:not(.map) .rungs > .rung-now {
-          display: flex;
-        }
-        .rungs {
-          gap: var(--k-label-gap);
-        }
-        .rungs .k-btn {
-          min-height: calc(var(--u) * 13);
-          padding: 0 var(--k-row-gap);
-          font: var(--f-small);
-        }
-      }
-      #abroad {
-        position: fixed;
-        z-index: 6;
-        left: var(--edge);
-        right: var(--edge);
-        bottom: var(--bottom);
-        margin-inline: auto;
-        width: fit-content;
-        max-width: calc(100vw - var(--edge) * 2);
-        box-sizing: border-box;
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: center;
-        gap: var(--k-row-gap) var(--k-group-gap);
-        padding: var(--k-label-gap) var(--k-inline-gap);
-        animation: slide-up 0.18s ease-out;
-      }
-      #abroad .where {
-        display: flex;
-        flex-direction: column;
-        min-width: 0;
-      }
-      #abroad .acts,
-      #abroad .people {
-        display: flex;
-        gap: var(--k-label-gap);
-      }
-      #abroad .acts .k-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-      }
-      /* How the trap is going ("To Broadfield: about 2 minutes left") onto a second line where the bar has no room, never past its edge. */
-      #abroad .acts .k-btn > .k-label {
-        white-space: normal;
-        text-align: center;
-      }
-      #abroad .people:empty {
-        display: none;
-      }
-      #abroad .person {
-        display: flex;
-        align-items: center;
-        gap: var(--k-label-gap);
-        padding-inline: var(--k-label-gap) var(--k-row-gap);
       }
       /* The research being studied, under the order in hand: its folio, its name, and how far it has come. */
       #study {
@@ -2930,7 +2734,7 @@
       }
 
       /* Close on leaving the yard. Keep the book out of hit testing even between panel refreshes. */
-      body:is(.on-map, .carded, .c-picking, .at-post, .far, .abroad, .yardless, .bare)
+      body:is(.on-map, .carded, .c-picking, .at-post, .bare)
         :is(#panel[data-panel="notices"], #books [data-book="notices"]) {
         visibility: hidden;
       }
@@ -3278,7 +3082,7 @@
         /* A tall order and the research below it can squeeze a machine's
            controls to a few pixels. Lend the sheet that space without
            resizing the yard or changing which trackers the player folded. */
-        body:not(.on-map, .walking, .visiting, .far, .abroad):has(> .k-info.sheet) {
+        body:not(.on-map, .walking, .visiting):has(> .k-info.sheet) {
           --sheet-top: var(--toph);
           :is(#track, #study) {
             visibility: hidden;
@@ -3321,28 +3125,6 @@
           max-width: calc(var(--u) * 16);
           max-height: calc(var(--u) * 16);
           object-fit: contain;
-        }
-        /*
-         * Out of the gate and beyond the yard's rungs the books step back: the column is the way out and
-         * the gear under the top bar, and a sheet at the foot runs edge to edge, its words inside the
-         * safe area, never up over them nor over the rung bar (`--sideb`, where they end: `main.ts`).
-         */
-        :is(body.abroad, body.far) > .k-tip.k-info.sheet:not(.top) {
-          width: 100%;
-          padding-inline: max(var(--k-group-gap), env(safe-area-inset-left, 0px))
-            max(var(--k-group-gap), env(safe-area-inset-right, 0px));
-          max-height: calc(100dvh - var(--floor) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2);
-        }
-        /*
-         * At the Town rung the key stands over the country's bar, bottom right, three units up
-         * (`ui/outline-key.ts`; its height, `--keyh`, `main.ts`): a sheet at the foot stands over it.
-         */
-        body.town-rung:is(.abroad, .far) > .k-tip.k-info.sheet:not(.top) {
-          --over-key: calc(var(--bottom) + var(--abroadh, 0px) + var(--u) * 5 + var(--keyh, 0px));
-          bottom: max(var(--floor), var(--over-key));
-          max-height: calc(
-            100dvh - max(var(--floor), var(--over-key)) - max(var(--sheet-top, 0px), var(--sideb, 0px)) - var(--u) * 2
-          );
         }
         #hand:has(> .say:empty) {
           border-image: none;
@@ -3397,7 +3179,7 @@
 
         /* In the yard the presses that can wait live in More. The map and
            the room indoors have their own controls in the same corner. */
-        body:not(.in-hq, .hq-pending, .on-map, .far, .abroad, .at-post, .yardless) {
+        body:not(.in-hq, .hq-pending, .on-map, .at-post) {
           #books > [data-drawer],
           #corner > :is([data-drawer], .home-out) {
             display: none;
@@ -3504,7 +3286,7 @@
         /* With no controls above the tools, the column can reach down to
            the strip. A hint beside More stops short of it. Fika and the
            floor of a card keep their places. */
-        body:not(.in-hq, .hq-pending, .far, .abroad, .on-map):has(> #hand.message) {
+        body:not(.in-hq, .hq-pending, .on-map):has(> #hand.message) {
           #side {
             --room: calc(100dvh - var(--bottom) - var(--dockh, 0px) - var(--at) - var(--k-row-gap));
             max-height: var(--room);
@@ -3698,215 +3480,6 @@
           width: min(calc(var(--u) * 132), calc(100vw - var(--edge) - var(--u) * 135 - var(--side)));
         }
       }
-      /* Choosing a home (`src/home/`): a screen of its own over the yard, the map beside its panel; on a
-         phone the map over a sheet. */
-      .choose {
-        position: fixed;
-        z-index: 85;
-        inset: 0;
-        display: flex;
-        gap: var(--edge);
-        padding: var(--top) var(--edge) var(--bottom);
-        box-sizing: border-box;
-        background: var(--k-deep);
-        outline: none;
-      }
-      .choose[hidden] {
-        display: none;
-      }
-      .choose-mapbox {
-        position: relative;
-        flex: 1;
-        min-width: 0;
-        min-height: 0;
-      }
-      .choose-map {
-        display: block;
-        width: 100%;
-        height: 100%;
-        touch-action: none;
-        cursor: grab;
-      }
-      .choose-zoom {
-        position: absolute;
-        left: calc(var(--u) * 3);
-        bottom: calc(var(--u) * 3);
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-label-gap);
-      }
-      .choose-side {
-        flex: none;
-        width: min(calc(var(--u) * 210), 44vw);
-        display: flex;
-        flex-direction: column;
-        min-height: 0;
-      }
-      .choose-side > .k-body {
-        flex: 1;
-        min-height: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-inline-gap);
-      }
-      .choose-side p {
-        margin: 0;
-      }
-      .choose-main,
-      .choose-friend,
-      .choose-found,
-      .choose-rows {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-row-gap);
-      }
-      .choose-foot {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-row-gap);
-        padding: var(--k-inline-gap);
-        border-top: calc(var(--u) * 1) solid var(--k-ink);
-      }
-      .choose-foot[hidden] {
-        display: none;
-      }
-      .choose-foot p {
-        margin: 0;
-      }
-      .choose-acts {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--k-row-gap);
-      }
-      /*
-       * The gold button names the site, on a line of its own (Back under it) where its words do not fit
-       * beside Back; in a panel too narrow for them on one line they wrap onto a second rather than run
-       * off its ends.
-       */
-      .choose-acts > .k-btn.gold {
-        flex: 1 1 auto;
-        padding-block: var(--k-label-gap);
-        white-space: normal;
-        text-align: center;
-        line-height: var(--t-m);
-      }
-      /* A suggested site: its name on a line of its own, under it why and how far, at any width. */
-      .choose-row.k-btn {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: var(--k-label-gap);
-        width: 100%;
-        padding-block: var(--k-label-gap);
-        white-space: normal;
-        text-align: left;
-      }
-      .choose-row > span {
-        font: var(--f-ui);
-      }
-      .choose-row > .k-s {
-        font: var(--f-small);
-      }
-      .choose-land {
-        display: grid;
-        place-items: center;
-        border: calc(var(--u) * 1) solid var(--k-ink);
-        background: var(--k-plum);
-      }
-      .choose-land.empty {
-        min-height: calc(var(--u) * 90);
-      }
-      .choose-land > canvas {
-        display: block;
-        width: 100%;
-        height: auto;
-        image-rendering: pixelated;
-      }
-      .choose-facts {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-label-gap);
-      }
-      .choose-lies {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-label-gap);
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      .choose-legend {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--k-label-gap) var(--k-group-gap);
-      }
-      .choose .swatch {
-        display: inline-block;
-        width: calc(var(--u) * 5);
-        height: calc(var(--u) * 5);
-        margin-right: var(--k-label-gap);
-        border: calc(var(--u) * 0.5) solid var(--k-ink);
-        vertical-align: middle;
-      }
-      .choose .swatch.free {
-        background: #93b77a;
-      }
-      .choose .swatch.taken {
-        background: #6b3a80;
-      }
-      .choose .swatch.cannot {
-        background: #3a2a3e;
-      }
-      .choose .swatch.picked {
-        background: var(--k-gold);
-      }
-      .home-card {
-        position: fixed;
-        z-index: 21;
-        left: 50%;
-        top: 50%;
-        transform: translate(-50%, -50%);
-        width: min(calc(var(--u) * 190), calc(100vw - var(--edge) * 2));
-      }
-      .here-card {
-        top: 50dvh;
-        max-height: calc(100dvh - var(--edge) * 2);
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        grid-template-columns: minmax(0, 1fr);
-        overflow-wrap: anywhere;
-      }
-      .here-card .k-title {
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-      .here-card > .k-scroll {
-        padding-bottom: 0;
-        overscroll-behavior: contain;
-      }
-      .here-foot {
-        padding-top: var(--k-inline-gap);
-      }
-      /* In a short window, leave room for the site's facts by putting Back beside the gold button. */
-      @media (max-height: 320px) {
-        .here-foot .choose-acts > .k-btn.gold {
-          flex-basis: 0;
-          min-width: 0;
-        }
-      }
-      .home-card .k-body,
-      .here-foot {
-        display: flex;
-        flex-direction: column;
-        gap: var(--k-inline-gap);
-      }
-      .home-card p {
-        margin: 0;
-      }
-      .home-card-acts {
-        display: flex;
-        gap: var(--k-row-gap);
-      }
       #corner > :is(.home-out, .way-home) {
         padding-inline: var(--k-row-gap) var(--k-group-gap);
       }
@@ -3944,29 +3517,12 @@
         }
       }
       @media (max-width: 659px), (max-height: 500px) {
-        .choose {
-          flex-direction: column;
-          gap: var(--k-label-gap);
-        }
-        .choose-side {
-          width: auto;
-          max-height: 50dvh;
-        }
         #corner > :is(.home-out, .way-home) {
           width: calc(var(--u) * 20);
           padding-inline: 0;
         }
         #corner > :is(.home-out, .way-home) > .words {
           display: none;
-        }
-      }
-      @media (max-height: 500px) {
-        .choose {
-          flex-direction: row;
-        }
-        .choose-side {
-          width: min(calc(var(--u) * 180), 50vw);
-          max-height: none;
         }
       }
       /* Asked for less motion: nothing here bobs, blinks or slides in; a nudge's bubble still points. Last, so
@@ -3977,13 +3533,8 @@
         #books .nudged,
         #hand .grades.nudged,
         #panel.slide,
-        #abroad,
         .letter .line.in {
           animation: none;
-        }
-        body.abroad #books,
-        body.abroad :is(#hand, #code, #dock) {
-          translate: none;
         }
       }
     </style>
@@ -4010,7 +3561,6 @@
     <div id="hand" class="k-tip"></div>
     <div id="code" class="k-tip" hidden></div>
     <nav id="dock" class="k-shelf" aria-label="Tools"><div id="tools"></div></nav>
-    <div id="abroad" class="k-plaque" hidden></div>
     <aside id="panel" class="k-panel" role="dialog" aria-labelledby="panel-title" hidden></aside>
     <div id="coach" class="k-say" hidden></div>
     <!-- `data-cards`: a press on the cat or in its bubble leaves the card that is up as it is, so its questions come first. -->

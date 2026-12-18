@@ -71,9 +71,7 @@ import { folk } from "@sequoia-leaf/town/folk.ts";
 
 import { forSale } from "../borders.ts";
 import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
-import { out } from "../figure/out.ts";
 import { ROOM_TO_MOVE } from "../home/moving.ts";
-import { offered } from "../home/offer.ts";
 import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.ts";
 import { MORE_GATES, outpostOffer, outpostsOffered, outpostWait } from "../outposts/open.ts";
@@ -219,7 +217,7 @@ const topGrade = (): number => Math.max(0, ...ALL_KINDS.map((k) => (isGraded(k) 
 
 /** Whether a home is offered here: to choose (a yard on the guild land), to move (a yard in its home), or neither. */
 const homeOffer = (): "choose" | "move" | null =>
-  offered({ open: countryOpen(), visiting: S.visiting !== null, alone: S.alone, landId: S.home.land.id });
+  !countryOpen() || S.visiting || S.alone ? null : S.home.land.id === undefined ? "choose" : "move";
 
 /** How many of this tier's lessons and its commission are not done yet; none where no tier comes after. */
 function leftInTier(): number | null {
@@ -787,7 +785,7 @@ const undo: Ask = {
 const land: Ask = {
   id: "land",
   ask: "get more land?",
-  has: () => out() !== null && landForSale(S.world).length > 0,
+  has: () => landForSale(S.world).length > 0,
   about: (o) => o.panel === "depot",
   opens: () => 0,
   answer: () => ({
@@ -802,7 +800,7 @@ const land: Ask = {
 const ground: Ask = {
   id: "ground",
   ask: "see what ground a plot covers?",
-  has: () => out() !== null && landForSale(S.world).length > 0,
+  has: () => landForSale(S.world).length > 0,
   about: () => forSale(S.world).includes(plotAsked(S.world)),
   opens: () => 0,
   answer: () => {
@@ -831,7 +829,7 @@ function risingForSale(): { readonly name: string; readonly price: number } | nu
 const dearer: Ask = {
   id: "dearer",
   ask: "know why land gets dearer?",
-  has: () => out() !== null && risingForSale() !== null,
+  has: () => risingForSale() !== null,
   about: (o) => {
     const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
     return p !== undefined && rises(p) && !S.world.plots.includes(p.plot);
@@ -866,7 +864,7 @@ function bareForSale(): { readonly name: string; readonly tile: number } | null 
 const bare: Ask = {
   id: "bare",
   ask: "know why some land is cheaper?",
-  has: () => out() !== null && bareForSale() !== null,
+  has: () => bareForSale() !== null,
   about: (o) => {
     const p = o.picked < 0 ? undefined : S.world.land.plots[S.world.land.plot[o.picked] ?? -1];
     return p !== undefined && isBare(S.world.land, p.plot) && !S.world.plots.includes(p.plot);

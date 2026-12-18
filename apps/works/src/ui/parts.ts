@@ -130,18 +130,6 @@ const ICONS = {
     ".eEeeeEee.",
     ".bbbbbbbb.",
   ],
-  // The pony trap's wheel: its rim, spokes and hub.
-  trap: [
-    "..bbbbb..",
-    ".bn.B.nb.",
-    "bn..B..nb",
-    "b.B.B.B.b",
-    "bBBBYBBBb",
-    "b.B.B.B.b",
-    "bn..B..nb",
-    ".bn.B.nb.",
-    "..bbbbb..",
-  ],
   // Plot borders: four dusk-green plots framed by dashed gold seams and corners.
   borders: [
     "YY..y..YY",

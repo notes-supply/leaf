@@ -3,7 +3,6 @@
 import type { Yard } from "@sequoia-leaf/factory";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 
-import { onMove } from "./origin.ts";
 import { activeYard } from "./outposts/active.ts";
 
 export interface Bit {
@@ -50,14 +49,6 @@ export const DUST = "#cbb894";
 export const bits: Bit[] = [];
 export const floaters: Floater[] = [];
 export const rings: Ring[] = [];
-
-// Each is in the page's places: when they move (another yard runs, `origin.ts`), each stays where it is in the country.
-onMove((dx, dy) => {
-  for (const f of [...bits, ...floaters, ...rings]) {
-    f.x += dx;
-    f.y += dy;
-  }
-});
 
 activeYard.use((life) => life.hold(clearFx));
 

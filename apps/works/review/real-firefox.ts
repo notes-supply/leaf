@@ -1,79 +1,3 @@
-/**
- * A scene of the Works in a real Firefox on the graphics card, as a player has it, and its frames:
- *
- *     bun apps/works/review/real-firefox.ts <base> <scene> [WxH] [seconds] [out-dir]
- *
- * `<base>` is a play server with the country open (`apps/api/test/play.ts <port> <site> --country
- * <parts>`, its plan parts baked under the code's mark) serving the tour page (`works-tour/tour.html`,
- * `review/tour.ts`), built by the image's own build (`bun apps/works/review/build-tour.ts <site>`).
- * Headless browsers are not what players have: headless Chromium never ran a drive short where a real
- * Firefox did, one second in.
- *
- * - **The browser.** A sway of its own with wlroots' headless backend draws on the machine's graphics
- *   card (`RENDER`, a render node: `/dev/dri/renderD128` unless given), nothing on the desktop's screens,
- *   at `WxH` (2560x1440 unless given) and `REFRESH` frames a second (its own 60 unless given). In it a Firefox with a profile of its own (`MOZ_HEADLESS` unset,
- *   in kiosk mode, a CSS pixel to a screen pixel), driven over WebDriver BiDi in a tab of its own,
- *   which has the window's focus. Both go when it ends, however it ends (a command unanswered in its
- *   time, a Firefox that dies, or an interrupt), and only they: the rig keeps the pids of the sway and
- *   the Firefox it started and ends those and their children, so builders' rigs side by side never
- *   end one another's.
- * - **As a player's.** Before it records, the page is judged as a player's is (`as-players.ts`, one
- *   judge for every scene), and refused with words for each thing that is not: the window's focus;
- *   resting; WebGL on a hardware card, not the 2D painter or a software renderer; the picture not
- *   lowered for frames that ran short, now or kept from before (under the standing pixel cap, as a
- *   fresh profile is at 4K close in, it passes, and the state printed says so); the window asked; built
- *   by the image's build (its guard in its head); the land's workers there and answering. A recording
- *   with frames resting, or drawn lowered, that its scene did not ask for is refused too. Every frame
- *   row says the picture's pixels to an art pixel (`scale`) beside the screen's (`z`).
- * - **The scenes.**
- *   - `cost`: open the full URL given as `<base>`, with `<out-dir>/init.js` run before the page's
- *     scripts in every document. Run `<out-dir>/steps.json` (eval, wait, keyDown/keyUp for D, shot)
- *     in place of a tour and recording. Only eval results go to stdout, one JSON value a line.
- *     `WxH` is the CSS size at either `COST_DPR=1` (default) or `2`. The steps set their own timing.
- *     With `PROFILE=<file>`, Firefox records GC markers for the page and its workers.
- *   - `yard`: the staged yard as it opens, for a card or other action in `BEFORE`.
- *   - `stand`: you stand among the capital's home sites.
- *   - `drive-home`: you stand there, call the trap, get up and press Home: Guild Town's gate with no yard
- *     here. The recording is armed and the trap called in one evaluation, once the page is judged,
- *     and Home is pressed in the frame you are up: the recording holds the trap coming, getting up, the
- *     view easing out to the step the trap is driven at, and the drive.
- *   - `walk`: you stand there and walk east (D held, a real key from the browser's own input) for the
- *     whole recording, close in.
- *   - `drive-far`: as `drive-home`, from a road `FAR` tiles out (800 unless given): a drive of tens of
- *     seconds at the driving rung.
- *   - `road`: you stand on the road nearest there (out of the square), call the trap and get up: on a
- *     road the view eases out to the step a road is driven at (the driving rung;
- *     `BEFORE=works.roadStep(null)` for the furthest near step), and stays there; the recording holds the trap coming, getting up, the ease-out and
- *     the first of the rung.
- *   - `cross`: you stand just outside your outpost's gate (a player who holds one: `AS=<name>`, signed
- *     in as them; staged first), and walk in: the recording holds the walk, coming to rest on its land,
- *     and the page crossing to build in it (`yours.ts`), with what follows.
- *   - `out`: you stand inside your home's gate and walk out through it, onto none of your land: the
- *     yard's interface steps back as you leave the fence.
- *   - `far`: you stand inside your home; the Site rung is pressed, and the Yard rung a second later: the
- *     interface steps back from the Site rung out and comes back.
- *   - `steps`: you stand inside your home, and the interface steps back and comes back four times, 0.7 s
- *     apart, with nothing else changing (the body's `abroad` toggled): what its stepping costs alone.
- *   The home site is the one nearest the capital's square (`worksOut.sitesNear`). `AS=<name>` signs in
- *   as that player (Tester unless given). `BEFORE=<expression>`
- *   is evaluated in the page before it is judged, and what it gives printed: `works.pixelCap(1e9)` to
- *   measure the picture at the screen's resolution where the pixel cap holds it below, and
- *   `works.noLowering()` to hold a resolution whatever the frames (a player's page lowers).
- *   `AFTER=<expression>` is evaluated once the recording ends, and what it gives printed;
- *   `TOUR_QUERY=&workers=1` is added to the tour page's address (`review/tour.ts`).
- * - **What it gives.** The page's own frames for `seconds` (2 unless given), each its length (to the
- *   next frame: the wait its work caused) beside its work by part (`works.record`), the picture's size,
- *   the view's scale and the floor's chunks still to paint. A frame's parts are the page's frame's own
- *   work: work in an input's handler (a press of Home planning the trap's way) makes a frame long
- *   without being in its parts. `PROFILE=<file>` has Firefox's own profiler write a profile there
- *   as Firefox is closed at the end (load it in profiler.firefox.com), for what a long frame was, and
- *   the rig prints when the page's clock began, to line the two up. In `<out-dir>/frames.json`, with
- *   the clock the frames were timed on (`record.ts`); each row says too whether the card was behind as
- *   the frame began (`behind`: the frame before last not drawn). A screenshot at the end,
- *   `<out-dir>/end.png`. A table of the long frames (over 20 ms) and the frame times' spread, printed.
- *   A recording refused for its frames (resting, or lowered, unasked) is kept with `KEEP=1`, as
- *   `<out-dir>/refused-frames.json`: what a page not as a player's did, never a player's table.
- */
 /* oxlint-disable no-await-in-loop -- the browser starts, and its readiness is waited on, one step at a time */
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -85,20 +9,8 @@ import { type Input, Journey, starting, townUrl } from "../../../packages/kit/to
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
 import type { Recording } from "./record.ts";
 
-const [base = "", scene = "drive-home", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
-const SCENES = [
-  "yard",
-  "stand",
-  "drive-home",
-  "walk",
-  "road",
-  "drive-far",
-  "cross",
-  "out",
-  "far",
-  "steps",
-  "court",
-] as const;
+const [base = "", scene = "yard", size = "2560x1440", secondsText = "2", outDir = ""] = process.argv.slice(2);
+const SCENES = ["yard", "walk", "court"] as const;
 type Scene = (typeof SCENES)[number];
 const isScene = (s: string): s is Scene => SCENES.some((n) => n === s);
 if (base === "" || (scene !== "cost" && !isScene(scene)))
@@ -656,55 +568,14 @@ async function cost(): Promise<void> {
   }
 }
 
-/** The scene up to its moment: you among the capital's home sites, and for a drive, up in the trap with Home pressed. */
 async function play(): Promise<void> {
   if (scene === "court") return court();
-  if (scene === "yard") {
-    await bidi.send("browsingContext.navigate", {
-      context,
-      url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html`)}`,
-      wait: "complete",
-    });
-    if (!(await until("window.works", 60))) throw new Error("The yard never opened");
-    await Bun.sleep(3000);
-    return;
-  }
   await bidi.send("browsingContext.navigate", {
     context,
-    url: `${base}/sign-in?${process.env.AS ? `as=${process.env.AS}&` : ""}return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html?at=square${process.env.TOUR_QUERY ?? ""}`)}`,
+    url: `${base}/sign-in?return_to=${encodeURIComponent(`${base}/play/works-tour/tour.html`)}`,
     wait: "complete",
   });
-  if (!(await until("window.worksOut?.where()?.roomState?.at === 'in'", 60)))
-    throw new Error("The page never came into the country's room");
-  // The home site nearest the square, once the capital's part has come: you stand just outside its gate.
-  if (!(await until("window.worksOut.sitesNear(1200).some((s) => s.gate !== null)", 60)))
-    throw new Error("No home site came");
-  const gate = await ev<{ x: number; y: number }>("window.worksOut.sitesNear(1200).find((s) => s.gate !== null).gate");
-  await ev(
-    `(() => { const at = window.worksOut.page(${gate.x * 16 + 8}, ${gate.y * 16 + 40}); window.worksOut.put(at.x, at.y); return true; })()`,
-  );
-  // On the road nearest there, for a drive that starts on one.
-  if (scene === "road")
-    await ev(
-      `(() => { const r = window.worksOut.line("road"); if (r) window.worksOut.put(r.x, r.y); return r !== null; })()`,
-    );
-  // On a road `FAR` tiles out (800 unless given), the first way round from east that has one.
-  if (scene === "drive-far" && !(await ev<boolean>(farRoad(gate, Number(process.env.FAR ?? 800)))))
-    throw new Error("No road that far out");
-  // Just outside your outpost's gate, and where inside it the walk goes (`crossInto`, for the act).
-  if (scene === "cross" && !(await ev<boolean>(OUTSIDE_YOURS))) throw new Error("No outpost of yours to cross into");
-  // Inside your home, and where off your land beside it a walk out goes (`outTo`, for the act).
-  if ((scene === "out" || scene === "far" || scene === "steps") && !(await ev<boolean>(INSIDE_HOME)))
-    throw new Error("No home of yours");
-  // Its land drawn beside you before the walk, and you still building at home: the walk in is the crossing.
-  if (
-    scene === "cross" &&
-    !(await until(
-      "window.worksOut.yours().beside.some((d) => d.site !== null) && window.worksOut.yours().site === null",
-      120,
-    ))
-  )
-    throw new Error("Your outpost was never drawn beside you");
+  if (!(await until("window.works", 60))) throw new Error("The yard never opened");
   await Bun.sleep(3000);
 }
 
@@ -740,72 +611,6 @@ async function court(): Promise<void> {
   }
 }
 
-/**
- * The page's expression that puts you on the country by your first outpost, on none of your land
- * (`yourAt`: standing on it is crossing already), the nearest such ground to its gate one of eight ways
- * round, and keeps where inside it a walk in goes; gives whether you hold one and there is such ground.
- */
-const OUTSIDE_YOURS = `(() => {
-  const p = window.worksOut.yours().places.find((q) => q.site !== null);
-  if (!p) return false;
-  for (let far = 48; far < 1600; far += 48)
-    for (let k = 0; k < 8; k++) {
-      const [x, y] = [p.door.x + far * Math.cos((k * Math.PI) / 4), p.door.y + far * Math.sin((k * Math.PI) / 4)];
-      if (window.worksOut.yourAt(x, y) !== undefined) continue;
-      window.worksOut.put(x, y);
-      window.crossInto = { x: p.door.x - 40, y: p.door.y - 30 };
-      return true;
-    }
-  return false;
-})()`;
-
-/** The page's expression that puts you just inside your home's gate and keeps the nearest ground off your land beside it (`outTo`); gives whether you have one. */
-const INSIDE_HOME = `(() => {
-  const p = window.worksOut.yours().places.find((q) => q.site === null);
-  if (!p) return false;
-  window.worksOut.put(p.door.x - 40, p.door.y - 30);
-  for (let far = 48; far < 1600; far += 48)
-    for (let k = 0; k < 8; k++) {
-      const [x, y] = [p.door.x + far * Math.cos((k * Math.PI) / 4), p.door.y + far * Math.sin((k * Math.PI) / 4)];
-      if (window.worksOut.yourAt(x, y) !== undefined) continue;
-      window.outTo = { x, y };
-      return true;
-    }
-  return false;
-})()`;
-
-/** The page's expression that notes each moment the yard's interface steps back or comes back (the body's `abroad` and `far`), on the page's clock. */
-const STEPS = `window.steps = [];
-    new MutationObserver(() => {
-      const now = [document.body.classList.contains("abroad"), document.body.classList.contains("far")];
-      const last = window.steps.at(-1);
-      if (!last || last[1] !== now[0] || last[2] !== now[1]) window.steps.push([performance.now(), ...now]);
-    }).observe(document.body, { attributes: true, attributeFilter: ["class"] });`;
-
-/** The page's expression that presses a rung's plate by its words. */
-const rung = (words: string): string =>
-  `[...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "${words}")?.click();`;
-
-/** The page's expression that puts you on the road nearest a place `far` tiles from `gate`, trying eight ways round from east; gives whether it found one. */
-function farRoad(gate: { x: number; y: number }, far: number): string {
-  return `(() => {
-    for (let k = 0; k < 8; k++) {
-      const [x, y] = [${gate.x} + ${far} * Math.cos((k * Math.PI) / 4), ${gate.y} + ${far} * Math.sin((k * Math.PI) / 4)];
-      const at = window.worksOut.page(x * 16, y * 16);
-      const r = window.worksOut.line("road", at.x, at.y);
-      if (r) { window.worksOut.put(r.x, r.y); return true; }
-    }
-    return false;
-  })()`;
-}
-
-/**
- * `CLIP=<frames>`: a walk east, `frames` frames of the screen's (`REFRESH`) stepped with the world held
- * (`works.hold`, `works.frame`), a screenshot of the screen after each, in `<out-dir>/clip-<scale>/`.
- * The picture keeps the resolution it has (`BEFORE=works.pixelCap(1e9)` for the screen's own): run once
- * each way for the same walk side by side. Never switched within a clip: a switch carries the view's
- * place across (`state.ts`, `eyeX`), so the same moment drawn again after one is not the same picture.
- */
 async function clips(frames: number): Promise<void> {
   const hz = Number(process.env.REFRESH ?? 60);
   await ev("window.works.noLowering()");
@@ -825,50 +630,6 @@ async function clips(frames: number): Promise<void> {
   console.log(`clip at ${scale} to an art pixel: ${frames} frames in ${dir}`);
 }
 
-/**
- * What the scene does as the recording starts, in the page, in the same evaluation: for a drive, the
- * trap called, and Home pressed in the frame you are up in it, so the recording holds the whole of it
- * (the trap coming, getting up, the view easing out to the step it is driven at, and the drive).
- */
-const HOME = `window.worksOut.call();
-    const home = () => [...document.querySelectorAll("#abroad button")].find((b) => /Home|Guild Town/.test(b.textContent ?? ""));
-    const setOff = (window.setOff = { pressed: 0, clicked: 0, moving: 0 });
-    const moving = () => ((window.worksOut.where().trap?.speed ?? 0) > 0 ? (setOff.moving = performance.now()) : requestAnimationFrame(moving));
-    const press = () => (window.worksOut.where().phase === "riding" ? ((setOff.pressed = performance.now()), home()?.click(), (setOff.clicked = performance.now()), requestAnimationFrame(moving)) : requestAnimationFrame(press));
-    requestAnimationFrame(press);`;
-const ACT: Readonly<Record<Scene, string>> = {
-  yard: "",
-  stand: "",
-  walk: "",
-  road: "window.worksOut.call();",
-  "drive-home": HOME,
-  "drive-far": HOME,
-  // The walk in; and the moment the page crosses to build in the outpost, noted on the page's clock.
-  out: `${STEPS} window.worksOut.go(window.outTo.x, window.outTo.y);`,
-  far: `${STEPS} ${rung("Site")} setTimeout(() => { ${rung("Yard")} }, 1000);`,
-  steps: `${STEPS} const flip = (n) => { document.body.classList.toggle("abroad"); if (n > 1) setTimeout(() => flip(n - 1), 700); };
-    setTimeout(() => flip(8), 500);`,
-  cross: `${STEPS} window.worksOut.go(window.crossInto.x, window.crossInto.y);
-    const crossed = () => (window.worksOut.yours().site === null ? requestAnimationFrame(crossed) : (window.crossedAt = performance.now()));
-    requestAnimationFrame(crossed);`,
-  court: "",
-};
-
-/** What each scene asks of the page beyond a player's (`as-players.ts`): a resting page, or a lowered picture. */
-const ASKS: Readonly<Record<Scene, Omit<Asked, "screen">>> = {
-  yard: {},
-  stand: {},
-  "drive-home": {},
-  walk: {},
-  road: {},
-  "drive-far": {},
-  cross: {},
-  out: {},
-  far: {},
-  steps: {},
-  court: {},
-};
-
 const run = async (): Promise<void> => {
   if (process.env.LEAF_JOURNEY) return journey();
   if (scene === "cost") return cost();
@@ -879,7 +640,6 @@ const run = async (): Promise<void> => {
   // `NO_WORKERS=1` with `TOUR_QUERY=&workers=0`: a page given no land workers, measured as such.
   const asked: Asked = {
     screen: { w, h, dpr: 1 },
-    ...ASKS[scene],
     ...(process.env.NO_WORKERS ? { workers: false } : {}),
   };
   const facts = await ev<PlayerFacts>("window.works.player()");
@@ -891,11 +651,7 @@ const run = async (): Promise<void> => {
   // A clip instead of a recording; either way the browser is ended below, as every run's is.
   if (process.env.CLIP) await clips(Number(process.env.CLIP));
   else {
-    // Armed and acted on in one evaluation: the first row is the frame the press was made in, the drive's first draw among them.
-    const recording = ev<Recording>(
-      `(() => { const recording = window.works.record(${seconds * 1000}); ${ACT[scene]} return recording; })()`,
-      seconds * 1000 + COMMAND_MS,
-    );
+    const recording = ev<Recording>(`window.works.record(${seconds * 1000})`, seconds * 1000 + COMMAND_MS);
     // A walk is D held, a real key from the browser's own input, for the whole recording.
     if (scene === "walk") await keyD("keyDown");
     const { clock, rows } = await recording;
@@ -904,14 +660,6 @@ const run = async (): Promise<void> => {
     if (process.env.AFTER) {
       const read = await ev<unknown>(process.env.AFTER).catch((e: unknown) => `not read (${String(e).slice(0, 80)})`);
       console.log(`after: ${JSON.stringify(read)}`);
-    }
-    // Setting off: from Home's press, before its click's handler runs, to the trap moving (its way found over the walking solid's land); and the handler's own time.
-    if (scene === "drive-home" || scene === "drive-far") {
-      const off = await ev<{ pressed: number; clicked: number; moving: number }>("window.setOff");
-      const click = `the click itself ${(off.clicked - off.pressed).toFixed(1)} ms`;
-      console.log(
-        `Set off ${off.moving > 0 ? `${(off.moving - off.pressed).toFixed(0)} ms after Home's press (${click})` : `not yet when the recording ended (${click})`}.`,
-      );
     }
     const late = framesNotAsPlayers(rows, asked);
     // A refused recording kept for what it shows of a page not as a player's, under a name that says so.
@@ -940,24 +688,6 @@ const run = async (): Promise<void> => {
     // Each step back or coming back, and the frames in the half second after it: from the frame it
     // happened in (a row's `dt` runs from its frame's start to the next's, so a step made by the frame's
     // own work, as a crossing's is, is in the row that began before it), then each after.
-    const from = (at: number): number[] => rows.filter((r) => r.t + r.dt > at && r.t < at + 500).map((r) => r.dt);
-    for (const [at, abroad, far] of await ev<[number, boolean, boolean][]>("window.steps ?? []")) {
-      const after = from(at);
-      const what = abroad || far ? `steps back (${abroad ? "out of the gate" : "the Site rung"})` : "comes back";
-      console.log(
-        `the interface ${what} at +${(at - start).toFixed(0)} ms; frames from it, the half second after: ${after.join(", ")} ms`,
-      );
-    }
-    // A crossing's moment, and the frames from the one it happened in, the half second after.
-    if (scene === "cross") {
-      const at = await ev<number | null>("window.crossedAt ?? null");
-      const after = at === null ? [] : from(at);
-      console.log(
-        at === null
-          ? "never crossed"
-          : `crossed at +${(at - start).toFixed(0)} ms; frames from it, the half second after: ${after.join(", ")} ms`,
-      );
-    }
     console.log(`frames and the end's picture in ${out}`);
     // A row's `t` is on the page's clock; a profile's times are from the epoch.
     if (process.env.PROFILE !== undefined)

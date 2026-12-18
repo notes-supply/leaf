@@ -38,27 +38,24 @@ import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
 import { city } from "../city/state.ts";
 import { livePositionOf } from "../figure/others.ts";
-import { callTrap, out } from "../figure/out.ts";
 import { BANNERS, type BenchPlan, benchStep, firstLine, showLine } from "../first-line.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
 import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
-import { abroadBar, trapWords } from "./abroad.ts";
 import { bookDrawer } from "./book-drawer.ts";
 import { foldedCard } from "./folds.ts";
 import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
 import { millBar } from "./mills.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
 import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
-import { closePanel, openPanel, type PanelId, togglePanel } from "./panels.ts";
+import { openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
 import { itemRef, orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
-import { rungBar } from "./rungs.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
-import { hasViews, refreshWalk, showView, viewHooks, wrongCount } from "./views.ts";
+import { hasViews, refreshWalk, viewHooks, wrongCount } from "./views.ts";
 
 const books = new Map<PanelId, HTMLElement>();
 /** What each book's button is called: the tier's, by the tier. */
@@ -348,23 +345,15 @@ export const booksPrint = () => ({
   tier: tierOpen() ? S.world.open.tier : null,
   research: researchOpen(),
   yard: hasViews(),
-  out: out() !== null,
   deck: !!deckAt(S.site),
   mill: !!S.world.inside,
   destination: destination()?.name,
-  trapBusy: trapNow()?.busy === true,
   bordersOn: S.borders,
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
   wrong: S.visiting ? 0 : wrongCount(),
   panel: S.panel,
   nudged: S.nudge?.part ?? null,
 });
-
-/** What the trap's button says and does now, as the country's bar has it (`trapWords`); none with you not out. */
-const trapNow = (): ReturnType<typeof trapWords> | null => {
-  const o = out();
-  return o === null ? null : trapWords(o);
-};
 
 /** Toggles owned plot borders and corner plates, keeping the choice on this device. */
 export function toggleBorders(): void {
@@ -436,14 +425,6 @@ function bookButtons(gear: HTMLElement): () => void {
     () => WORKS_KEYS.titled("Plot borders", "borders"),
     () => "Shows the edges of your plots, and of the plots you can buy.",
   );
-  // A yard on its site, near in: the pony trap (for a phone, which has no V), in the country's bar's own words for what a press does now (`trapWords`); from the Site rung out, the bar has it.
-  const trapBtn = iconButton("wood", yardIcon("trap"), "Pony trap", callTrap);
-  tip(
-    trapBtn,
-    () => WORKS_KEYS.titled(trapNow()?.button ?? "Pony trap", "trap"),
-    () => trapNow()?.tip ?? "",
-  );
-  host.append(trapBtn);
   const orbit =
     S.home.projects && !S.visiting
       ? iconButton("wood", icon("back"), "Build at home", () => {
@@ -464,7 +445,7 @@ function bookButtons(gear: HTMLElement): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
-  bookDrawer([equipment, board, trapBtn, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
+  bookDrawer([equipment, board, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);
@@ -475,7 +456,6 @@ function bookButtons(gear: HTMLElement): () => void {
     researchBtn.hidden = !p.research;
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
-    trapBtn.hidden = !p.out || p.deck || p.mill;
     bordersBtn.hidden = p.mill;
     if (orbit) {
       orbit.hidden = !p.destination;
@@ -485,7 +465,6 @@ function bookButtons(gear: HTMLElement): () => void {
         orbit.replaceChildren(p.deck ? icon("back") : (pictureOf(itemRef(item("rocket")), 14) ?? icon("play")));
       }
     }
-    trapBtn.disabled = p.trapBusy;
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);
     bordersBtn.classList.toggle("wood", !p.bordersOn);
@@ -580,15 +559,13 @@ let parts: (() => void)[] = [];
 
 export function initHud(gear: HTMLElement, art: Art): void {
   parts = S.visiting
-    ? [visitStrip(S.visiting), bookButtons(gear), rungBar()]
+    ? [visitStrip(S.visiting), bookButtons(gear)]
     : [
         powerPlaque(),
         millBar(art, () => viewHooks.fitFloor()),
         tracker(),
         studyStrip(() => openPanel("research")),
         bookButtons(gear),
-        abroadBar({ closePanel, look: (x, y) => viewHooks.look(x, y), land: () => showView("land") }),
-        rungBar(),
       ];
   corner(gear);
 }
@@ -599,13 +576,6 @@ export function refreshHud(): void {
   refreshWalk();
 }
 
-/**
- * Where a finger's card stops along the bottom, from the window's top: above the line over the dock
- * (`hand`), or the dock where it has none; and out of the gate, above the country's bar in the tools'
- * place (`ui/abroad.ts`), which stands taller than the line it hides.
- */
 export function sheetFloor(hand: DOMRect, dock: DOMRect): number {
-  const yard = hand.height > 0 ? hand.top : dock.height > 0 ? dock.top : window.innerHeight;
-  const bar = $("abroad").getBoundingClientRect();
-  return bar.height > 0 ? Math.min(yard, bar.top) : yard;
+  return hand.height > 0 ? hand.top : dock.height > 0 ? dock.top : window.innerHeight;
 }

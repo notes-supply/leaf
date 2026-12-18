@@ -24,7 +24,6 @@
 import { drain, NONE, sameYardHand, stepTo, stillAt, TICK_MS, type Yard } from "@sequoia-leaf/factory";
 
 import type { Box } from "../ground-source.ts";
-import { fromCountry } from "../origin.ts";
 import type { StillDrawn } from "./drawn.ts";
 
 /** The most neighbours' yards run at once: those nearest the view. */
@@ -81,7 +80,7 @@ export const stopRunning = (y: Yard): boolean => runs.delete(y);
 
 /** How far a still's land lies from the view, in page pixels: 0 where it meets it. */
 export function farFrom(d: StillDrawn, view: Box): number {
-  const at = fromCountry(d.at.x, d.at.y);
+  const at = d.at;
   const [w, h] = [d.yard.land.w * 16, d.yard.land.h * 16];
   const dx = Math.max(0, view.x - (at.x + w), at.x - (view.x + view.w));
   const dy = Math.max(0, view.y - (at.y + h), at.y - (view.y + view.h));
@@ -120,7 +119,7 @@ export function runNeighbours(
 /** The neighbour's yard whose land holds the middle of `view` (the page's pixels): the one you are in; null for none. */
 export function yardIn(shown: readonly StillDrawn[], view: Box): StillDrawn | null {
   for (const d of shown) {
-    const at = fromCountry(d.at.x, d.at.y);
+    const at = d.at;
     const { land } = d.yard;
     const [tx, ty] = [Math.floor((view.x + view.w / 2 - at.x) / 16), Math.floor((view.y + view.h / 2 - at.y) / 16)];
     if (tx >= 0 && ty >= 0 && tx < land.w && ty < land.h && (land.plot[ty * land.w + tx] ?? NONE) !== NONE) return d;

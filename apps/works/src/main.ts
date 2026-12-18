@@ -90,10 +90,10 @@ import { initDock, refreshDock } from "./ui/dock.ts";
 import { placeFeed } from "./ui/feed-place.ts";
 import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
+import { hudLayout, measureAgain, measureHud, watchHud } from "./ui/measure.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
 import { $ } from "./ui/parts.ts";
-import { measureAgain, measureRung, rungHooks } from "./ui/rungs.ts";
 import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
@@ -105,14 +105,12 @@ import {
   drained,
   gate,
   keepScreen,
-  keepZoom,
   leadAt,
   onRefused,
   openYard,
   runYard,
   screen,
   waitingForLeaf,
-  zoomKept,
 } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
@@ -140,20 +138,7 @@ function refreshInterface(mark?: typeof lap): void {
 }
 
 /** The parts whose size `measure` reads: it reads them again whenever one of them changes size. */
-const MEASURED = [
-  "top",
-  "purse",
-  "power",
-  "side",
-  "books",
-  "dock",
-  "hand",
-  "track",
-  "visit",
-  "study",
-  "walk",
-  "abroad",
-] as const;
+const MEASURED = ["top", "purse", "power", "side", "books", "dock", "hand", "track", "visit", "study", "walk"] as const;
 
 /**
  * How much of the screen the interface covers, so the camera can keep the yard clear of it. Each
@@ -243,9 +228,7 @@ function barsRead(): { top: DOMRect; dock: DOMRect; column: DOMRect; bars: Recor
   const column = (
     [$("side"), $("books")].find((e) => getComputedStyle(e).position === "fixed") ?? $("books")
   ).getBoundingClientRect();
-  // Where what stands down the sides ends (the way out and the gear; the rung bar): a sheet at the foot,
-  // the books stepped back, runs under them and stops there.
-  const sides = [...$("corner").children, ...document.querySelectorAll("nav.rungs:not([hidden])")];
+  const sides = [...$("corner").children];
   const dock = $("dock").getBoundingClientRect();
   // The map's status line beside your Coins and power while a line of some length fits there, else under them,
   // never behind them (`country.css`: on an upright phone they give way to it).
@@ -274,8 +257,6 @@ function barsRead(): { top: DOMRect; dock: DOMRect; column: DOMRect; bars: Recor
       "--toph": `${Math.round(top.bottom)}px`,
       "--sidew": `${Math.round(window.innerWidth - column.left)}px`,
       "--sideb": `${Math.round(Math.max(0, ...sides.map((e) => e.getBoundingClientRect().bottom)))}px`,
-      // The key to the outlines over the country's bar at the Town rung: a sheet at the foot stands over it (`index.html`).
-      "--keyh": `${Math.round(document.querySelector(".outline-key")?.getBoundingClientRect().height ?? 0)}px`,
       "--dockh": `${Math.round(dock.height)}px`,
       // The line over the dock is as wide as it: unrounded, so that their edges meet.
       "--dockw": `${dock.width}px`,
@@ -299,23 +280,12 @@ function sheetsRead(): {
   // country's bar: `sheetFloor`), and on a phone below what hangs under the top bar: the order in hand,
   // the research, a walk's bar (`index.html`).
   const floor = sheetFloor(hand, dock);
-  const abroad = $("abroad");
   const walk = $("walk").getBoundingClientRect();
-  // On a narrow screen the order in hand runs the width of it, and the yard is clear only below. What
-  // is not shown covers nothing: beyond the yard's rungs, and with no yard here, the building steps
-  // back (`body.far`, `body.yardless`), along the bottom the country's bar alone, so Back to you puts
-  // you in the middle of what you see.
   const narrow = shown(trackStrip()) && track.width > window.innerWidth * 0.6;
   // Beside a small deck the power plaque may hang below the purse, clear of the grid.
   const stacked = (S.world.inside || deckAt(S.site)) && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
-  const bottom = shown(handEl)
-    ? hand.top
-    : shown(abroad)
-      ? abroad.getBoundingClientRect().top
-      : S.world.inside && dock.height
-        ? dock.top
-        : window.innerHeight;
+  const bottom = shown(handEl) ? hand.top : S.world.inside && dock.height ? dock.top : window.innerHeight;
   const besideFloor = (S.world.inside || !!city.walk) && column.bottom > roof && column.left > window.innerWidth * 0.6;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
@@ -332,8 +302,6 @@ function sheetsRead(): {
       "--handt": `${Math.round(hand.top)}px`,
       "--message-right": column.bottom > hand.top ? "var(--side)" : "var(--edge)",
       "--sheet-floor": `${Math.round(window.innerHeight - floor)}px`,
-      // The country's bar, which the key to the outlines stands over on a phone (`ui/outline-key.ts`).
-      "--abroadh": `${Math.round(abroad.getBoundingClientRect().height)}px`,
       // On the map the yard's bars are put away: a finger's card there (a title's accolade) hangs under the map's line.
       "--sheet-top": `${Math.round(onMap ? (across(status) ? (status?.bottom ?? 0) : 0) : Math.max(top.bottom, track.bottom, study.bottom, walk.bottom))}px`,
     },
@@ -428,7 +396,7 @@ const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
   // size, close in, never at the map's far zoom (the plan, where nothing moves).
   const choosing = firstHome.on || (homeless.on && !homeless.alone);
-  if (!deckAt(S.site) && !S.world.inside) keepZoom(screen, false, choosing ? 0 : yardZoomSteps());
+  if (!deckAt(S.site) && !S.world.inside) screen.zoom = choosing ? 0 : yardZoomSteps();
   keepScreen();
 };
 
@@ -768,7 +736,7 @@ async function boot(): Promise<Page | null> {
     measure();
     if (covered() !== was) rest(at);
   };
-  rungHooks.changed = (): void => (mapResized || S.world.inside ? cameraHooks.remeasure() : measure());
+  hudLayout.changed = (): void => (mapResized || S.world.inside ? cameraHooks.remeasure() : measure());
   followCards(pan, cardScale);
 
   function fit(): void {
@@ -783,11 +751,12 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  bindYardView(me, art, () => (S.world.inside || deckAt(S.site) ? 0 : zoomKept(screen, false)), fit, measure);
+  bindYardView(me, art, () => (S.world.inside || deckAt(S.site) ? 0 : screen.zoom), fit, measure);
   held.on(window, "resize", fit);
   await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.
   // Let the frame measure all three sets of bars together, outside ResizeObserver delivery.
+  watchHud(held);
   held.observe(MEASURED.map($), "size", measureAgain);
 
   // ---------- the clock ----------
@@ -976,18 +945,17 @@ async function boot(): Promise<Page | null> {
 
   let told = false;
   let approaching: number | undefined;
-  /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
-    if (!hidden || !told) measureRung();
+    if (!hidden || !told) measureHud();
     lap("measure");
     if (!S.held) advance(dt, now);
     lap("page");
     // Keep advancing the yard in browsers that send background frames. Town
     // still gets its first picture when the door was opened just before hiding.
     if (hidden && told) return;
-    const pictured = document.body.classList.contains("choosing") || draw(now);
+    const pictured = draw(now);
     if (told || !pictured) return;
     if (city.waiting || (city.walk && !countryShown())) {
       if (approaching === undefined) {

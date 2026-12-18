@@ -151,12 +151,6 @@ export interface Screen {
   taught: string[];
   /** The yard's zoom, as the member left it: steps from the screen's own. */
   zoom: number;
-  /**
-   * The country's zoom, kept by a page opened by Guild Town's gate (`wander.ts`), apart from the yard's so
-   * that neither is taken up by the other: the Works' door opens on the yard as the member left the yard.
-   * None until kept; with the country shut no page opens by the gate, and it is never kept.
-   */
-  square?: number;
   grades: Record<string, number>;
   borders?: boolean;
   /** Filled side orders are handed over by the page itself while it is open (`auto.ts`): on this device only. */
@@ -183,15 +177,6 @@ function parseGrades(raw: unknown): Record<string, number> {
 /** A kept zoom, as far in or out as the camera goes and no further. */
 const aZoom = (v: unknown): v is number => typeof v === "number" && v >= -ZOOM.out && v <= ZOOM.in;
 
-/** The zoom a page opens at: by Guild Town's gate (`square`) the country's, else the yard's, each as kept; none kept by the gate, the screen's own. */
-export const zoomKept = (s: Screen, square: boolean): number => (square ? (s.square ?? 0) : s.zoom);
-
-/** Keeps the zoom a page stands at (`steps`) as its own: by Guild Town's gate the country's, else the yard's. */
-export function keepZoom(s: Screen, square: boolean, steps: number): void {
-  if (square) s.square = steps;
-  else s.zoom = steps;
-}
-
 export function parseScreen(text: string | null): Screen {
   const out: Screen = { taught: [], zoom: 0, grades: {} };
   try {
@@ -201,7 +186,6 @@ export function parseScreen(text: string | null): Screen {
       out.taught = raw.taught.filter((v): v is string => typeof v === "string").slice(0, 60);
     // As far in or out as the camera goes, and no further.
     if (aZoom(raw.zoom)) out.zoom = raw.zoom;
-    if (aZoom(raw.square)) out.square = Math.round(raw.square);
     if (raw.borders === true) out.borders = true;
     if (raw.autoHandOver === true) out.autoHandOver = true;
     if (raw.arrows === "moving" || raw.arrows === "still") out.arrows = raw.arrows;
@@ -960,12 +944,7 @@ export function letGo(): void {
   follow = null;
 }
 
-/**
- * The page leaves the yard's room for the country's (a yard on its site, `figure/out.ts`): Leaf holds one
- * presence connection a player, and the yard's visitors no longer see the owner. The page hears the
- * yard's room by a watch from the country's instead (`goOut`).
- */
-export function leaveRoom(): void {
+function leaveRoom(): void {
   if (room.is !== "out") room.room.close();
   streetLink.attach(null);
   detachLive();

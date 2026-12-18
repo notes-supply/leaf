@@ -87,7 +87,7 @@ import { pageOf } from "./kinds/index.ts";
 import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
-import { eachLamp, lampReach, pageLights } from "./lamps.ts";
+import { eachLamp, lampReach } from "./lamps.ts";
 import { layoutRevision } from "./layout-revision.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import {
@@ -102,7 +102,6 @@ import {
 } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
 import { neighboursIn, visitingSign, yoursIn } from "./neighbours.ts";
-import { origin } from "./origin.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { hoverTiles, marking, pinMark } from "./pinned.ts";
@@ -125,8 +124,8 @@ import {
   tileNudge,
   tilePointed,
 } from "./state.ts";
-import { floorFree, freesIn, standFree, standUnder } from "./stills/bare.ts";
-import { inSight, showStills, type StillDrawn, stillHooks, stillsShown } from "./stills/drawn.ts";
+import { standUnder } from "./stills/bare.ts";
+import { inSight, type StillDrawn } from "./stills/drawn.ts";
 import { liveNeighbours } from "./stills/live-gate.ts";
 import { runInView } from "./stills/run.ts";
 import { beltDir, cameFrom, dirAt, hooded } from "./tiles.ts";
@@ -713,8 +712,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     const running = runInView(theirs, f.view, runs, performance.now(), () => performance.now());
     const stills = yours.length === 0 ? theirs : [...theirs, ...yours];
     const live = yours.length === 0 ? running : [...running, ...yours];
-    showStills(live);
-    const others = stillFrames(f);
+    const others = stillFrames(f, live);
     floorLayer(f, hands, others, stills, live);
     lap("floor");
     flatLayer(f);
@@ -738,7 +736,6 @@ export function drawYard(art: Art, now: Moment): boolean {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
     // plain wash: its layer is let go of, unless the yards drawn back from 8 to 15 pixels per tile have light to cut out of it.
     let duskLaid = false;
-    showStills([]);
     // The country under it, its frame a screen pixel to a pixel out here; over the map, past 2 screen
     // pixels a tile, the yard is only its site on the country (its fence), and its plan is not drawn.
     const at = { x: eyeX() + corner.x, y: eyeY() + corner.y };
@@ -881,7 +878,6 @@ function floorLayer(
   glintsIn(g, land, f.L.waterTiles, f.L.waterRows, tx0, ty0, tx1, ty1, cx, cy, S.t);
   for (const { f: o, d } of others)
     glintsIn(g, o.w.land, o.L.waterTiles, o.L.waterRows, o.tx0, o.ty0, o.tx1, o.ty1, o.cx, o.cy, d.t);
-  for (const r of freesIn(origin(), cx, cy, W, H)) floorFree(g, r.d, f.art, { ...r, W, H, lz: 0, t: S.t });
 
   for (const r of rings) {
     const k = r.life / r.ttl;
@@ -1057,8 +1053,6 @@ function standingLayer(f: Frame, others: readonly Still[]): void {
   const { land } = w;
   listYard(f, () => eachTrunk(art, cx, cy, W, H, stand));
   for (const o of others) asStill(o, (sf) => listYard(sf, () => stillTrunks(sf)));
-  // Free sites' lands: their undergrowth and redwoods (`stills/bare.ts`).
-  for (const r of freesIn(origin(), cx, cy, W, H)) standFree(r.d, art, { ...r, W, H, lz: camY - r.cy, t: S.t }, stand);
 
   // The country's signposts by the sites' gates, and held sites' gates (`country-behind.ts`).
   const lz = camY - cy;
@@ -1119,8 +1113,6 @@ function lamps(f: Frame): void {
   const kiln = (i: number): boolean => pageOf(w.kind[i] ?? NONE)?.fire?.(w, i, mem) ?? false;
   const give = (l: Light): void => light(l.x - cx, l.y - cy, l.r, l.power, l.reach);
   eachLamp(w, L, f.view, now.pace, working, kiln, give);
-  // The page's own lights (the country's, the trap's, people's), once: the running yard's frame gives them out.
-  if (!w.inside && stillNow.of === null) pageLights(f.view, f.art.ground, give);
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
@@ -1300,7 +1292,6 @@ export function letStillGo(y: Yard): void {
   stillWires.delete(y);
   farStillGone(y);
 }
-stillHooks.gone = letStillGo;
 const wiresOf = (y: Yard): Wires => {
   const had = stillWires.get(y);
   if (had) return had;
@@ -1316,13 +1307,12 @@ export const rememberedOf = (y: Yard): { readonly readAt: Float32Array } | undef
   y === drawn ? mem : stillMem.get(y);
 
 /** A frame for each still in or near the view, its land's corner where it lies in the page: drawn by the same layers as the running yard. */
-function stillFrames(f: Frame): Still[] {
+function stillFrames(f: Frame, live: readonly StillDrawn[]): Still[] {
   const out: Still[] = [];
-  const o = origin();
-  for (const d of stillsShown()) {
+  for (const d of live) {
     if (d.art === null) continue;
     const { land } = d.yard;
-    const [cx, cy] = [f.cx - (d.at.x - o.x), f.cy - (d.at.y - o.y)];
+    const [cx, cy] = [f.cx - d.at.x, f.cy - d.at.y];
     if (!inSight(cx, cy, f.W, f.H, land, lampReach(d.yard))) continue;
     const art = stillArt.get(d) ?? { ...f.art, ...d.art };
     stillArt.set(d, art);
@@ -1376,10 +1366,9 @@ function ownStill(w: Yard, art: Art): StillDrawn {
   const tag = `own:${id}:${layoutRevision(w)}#${w === S.home ? signTag(homeSign()) : ""}`;
   const had = ownStills.get(w);
   if (had?.tag === tag) return had;
-  const o = origin();
   const d: StillDrawn = {
     yard: w,
-    at: { x: o.x, y: o.y },
+    at: { x: 0, y: 0 },
     t: S.t,
     lead: 0,
     runs: false,
@@ -1596,9 +1585,8 @@ function maskOf(f: Frame, d: StillDrawn): readonly LightLaid[] {
 /** The lit parts of each kept yard's light in `view` (the page's pixels), laid on the frame `k` of its pixels to the page's. */
 function keptLaid(f: Frame, kept: readonly StillDrawn[], k: number, view: Box): LightLaid[] {
   const out: LightLaid[] = [];
-  const o = origin();
   for (const d of kept) {
-    const [ax, ay] = [d.at.x - o.x, d.at.y - o.y];
+    const [ax, ay] = [d.at.x, d.at.y];
     const { land } = d.yard;
     // A pool reaches a little past its land: a screen past it is looked at.
     const m = Math.max(view.w, view.h);
@@ -1615,12 +1603,11 @@ function keptLaid(f: Frame, kept: readonly StillDrawn[], k: number, view: Box): 
 /** Each kept yard's fires in `view` smoking at `t`, as they did when its pictures were made. */
 function keptSmoke(kept: readonly StillDrawn[], view: Box, t: number): void {
   if (lessMotion()) return;
-  const o = origin();
   for (const d of kept) {
     const look = keptLooks.get(d.yard);
     if (look?.tag !== d.tag) continue;
     for (const s of look.smokes) {
-      const [x, y] = [d.at.x - o.x + s.x, d.at.y - o.y + s.y];
+      const [x, y] = [d.at.x + s.x, d.at.y + s.y];
       if (t < s.next || x < view.x - 16 || x > view.x + view.w + 16 || y < view.y || y > view.y + view.h + 64) continue;
       s.next = t + 0.3 + Math.random() * 0.3;
       smoke(x, y, s.col);

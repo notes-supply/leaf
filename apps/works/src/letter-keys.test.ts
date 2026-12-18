@@ -1,10 +1,4 @@
-/**
- * A letter that must be read (the away letter, `ui/letter.ts`) holds every key that acts in the
- * world, on a stand-in Leaf: the trap's, the walking keys, Space, a tool's, Select, Remove, Undo and
- * the panels do nothing while it is up; looking about (zooming) does, and Escape puts it away, after
- * which the keys act again. V once called the trap from under it, and the view went out to drive.
- */
-import { afterEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 
 import { at, BELT, build, create, NONE } from "@sequoia-leaf/factory";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
@@ -15,10 +9,6 @@ import { ctx, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
 import { S } from "./state.ts";
 import { setTool, takeAway } from "./tools.ts";
 
-// The trap's key, counted: the input's own action for it, as the page loads it.
-const trap = { called: 0 };
-const outModule = await import("./figure/out.ts");
-void mock.module("./figure/out.ts", () => ({ ...outModule, callTrap: () => void trap.called++ }));
 // The camera's module draws onto canvases that are made as it loads (`scene.ts`): a document is there
 // first whose canvases take any drawing and keep none of it.
 const inert: () => unknown = new Proxy(() => inert, { get: () => inert, set: () => true });
@@ -59,7 +49,7 @@ function key(code: string, typed: string, shiftKey = false): void {
 }
 
 describe("a letter that must be read", () => {
-  test("holds every key that acts in the world, the trap's among them; zooming goes on, and Escape puts it away", async () => {
+  test("holds every key that acts in the world while letting you zoom or press Escape", async () => {
     const y = create({ seed: 5, tier: 3 });
     y.at = ctx().now;
     for (const dx of [-6, -5]) build(y, BELT, ...xy(dx, -5), 0, Infinity);
@@ -81,7 +71,7 @@ describe("a letter that must be read", () => {
       },
     });
     for (const [code, typed] of [
-      ["KeyV", "v"],
+      ["KeyJ", "j"],
       ["Digit1", "1"],
       ["KeyF", "f"],
       ["KeyE", "e"],
@@ -90,7 +80,7 @@ describe("a letter that must be read", () => {
       ["KeyL", "l"],
     ] as const)
       key(code, typed);
-    expect([trap.called, S.tool, S.hand.is, S.panel]).toEqual([0, null, "idle", null]);
+    expect([S.tool, S.hand.is, S.panel]).toEqual([null, "idle", null]);
     expect(S.world.kind[at(S.world, ...xy(-6, -5))]).toBe(NONE);
     // Looking about goes on.
     const z = zoomSteps();
@@ -99,9 +89,7 @@ describe("a letter that must be read", () => {
     // Escape puts it away, and the keys act again.
     key("Escape", "Escape");
     expect(letter.up).toBe(false);
-    key("KeyV", "v");
     key("KeyZ", "z");
-    expect(trap.called).toBe(1);
     expect(S.world.kind[at(S.world, ...xy(-6, -5))]).toBe(BELT);
   });
 });

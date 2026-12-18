@@ -35,7 +35,7 @@ body:is(.in-hq, .hq-pending) #corner .way-home {
 }
 body.visiting #corner .way-home,
 body:not(.on-foot) #corner .way-home.choosing,
-body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
+body.on-foot :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
 }
 body.on-foot .c-root.city-counter {
@@ -400,8 +400,8 @@ body.on-map.c-picking #power * {
  * tool bar, its line, the lesson, the goal and the walk step aside while a card is open, and come back when it closes.
  */
 @media (max-width: 760px), (max-height: 500px) {
-  body.carded :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
-  body.carded :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
+  body.carded :is(#dock, #hand, #coach, #track, #study, #walk),
+  body.carded :is(#dock, #hand, #coach, #track, #study, #walk) * {
     visibility: hidden !important;
     pointer-events: none !important;
   }
@@ -697,8 +697,8 @@ button.t-name:is(:hover, :focus-visible) {
 }
 
 /* Give the square room. At a new gate, keep a second press on Take off the previous yard's tools. */
-body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #abroad),
-body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk, #abroad) * {
+body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk),
+body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }

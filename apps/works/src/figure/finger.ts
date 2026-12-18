@@ -1,17 +1,3 @@
-/**
- * A finger as the walking keys (`FINGER` in `feel.ts`): put down anywhere on the ground and drawn
- * away, it holds a way for as long as it stays down, as a key held; you walk it, or the trap is driven
- * it and helped along a road, by the same steering as the keys (`Abroad.steer`). The way is from a
- * point that trails the finger, never more than `reach` behind it, so a turn back is a short move of
- * the thumb wherever the finger has gone. A finger lifted before it went `tap` is a tap, which goes
- * where it was (`input.ts`); two fingers are the view's (zoom, and move it). A thumb resting on the
- * ground drifts: until the finger is a drag, where it went down settles after it (`FINGER.settle`), so
- * a creep never starts a walk.
- *
- * Keys and a finger are one model: a way held, as `dx`, `dy` of any length, which the walker and the
- * trap read only as an angle. A drag due east is the key east, number for number (the movement lab
- * holds this, `lab-scenes.ts`).
- */
 import { FINGER } from "@sequoia-leaf/country/figure/feel.ts";
 
 /** A way asked: none (0, 0), or any way, of any length. */
