@@ -1,6 +1,7 @@
 import { arm, barrel, hit, ignition, lob, volley } from "./arms.ts";
 import { footwear, jacket } from "./cloth.ts";
 import { good } from "./kind.ts";
+import { strap } from "./strap.ts";
 
 export const pitchgun = good(
   "pitchgun",
@@ -72,4 +73,20 @@ export const grips = good(
     make: { by: "bench", ticks: 20, from: { tarmac: 1, tool: 1 } },
   },
   footwear("Ikjy", { distance: 48, cost: 14, cooldown: 760 }, { shape: "boots", bindings: true }),
+);
+
+export const quench = good(
+  "quench",
+  {
+    order: 41,
+    name: "Quench belt",
+    many: "quench belts",
+    detail: "A stoppered canteen from the kiln crew. Recover more breath between swings.",
+    bench: "garage",
+    sample: "swift",
+    step: 4,
+    study: { tier: 6, cost: { spark: 1580 }, needs: ["pipework", "varnishing", "sparkfolio"] },
+    make: { by: "bench", ticks: 20, from: { pipe: 1, varnish: 1 } },
+  },
+  strap("RQqY", "flask", { recovery: 6 }),
 );

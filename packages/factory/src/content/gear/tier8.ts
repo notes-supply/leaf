@@ -1,6 +1,7 @@
 import { arm, barrel, hit, ignition, straight, volley } from "./arms.ts";
 import { footwear, jacket } from "./cloth.ts";
 import { good } from "./kind.ts";
+import { strap } from "./strap.ts";
 
 export const plasma = good(
   "plasma",
@@ -72,4 +73,20 @@ export const jets = good(
     make: { by: "bench", ticks: 20, from: { fuel: 1, cell: 1 } },
   },
   footwear("32W1", { distance: 81, cost: 29, cooldown: 950 }, { shape: "power", exhaust: true }),
+);
+
+export const thruster = good(
+  "thruster",
+  {
+    order: 42,
+    name: "Impulse belt",
+    many: "impulse belts",
+    detail: "Pulse jets fire at takeoff for a longer step. They soften the landing, too.",
+    bench: "garage",
+    sample: "swift",
+    step: 5,
+    study: { tier: 8, cost: { star: 6100 }, needs: ["hulls", "rocketfuel", "starfolio"] },
+    make: { by: "bench", ticks: 20, from: { fuel: 1, hull: 1 } },
+  },
+  strap("32W1", "twin", { distance: 13, cost: -2 }),
 );

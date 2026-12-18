@@ -171,7 +171,7 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
   hunt("hart");
   hunt("hart");
   visit("clock");
-  hunt("bell");
+  for (const id of beasts) if (!p.book.samples[id] && products.some((k) => patterns[k].sample === id)) hunt(id);
   visit("garage");
   hunt("bell");
   hunt("burr");

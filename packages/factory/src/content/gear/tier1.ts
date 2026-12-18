@@ -3,6 +3,7 @@ import { sound } from "@sequoia-leaf/core/craft.ts";
 import { arm, haft, hit, straight, stringRelease, volley } from "./arms.ts";
 import { footwear, jacket } from "./cloth.ts";
 import { good } from "./kind.ts";
+import { strap } from "./strap.ts";
 
 export const hook = good(
   "hook",
@@ -115,4 +116,20 @@ export const reed = good(
     make: { by: "bench", ticks: 20, from: { tool: 1, plank: 2 } },
   },
   footwear("dgGl", { distance: 43, cost: 15, cooldown: 820 }, { shape: "boots", feather: true }),
+);
+
+export const pouch = good(
+  "pouch",
+  {
+    order: 39,
+    name: "Tool belt",
+    many: "tool belts",
+    detail: "A loop for each tool. You can step aside without having to catch them.",
+    bench: "tailor",
+    sample: "burr",
+    step: 3,
+    study: { tier: 1, cost: { gear: 5 }, needs: [] },
+    make: { by: "bench", ticks: 20, from: { plank: 2, tool: 1 } },
+  },
+  strap("bBNY", "twin", { cost: -3 }),
 );

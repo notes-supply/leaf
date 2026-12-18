@@ -1,6 +1,7 @@
 import { arm, barrel, electric, haft, hit, resonance, seek, straight, volley } from "./arms.ts";
 import { footwear, jacket } from "./cloth.ts";
 import { good } from "./kind.ts";
+import { strap } from "./strap.ts";
 
 export const nova = good(
   "nova",
@@ -118,4 +119,20 @@ export const phase = good(
     make: { by: "bench", ticks: 20, from: { steelhull: 1, dish: 1 } },
   },
   footwear("=HWw", { distance: 72, cost: 19, cooldown: 603 }, { shape: "power", exhaust: true }),
+);
+
+export const aegis = good(
+  "aegis",
+  {
+    order: 43,
+    name: "Aegis belt",
+    many: "aegis belts",
+    detail: "A ring of steel plates floats clear of your coat. Each takes a little of the blow.",
+    bench: "tailor",
+    sample: "bell",
+    step: 5,
+    study: { tier: 10, cost: { steelfolio: 12100 }, needs: ["hullplates", "lattices", "turbines"] },
+    make: { by: "bench", ticks: 20, from: { lattice: 1, steelhull: 1 } },
+  },
+  strap("=+^W", "dial", { life: 22, recovery: 2 }),
 );

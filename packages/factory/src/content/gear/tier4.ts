@@ -1,6 +1,7 @@
 import { arm, barrel, hit, powder, straight, volley } from "./arms.ts";
 import { footwear, jacket } from "./cloth.ts";
 import { good } from "./kind.ts";
+import { strap } from "./strap.ts";
 
 export const rifle = good(
   "rifle",
@@ -68,4 +69,20 @@ export const spring = good(
     make: { by: "bench", ticks: 20, from: { clock: 1, tool: 1 } },
   },
   footwear("XHOy", { distance: 50, cost: 29, cooldown: 540 }, { shape: "skates", bindings: true }),
+);
+
+export const balancer = good(
+  "balancer",
+  {
+    order: 40,
+    name: "Balance belt",
+    many: "balance belts",
+    detail: "A weighted brass dial keeps you steady. Your next dodge comes sooner.",
+    bench: "clock",
+    sample: "hart",
+    step: 4,
+    study: { tier: 4, cost: { brass: 165 }, needs: ["clockmaking", "brassfolio"] },
+    make: { by: "bench", ticks: 20, from: { clock: 1, gear: 2 } },
+  },
+  strap("xNyo", "dial", { cooldown: -96 }),
 );
