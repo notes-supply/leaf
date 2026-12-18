@@ -10,3 +10,4 @@ export * from "./tier8.ts";
 export * from "./tier9.ts";
 export * from "./tier10.ts";
 export * from "./vehicles/buggy.ts";
+export * from "./vehicles/runner.ts";
