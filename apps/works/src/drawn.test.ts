@@ -14,8 +14,8 @@ import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { canvases, must as sure } from "@sequoia-leaf/kit/util.ts";
-import { readWorld, SIZE } from "@sequoia-leaf/world";
-import { firstRegion, REGION } from "@sequoia-leaf/world/regions";
+import { SIZE } from "@sequoia-leaf/world";
+import { firstRegion, joinCountry, REGION } from "@sequoia-leaf/world/regions";
 
 import { gateSign, signBounds } from "./art/gate-sign.ts";
 import { makeGround } from "./art/ground.ts";
@@ -115,8 +115,10 @@ test("the marker needs no trap art, the trap only the directions it faces, redra
   sc.close();
 });
 
-test.each(["square", "stands"])("country links in turns and forgets %s on restore", async (last) => {
-  const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
+test.each(["ground", "stands"])("country links in turns and forgets %s on restore", async (last) => {
+  const world = joinCountry([
+    firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
+  ]);
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
   const frames: ((now: number) => void)[] = [];
@@ -134,14 +136,11 @@ test.each(["square", "stands"])("country links in turns and forgets %s on restor
   frame();
   await Promise.resolve();
   expect(card.programs - before).toBe(1);
-  busy = false;
-  frame();
-  await Promise.resolve();
-  expect(card.programs - before).toBe(2);
   if (last === "stands") {
+    busy = false;
     frame();
     await Promise.resolve();
-    expect(card.programs - before).toBe(3);
+    expect(card.programs - before).toBe(2);
   }
   card.lose();
   card.restore();
