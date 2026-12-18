@@ -12,6 +12,7 @@ import { hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { atOnce } from "../steps.ts";
 import { bush, undergrowthPictures } from "./nature.ts";
 import { DEEP, spr, type Sprite, tone } from "./pal.ts";
+import { wayside } from "./wayside.ts";
 
 /** A crown drawn into a picture from a bush's (`bush`), without its edge's outermost row and column, as Outworks lays it. */
 function crownOf(size: number, crownH: number, seed: number, ramp: readonly string[]): HTMLCanvasElement {
@@ -37,26 +38,42 @@ export function tree(size: number, seed: number, ramp: readonly string[] = GREEN
 
 /** A pine: tiers of drooping boughs narrowing to a point, on a short trunk. `w` is its widest. */
 export function pine(w: number, h: number, seed: number): Sprite {
-  const trunkH = 4 + Math.floor(hash(seed, 1, 9) * 2);
-  const crownH = h - trunkH + 2;
+  const trunk = Math.round(h * 0.16);
+  const height = h - trunk;
   const { c, g } = makeCanvas(w, h);
-  const tx = Math.round(w / 2) - 1;
-  R(g, tx, crownH - 3, 3, trunkH + 1, BARK[1]);
-  R(g, tx, crownH - 3, 1, trunkH + 1, BARK[2]);
-  const tiers = Math.max(3, Math.round(crownH / 6));
-  const cx = w / 2;
-  const crown = paint(w, crownH, (x, y) => {
-    // Each tier widens downward, then steps back in: the boughs droop.
-    const tier = Math.floor((y / crownH) * tiers);
-    const inTier = (y / crownH) * tiers - tier;
-    const reach = (w / 2) * (0.25 + (0.75 * (tier + 0.35 + inTier * 0.65)) / tiers);
-    const ragged = (vnoise(x / 2, y / 2, seed) - 0.5) * 1.6;
-    if (Math.abs(x + 0.5 - cx) > reach + ragged || y < 1 - (Math.abs(x + 0.5 - cx) < 1 ? 1 : 0)) return null;
-    const lit = (-(x - cx) / w) * 2.2 - inTier * 1.4 + (hash(x >> 1, y, seed) - 0.5) * 0.8;
-    return tone([DEEP[2], GREEN[0], GREEN[1], GREEN[2]], 1.3 + lit * 1.6);
-  });
-  g.drawImage(crown, 0, 0);
-  return spr(c, Math.round(w / 2), h);
+  const cx = Math.floor(w / 2);
+  const thick = Math.max(2, Math.floor(w * 0.12));
+  const tx = cx - (thick >> 1);
+  R(g, tx, height >> 1, thick, h, BARK[0]);
+  R(g, tx, height >> 1, Math.ceil(thick * 0.52), h, BARK[2]);
+  R(g, tx - 1, h - 2, thick + 2, 1, BARK[0]);
+  const deep = [DEEP[0], DEEP[1], DEEP[2], GREEN[0], GREEN[1], GREEN[2], GREEN[3]];
+  const tiers = Math.max(4, Math.round(height / 9));
+  const tierH = height / (tiers + 1);
+  const lean = (hash(seed, 12, 17) - 0.5) * w * 0.12;
+  for (let tier = tiers - 1; tier >= 0; tier--) {
+    const tip = tier * tierH;
+    const spread = (w * 0.48 - 1) * Math.pow((tier + 1) / tiers, 0.73);
+    const mid = cx + Math.round(lean * (1 - tip / height));
+    for (const sign of [-1, 1]) {
+      const reach = 1 + Math.round(spread * (0.7 + 0.3 * hash(seed, tier, sign)));
+      const drop = tierH * (1.55 + 0.28 * hash(tier, sign, seed));
+      for (let i = 0; i < reach; i++) {
+        const x = mid + sign * i;
+        const t = i / reach;
+        const r = vnoise(x / 3, tier / 2, seed) * 2 - 1;
+        const top = tip + drop * (t * 0.94 + 0.12 * r);
+        const bottom = tip + drop * (0.76 + 0.34 * t + 0.12 * r) + hash(x, tier, seed) * 2;
+        for (let y = Math.max(0, Math.floor(top)); y <= bottom; y++) {
+          const light = 3.62 - sign * t * 1.41 + 1.24 * r + (hash(x >> 1, y >> 1, seed) - 0.5) * 1.5;
+          const shade = Math.min(1, (y - top) / tierH);
+          const edge = y + 1 > bottom || i === reach - 1;
+          R(g, x, y, 1, 1, tone(deep, edge ? 0.7 : light - 2.85 * shade + 1.07));
+        }
+      }
+    }
+  }
+  return spr(c, cx, h);
 }
 
 /** A birch or an alder of the wet woods: a pale trunk with dark marks, under a small, light, open crown. */
@@ -119,7 +136,7 @@ export function giant(size: number, seed: number): Sprite {
 export const WOODS = ["#345936", "#233927", "#2e4b33", "#2e5031"] as const;
 
 /** The woods' pictures by list: broad trees, pines, birches, great old trees, and the undergrowth between them (`undergrowthPictures`). */
-export interface WoodPictures {
+export interface WoodPictures extends ReturnType<typeof wayside> {
   readonly broad: readonly Sprite[];
   readonly pines: readonly Sprite[];
   readonly birches: readonly Sprite[];
@@ -151,5 +168,7 @@ export function* paintWoods(): Generator<void, WoodPictures> {
     giants.push(giant(size, 571 + i * 5));
     yield;
   }
-  return { broad, pines, birches, giants, under: undergrowthPictures() };
+  const grasses = wayside();
+  yield;
+  return { broad, pines, birches, giants, under: undergrowthPictures(), ...grasses };
 }
