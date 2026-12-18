@@ -26,6 +26,7 @@ import ordersSized from "../migrations/0074_town_orders_sized.ts";
 import cartPay from "../migrations/0082_town_cart_pay.ts";
 import townHelp from "../migrations/0093_town_help.ts";
 import streetStart from "../migrations/0094_town_street.ts";
+import { Events } from "../src/events/store.ts";
 import { CATCHUP_PACE, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
 import { yardEncoder } from "../src/play/copy.ts";
@@ -204,7 +205,11 @@ function* linesOf({ header, yards }: Effect.Success<typeof snapshot>) {
 function readSnapshot(filename: string) {
   const source = SqliteClient.layer({ filename, readonly: true, disableWAL: true });
   return Effect.runPromise(
-    snapshot.pipe(Effect.provide(Layer.merge(PlayStore.layer, Coins.layer).pipe(Layer.provideMerge(source)))),
+    snapshot.pipe(
+      Effect.provide(
+        Layer.merge(PlayStore.layer, Coins.layer).pipe(Layer.provide(Events.layer), Layer.provideMerge(source)),
+      ),
+    ),
   );
 }
 

@@ -9,11 +9,13 @@ import {
   type Postcard,
   readPostcard,
   type Standing,
+  titleOf,
   utcDay,
 } from "@sequoia-leaf/core";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+import { Events } from "../events/store.ts";
 import { PlayerUuid } from "../wire.ts";
 import type { Estate } from "../world/estate.ts";
 import { type Bodies, type Given, POSTING } from "./games.ts";
@@ -108,7 +110,7 @@ export const dueAgain = (sql: SqlClient.SqlClient, playerId: PlayerId, seen: typ
 };
 
 // What a player has won for good (`awards`) is never taken away.
-function givenIn(sql: SqlClient.SqlClient) {
+function givenIn(sql: SqlClient.SqlClient, events: Events["Service"]) {
   const awards = SqlSchema.findAll({
     Request: Schema.String,
     Result: Schema.Struct({ id: Schema.String }),
@@ -134,7 +136,16 @@ function givenIn(sql: SqlClient.SqlClient) {
     award: (playerId: PlayerId, ids: readonly string[], now: number): Effect.Effect<void> =>
       Effect.forEach(
         ids,
-        (id) => sql`INSERT INTO awards (player_id, id, at) VALUES (${playerId}, ${id}, ${now}) ON CONFLICT DO NOTHING`,
+        (id) =>
+          Effect.gen(function* () {
+            const rows = yield* sql`
+              INSERT INTO awards (player_id, id, at) VALUES (${playerId}, ${id}, ${now})
+              ON CONFLICT DO NOTHING RETURNING id
+            `;
+            const title = titleOf(id);
+            if (rows.length && title)
+              yield* events.insert(playerId, { type: "accolade_earned", data: { id: title.id } }, now);
+          }),
         { discard: true },
       ).pipe(Effect.orDie),
     post: (playerId: PlayerId, game: GameId, rev: number, postcard: string | null, dueAt: number | null) =>
@@ -474,7 +485,7 @@ export class PlayStore extends Context.Service<
             Effect.map((rows) => new Map(rows.map(({ game, ...placed }) => [game, placed]))),
             Effect.orDie,
           ),
-        ...givenIn(sql),
+        ...givenIn(sql, yield* Events),
         ...standingsIn(sql),
         ...loggingIn(sql),
       });

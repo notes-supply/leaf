@@ -208,6 +208,19 @@ describe("the arrival letter, live", () => {
     ]);
   });
 
+  test("an accolade earned away is announced without a payout", () => {
+    const earned = readEvents({
+      events: [
+        { id: 1, type: "accolade_earned", data: { id: "makes-everything" } },
+        { id: 2, type: "accolade_earned", data: { id: "all-on-one-plot" } },
+      ],
+    });
+    expect(letterLines(earned)).toEqual([
+      { art: "banner", text: "Your yard makes every good." },
+      { art: "banner", text: "One plot makes every good." },
+    ]);
+  });
+
   test("nothing new is no lines", () => {
     expect(letterLines([])).toEqual([]);
   });

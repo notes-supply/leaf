@@ -1,5 +1,5 @@
 import { DAY_MS, utcDay } from "@sequoia-leaf/core";
-import { followLeaf, followPurse, type Member, member } from "@sequoia-leaf/kit/live.ts";
+import { accoladeLine, followLeaf, followPurse, type Member, member } from "@sequoia-leaf/kit/live.ts";
 import { ask, type Backoff, backoff, isRecord, listen, outside } from "@sequoia-leaf/kit/net.ts";
 import {
   hearPresent,
@@ -64,8 +64,9 @@ export const readEvents = (body: unknown): Ev[] =>
 const leafOf = (data: unknown): number => (isRecord(data) ? Math.max(0, num(data.leaf) ?? 0) : 0);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-// Each shows the Leaf the guild's ledger has already paid for it, and pays nothing.
+// Only paid events show Leaf. The letter itself pays nothing.
 export function letterLines(events: readonly Ev[]): AwayLine[] {
+  const lines: AwayLine[] = [];
   let raids = 0;
   let raidLeaf = 0;
   let wars = 0;
@@ -77,7 +78,10 @@ export function letterLines(events: readonly Ev[]): AwayLine[] {
   const labels: string[] = [];
   let milestoneLeaf = 0;
   for (const e of events) {
-    if (e.type === "leaf_earned" && e.data.source === "raid") {
+    if (e.type === "accolade_earned") {
+      const text = accoladeLine(e);
+      if (text) lines.push({ art: "banner", text });
+    } else if (e.type === "leaf_earned" && e.data.source === "raid") {
       raids++;
       raidLeaf += leafOf(e.data);
     } else if (e.type === "leaf_earned" && e.data.source === "war") {
@@ -94,7 +98,6 @@ export function letterLines(events: readonly Ev[]): AwayLine[] {
       milestoneLeaf += leafOf(e.data);
     }
   }
-  const lines: AwayLine[] = [];
   const line = (art: AwayLine["art"], text: string, got: number): void => {
     lines.push(got > 0 ? { art, text, got } : { art, text });
   };
@@ -389,6 +392,10 @@ export function makeLive(p: Prepared): Guild {
     if (me.guest) return;
     followLeaf(
       (type, event, id) => {
+        if (type === "accolade_earned" && id > told) {
+          const line = accoladeLine(event);
+          if (line) hooks.accolade(line);
+        }
         told = Math.max(told, id);
         if (type === "leaf_earned" || type === "quest_completed" || type === "quest_rerolled") {
           if (inDoor) markBoardStale();

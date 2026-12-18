@@ -36,7 +36,7 @@ export function compose(arrival: Arrival, news: readonly AwayLine[], extra: read
   const crab: AwayLine = { art: "crab", text: `Crab No. ${LOST_CRAB} is still missing.` };
   const lines = [...news, ...townsfolk, ...extra.filter((l) => l !== null), crab];
   return {
-    show: arrival.first || arrival.newDay || news.some((l) => l.got !== undefined),
+    show: arrival.first || arrival.newDay || news.some((l) => l.got !== undefined || l.art === "banner"),
     title: arrival.first ? "Welcome to Guild Town" : "Welcome back",
     sub: arrival.first
       ? "The redwoods let you through. Here is what waited for you:"

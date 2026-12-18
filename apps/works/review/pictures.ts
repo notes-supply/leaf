@@ -456,6 +456,16 @@ const scenes: Record<string, Scene> = {
   },
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
+  "fika-idle": {
+    page: "tour",
+    open: () => `
+      const cat = document.querySelector("#cat");
+      cat.click(); cat.click();
+      works.card(...works.state().land.depot);
+      works.pick("remove");
+    `,
+    visible: "#hand.building",
+  },
   "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-pole": { page: "works", stage: "short", open: () => "", visible: "#track .go" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
@@ -898,6 +908,7 @@ async function prepare(
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
       : studyTier !== null ||
           name === "room" ||
+          name === "fika-idle" ||
           name === "sale-sign" ||
           name === "save-place" ||
           name === "mill-aim" ||
@@ -1993,6 +2004,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view === recipe ||
     name.startsWith("plot-") ||
     name === "room" ||
+    name === "fika-idle" ||
     name === "sale-sign" ||
     name === "mill-aim" ||
     name === "save-place" ||
@@ -2323,6 +2335,13 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ...(hasJobs ? press("Help out") : []),
           until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
           ["wait", 900],
+        ]
+      : []),
+    ...(name === "fika-idle"
+      ? [
+          ["eval", "(works.pick(null), true)"],
+          until('document.querySelector("#hand.quiet")', "The action line did not go quiet"),
+          ["wait", 300],
         ]
       : []),
     ...(name === "fika" || name === "outpost-fika"

@@ -354,10 +354,19 @@ export function followLeaf(
   };
 }
 
-export function keepLeaf(): () => void {
+/** Private Works news, read the same way live and from Town's letter. */
+export function accoladeLine(event: unknown): string | null {
+  const id = isRecord(event) && isRecord(event.data) ? event.data.id : null;
+  if (id === "makes-everything") return "Your yard makes every good.";
+  if (id === "all-on-one-plot") return "One plot makes every good.";
+  return null;
+}
+
+export function keepLeaf(announce?: (text: string) => void): () => void {
   if (inTown()) {
     const heard = fromTown((msg) => {
       if (msg.town === "purse" && member()) fromLeaf(msg.purse);
+      if (msg.town === "accolade") announce?.(msg.text);
     });
     const saying = watch((_p, why) => {
       const word = said();
@@ -371,7 +380,10 @@ export function keepLeaf(): () => void {
   if (!member()) return () => undefined;
   const away = followPurse();
   if (isGuest()) return away;
-  const ears = followLeaf();
+  const ears = followLeaf((type, event) => {
+    const line = type === "accolade_earned" && accoladeLine(event);
+    if (line) announce?.(line);
+  });
   return () => {
     away();
     ears.stop();

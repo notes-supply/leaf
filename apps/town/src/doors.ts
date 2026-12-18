@@ -14,6 +14,7 @@ import type { Tone } from "./guild.ts";
 
 export interface Visit {
   arrived(at: Pt): void;
+  accolade(text: string): void;
   leave(): void;
   state(): "knocking" | "inside" | "shut" | "leaving";
 }
@@ -176,6 +177,7 @@ export function goIn(game: Game, asks: Asks): Visit {
           csfx.knockKnock();
         }, 500);
     },
+    accolade: (text) => toGame(frame, { town: "accolade", text }),
     leave,
     state: () => state,
   };
