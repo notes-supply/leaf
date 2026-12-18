@@ -3,12 +3,11 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { encode, outpostPrice } from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { button, centre, type Input, type Journey } from "../../../packages/kit/tools/journey.ts";
-import { estate, estateSize } from "./estate.ts";
-import { placeHome, serve, stage } from "./stage.ts";
+import { stageEstate } from "./estate.ts";
+import { serve } from "./stage.ts";
 
 type Screen = Pick<Journey, "read" | "until" | "inside">;
 type InputDevice = (press: Input) => Promise<void>;
@@ -249,20 +248,8 @@ if (import.meta.main) {
   if (built !== 0) throw Error("The release pages did not build");
   const { base, stop } = await serve(repo, site, "/play/town/", [], true);
   try {
-    const yard = estate();
     const world = readWorld(await Bun.file(join(repo, "packages/world/data/world.json")).text());
-    console.log("Home", estateSize(yard));
-    await stage(base, "works", [{ text: encode(yard) }]);
-    const home = await placeHome(base, world, yard);
-    await stage(base, "town", [{ coins: 5_000_000 }]);
-    const buys = world.sites
-      .filter((s) => s.kind === "outpost")
-      .slice(0, 4)
-      .map((s, held) => ({ outpost: s.id, price: outpostPrice(held) }));
-    const last = await stage(base, "world", buys);
-    if (!last || typeof last !== "object" || !("is" in last) || last.is !== "done")
-      throw Error("Missing outposts " + JSON.stringify(last));
-    console.log("Home site", home.id, "and four outposts");
+    await stageEstate(base, world);
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
     const { exited } = Bun.spawn(["bun", "packages/kit/tools/drive.ts", url, dir, import.meta.path], {
       cwd: repo,

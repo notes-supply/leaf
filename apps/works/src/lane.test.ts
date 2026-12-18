@@ -301,6 +301,37 @@ function gatedTo(side: keyof typeof SIDES, tell = true): { y: F.Yard; tile: read
 }
 
 describe("the yard's gate", () => {
+  test("a live read catches up one tick per step before handing the yard to the next frame", () => {
+    const home = F.create({ tier: 9, seed: 3 });
+    const land = { ...F.LAND, id: "5".repeat(64) };
+    F.addOutpost(home, land, 17);
+    F.stepTo(home, 60);
+    for (const order of home.board) order.filled.set(order.want);
+    const encoded = F.encode(home);
+    const lands = new Map([[land.id, land]]);
+    const resume = (to: number) => {
+      let steps = 0;
+      const reading = readForPlay(encoded, lands, 17, () => {
+        steps = 0;
+        return to;
+      });
+      for (;;) {
+        const part = reading.next();
+        if (part.done) return { yard: part.value, steps };
+        steps++;
+      }
+    };
+    const start = resume(55);
+    expect(start.yard?.tick).toBe(60);
+    const caught = resume(83);
+    if (!caught.yard) throw Error("The running yard did not read back");
+    expect(caught.yard.tick).toBe(83);
+    expect([start.steps, caught.steps]).toEqual([0, 23]);
+    F.stepTo(home, 83);
+    expect(F.check(caught.yard)).toBe(F.check(home));
+    expect(F.drain(caught.yard)).toEqual(F.drain(home));
+  });
+
   test("a read at an outpost has both the outpost and the home gate ready for filled orders", () => {
     const home = F.create({ tier: 9, seed: 3 });
     const land = { ...F.LAND, id: "7".repeat(64) };

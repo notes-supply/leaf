@@ -191,6 +191,10 @@ export class Painter {
   disc(x = 0, y = 0, r = -1): void {
     this.#brush.disc(x, y, r);
   }
+  prepare(c: HTMLCanvasElement): void {
+    if (this.#brush instanceof GlPainter) this.#brush.prepare(c);
+  }
+
   pic(c: HTMLCanvasElement, x: number, y: number, a = 1): void {
     this.#brush.pic(c, x, y, a);
   }

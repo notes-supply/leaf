@@ -82,6 +82,8 @@ const {
     out: { type: "string" },
     shots: { type: "boolean" },
     buggy: { type: "boolean" },
+    estate: { type: "boolean" },
+    phone: { type: "boolean" },
     "zoom-in": { type: "boolean" },
     uncapped: { type: "boolean" },
     exclusive: { type: "boolean" },
@@ -133,7 +135,11 @@ if (
     "door-floor",
     "door-city",
     "door-hunt",
+    "door-lap",
   ].includes(scene) ||
+  (values.phone && machine === "firefox") ||
+  (scene === "door-lap" && ms < 20_000) ||
+  (values.estate && (scene === "large" || scene === "bench")) ||
   ((values.buggy || values["zoom-in"]) && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
@@ -141,7 +147,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt] [--buggy] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap] [--buggy] [--estate] [--phone] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -340,6 +346,82 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
+    if (scene === "door-lap") {
+      const room = "document.querySelector('.door-frame').contentWindow";
+      const press = (which: string) =>
+        list.push(
+          [
+            "tapAt",
+            `(() => {
+           const w = ${room}, b=w.document.querySelector("#corner .${which}");
+           const r = b?.getBoundingClientRect();
+           if(!r?.width || !r?.height) throw Error("No ${which}");
+           return { x:r.x+r.width/2, y:r.y+r.height/2 };
+        })()`,
+          ],
+          ["wait", 1550],
+        );
+      const checkMap = (shown: boolean, walking: boolean) =>
+        ev(`(() => {
+        const w=${room}, states=w.document.body.classList, px=w.works.view().z*16;
+        if (states.contains("on-foot")!==${walking} || states.contains("on-map")!==${shown} || (${shown} ? px>1 : px<8))
+          throw Error("Expected ${walking ? "street" : "yard"} ${shown ? "map" : "close up"}, saw "+states+" at "+px);
+        return true;
+      })()`);
+      const x = Math.round(width * 0.48),
+        y = Math.round(height * 0.54);
+      const zoom = (out: boolean) => {
+        for (let i = 0; i < (values.phone ? 5 : 32); i++) {
+          if (values.phone) list.push(["pinch", x, y, out ? 172 : 78, out ? 78 : 172]);
+          else list.push(["wheel", x, y, out ? 100 : -100]);
+          list.push(["wait", values.phone ? 185 : 90]);
+        }
+      };
+      ev(`(() => {
+        const w = ${room};
+        if (!w.document.querySelector("#words")?.textContent.includes("Enter The Nightjar"))
+          throw Error("No Guild City at the Works door");
+        window.lapSample = w.cost.measure("door-lap",${ms});
+        window.readsBeforeTrip = w.worksVisit().reads;
+        w.readYard();
+        return true;
+      })()`);
+      press("map-out");
+      checkMap(true, true);
+      press("map-out");
+      checkMap(false, true);
+      press("way-home");
+      checkMap(false, false);
+      ev(`(() => {
+        const w = ${room};
+        const {x,y,w:width,h}=w.worksYardBox(), a=w.worksScreenAt(x,y), b=w.worksScreenAt(x+width,y+h);
+        if(!(Math.min(innerWidth,b.x)-Math.max(0,a.x)>32 && Math.min(innerHeight,b.y)-Math.max(0,a.y)>32))
+          throw Error("My yard left the camera outside the yard");
+        window.nearYard = w.works.view().z;
+        w.readYard();
+        return true;
+      })()`);
+      zoom(true);
+      ev(`(() => {
+        const w = ${room};
+        if (w.works.view().z >= window.nearYard || w.works.view().z*16>6)
+          throw Error("The yard did not reach its plan. From "+16*window.nearYard+" to "+16*w.works.view().z+" px.");
+        return true;
+      })()`);
+      zoom(false);
+      checkMap(false, false);
+      press("map-out");
+      checkMap(true, false);
+      press("map-out");
+      checkMap(false, false);
+      ev(`(async () => {
+        const sample=await window.lapSample;
+        const w=${room};
+        if(w.worksVisit().reads-window.readsBeforeTrip<2)throw Error("Missing confirming yard reads");
+        return sample;
+      })()`);
+      return list;
+    }
     if (scene === "door-hunt") {
       const room = "document.querySelector('.door-frame').contentWindow";
       const field = (action: string) =>
@@ -654,6 +736,7 @@ async function drive(visit: string, country: boolean): Promise<void> {
       DRIVE_ANGLE: machine,
       DRIVE_PACED: values.uncapped ? "0" : "1",
       DRIVE_DPR: values.dpr,
+      DRIVE_TOUCH: values.phone ? "1" : "",
       DRIVE_SIZE: values.size,
       DRIVE_CORES: machine === "swiftshader" ? "6" : "",
       COST_DPR: values.dpr,
@@ -755,6 +838,8 @@ async function drive(visit: string, country: boolean): Promise<void> {
     settle,
     uncapped: Boolean(values.uncapped),
     readback: Boolean(values.drawn || values.knockout),
+    phone: Boolean(values.phone),
+    estate: Boolean(values.estate),
     study,
     load,
     openings,
@@ -936,6 +1021,14 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       writeFileSync(file, source.replace(draw, draw + ` window.cost.tileDraw(${probe});`));
     }
     if (values.drawn || values.knockout) console.log("One pixel read back per frame");
+    if (scene === "door-lap") {
+      const file = join(tree, "apps/works/review/tour.ts");
+      writeFileSync(
+        file,
+        (await Bun.file(file).text()) +
+          '\nimport { watchingYard } from "../src/yard.ts";\nReflect.set(window, "readYard", watchingYard);\n',
+      );
+    }
     if (includeDoor) run(tree, "bun", builder, site);
     run(tree, "bun", "apps/works/review/build-tour.ts", site);
     mkdirSync(join(site, "works"), { recursive: true });
@@ -969,7 +1062,7 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       await Bun.sleep(200);
     }
     if (fixture) {
-      const world = await fixture.stageWorld(base, population, values.buggy);
+      const world = await fixture.stageWorld(base, population, values.buggy, values.estate);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");
       await drive(world.visit, true);

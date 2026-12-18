@@ -460,6 +460,18 @@ export class GlPainter {
       this.#white();
       place = this.#atlas.place(c, w, h);
     }
+    return this.#upload(c, place);
+  }
+
+  prepare(c: HTMLCanvasElement): void {
+    if (this.#lost || this.#slots.has(c)) return;
+    const at = this.#atlas.place(c, c.width, c.height);
+    if (at) this.#upload(c, at);
+  }
+
+  #upload(c: HTMLCanvasElement, place: { readonly x: number; readonly y: number }) {
+    const w = c.width,
+      h = c.height;
     const gl = this.#gl;
     gl.bindTexture(gl.TEXTURE_2D, this.#made.atlas.t);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, place.x, place.y, gl.RGBA, gl.UNSIGNED_BYTE, c);

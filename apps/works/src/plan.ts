@@ -54,6 +54,7 @@ import { DARK, DEEP } from "./art/pal.ts";
 import { WOODS } from "./art/woods.ts";
 import { planOutlines } from "./borders.ts";
 import { pageOf } from "./kinds/index.ts";
+import { layoutRevision } from "./layout-revision.ts";
 import { armsAt, type Layout } from "./layout.ts";
 import type { PlanSheet } from "./map/plan-sheet.ts";
 import type { Window } from "./map/plots.ts";
@@ -297,7 +298,7 @@ function look(y: Yard): Seen {
   const wire = y.wire;
   if (wire) recordWireItems(s, y, wire);
   const second = Math.floor(y.tick / 10);
-  const stands = s.rev !== y.rev || s.yard !== y;
+  const stands = s.rev !== layoutRevision(y) || s.yard !== y;
   if (!stands && s.second === second) return s;
   if (stands) lie(s, y);
   // A second of the yard's clock: what has not been seen for a minute is forgotten.
@@ -311,7 +312,7 @@ function look(y: Yard): Seen {
   // Down each line, from where things come: the plumbing lists each tile/segment after those it hands to.
   if (wire) propagateWire(s, y, wire);
   s.yard = y;
-  s.rev = y.rev;
+  s.rev = layoutRevision(y);
   s.second = second;
   s.turn++;
   return s;

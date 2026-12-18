@@ -13,6 +13,7 @@ import { BOARD, SIGN_WORDS_AT, signBoard } from "../art/gate-sign.ts";
 import { spr } from "../art/pal.ts";
 import { trackMark } from "../city/clearing.ts";
 import { emblem } from "../city/signs.ts";
+import { atOnce } from "../steps.ts";
 import type { Label } from "./card.ts";
 
 const boards = new Map<string, HTMLCanvasElement>();
@@ -52,32 +53,41 @@ function wheel(g: Ctx) {
   R(g, 7, 5, 2, 2, INK);
 }
 
-/** The map leaves room for homes and towns before it names individual doors. */
-export function landmarks(streets: Streets, car: Walk["car"], scale: number): Label[] {
-  const list: Label[] = [];
-  if (scale >= 10.24) return list;
-  if (car && !car.driving) list.push(stop(patterns[car.model].name, car, { kind: "track", index: trailTo.car }, wheel));
-  if (scale < 0.6) return list;
+const boardsByStreet = new WeakMap<Streets, { trails: Label[]; shops: Label[]; arrival: Label[] }>();
+
+export function* prepareLandmarks(streets: Streets) {
+  const trails: Label[] = [],
+    shops: Label[] = [],
+    arrival: Label[] = [];
   for (const p of streets.places) {
-    list.push(
+    trails.push(
       stop(p.name + (p.danger ? " · PvP" : ""), p.post, { kind: "track", index: p.id }, (g) =>
         trackMark(g, p.beast, 8, 6, p.danger ? CORAL : BARK[1]),
       ),
     );
+    yield;
   }
-  if (scale >= 1.5) {
-    // At the lobby entrance the inn is the first place to read. A wider garage
-    // board otherwise covers its door at the phone's neighbourhood scale.
-    for (const shop of streets.shops) {
-      const door = threshold(shop);
-      const label = stop(PLACES[shop.use].name, door, { kind: "track", index: shopTrail(shop.use) }, (g) =>
+  for (const shop of streets.shops) {
+    const place = PLACES[shop.use];
+    (place.address === 0 ? arrival : shops).push(
+      stop(place.name, threshold(shop), { kind: "track", index: shopTrail(shop.use) }, (g) =>
         g.drawImage(emblem(shop.use), 1, 1),
-      );
-      if (PLACES[shop.use].address === 0) list.unshift(label);
-      else list.push(label);
-    }
-    const host = teacherAt(workshop.id);
-    if (host) list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo[host] }, wheel));
+      ),
+    );
+    yield;
   }
-  return list;
+  const host = teacherAt(workshop.id);
+  if (host) arrival.push(stop(garage, BAY, { kind: "track", index: trailTo[host] }, wheel));
+  const signs = { trails, shops, arrival };
+  boardsByStreet.set(streets, signs);
+  return signs;
+}
+
+export function landmarks(streets: Streets, car: Walk["car"], scale: number): Label[] {
+  if (scale >= 10.24) return [];
+  const parking =
+    car && !car.driving ? [stop(patterns[car.model].name, car, { kind: "track", index: trailTo.car }, wheel)] : [];
+  if (scale < 0.6) return parking;
+  const { trails, shops, arrival } = boardsByStreet.get(streets) ?? atOnce(prepareLandmarks(streets));
+  return scale < 1.5 ? [...parking, ...trails] : [...arrival, ...parking, ...trails, ...shops];
 }

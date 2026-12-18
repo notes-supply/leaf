@@ -5,7 +5,7 @@ import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, passer } from "@sequoia-leaf/country/city/neighbours.ts";
-import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
+import { type Clearing, enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -17,6 +17,7 @@ import {
   patterns,
   specimens,
 } from "@sequoia-leaf/factory/field.ts";
+import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
@@ -61,6 +62,10 @@ interface Item {
 // Labels appear while the street and the people on it are still visible.
 const LABELS_BELOW = 0.64;
 const PEOPLE_FROM = 0.24;
+
+function streetTree(i: number, size: number) {
+  return i % 4 === 0 ? giant(size + 6, 319 + i) : i % 4 === 1 ? birch(size + 4, 319 + i) : tree(size, 319 + i);
+}
 
 function handLamp() {
   const { c, g } = makeCanvas(7, 11);
@@ -184,6 +189,57 @@ export class CityPaint {
     books?.set(l, sprite);
     return sprite;
   }
+  #shade(l: Building): Sprite {
+    return this.#keep("shade" + l.w, () => {
+      const { c, g } = makeCanvas(l.w * 16 + 20, 29);
+      ell(g, 8 * l.w + 10, 14, 8 * l.w + 9, 13, "#160d2836");
+      ell(g, 8 * l.w + 8, 13, 8 * l.w, 10, "#160d2840");
+      return { c, ax: 8 * l.w + 10, ay: 12 };
+    });
+  }
+  #verge(l: Building): Sprite {
+    return this.#keep("verge/" + (shop(l) ? l.use : l.w) + "/" + (l.look % 4), () => verge(l));
+  }
+  #den(place: Clearing): Sprite {
+    return this.#keep("den/" + place.id, () => litter(place));
+  }
+  #ahead?: { key: string; pictures: Generator<Sprite> };
+  *#surroundings(x: number, y: number, w: number, h: number): Generator<Sprite> {
+    for (const place of this.#streets.places) {
+      const edge = place.radius * 1.16 + 72;
+      if (Math.abs(x - place.x) <= w + edge && Math.abs(y - place.y) <= h + edge) yield this.#den(place);
+    }
+    const seen = new Set<Sprite>();
+    for (const l of this.#streets.lots) {
+      if (
+        l.stage > this.#streets.stage ||
+        Math.abs((l.x + l.w / 2) * 16 - x) > w + 8 * l.w + 20 ||
+        Math.abs((l.y + l.h) * 16 - y) > h + 220
+      )
+        continue;
+      for (const pic of [this.#house(l, false), this.#shade(l), this.#verge(l), this.#house(l, true)]) {
+        if (seen.has(pic)) continue;
+        seen.add(pic);
+        yield pic;
+      }
+    }
+  }
+  ahead(p: Painter, walk: Walk, until: number) {
+    if (walk.room || walk.map || p.behind || performance.now() >= until) return;
+    const block = 512;
+    const x = Math.round(walk.body.x / block) * block,
+      y = Math.round(walk.body.y / block) * block;
+    const w = Math.ceil(p.canvas.width / (2 * PEOPLE_FROM)) + block,
+      h = Math.ceil(p.canvas.height / (2 * PEOPLE_FROM)) + block;
+    const key = [x, y, w, h, this.#streets.stage, p.atlas.turns].join("/");
+    if (this.#ahead?.key !== key) this.#ahead = { key, pictures: this.#surroundings(x, y, w, h) };
+    const stop = Math.min(until, performance.now() + 1.5);
+    for (let i = 0; i < 6 && performance.now() < stop; i++) {
+      const next = this.#ahead.pictures.next();
+      if (next.done) return;
+      p.prepare(next.value.c);
+    }
+  }
   *prepare(): Generator<void> {
     for (const l of this.#streets.shops) {
       this.#house(l, false);
@@ -198,8 +254,14 @@ export class CityPaint {
       yield;
     }
     yield* errands(this.#streets);
+    for (const [i, [, , size]] of trees.entries()) {
+      this.#keep("tree" + i, () => streetTree(i, size));
+      yield;
+    }
     for (const l of this.#streets.lots) {
       this.#house(l, true);
+      this.#shade(l);
+      this.#verge(l);
       for (let stage = l.stage; stage <= 3; stage++) {
         this.#house(l, false, stage);
         yield;
@@ -545,23 +607,8 @@ export class CityPaint {
           );
         }
       };
-      if (l !== light)
-        put(
-          this.#keep("shade" + l.w, () => {
-            const { c, g } = makeCanvas(l.w * 16 + 20, 29);
-            ell(g, 8 * l.w + 10, 14, 8 * l.w + 9, 13, "#160d2836");
-            ell(g, 8 * l.w + 8, 13, 8 * l.w, 10, "#160d2840");
-            return { c, ax: 8 * l.w + 10, ay: 12 };
-          }),
-          x + 3,
-          y - 1,
-        );
-      if (street)
-        put(
-          this.#keep("verge/" + (shop(l) ? l.use : l.w) + "/" + (l.look % 4), () => verge(l)),
-          x,
-          y,
-        );
+      if (l !== light) put(this.#shade(l), x + 3, y - 1);
+      if (street) put(this.#verge(l), x, y);
       if (l !== light) actors.push({ y, draw: facade });
       if (!street) continue;
       if (shop(l)) {
@@ -579,12 +626,7 @@ export class CityPaint {
             a + dx,
             b + dy,
           );
-        object(
-          "tree" + i,
-          () => (i % 4 === 0 ? giant(size + 6, 319 + i) : i % 4 === 1 ? birch(size + 4, 319 + i) : tree(size, 319 + i)),
-          a + dx,
-          b + dy,
-        );
+        object("tree" + i, () => streetTree(i, size), a + dx, b + dy);
         object("bush" + (i % 4), () => bush(17 + (i % 4) * 3, 11 + (i % 4), 385 + (i % 4)), a + dx - 12, b + dy + 4);
         object("fern" + (i % 3), () => fern(10 + (i % 3) * 2, 53 + (i % 3)), a + dx + 14, b + dy + 6);
       }
@@ -631,11 +673,7 @@ export class CityPaint {
       const now = (walk.clock?.() ?? t) * 1000;
       for (const place of this.#streets.places) {
         if (!seen(place.x, place.y, place.radius * 1.16 + 72)) continue;
-        put(
-          this.#keep("den/" + place.id, () => litter(place)),
-          place.x,
-          place.y,
-        );
+        put(this.#den(place), place.x, place.y);
         object("trail/" + place.id, () => trailSign(place), place.post.x, place.post.y);
         const count = Math.ceil((Math.PI * 2 * place.radius) / (place.danger ? 54 : 88));
         for (let i = 0; i < count; i++) {

@@ -50,6 +50,7 @@ import {
   useFakeLeaf,
 } from "../test/fake-leaf.ts";
 import { runOn } from "./catch-up.ts";
+import { layout } from "./layout.ts";
 import { yardSfx } from "./sound.ts";
 import { S, toolHooks } from "./state.ts";
 import { cancel, dragEnd, place, runOver, runStart, setTool, undo } from "./tools.ts";
@@ -222,6 +223,21 @@ describe("the yard, on Leaf", () => {
     expect(why).toBe("unreadable");
     expect(net.world.sent.every((s) => s.method === "GET")).toBe(true);
     expect(net.world.sent.length).toBeGreaterThan(30);
+  });
+
+  test("the till pays in without rebuilding the yard, and a new belt redraws it", async () => {
+    const fake = await opened();
+    const [a] = clear(1);
+    if (!a) throw Error("no room");
+    const drawn = layout(S.world);
+    for (let i = 0; i < 2; i++) {
+      expect("refused" in doNow({ do: "collect" })).toBe(false);
+      expect(layout(S.world) === drawn).toBe(true);
+    }
+    expect("refused" in doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).toBe(false);
+    expect(layout(S.world) === drawn).toBe(false);
+    await until(() => kindOn(fake.leaf.yard, a) === "belt");
+    expect(kindAt(a)).toBe("belt");
   });
 
   test("a build shows at once, from the rules, before Leaf has even been asked", async () => {

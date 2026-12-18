@@ -88,6 +88,7 @@ import type { Drawn, KindPage } from "./kinds/kind.ts";
 import { farBend, flatBelt } from "./kinds/tunnel.ts";
 import { DUSK, DUSK_COLOUR, duskAt, lamplight, type Light, type LightLaid, lightMask, SPARK } from "./lamplight.ts";
 import { eachLamp, lampReach, pageLights } from "./lamps.ts";
+import { layoutRevision } from "./layout-revision.ts";
 import { armsAt, asIf, isOpenAt, type Layout, layout, pylonTop, rowEnd, rowStart } from "./layout.ts";
 import {
   CLEARS,
@@ -522,10 +523,10 @@ function inHand(f: Frame, grp: Group): void {
   const box = heldBox(w, grp);
   const wide = box.w * TILE + ROOM.side * 2;
   const high = box.h * TILE + ROOM.top + ROOM.bottom;
-  if (held.for !== grp.at || held.yard !== w || held.rev !== w.rev || held.lost !== lost) {
+  if (held.for !== grp.at || held.yard !== w || held.rev !== layoutRevision(w) || held.lost !== lost) {
     held.for = grp.at;
     held.yard = w;
-    held.rev = w.rev;
+    held.rev = layoutRevision(w);
     held.lost = lost;
     f.held.begin(wide, high);
     const ox = ROOM.side - box.x * TILE;
@@ -729,6 +730,10 @@ export function drawYard(art: Art, now: Moment): boolean {
     // Last, over the yard's own picture: the trap (`country/wired.ts`).
     if (!w.inside) drawCountryTop(g, f.view);
     lap("map top");
+    if (!w.inside && !deck && !g.behind) {
+      preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), stills);
+      lap("plan ahead");
+    }
   } else {
     // Further out than a screen pixel for each of the yard's, the yard is its plan (`far.ts`), and the dusk is a
     // plain wash: its layer is let go of, unless the yards drawn back from 8 to 15 pixels per tile have light to cut out of it.
@@ -754,6 +759,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       inFrame(() => drawStreets(g, at));
+      lap("map stands");
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
       // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
@@ -796,6 +802,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     lap("map top");
     if (!duskLaid) on.dusk.release();
   }
+  if (city.walk) city.paint?.ahead(g, city.walk, aheadUntil(spent.window?.start ?? t));
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
   if ((!near || !S.group) && held.for !== null) {
@@ -1366,7 +1373,7 @@ const yardsHeld: { n: number } = { n: 0 };
 function ownStill(w: Yard, art: Art): StillDrawn {
   let id = yardIds.get(w);
   if (id === undefined) yardIds.set(w, (id = ++yardsHeld.n));
-  const tag = `own:${id}:${w.rev}#${w === S.home ? signTag(homeSign()) : ""}`;
+  const tag = `own:${id}:${layoutRevision(w)}#${w === S.home ? signTag(homeSign()) : ""}`;
   const had = ownStills.get(w);
   if (had?.tag === tag) return had;
   const o = origin();

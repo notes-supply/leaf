@@ -781,7 +781,9 @@ export function toMap(): void {
 }
 
 /** The view steps out past the yard's own steps, or back in: the yard's building put away out there, nothing of it in hand. */
-function stepped(to: View): void {
+export function drawCountryHud(): void {
+  const to = mapShown() ? "map" : "yard";
+  if (to === on.view && (!mapButton.words || mapButton.words.textContent === mapName())) return;
   on.view = to;
   // The corner's one button: Map in the yard, Yard on the map, in the same place.
   if (mapButton.now !== null && mapButton.words !== null) {
@@ -794,9 +796,7 @@ function stepped(to: View): void {
     closeCards();
   }
   draw();
-  // The yard bars change visibility, not size. Don't wait for the next resize
-  // (often the first finger going down) to centre the map without them.
-  cameraHooks.remeasure();
+  cameraHooks.resized();
 }
 
 /** Back to the yard, eased: the size that suits the screen over your figure, which the view takes hold of again; in a visit, where you have none, over the yard's depot. */
@@ -936,7 +936,6 @@ export function tickCountry(): void {
   }
   if (!walk) on.nextStep = null;
   if (walk) walk.map = view === "map";
-  if (view !== on.view || (mapButton.words && mapButton.words.textContent !== mapName())) stepped(view);
   if (w !== null) {
     if (on.picked !== null || picking()) keepClaims(on.began);
     // Taking an outpost can deliver the yard's land after the map card opened.
@@ -956,7 +955,7 @@ export function tickCountry(): void {
     on.trap = { at: ride.to };
     releaseRide();
     const town = w.towns.find((t) => t.node === ride.to);
-    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && on.view === "yard" && inSight(town)) {
+    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && view === "yard" && inSight(town)) {
       toSquare(town);
       sfx.bell();
     }

@@ -62,8 +62,7 @@ body.on-foot .city-counter > :not(.c-dock) {
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall),
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -80,6 +79,7 @@ body.on-map #purse *,
 body.on-map #power,
 body.on-map #power * {
   visibility: visible !important;
+  pointer-events: none !important;
 }
 /*
  * And the corner, where it always is: Map (hidden out here), Back to town and the gear. Nothing of the map's stands where

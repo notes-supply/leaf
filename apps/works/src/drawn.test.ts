@@ -23,7 +23,7 @@ import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { Country } from "./country/regions.ts";
 import { drawTrapOn } from "./country/trap.ts";
-import { drawPlan, preparePlan } from "./far.ts";
+import { drawPlan, planBytes, preparePlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
 import { floorOn, handsOf, letFloorGo, madeFor, MadeGround } from "./made-ground.ts";
@@ -754,6 +754,9 @@ describe("a plan's picture", () => {
         .reduce((n, c) => n + c.w * c.h, 0);
     };
     try {
+      const bytes = planBytes();
+      expect(frame(y.land.w * 6 + 4, 475)).toBe(0);
+      expect(planBytes()).toBe(bytes);
       const centre = frame(666, 475);
       expect(centre).toBeGreaterThanOrEqual(view[0] * view[1]);
       expect(centre).toBeLessThan((y.land.w * y.land.h * 36) / 2);
@@ -802,7 +805,7 @@ describe("a plan's picture", () => {
       S.view = { w: 600, h: 400, z: px / 16, dpr: 1 };
       card.clear();
       p.begin(null);
-      if (px === 8) preparePlan(p, y, layout(y), until);
+      if (px >= 8) preparePlan(p, y, layout(y), until);
       else drawPlan(p, y, layout(y), 0, 0);
       p.end();
       return card.copied.filter((c) => c.w === y.land.w * 6).length;
@@ -814,11 +817,11 @@ describe("a plan's picture", () => {
       const real = performance.now.bind(performance);
       performance.now = () => ++clock.t;
       try {
-        expect([frame(8, 0), frame(8, clock.t + 2), frame(8), frame(8, 0)]).toEqual([0, 0, 0, 0]);
+        expect([frame(64, 0), frame(64, clock.t + 2), frame(32), frame(8, 0)]).toEqual([0, 0, 0, 0]);
       } finally {
         performance.now = real;
       }
-      expect([frame(8), frame(6)]).toEqual([1, 0]);
+      expect([frame(16), frame(6)]).toEqual([1, 0]);
       frame(8);
       must(y, { do: "build", kind: "pylon", x: 6, y: 6, dir: 0 });
       expect([frame(6), frame(6)]).toEqual([1, 0]);

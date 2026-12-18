@@ -8,9 +8,10 @@
  * that differs, is a copy that is not Leaf's yard: it is read again, and one that heard too late is
  * held further behind from then on.
  */
-import { check, type Command, hear, type Heard, play, readAnswer, readCommand, type Yard } from "@sequoia-leaf/factory";
+import { check, type Command, hear, type Heard, readAnswer, readCommand, type Yard } from "@sequoia-leaf/factory";
 
 import { runOn } from "./catch-up.ts";
+import { playCopy } from "./layout-revision.ts";
 
 /**
  * How far behind Leaf's clock a following copy runs, in ticks: at first half a second, time enough
@@ -98,7 +99,7 @@ export function followTo(
       // Run on to it a tick at a time where there are growers or pads, so their counts miss none (`runOn`).
       if (!runTo(w, c.tick, until)) return null;
       f.upTo = batch.rev;
-      if ("refused" in play(w, c)) return unlike(f);
+      if ("refused" in playCopy(w, c)) return unlike(f);
       commanded(w);
       batch.done++;
       if (performance.now() >= until) return null;

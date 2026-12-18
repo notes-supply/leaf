@@ -13,7 +13,7 @@
  * (an outpost given up) is given back as a still's is.
  */
 import { landPath } from "@sequoia-leaf/core";
-import { type Land, landFromRecord, type Lands, landsNamed } from "@sequoia-leaf/factory";
+import { type Land, landFromRecord, type Lands, landsNamed, type View } from "@sequoia-leaf/factory";
 import { askText } from "@sequoia-leaf/kit/net.ts";
 
 const HELD = new Map<string, Land>();
@@ -28,8 +28,17 @@ export const lands: Lands = HELD;
 /** How many records the page holds. */
 export const landsHeld = (): number => HELD.size;
 
-/** Whether the page holds every record a kept yard names. */
-export const holdsLands = (text: string): boolean => landsNamed(text).every((id) => HELD.has(id));
+const records = new WeakMap<View, readonly string[]>();
+function named(view: View): readonly string[] {
+  const ids = records.get(view);
+  if (ids) return ids;
+  const found = landsNamed(view.yard);
+  records.set(view, found);
+  return found;
+}
+
+const held = (ids: readonly string[]) => ids.every((id) => HELD.has(id));
+export const holdsLands = (view: View): boolean => held(named(view));
 
 /** Fetches each of these records that the page does not hold. */
 async function fetchIds(ids: readonly string[]): Promise<void> {
@@ -43,17 +52,13 @@ async function fetchIds(ids: readonly string[]): Promise<void> {
 }
 
 /** Fetches each record a kept yard names that the page does not hold; says whether it holds them all now. */
-async function fetchNamed(text: string): Promise<boolean> {
-  await fetchIds(landsNamed(text));
-  return holdsLands(text);
+async function fetchNamed(ids: readonly string[]): Promise<boolean> {
+  await fetchIds(ids);
+  return held(ids);
 }
 
-/**
- * The page's own yard, kept as `text`, names these records now: each it names first is taken, as a
- * still takes its own; each it named and names no more (an outpost given up) is given back.
- */
-export function ownLands(text: string): void {
-  const now = new Set(landsNamed(text));
+export function ownLands(view: View): void {
+  const now = new Set(named(view));
   for (const id of now) {
     if (OWN.has(id)) continue;
     OWN.add(id);
@@ -65,9 +70,9 @@ export function ownLands(text: string): void {
 }
 
 /** Fetches the records the page's own yard names, held while it names them (`ownLands`); says whether it holds them all now. */
-export async function fetchLands(text: string): Promise<boolean> {
-  ownLands(text);
-  return fetchNamed(text);
+export async function fetchLands(view: View): Promise<boolean> {
+  ownLands(view);
+  return fetchNamed(named(view));
 }
 
 /**
@@ -77,7 +82,7 @@ export async function fetchLands(text: string): Promise<boolean> {
 export async function takeLands(text: string): Promise<{ readonly ids: readonly string[]; readonly whole: boolean }> {
   const ids = landsNamed(text);
   for (const id of ids) TAKEN.set(id, (TAKEN.get(id) ?? 0) + 1);
-  return { ids, whole: await fetchNamed(text) };
+  return { ids, whole: await fetchNamed(ids) };
 }
 
 /** A free site's record (`stills/free.ts`): taken as a still's are, whether it came or not, and read; null where it did not come. */
