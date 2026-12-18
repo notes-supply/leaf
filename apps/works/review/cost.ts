@@ -348,7 +348,7 @@ function steps(visit: string, country: boolean): unknown[][] {
         const wait=async(selector,words="")=>{
           const end=Date.now()+25000;
           while(Date.now()<end) {
-            const b=[...d.querySelectorAll(selector)].find(b=>b.offsetWidth && b.innerText.includes(words));
+            const b=[...d.querySelectorAll(selector)].find(b=>selector.startsWith("#words") ? b.textContent.includes(words) : b.offsetWidth && b.innerText.includes(words));
             if(b) return b;
             await new Promise(resolve=>w.requestAnimationFrame(resolve));
           }
@@ -358,22 +358,22 @@ function steps(visit: string, country: boolean): unknown[][] {
       })()`);
       field(`
         document.querySelector(".door-frame").focus();
-        (await wait(".field-open")).click();
-        (await wait(".fb-tabs button","Trails")).click();
-        (await wait(".fb-go","Briar Hollow")).click();
+        (await wait("#books [data-book=equipment]")).click();
+        (await wait("#panel button","Hunts")).click();
+        (await wait("#panel button","Briar Hollow")).click();
         return w.cost.measure("trail",${Math.max(ms, 12500)});
       `);
       field(`
-        (await wait(".city-action","Briar Hollow")).click();
-        (await wait(".city-replies button","Enter clearing")).click();
+        (await wait("#words button","Briar Hollow")).click();
+        (await wait("#words button","Enter clearing")).click();
         return w.cost.measure("clearing",${Math.max(1800, ms)});
       `);
       shot("charge");
-      field('await wait(".field-strike"); return true;');
+      field('await wait("#words button","Strike"); return true;');
       list.push(["keyDown", "f", "KeyF"]);
       ev(frame + `measure("fight",${Math.max(5300, ms)})`);
       list.push(["keyUp", "f", "KeyF"]);
-      field('await wait(".field-return button","Visit Winnie"); return true;');
+      field('await wait("#words [aria-keyshortcuts=V]","Visit "); return true;');
       shot("pickup");
       return list;
     }
@@ -381,7 +381,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       const room = "document.querySelector('.door-frame').contentWindow";
       ev(`(() => {
         const w = ${room};
-        if(!w.document.querySelector(".city-action")?.offsetWidth) throw Error("No city at the Works door");
+        if(!w.document.querySelector("#words")?.textContent.includes("Enter The Nightjar")) throw Error("No city at the Works door");
         document.querySelector(".door-frame").focus();
         return true;
       })()`);
@@ -394,12 +394,12 @@ function steps(visit: string, country: boolean): unknown[][] {
       ev(
         `(() => {const w=${room}; w.document.querySelector("#corner .map-out").click(); return w.cost.measure("return",Math.max(2600,${ms}))})()`,
       );
-      const enter = `(() => {const w=${room}; w.document.querySelector(".city-action").click(); return w.cost.measure("entry",${Math.max(ms, 1600)})})()`;
+      const enter = `(() => {const w=${room}; w.document.querySelector("#words button").click(); return w.cost.measure("entry",${Math.max(ms, 1600)})})()`;
       ev(enter);
       shot("inn");
       ev(`(() => {
         const w=${room};
-        if(w.document.querySelector(".city-where span").textContent!=="Ground floor") throw Error("Never entered");
+        if(!w.document.querySelector("#words").textContent.includes("Talk to Nell")) throw Error("Never entered");
         return true;
       })()`);
       list.push(["keyDown", "s", "KeyS"]);
@@ -419,13 +419,13 @@ function steps(visit: string, country: boolean): unknown[][] {
           const until=async name=>{
             const end=Date.now()+7000;
             while(Date.now()<end) {
-              const b=[...d.querySelectorAll(".city-walk button")].find(b=>b.offsetWidth&&b.innerText.trim()===name);
+              const b=[...d.querySelectorAll("#words button")].find(b=>b.textContent===name);
               if(b) return b;
               await new Promise(resolve=>w.requestAnimationFrame(resolve));
             }
             throw Error("No "+name+" at West Gate");
           };
-          for(const name of ["West Gate Garage","Fit the engine","Juniper","Drive buggy"]) (await until(name)).click();
+          for(const name of ["West Gate Garage","Fit the engine","Juniper","Drive Ridge buggy"]) (await until(name)).click();
           await until("Park");
           window.bay=w.worksScreenAt(1976,1828.625).x;
           return true;
@@ -443,7 +443,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       const zoomIn = values["zoom-in"];
       ev(`(async () => {
         const w=${room};
-        if(w.document.querySelector(".city-where span").textContent!=="${values.buggy ? "Buggy" : "Guild City"}") throw Error("Never exited");
+        if(w.document.querySelector("#words").textContent.includes("Talk to Nell")) throw Error("Never exited");
         const stops=w.worksRests().map(px=>px*w.devicePixelRatio);
         ${zoomIn ? "" : "stops.reverse();"}
         const steps=stops.length;
