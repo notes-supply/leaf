@@ -26,7 +26,7 @@ import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Building, REDWOOD, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { brush } from "../art/brush.ts";
-import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
+import { bench, crates, sign, well } from "../art/country/sprites.ts";
 import { lantern } from "../art/machines.ts";
 import { bush, fern } from "../art/nature.ts";
 import { type Sprite } from "../art/pal.ts";
@@ -42,7 +42,7 @@ import { elevation, front, styleOf } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
 import { displayAt, thresholdDoor, wisp } from "./shopfront.ts";
-import { bed, flagstones, verge } from "./verge.ts";
+import { bed, flagstones, streetLamp, verge } from "./verge.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
 
 export interface Surface {
@@ -378,6 +378,10 @@ export class CityPaint {
     const glow = (x: number, y: number, r: number, power: number) => {
       if (x > -r && y > -r && x < w + r && y < h + r) light(x, y, r, power);
     };
+    const lanternAt = (x: number, y: number) => {
+      glow(x, y - 22, 38, 0.51);
+      glow(x, y - 22, 15, 0.8);
+    };
     for (const l of this.#nearby(left, top, left + w, top + h)) {
       if (l.stage > this.#streets.stage) continue;
       const x = (l.x + l.w / 2) * 16 - left,
@@ -390,7 +394,8 @@ export class CityPaint {
         glow(x - 8 * l.w + displayAt(l), y - 21, 33, 0.69);
         glow(x - 19, y - 20, 35, 0.74);
         glow(x + 19, y - 20, 35, 0.74);
-        if (!frontOf(l.use).tree) glow(x - 8 * l.w + 6, y - 5, 44, 0.9);
+        glow(x, y - 7, 32, 0.48);
+        if (!frontOf(l.use).tree) lanternAt(x - 8 * l.w + 6, y + 14);
       } else if (frontOf(l.use).detached) {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
       } else {
@@ -437,11 +442,11 @@ export class CityPaint {
         }
       }
     }
-    if (walk && !walk.map) for (const { x, y } of this.#people) glow(x - left, y - top - 15, 24, 0.42);
+    if (walk && !walk.map) for (const { x, y } of this.#people) glow(x - left, y - top - 14, 17, 0.22);
     for (const hand of this.#streets.actions.traders)
       if (hand.light) glow(hand.at.x - left - 24, hand.at.y - top - 30, hand.light, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
-    for (const [dx, dy] of lamps) glow(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy - 18, 49, 0.96);
+    for (const [dx, dy] of lamps) lanternAt(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy);
   }
   #scene(p: Surface, win: Window, walk: Walk | null, t: number) {
     const now = (walk?.clock?.() ?? t) * 1000;
@@ -573,6 +578,8 @@ export class CityPaint {
       });
     };
     const light = close ? walk?.reveal : null;
+    const stage = this.#streets.stage;
+    const roadside = (x: number, y: number) => object("post/" + stage, () => streetLamp(stage), x, y);
     for (const l of this.#nearby(left, top, right, bottom)) {
       const y = (l.y + l.h) * 16,
         x = (l.x + l.w / 2) * 16;
@@ -634,8 +641,11 @@ export class CityPaint {
       if (l !== light) actors.push({ y, draw: facade });
       if (!street) continue;
       if (shop(l)) {
-        if (frontOf(l.use).crates) object("crates", crates, x + 8 * l.w - 9, y + 6);
-        if (!frontOf(l.use).tree) object("lamp", lamp, x - 8 * l.w + 6, y + 14);
+        if (frontOf(l.use).crates) {
+          const side = displayAt(l) > 8 * l.w ? -1 : 1;
+          object("crates", crates, x + side * (8 * l.w - 14), y + 5);
+        }
+        if (!frontOf(l.use).tree) roadside(x - 8 * l.w + 6, y + 14);
       }
     }
     const a = WEST_GATE.x * 16,
@@ -652,7 +662,7 @@ export class CityPaint {
         object("bush" + (i % 4), () => bush(17 + (i % 4) * 3, 11 + (i % 4), 385 + (i % 4)), a + dx - 12, b + dy + 4);
         object("fern" + (i % 3), () => fern(10 + (i % 3) * 2, 53 + (i % 3)), a + dx + 14, b + dy + 6);
       }
-      for (const [dx, dy] of lamps) object("lamp", lamp, a + dx, b + dy);
+      for (const [dx, dy] of lamps) roadside(a + dx, b + dy);
       for (const [dx, dy] of benches) object("bench", bench, a + dx, b + dy);
       if (seen(a, b, 144)) put(this.#keep("flagstones", flagstones), a + water[0], b + water[1]);
       object("well", well, a + water[0], b + water[1]);
