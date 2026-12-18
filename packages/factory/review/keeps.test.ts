@@ -6,6 +6,7 @@
 import { describe, expect, it } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { take } from "../src/yard.ts";
 import { staged } from "../test/yards.ts";
 import { fieldsApart } from "./exact.ts";
 import { hourLine, memberLine } from "./keeps.ts";
@@ -36,12 +37,13 @@ describe("what a member has", () => {
     const { left, placed } = both();
     const i = Array.from(placed.kind.keys()).find((t) => {
       const r = F.holderOf(placed, t);
-      return r >= 0 && placed.holders.stock.subarray(r * F.ITEM_COUNT, (r + 1) * F.ITEM_COUNT).some((n) => n > 0);
+      return r >= 0 && (placed.holders.count[r] ?? 0) > 0;
     });
     if (i === undefined) throw new Error("no piece holds anything");
     const r = F.holderOf(placed, i);
-    const n = placed.holders.stock.subarray(r * F.ITEM_COUNT, (r + 1) * F.ITEM_COUNT).findIndex((v) => v > 0);
-    placed.holders.stock[r * F.ITEM_COUNT + n] = (placed.holders.stock[r * F.ITEM_COUNT + n] ?? 1) - 1;
+    const n = F.ALL_ITEMS.find((n) => F.held(placed.holders, r, n) > 0);
+    if (n === undefined) throw Error("Lost the piece's stock");
+    take(placed.holders, r, n);
     placed.till -= F.MILLI;
     expect(apart(memberLine("mid", left), memberLine("mid", placed)).map((d) => d.field)).toEqual(["till", "pieces"]);
   });

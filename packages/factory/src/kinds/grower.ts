@@ -33,8 +33,7 @@ function takes(g: Grow, n: number): boolean {
 
 /** Whether a holder's row holds 1 of each thing a run takes. */
 function fed(k: Kit, h: Holders, r: number, g: Grow): boolean {
-  for (let t = 0; t < g.takes.length; t++)
-    if ((h.stock[r * k.ITEM_COUNT + (g.takes[t] ?? k.NONE)] ?? 0) === 0) return false;
+  for (let t = 0; t < g.takes.length; t++) if (k.held(h, r, g.takes[t] ?? k.NONE) === 0) return false;
   return true;
 }
 
@@ -47,7 +46,7 @@ const wants = (k: Kit, y: Yard, i: number, n: number): boolean => {
 /** It has room for what a run takes while it holds fewer of it than it holds at most. */
 function room(k: Kit, y: Yard, i: number, n: number): boolean {
   const g = growOf(k, y, i);
-  return g !== null && takes(g, n) && (y.holders.stock[k.holderOf(y, i) * k.ITEM_COUNT + n] ?? 0) < g.holds;
+  return g !== null && takes(g, n) && k.held(y.holders, k.holderOf(y, i), n) < g.holds;
 }
 
 /**

@@ -11,6 +11,7 @@ import { CHARGED } from "./launch.ts";
 import { emptyYard } from "./newyard.ts";
 import { type Piece, placed, stand } from "./pieces.ts";
 import { isBig, outsOf, pieceOf } from "./sizes.ts";
+import { addStock } from "./stock.ts";
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -18,7 +19,6 @@ import {
   CRATE,
   goal,
   type Item,
-  ITEM_COUNT,
   LEAPFROG,
   NONE,
   type Open,
@@ -110,6 +110,7 @@ export interface Feed {
 export interface Lifted {
   readonly y: Yard;
   readonly feeds: readonly Feed[];
+  readonly supplyRows: ReadonlySet<number>;
   readonly sinks: readonly number[];
   readonly ours: ReadonlySet<number>;
 }
@@ -252,7 +253,7 @@ export function supply(y: Yard, crates: readonly number[], given?: readonly (rea
     before: new Float64Array((things[k] ?? []).length),
   }));
   const sinks = crates.map((i) => holderOf(y, i)).filter((r) => y.holders.open[r] === 0);
-  return { y, feeds, sinks, ours };
+  return { y, feeds, sinks, ours, supplyRows: new Set(feeds.map((f) => f.row)) };
 }
 
 /** How many of each thing a feeding crate is filled with, and filled again by once its fewest falls under half. */
@@ -260,11 +261,7 @@ export const FILL = 1_000;
 
 /** Puts `c` of the thing `n` into a holder's row, or with `c` below 0 takes as many. */
 export function fill(h: Holders, r: number, n: number, c: number): void {
-  const k = r * ITEM_COUNT + n;
-  const had = h.stock[k] ?? 0;
-  h.kinds[r] = (h.kinds[r] ?? 0) + (had + c > 0 ? 1 : 0) - (had > 0 ? 1 : 0);
-  h.stock[k] = had + c;
-  h.count[r] = (h.count[r] ?? 0) + c;
+  addStock(h, r, n, c);
 }
 
 /** What a feeding crate has not yet let into the design of the thing `n`: what it holds and the one it has out. */

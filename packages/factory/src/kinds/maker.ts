@@ -99,7 +99,7 @@ export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): nu
 /** Whether it has room for the thing `n`: while it holds fewer than it takes (`takesUpTo`). */
 export function room(k: Kit, y: Yard, i: number, n: number, _side: number, wire: Wire): boolean {
   const r = k.holderOf(y, i);
-  const have = y.holders.stock[r * k.ITEM_COUNT + n] ?? 0;
+  const have = k.held(y.holders, r, n);
   const kind = y.kind[i] ?? k.NONE;
   const only = y.set[i] ?? k.NONE;
   if (only !== k.NONE) {
@@ -122,13 +122,11 @@ function fullOf(k: Kit, y: Yard, i: number, n: number): boolean {
 function needWith(k: Kit, h: Holders, r: number, rec: Recipe, n: number): number {
   let need = 0;
   let held = 0;
-  const stock = h.stock;
-  const base = r * k.ITEM_COUNT;
   const from = rec.from;
   for (let p = 0; p < from.length; p++) {
     const part = from[p] ?? k.NONE;
     if (part === n) need = rec.need[p] ?? 0;
-    if ((stock[base + part] ?? 0) > 0) held++;
+    if (k.held(h, r, part) > 0) held++;
   }
   return held === h.kinds[r] ? need : 0;
 }

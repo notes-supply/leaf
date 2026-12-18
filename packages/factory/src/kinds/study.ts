@@ -45,7 +45,7 @@ function wanted(k: Kit, y: Yard, g: Goal, h: Holders, r: number): number {
   if (!want || !got) return k.NONE;
   for (let f = 0; f < k.FOLIOS.length; f++) {
     const n = k.FOLIOS[f] ?? k.NONE;
-    if ((h.stock[r * k.ITEM_COUNT + n] ?? 0) > 0 && (want[n] ?? 0) > (got[n] ?? 0)) return n;
+    if (k.held(h, r, n) > 0 && (want[n] ?? 0) > (got[n] ?? 0)) return n;
   }
   return k.NONE;
 }
@@ -170,7 +170,8 @@ function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, studied: Goal
   for (const [n, kept] of o.held ?? []) {
     if (!k.isItem(n) || k.isFolio(n) || (k.RESEARCH_WORTH[n] ?? 0) <= 0) continue;
     const c = k.whole(kept, 1e6) ?? 0;
-    for (let m = Math.min(c, studyHolds(y.grade[i] ?? 1)) - k.held(y.holders, r, n); m > 0; m--) k.put(y.holders, r, n);
+    const missing = Math.min(c, studyHolds(y.grade[i] ?? 1)) - k.held(y.holders, r, n);
+    if (missing > 0) k.put(y.holders, r, n, missing);
   }
   const m = o.making;
   const wants = m !== undefined && studied !== undefined && k.isFolio(m) && (k.GOALS[studied]?.want[m] ?? 0) > 0;

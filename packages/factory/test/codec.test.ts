@@ -8,6 +8,7 @@ import { describe, expect, test } from "bun:test";
 
 import { type KeptPiece, keptPieces, packCells, packKept, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
+import { put } from "../src/yard.ts";
 import { benchDesign } from "./designed.ts";
 import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
@@ -502,6 +503,15 @@ function partsOf(v: unknown, path: string, out: string[]): string[] {
  * table's on its first row. Gives back what puts it as it was.
  */
 function change(y: F.Yard, path: string): () => void {
+  // Change a live stack, including a non-leading stack on a wide row.
+  if (path === "holders.mixed" || path === "holders.mixed.0") {
+    const row = y.holders.mixed.find((m, r) => m && (y.holders.kinds[r] ?? 0) > 1);
+    if (!row) throw Error("No mixed crate");
+    const i = row.findLastIndex((n, k) => n > 0 && k < F.ITEM_COUNT);
+    const count = row[i] ?? 0;
+    row[i] = count + 1;
+    return () => void (row[i] = count);
+  }
   const keys = path.split(".");
   const key = keys.pop() ?? "";
   const parent: unknown = keys.reduce<unknown>((o, k) => Reflect.get(Object(o), k), y);
@@ -522,7 +532,7 @@ function change(y: F.Yard, path: string): () => void {
     v instanceof Int32Array ||
     v instanceof Uint32Array
   ) {
-    const i = at(v);
+    const i = path === "holders.stock" ? v.findIndex((n) => !!n) : at(v);
     const was = v[i] ?? 0;
     v[i] = v instanceof Float64Array ? was + 1 : was ^ 1;
     return () => void (v[i] = was);
@@ -633,6 +643,9 @@ describe("the check", () => {
       ways: [900],
       orders: [{ n: 2, want, cap: want.map((n) => Math.ceil(n / 4)), last: [] }],
     };
+    const crate = F.holderOf(y, y.kind.indexOf(F.CRATE));
+    put(y.holders, crate, F.item("plank"));
+    put(y.holders, crate, F.item("tool"));
     // And a Study whose switch takes any goods (`Holders.goods`), mixed only where one is on.
     const spot = [...y.kind.keys()].find(
       (i) => y.kind[i] === F.NONE && F.refusal(y, F.STUDY, i % y.land.w, Math.floor(i / y.land.w), Infinity) === null,

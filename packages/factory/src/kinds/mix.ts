@@ -24,7 +24,7 @@ const wants = (k: Kit, y: Yard, i: number, n: number): boolean => mixOf(k, y, i)
 /** It has room for its mix's thing while it holds fewer than its mix says. */
 function room(k: Kit, y: Yard, i: number, n: number): boolean {
   const m = mixOf(k, y, i);
-  return m !== null && m.from === n && (y.holders.stock[k.holderOf(y, i) * k.ITEM_COUNT + n] ?? 0) < m.holds;
+  return m !== null && m.from === n && k.held(y.holders, k.holderOf(y, i), n) < m.holds;
 }
 
 /**
@@ -35,7 +35,7 @@ function room(k: Kit, y: Yard, i: number, n: number): boolean {
 export function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire): boolean {
   const m = mixOf(k, y, i);
   const h = y.holders;
-  if (!m || (h.stock[r * k.ITEM_COUNT + m.from] ?? 0) === 0) return false;
+  if (!m || k.held(h, r, m.from) === 0) return false;
   h.work[r] = (h.work[r] ?? 0) + speed;
   if ((h.work[r] ?? 0) < m.work) return true;
   h.work[r] = (h.work[r] ?? 0) - m.work;
