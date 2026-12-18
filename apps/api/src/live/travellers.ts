@@ -38,7 +38,7 @@ type Saved = typeof TravellerProfile.Type;
 type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
 type Job = { player: PlayerId } & (
   | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
-  | { journal: string }
+  | { journal: string; saved?: () => void }
   | { inventory: (delivered: Product[] | null) => void }
 );
 
@@ -95,6 +95,7 @@ export const travellers = Effect.gen(function* () {
         unsaved.set(player, pending);
         yield* save(player, pending).pipe(Effect.retry({ times: 2 }));
         unsaved.delete(player);
+        if ("journal" in job) job.saved?.();
       }
       if ("inventory" in job) {
         const goods = yield* delivered(player);

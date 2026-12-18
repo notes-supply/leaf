@@ -60,6 +60,7 @@ interface Trip {
   fighter: Fighter;
   saved: string;
   sentBook: number;
+  sentNotes: number;
   ready: boolean;
   seed: number;
   seq: number;
@@ -119,7 +120,16 @@ export class Street {
     const mark = stamp(t);
     if (mark === t.saved) return;
     t.saved = mark;
-    this.#travel({ player: p.identity.playerId, journal: remember(t.fighter) });
+    const count = t.fighter.book.notes?.length ?? 0;
+    const fresh = count > t.sentNotes;
+    t.sentNotes = count;
+    // The next yard read includes these sketches only after SQLite has
+    // committed the journal. Nothing here waits on the street clock.
+    this.#travel({
+      player: p.identity.playerId,
+      journal: remember(t.fighter),
+      ...(fresh ? { saved: () => p.send(JSON.stringify({ t: "street", state: { sketches: count } })) } : {}),
+    });
   }
   #open(p: Player, t: Trip, site: number | undefined) {
     const { walk, fighter } = t;
@@ -161,6 +171,7 @@ export class Street {
         });
         const gate = walk.gates.find((g) => g.site === site);
         if (gate) walk.place(gate, 0);
+        t.sentNotes = fighter.book.notes?.length ?? 0;
         t.saved = stamp(t);
         t.ready = true;
       },
@@ -227,6 +238,7 @@ export class Street {
         fighter: this.#field.join(walk),
         saved: "",
         sentBook: -1,
+        sentNotes: 0,
         ready: false,
         seed: seedOf(p.identity.username),
         seq,

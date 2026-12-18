@@ -4,12 +4,14 @@ import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
-import { create, FACTORY } from "@sequoia-leaf/factory";
+import { create, FACTORY, goal, item, study } from "@sequoia-leaf/factory";
 import { lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
 import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 
+import { GAMES } from "../src/play/games.ts";
+import { Play } from "../src/play/service.ts";
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -366,13 +368,37 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     expect(last(one)).toMatchObject({ line: { choices: [{ specimen: "burr" }] } });
     press(one, { kind: "reply", index: 0 });
     await pass(300);
-    expect(last(one)).toMatchObject({ field: { notice: { kind: "lesson" } } });
+    const receipt = one.texts.find(
+      (m) => m.t === "street" && !!m.state && typeof m.state === "object" && "sketches" in m.state,
+    );
+    expect(receipt).toMatchObject({ t: "street", state: { sketches: 1 } });
+    const update = one.texts.findLast(
+      (m) => m.t === "street" && !!m.state && typeof m.state === "object" && "field" in m.state,
+    );
+    expect(update).toMatchObject({ state: { field: { notice: { kind: "lesson" } } } });
     const factory = create({ tier: 2, seed: 7 });
     supplied(factory, "hook");
+    const plan = goal("fieldmallet");
+    expect(study(factory, plan)).toBeTrue();
+    factory.at = Date.UTC(2026, 10, 5);
     const home = FACTORY.encode(factory);
+    await leaf.query((sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0)`);
     await leaf.query(
       (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at) VALUES (${first},'works',1,${home},0)`,
     );
+    // Read through the same play service that answers a member's open Research card.
+    const opened = await leaf.run(Play.use((play) => play.open({ playerId: first, guest: false }, GAMES.works)));
+    if (
+      opened.status !== "open" ||
+      !opened.view ||
+      typeof opened.view !== "object" ||
+      !("yard" in opened.view) ||
+      typeof opened.view.yard !== "string"
+    )
+      throw Error("The new sketches did not reach the yard");
+    const read = FACTORY.decode(opened.view.yard);
+    expect(read?.makerNotes).toEqual([lessonKey("garage", "burr")]);
+    expect(read?.got[plan]?.[item("plank")]).toBe(1);
     for (const user of users) {
       press(user, { kind: "end" });
       press(user, { kind: "wear", index: hook });
