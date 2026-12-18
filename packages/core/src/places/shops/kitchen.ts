@@ -23,6 +23,7 @@ export const kitchen = store("kitchen", {
     ],
   },
   mirror: true,
+  guide: { trail: -7, service: "Supper" },
   services: ["supper"],
   rooms: [
     {

@@ -1,7 +1,7 @@
 import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
 /** Choose a study without starting it. Only the Study button changes the line.
  * Moving around the tree never reconstructs the list of all the yard's studies. */
-import { hasLesson, makers, patterns, specimens } from "@sequoia-leaf/factory/field.ts";
+import { learnedFrom, makers, patterns, specimens } from "@sequoia-leaf/factory/field.ts";
 import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, when } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -112,13 +112,13 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
   if (cost.length) reading.append(price);
   if (info.equipment) {
     const { detail, bench, sample, tier } = patterns[info.equipment];
-    const benefit = hasLesson(S.home.makerNotes, info.equipment);
+    const benefit = learnedFrom(S.home.makerNotes, info.equipment);
     reading.append(el("p", "k-read", { text: detail }));
     if (!done)
       reading.append(
         el("p", "k-s k-dim", {
           text: benefit
-            ? "Sketches from " + makers[bench] + " count when this study begins."
+            ? "Sketches from " + makers[benefit] + " count when this study begins."
             : "Show a " + specimens[sample].sample.toLowerCase() + " to " + makers[bench] + " for a head start.",
         }),
       );

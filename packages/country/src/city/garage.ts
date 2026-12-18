@@ -1,3 +1,5 @@
+import { teacherAt, workshop } from "@sequoia-leaf/core/places.ts";
+
 import { apron, type Finish, finish, FINISHES, mechanic, motor } from "./buggy.ts";
 import type { Line } from "./neighbours.ts";
 import type { Walk } from "./walk.ts";
@@ -6,9 +8,11 @@ import type { Walk } from "./walk.ts";
 export type Job = "plans" | Finish;
 export type Answer = "plans" | "locked" | "retry" | Finish;
 export type Workshop = (job: Job, done: (answer: Answer) => void) => void;
+const teacher = teacherAt(workshop.id);
+const advice = teacher ? { bench: teacher } : {};
 const says = (text: string, replies?: Line["replies"]): Line => ({
   who: mechanic,
-  bench: "garage",
+  ...advice,
   text,
   ...(replies ? { replies } : {}),
 });

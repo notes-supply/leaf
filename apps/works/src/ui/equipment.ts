@@ -1,17 +1,19 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { addresses, teacherAt } from "@sequoia-leaf/core/places.ts";
 import { garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { apart } from "@sequoia-leaf/country/city/combat.ts";
-import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
+import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { type Goal, goal, item, KIND_INFO, RECIPE } from "@sequoia-leaf/factory";
 import {
   type Beast,
   beasts,
   type Bench,
+  benches as faculty,
+  canTeach,
   firstBeast,
   gearName,
-  hasLesson,
   isPiece,
+  lessonKey,
   makers,
   mounts,
   patterns,
@@ -26,6 +28,7 @@ import {
   slots as positions,
   specimens,
   startingGear,
+  teachers,
   vehicles,
 } from "@sequoia-leaf/factory/field.ts";
 import { link } from "@sequoia-leaf/kit/card.ts";
@@ -57,7 +60,7 @@ const option = (text: string, go: () => void, active = false) => {
   return b;
 };
 const slots = positions.map((s) => [s.id, s.title] as const);
-const benches: readonly Bench[] = ["garage", "clock", "tailor"];
+const benches = faculty.map((t) => t.id);
 const catalogue = products.toSorted((a, b) => patterns[a].tier - patterns[b].tier);
 const empty = startingGear();
 function goods(id: Product) {
@@ -256,7 +259,7 @@ export function equipment(
     );
     body.append(label("Take a " + info.sample.toLowerCase() + " to"));
     for (const bench of benches) {
-      const helps = products.filter((p) => patterns[p].sample === m && patterns[p].bench === bench);
+      const helps = products.filter((p) => patterns[p].sample === m && canTeach(bench, p));
       if (helps.length)
         body.append(
           travel(
@@ -272,21 +275,16 @@ export function equipment(
     for (const g of walk?.gates ?? []) body.append(travel(g.name, { kind: "gate", index: g.site }, "Yard gate"));
     body.append(label("Guild City"), travel("West Gate", { kind: "track", index: trailTo.city }));
     for (const bench of benches)
-      body.append(
-        travel(
-          makers[bench],
-          { kind: "track", index: trailTo[bench] },
-          bench === "garage" ? "Weapons and buggies" : bench === "clock" ? "Clockwork" : "Clothing and boots",
-        ),
-      );
-    for (const key of ["inn", "kitchen"] as const)
-      body.append(
-        travel(
-          PLACES[key].name,
-          { kind: "track", index: trailTo[key] },
-          PLACES[key].host + (key === "inn" ? " · Rest" : " · Supper"),
-        ),
-      );
+      body.append(travel(makers[bench], { kind: "track", index: trailTo[bench] }, teachers[bench].subject));
+    for (const shop of addresses)
+      if (!teacherAt(shop.id))
+        body.append(
+          travel(
+            shop.name,
+            { kind: "track", index: shopTrail(shop.id) },
+            shop.host + (shop.guide ? " · " + shop.guide.service : ""),
+          ),
+        );
     for (const vehicle of vehicles)
       body.append(
         section(
@@ -296,16 +294,13 @@ export function equipment(
       );
   }
   function samples(bench: Bench) {
-    body.append(
-      label(makers[bench]),
-      read("Show me what you found. I can start these drawings for you. You keep the sample."),
-    );
+    body.append(label(makers[bench]), read(teachers[bench].offer));
     const ordered = beasts.toSorted((a, b) => Number(!!book.samples[b]) - Number(!!book.samples[a]));
     for (const b of ordered) {
-      const designs = catalogue.filter((p) => patterns[p].bench === bench && patterns[p].sample === b);
+      const designs = catalogue.filter((p) => canTeach(bench, p) && patterns[p].sample === b);
       const first = designs[0];
       if (!first) continue;
-      const sent = hasLesson(book.notes, first);
+      const sent = book.notes?.includes(lessonKey(bench, b));
       const learned = el("span", "k-chip lit", { text: "In Research" });
       const action = book.samples[b]
         ? button("sm", ["Show sample"], () => walk?.input({ kind: "lesson", index: beasts.indexOf(b) }))

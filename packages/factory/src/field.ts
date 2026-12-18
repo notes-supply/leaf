@@ -1,5 +1,5 @@
 /** The traveller keeps what the yard makes. Kills never substitute for a design. */
-import { type Beast, beasts, type Bench, samplesOf, specimens } from "@sequoia-leaf/core/field.ts";
+import { type Beast, beasts, type Bench, benches, samplesOf, specimens, teachers } from "@sequoia-leaf/core/field.ts";
 
 import {
   arms,
@@ -34,14 +34,24 @@ export interface FieldBook {
 }
 /** One lesson per maker and species. Multiple patterns can benefit from one visit. */
 export const lessonKey = (at: Bench, sample: Beast) => at + "/" + sample;
+export function canTeach(at: Bench, p: Product): boolean {
+  const pattern = patterns[p];
+  return pattern.bench === at || !!teachers[at].materials?.some((key) => Object.hasOwn(pattern.make.from, key));
+}
+/** Equivalent advice from two workshops never stacks. Keep both visits in the journal. */
+export function learnedFrom(notes: readonly string[] | undefined, p: Product): Bench | undefined {
+  return notes?.length
+    ? benches.find(({ id }) => canTeach(id, p) && notes.includes(lessonKey(id, patterns[p].sample)))?.id
+    : undefined;
+}
 export const hasLesson = (notes: readonly string[] | undefined, p: Product): boolean =>
-  notes?.includes(lessonKey(patterns[p].bench, patterns[p].sample)) ?? false;
+  learnedFrom(notes, p) !== undefined;
 export function showSample(book: FieldBook, at: Bench, sample: Beast): boolean {
   const key = lessonKey(at, sample);
   if (
     !book.samples[sample] ||
     book.notes?.includes(key) ||
-    !products.some((p) => patterns[p].bench === at && patterns[p].sample === sample)
+    !products.some((p) => canTeach(at, p) && patterns[p].sample === sample)
   )
     return false;
   (book.notes ??= []).push(key);

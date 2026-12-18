@@ -1,4 +1,5 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { teacherAt, workshop } from "@sequoia-leaf/core/places.ts";
 import { BAY, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { type Streets, threshold, trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -73,7 +74,8 @@ export function landmarks(streets: Streets, car: Walk["car"], scale: number): La
       if (PLACES[shop.use].address === 0) list.unshift(label);
       else list.push(label);
     }
-    list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo.garage }, wheel));
+    const host = teacherAt(workshop.id);
+    if (host) list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo[host] }, wheel));
   }
   return list;
 }

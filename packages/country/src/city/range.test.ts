@@ -6,9 +6,12 @@ import {
   type Beast,
   beasts,
   type Bench,
+  benches,
+  canTeach,
   collectPiece,
   grounds,
   hasLesson,
+  lessonKey,
   patterns,
   products,
   rankOf,
@@ -133,8 +136,10 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
       press({ kind: "lesson", index: beasts.indexOf(specimen) });
       tick();
       for (const product of products) {
-        const { bench, sample } = patterns[product];
-        if (bench === maker && specimen === sample) expect(hasLesson(p.book.notes, product)).toBe(true);
+        if (canTeach(maker, product) && specimen === patterns[product].sample) {
+          expect(p.book.notes).toContain(lessonKey(maker, specimen));
+          expect(hasLesson(p.book.notes, product)).toBe(true);
+        }
       }
     }
   }
@@ -175,8 +180,7 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
   visit("garage");
   hunt("bell");
   hunt("burr");
-  visit("tailor");
-  visit("clock");
+  for (const maker of benches) visit(maker.id);
   expect(rankOf(p.book)).toBe(ranks.length - 1);
   expect(p.book.made).toHaveLength(3);
   for (const product of products) expect(hasLesson(p.book.notes, product)).toBe(true);

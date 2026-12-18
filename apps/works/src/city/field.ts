@@ -1,9 +1,16 @@
-import { mechanic } from "@sequoia-leaf/country/city/buggy.ts";
 import { type Challenge, type FieldState, reaches, type Tell } from "@sequoia-leaf/country/city/combat.ts";
-import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { near } from "@sequoia-leaf/country/city/range.ts";
 import { trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { arms, dressed, fighting, hasLesson, patterns, pieces, specimens } from "@sequoia-leaf/factory/field.ts";
+import {
+  arms,
+  dressed,
+  fighting,
+  hasLesson,
+  patterns,
+  pieces,
+  specimens,
+  teacherName,
+} from "@sequoia-leaf/factory/field.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
@@ -117,7 +124,7 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
         });
       after.replaceChildren(route("Back to the sign", () => w.input({ kind: "track", index: m.id })));
       if (piece && maker) {
-        const name = maker === "garage" ? mechanic : PLACES[maker].host;
+        const name = teacherName(maker);
         const toMaker = route("Visit " + name + " · " + patterns[piece].name, () =>
           city.route({ kind: "track", index: trailTo[maker] }),
         );

@@ -162,6 +162,7 @@ export interface Shop {
   sign: { offset: number; words: string; emblem: readonly string[] };
   mirror?: boolean;
   rooms: readonly [Room, ...Room[]];
+  guide?: { trail: number; service: string };
   services?: readonly ("rest" | "supper" | "trails")[];
 }
 export function store<const K extends string>(id: K, value: Shop) {

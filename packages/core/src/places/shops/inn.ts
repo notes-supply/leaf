@@ -32,6 +32,7 @@ export const inn = store("inn", {
     ],
   },
 
+  guide: { trail: -6, service: "Rest" },
   services: ["rest", "trails"],
   rooms: [
     {

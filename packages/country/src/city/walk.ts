@@ -1,4 +1,13 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
+import {
+  addresses,
+  type Bench,
+  benches as teachers,
+  frontOf,
+  isStore,
+  type Store,
+  workshop,
+} from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -48,7 +57,16 @@ import { boxesAt } from "./squares.ts";
 import { type Stop, STOPS } from "./stops.ts";
 import { safeWay, Trails } from "./trails.ts";
 
-export const trailTo = { city: -1, car: -2, garage: -3, tailor: -4, clock: -5, inn: -6, kitchen: -7 };
+export const trailTo = {
+  city: -1,
+  car: -2,
+  ...(Object.fromEntries(teachers.map((t) => [t.id, t.trail])) as Record<Bench, number>),
+};
+export const shopTrail = (store: Store) => PLACES[store].guide?.trail ?? -1000 - PLACES[store].order;
+const destinations = new Map<number, Store | typeof workshop.id>([
+  ...addresses.map((s) => [shopTrail(s.id), s.id] as const),
+  ...teachers.map((t) => [t.trail, t.place] as const),
+]);
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
@@ -134,7 +152,7 @@ export class Streets {
     }
     this.centre = feet((left + right) / 2, (top + bottom) / 2);
     this.size = { x: right - left, y: bottom - top };
-    if (lots.some((l) => l.use === "garage")) this.traders.push(workbench);
+    if (lots.some((l) => frontOf(l.use).bay)) this.traders.push(workbench);
     for (const [x, y] of benches) this.signs.push(seatAt(WEST_GATE.x * T + x, WEST_GATE.y * T + y));
     for (const town of land.towns ?? [])
       for (const box of boxesAt(town)) {
@@ -495,28 +513,20 @@ export class Walk {
         if (gate) this.go(gate);
         return;
       }
-      switch (input.index) {
-        case trailTo.city:
-          return this.go(feet(WEST_GATE.x, WEST_GATE.y));
-        case trailTo.car:
-          if (this.car) this.act(ignition(this.car));
-          return;
-        case trailTo.garage:
-          return this.act(workbench);
-        case trailTo.tailor:
-          return this.follow("tailor");
-        case trailTo.clock:
-          return this.follow("clock");
-        case trailTo.inn:
-          return this.follow("inn");
-        case trailTo.kitchen:
-          return this.follow("kitchen");
-        default: {
-          const dest = this.streets.places[input.index];
-          if (dest) this.go(dest.post);
-          return;
-        }
+      if (input.index === trailTo.city) return this.go(feet(WEST_GATE.x, WEST_GATE.y));
+      if (input.index === trailTo.car) {
+        if (this.car) this.act(ignition(this.car));
+        return;
       }
+      const place = destinations.get(input.index);
+      if (place) {
+        if (isStore(place)) this.follow(place);
+        else if (this.streets.traders.includes(workbench)) this.act(workbench);
+        return;
+      }
+      const dest = this.streets.places[input.index];
+      if (dest) this.go(dest.post);
+      return;
     }
     if (
       input.kind === "strike" ||
