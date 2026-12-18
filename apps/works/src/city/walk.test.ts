@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
-import { hostAt, shopTrail, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -166,6 +166,81 @@ test("the next street waits for a walker to step clear of the new foundations", 
   play(w, 2);
   s.filled(3, w.body);
   expect(s.stage).toBe(1);
+});
+
+test("a route home walks down both flights and through the door, and can be interrupted on the landing", () => {
+  const d = threshold(inn),
+    s = stairs(inn);
+  const gate = { x: d.x + 54, y: d.y + 92, site: 2, name: "Moor" };
+  const fromTop = () => {
+    const w = new Walk(street());
+    w.gates = [gate];
+    w.place({ x: s.x, y: s.y + 19 }, 2);
+    play(w, 0.4);
+    w.input({ kind: "gate", index: 2 });
+    return w;
+  };
+  const walk = fromTop();
+  const levels = new Set<number>();
+  let cameThrough = false;
+  for (let i = 0; i < 360; i++) {
+    walk.step(1 / 60);
+    if (walk.room) levels.add(walk.floor);
+    if (Math.abs(walk.body.y - d.y) < 3 && Math.abs(walk.body.x - d.x) < 12) cameThrough = true;
+  }
+  expect([...levels]).toEqual([2, 1, 0]);
+  expect(cameThrough).toBeTrue();
+  expect(walk.gateNearby()).toBe(gate);
+  const stop = fromTop();
+  for (let i = 0; i < 60 && stop.floor === 2; i++) stop.step(1 / 60);
+  expect(stop.floor).toBe(1);
+  stop.input({ kind: "stop" });
+  play(stop);
+  expect(stop.floor).toBe(1);
+  expect(stop.room).toBe(inn);
+});
+
+test("a shortcut to a maker from upstairs reaches their actual counter", () => {
+  const other: Shop = { ...inn, use: "tailor", x: inn.x + 13, w: 8, floors: PLACES.tailor.rooms.length };
+  const w = new Walk(new Streets([inn, other], { site: () => 0, ground: () => 0, stands: [] }));
+  w.place(stairs(inn), 2);
+  play(w, 0.4);
+  w.input({ kind: "track", index: trailTo.tailor });
+  play(w, 8);
+  expect(w.room).toBe(other);
+  expect(w.floor).toBe(0);
+  expect(w.conversation?.who).toBe(PLACES.tailor.host);
+});
+
+test("walk and drive over vacant country without entering an estate or losing a hunting reserve", () => {
+  const d = threshold(inn);
+  const g = { x: d.x + 160, y: d.y + 40 };
+  const tile = Math.floor(g.x / 16);
+  const streets = new Streets([], {
+    site: (x) => (x === tile ? 2 : x === tile + 2 ? 5 : 0),
+    ground: (_x, y) => (y === Math.floor(g.y / 16) + 1 ? 4 : 0),
+    stands: [],
+  });
+  const w = new Walk(streets);
+  w.place({ x: g.x - 12, y: g.y }, 0);
+  expect(w.solid.at(g.x + 8, g.y)).toBe("estate");
+  streets.boundaries([4]);
+  expect(w.solid.at(g.x + 8, g.y)).toBeNull();
+  expect(streets.room(g.x + 8, g.y, 5)).toBeTrue();
+  expect(streets.wild(tile, Math.floor(g.y / 16))).toBeFalse();
+  expect(w.solid.at(g.x + 40, g.y)).toBe("estate");
+  expect(w.solid.at(g.x + 8, g.y + 16)).toBe("bank");
+  w.input({ kind: "travel", x: g.x + 18, y: g.y });
+  play(w);
+  expect(w.body.x).toBeGreaterThan(g.x + 16);
+  const old = w.solid.version();
+  streets.boundaries([1, 4]);
+  expect(w.solid.version()).not.toBe(old);
+  expect(w.solid.at(g.x + 8, g.y)).toBe("estate");
+  expect(streets.room(g.x + 8, g.y, 5)).toBeFalse();
+  const current = w.solid.version();
+  streets.boundaries([1, 4]);
+  expect(w.solid.version()).toBe(current);
 });
 
 for (const use of STORES) {

@@ -8,10 +8,11 @@ import { create, FACTORY, goal, item, study } from "@sequoia-leaf/factory";
 import { lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
 import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
 import { GAMES } from "../src/play/games.ts";
 import { Play } from "../src/play/service.ts";
+import { WorldRegions } from "../src/world/regions.ts";
 import { LiveClient } from "./live-client.ts";
 import { fakeBackend, sessionOf, testLeaf } from "./support.ts";
 
@@ -84,6 +85,50 @@ async function pair(dressed = false) {
   };
   return { one, two, leaf, press, pass, close };
 }
+
+test("a vacant site stays walkable until another yard takes it, then the traveller steps out at its gate", async () => {
+  const { one, press, leaf, pass, close } = await pair();
+  try {
+    await one.join(visitRoom("works", first));
+    press(one, { kind: "begin" });
+    await pass(250);
+    const { site, land } = await leaf.run(
+      WorldRegions.use((r) => Effect.succeed({ site: r.now()?.world.sites[7], land: r.terrain(0) })),
+    );
+    if (!site || !land?.sites) throw Error("No home by the gate");
+    const dx = site.faces === "e" ? -16 : site.faces === "w" ? 16 : 0,
+      dy = site.faces === "n" ? 16 : site.faces === "s" ? -16 : 0;
+    const edge = { x: Math.floor(site.gate.x) * 16 + 8, y: Math.floor(site.gate.y) * 16 + 8 };
+    const inside = { x: edge.x + dx * 4, y: edge.y + dy * 4 };
+    press(one, { kind: "travel", ...inside });
+    await pass(31000);
+    expect(feetOf(last(one))).toEqual(inside);
+    await leaf.query((sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (${site.id},${second},0)`);
+    await pass(5500);
+    const door = feetOf(last(one));
+    expect(door).toEqual({ x: edge.x - dx, y: edge.y - dy });
+    expect(
+      one.texts.some(
+        (m) =>
+          m.t === "street" &&
+          !!m.state &&
+          typeof m.state === "object" &&
+          "held" in m.state &&
+          Array.isArray(m.state.held) &&
+          m.state.held.includes(site.id),
+      ),
+    ).toBeTrue();
+    press(one, { kind: "travel", ...inside });
+    await pass(1800);
+    const blocked = feetOf(last(one));
+    const indexOf = (p: { x: number; y: number }) => Math.floor(p.y / 16) * land.size + Math.floor(p.x / 16);
+    expect(land.sites[indexOf(inside)]).toBe(site.id + 1);
+    expect(land.sites[indexOf(blocked)]).toBe(0);
+    expect(Math.hypot(blocked.x - inside.x, blocked.y - inside.y)).toBeGreaterThan(16);
+  } finally {
+    await close();
+  }
+});
 
 test("two Works links meet on the street and on the same inn floor, with private conversations", async () => {
   const { one, two, pass, press, close } = await pair();

@@ -30,7 +30,7 @@ export class Directions {
     const clearance = Math.ceil(margin) + 3;
     this.#solid = safeWay(
       {
-        version: () => streets.stage,
+        version: () => streets.revision,
         at: (x, y) => (streets.room(x, y, clearance) ? null : "wall"),
       },
       streets.places,

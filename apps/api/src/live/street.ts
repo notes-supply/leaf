@@ -15,6 +15,7 @@ import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
+import { SqlClient } from "effect/sql";
 
 import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
@@ -37,7 +38,8 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
       ?.world.regions.find(({ at: [u, v], size }) => x >= u && x < u + size && y >= v && y < v + size);
     if (!part) return;
     const made = regions.terrain(part.region);
-    return made && (sites ? made.sites : made.ground)?.[(y - part.at[1]) * part.size + x - part.at[0]];
+    const n = made && (sites ? made.sites : made.ground)?.[(y - part.at[1]) * part.size + x - part.at[0]];
+    return sites && n ? part.from.sites + n : n;
   };
   const streets = new Streets(lots, {
     ground: (x, y) => tile(x, y, false),
@@ -62,6 +64,7 @@ interface Trip {
   sentBook: number;
   sentNotes: number;
   ready: boolean;
+  held?: readonly number[] | undefined;
   seed: number;
   seq: number;
   at: number;
@@ -272,7 +275,11 @@ export class Street {
     if (input.kind === "end") return this.leave(p);
     old.seq = seq;
     // The target may be a distant shop. A direction is only a unit vector, and neither can set a position.
-    if (input.kind === "tap" && (Math.abs(input.x) > 65536 * 16 || Math.abs(input.y) > 65536 * 16)) return;
+    if (
+      (input.kind === "tap" || input.kind === "travel") &&
+      (Math.abs(input.x) > 65536 * 16 || Math.abs(input.y) > 65536 * 16)
+    )
+      return;
     if (
       (input.kind === "steer" || input.kind === "wheel" || input.kind === "strike" || input.kind === "dodge") &&
       (Math.abs(input.x) > 1 || Math.abs(input.y) > 1)
@@ -313,6 +320,17 @@ export class Street {
       const [, trip] = pair;
       if (!trip.ready) continue;
       const { walk, at } = trip;
+      if (trip.held !== this.streets.held) {
+        const car = walk.car;
+        const site = this.streets.estate(walk.body);
+        const gate = site && approach(this.streets, site);
+        if (gate) {
+          walk.stop();
+          walk.place(gate, 0);
+        }
+        if (car && (this.streets.estate(car) || !fits(this.streets, car.model, car.x, car.y, car.angle)))
+          walk.car = motor(apron(car.model, car.paint));
+      }
       trip.at = now;
       const dt = Math.max(0, Math.min(0.1, (now - at) / 1000));
       // A quick key tap can start and finish between two ticks. Keep both edges on Leaf's clock.
@@ -402,6 +420,7 @@ export class Street {
         state.places = this.streets.places;
         state.gates = walk.gates;
       }
+      if (this.streets.held && (!trip.last || this.streets.held !== trip.held)) state.held = this.streets.held;
       if (trip.sentBook !== trip.fighter.revision) state.book = trip.fighter.book;
       state.field = this.#field.view(
         trip.fighter,
@@ -412,6 +431,7 @@ export class Street {
       if (p.send(frame)) {
         trip.last = frame;
         trip.sentBook = trip.fighter.revision;
+        trip.held = this.streets.held;
         trip.revision = pauses.revision;
         trip.sent = now;
         trip.hall = false;
@@ -427,7 +447,14 @@ export const sharedStreet = Effect.gen(function* () {
   if (capital < 0) return null;
   const streets = survey(regions);
   if (!streets) return null;
-  const refresh = Effect.map(orders.notices, (boards) => {
+  const sql = yield* SqlClient.SqlClient;
+  const sites = sql<{ site: number }>`SELECT site FROM world_homes UNION ALL SELECT site FROM world_outposts`.pipe(
+    Effect.orDie,
+  );
+  const refresh = Effect.gen(function* () {
+    const boards = yield* orders.notices;
+    const held = yield* sites;
+    streets.boundaries(held.map((h) => h.site));
     streets.boards = boards;
     const capitalOrder = boards[capital];
     if (capitalOrder) streets.order = capitalOrder;

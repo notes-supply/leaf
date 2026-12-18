@@ -704,16 +704,12 @@ function walkToNode(w: World, node: number) {
       : town
         ? { x: (town.square.x + town.square.w / 2) * TILE, y: (town.square.y + town.square.h / 2) * TILE }
         : null;
-  if (d) walkThere({ kind: "tap", x: d.x, y: d.y });
+  if (d) walkThere({ kind: "travel", x: d.x, y: d.y });
 }
 
 export function walkThere(input: StreetInput) {
   const walk = city.walk;
   if (!walk) return leaveByGate(input);
-  if (walk.floor) {
-    feed("Go downstairs to head out.");
-    return;
-  }
   pickCard(null);
   draw();
   if (walk.connecting) on.nextStep = input;
@@ -865,7 +861,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
   const route = placedUnder(pageX, pageY)?.walk;
-  if (route && !picking() && !city.walk?.room) {
+  if (route && !picking() && (!city.walk?.room || mapShown())) {
     walkThere(route);
     return true;
   }

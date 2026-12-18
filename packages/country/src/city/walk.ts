@@ -76,6 +76,23 @@ export class Streets {
   readonly #stands = new Set<number>();
   readonly #land: Land;
   readonly occupied = new Set<Point>();
+  #claimed: ReadonlySet<number> | null = null;
+  #fences = 0;
+  held: readonly number[] | undefined;
+  boundaries(occupied: readonly number[]) {
+    const current = this.#claimed;
+    if (current && occupied.length === current.size && occupied.every((n) => current.has(n))) return;
+    this.#claimed = new Set(occupied);
+    this.held = occupied;
+    this.#fences++;
+  }
+  get revision() {
+    return this.#fences * 4 + this.stage;
+  }
+  estate(p: Point) {
+    const n = this.#land.site(Math.floor(p.x / T), Math.floor(p.y / T));
+    return n && this.#claimed?.has(n - 1) ? this.site(n - 1) : undefined;
+  }
   readonly actions = new Actions(this);
   counter: ((id: number) => void) | null = null;
   letter: ((id: number, box: string) => void) | null = null;
@@ -191,11 +208,13 @@ export class Streets {
     return this.#track(x, y, i, j, 0) && !underfoot(x, y);
   }
   #track(x: number, y: number, i: number, j: number, margin: number): boolean {
-    const why = this.ground(i, j);
-    if (why === null) return !this.at(i, j);
-    if (why !== "bank" || !this.trails) return false;
+    return !this.footing(x, y, i, j, margin) && !this.at(i, j);
+  }
+  footing(x: number, y: number, i = Math.floor(x / T), j = Math.floor(y / T), margin = 0): string | null {
+    const why = this.ground(i, j, true);
+    if (why !== "bank" || !this.trails) return why;
     const tile = (this.#land.ground(i, j) ?? 0) & 15;
-    return (tile === 4 || tile === 7 || tile === 8) && this.trails.bed.covers(x / T, y / T, margin / T);
+    return (tile === 4 || tile === 7 || tile === 8) && this.trails.bed.covers(x / T, y / T, margin / T) ? null : why;
   }
   room(x: number, y: number, margin: number): boolean {
     const right = Math.floor((x + margin) / T),
@@ -231,9 +250,15 @@ export class Streets {
     if (at && this.growingUnder(at, orders)) return;
     this.stage = next;
   }
-  ground(x: number, y: number): string | null {
+  ground(x: number, y: number, crossing = false): string | null {
     const g = this.#land.ground(x, y);
-    if (g === undefined || this.#land.site(x, y) !== 0) return "estate";
+    const site = this.#land.site(x, y);
+    if (
+      g === undefined ||
+      site === undefined ||
+      (site !== 0 && (!crossing || !this.#claimed || this.#claimed.has(site - 1)))
+    )
+      return "estate";
     if ((g & 15) === 4 || (g & 15) === 7 || (g & 15) === 8 || (g & 15) === 10) return "bank";
     return this.#stands.has(x + y * 65536) ? "wall" : null;
   }
@@ -292,6 +317,7 @@ export class Walk {
   clock: (() => number) | null = null;
   enterHall: (() => void) | null = null;
   #intent: Prompt | null = null;
+  #downstairs: Point | null = null;
   #revision = 0;
   #stairLock = false;
   constructor(streets: Streets, sounds: Footing = quiet, at: Point = WEST_GATE) {
@@ -300,12 +326,12 @@ export class Walk {
     body.way = 3;
     body.land = { ...ALL_LAND };
     this.solid = {
-      version: () => this.#revision * 4 + streets.stage,
+      version: () => this.#revision + streets.revision,
       at: (x, y) => {
         if (this.floor && this.room && !inside(this.room, x / T, y / T)) return "wall";
         const b = streets.at(x / T, y / T);
         if (!b && underfoot(x, y)) return "trunk";
-        if (!b) return streets.ground(Math.floor(x / T), Math.floor(y / T));
+        if (!b) return streets.footing(x, y);
         return shop(b) && !roomWall(b, x, y, this.floor) ? null : "wall";
       },
     };
@@ -353,7 +379,7 @@ export class Walk {
     });
   }
   get destination(): string {
-    const goal = this.car?.driving ? this.drive.goal : this.body.goingTo;
+    const goal = this.car?.driving ? this.drive.goal : (this.#downstairs ?? this.body.goingTo);
     if (!goal) return "";
     if (this.#intent?.name) return this.#intent.name;
     const here = (p: Point) => Math.abs(p.x - goal.x) < 1 && Math.abs(p.y - goal.y) < 1;
@@ -385,14 +411,14 @@ export class Walk {
   /** The wire contains presses and destinations. Both ends resolve them against the same street. */
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
+    if (input.kind === "travel") return this.#route({ x: input.x, y: input.y });
     if (input.kind === "track" || input.kind === "gate") {
-      if (this.floor) return;
       if (input.kind === "gate") {
         const gate = this.gates.find((g) => g.site === input.index);
-        if (gate) this.go(gate);
+        if (gate) this.#route(gate);
         return;
       }
-      if (input.index === trailTo.city) return this.go(feet(WEST_GATE.x, WEST_GATE.y));
+      if (input.index === trailTo.city) return this.#route(feet(WEST_GATE.x, WEST_GATE.y));
       if (input.index === trailTo.car) {
         if (this.car && !this.car.driving) this.act(ignition(this.car));
         return;
@@ -406,7 +432,7 @@ export class Walk {
         return;
       }
       const dest = this.streets.places[input.index];
-      if (dest) this.go(dest.post);
+      if (dest) this.#route(dest.post);
       return;
     }
     if (
@@ -492,6 +518,7 @@ export class Walk {
       this.#stairLock = true;
       this.#revision++;
     }
+    this.#downstairs = null;
     this.#intent = null;
     this.body.put(at.x, at.y);
   }
@@ -503,6 +530,7 @@ export class Walk {
     if (dx || dy) {
       this.rise();
       this.caller = null;
+      this.#downstairs = null;
       this.#intent = null;
       this.conversation = null;
     }
@@ -516,14 +544,23 @@ export class Walk {
     }
     this.rise();
     this.caller = null;
+    this.#downstairs = null;
     this.#intent = null;
     this.body.halt();
   }
   go(p: Point): void {
+    this.#route(p, null, this.floor);
+  }
+  #route(p: Point, intent: Prompt | null = null, level = intent?.floor ?? 0): void {
     this.rise();
     this.caller = null;
-    this.#intent = null;
+    this.#intent = intent;
+    this.#downstairs = null;
     this.conversation = null;
+    if (this.floor > level && this.room) {
+      this.#downstairs = p;
+      p = stairs(this.room);
+    }
     if (this.car?.driving) return this.drive.follow(this.streets, this.car, p);
     if (this.body.steered) this.body.steer(0, 0);
     const path = safeWay(this.solid, this.streets.places, this.body, p);
@@ -552,8 +589,7 @@ export class Walk {
       intent.use(this, intent);
       return;
     }
-    this.go(this.car?.driving ? (intent.kerb ?? intent.destination) : intent.destination);
-    this.#intent = intent;
+    this.#route(this.car?.driving ? (intent.kerb ?? intent.destination) : intent.destination, intent);
   }
   takeStairs(by: 1 | -1): void {
     if (this.send || !this.room || this.floor + by < 0 || this.floor + by >= this.room.floors) return;
@@ -630,6 +666,19 @@ export class Walk {
     if (!this.open) this.reveal = null;
     this.landing = Math.min(1, this.landing + dt * 4);
     const intent = this.#intent;
+    if (this.#downstairs && this.room && !b.going) {
+      if (this.send || this.landing < 1) return;
+      const s = stairs(this.room);
+      if (Math.abs(b.x - s.x) < 15 && Math.abs(b.y - s.y) < 16) {
+        const goal = this.#downstairs;
+        this.takeStairs(-1);
+        this.#route(goal, intent);
+      } else {
+        this.#downstairs = null;
+        this.#intent = null;
+      }
+      return;
+    }
     if (intent && !b.going) {
       this.#intent = null;
       if (

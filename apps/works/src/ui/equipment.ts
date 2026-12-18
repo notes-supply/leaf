@@ -99,14 +99,11 @@ export function equipment(
     body.scrollTop = 0;
   }
   function travel(title: string, input: StreetInput, about?: string) {
-    const why = walk?.floor ? "Go downstairs first" : undefined;
     const b = button("wood", [title], () => {
-      if (why) return;
       close();
       city.route(input);
     });
-    b.disabled = !!why;
-    return stack(line(b, why ? hint(why) : null), about ? hint(about) : null);
+    return stack(line(b), about ? hint(about) : null);
   }
   function known(id: Product) {
     return S.home.open.done[goal(gearName(id))] === 1;
