@@ -2,9 +2,35 @@ import { describe, expect, test } from "bun:test";
 
 import { readWorld } from "@sequoia-leaf/world";
 
-import { countryFor, signpostAt, yardOnCountry } from "./country-behind.ts";
+import { countryFor, entranceView, signpostAt, yardOnCountry } from "./country-behind.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text());
+
+test("following a gate leaves room for its whole sign beside the open site card", () => {
+  for (const [w, h, tile, dpr] of [
+    [1130, 708, 16, 1],
+    [326, 268, 4, 2],
+    [298, 244, 4, 2],
+    [541, 406, 8, 1],
+  ] as const) {
+    for (const s of world.sites) {
+      const by =
+        tile >= 16 / dpr
+          ? Math.ceil((Math.round(1.5 * dpr) * 16) / (tile * dpr)) / 16
+          : Math.round(1.5 * dpr) / (tile * dpr);
+      const sign = { width: 106, height: 38 };
+      const { x, y } = entranceView(s, { w: 56, h: 44 }, sign, { w, h }, tile, dpr);
+      const at = signpostAt(s, (sign.width / 2) * by);
+      const dx = (at.x - x) * tile + w / 2;
+      const dy = (at.y - y) * tile + h / 2;
+      const half = (tile * by * sign.width) / 2;
+      expect(Math.min(dx - half, w - dx - half, dy - sign.height * by * tile, h - dy)).toBeGreaterThanOrEqual(3);
+      expect(Math.max((2 * Math.abs(s.gate.x - x) * tile) / w, (2 * Math.abs(s.gate.y - y) * tile) / h)).toBeLessThan(
+        1,
+      );
+    }
+  }
+});
 
 describe("a site's signpost", () => {
   test("stands within two tiles of the gate the world publishes, on the side it faces", () => {

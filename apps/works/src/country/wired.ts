@@ -1,7 +1,7 @@
 // The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
 // the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
-import { clamp, POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
+import { POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import type { StreetInput } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { approach } from "@sequoia-leaf/country/city/range.ts";
@@ -39,6 +39,7 @@ import { regionOfSite } from "@sequoia-leaf/world/regions";
 import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
+import { gateSign } from "../art/gate-sign.ts";
 import {
   cameraHooks,
   frameAt,
@@ -62,6 +63,7 @@ import {
   countrySiteIn,
   countrySites,
   countryWorld,
+  entranceView,
   joined,
   named,
   placedUnder,
@@ -547,11 +549,8 @@ function seeYard(id: number): void {
   pickCard({ site: s.id });
   draw();
   const { w, h } = HOMESTEAD;
-  const [y, room] = [s.yard, { w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom }];
-  const at = {
-    x: clamp(s.gate.x, y.x + Math.min(w, y.w) / 2, y.x + y.w - Math.min(w, y.w) / 2),
-    y: clamp(s.gate.y, y.y + Math.min(h, y.h) / 2, y.y + y.h - Math.min(h, y.h) / 2),
-  };
+  const available = () => ({ w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom });
+  const room = available();
   let n = restAt(0).closest;
   while (n > furthestStep() && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
   // After Take, frame the depot even on a wide screen. It can sit right at the
@@ -563,7 +562,9 @@ function seeYard(id: number): void {
     takeTo(n, () => yardPx({ x: s.x + dx + 0.5, y: s.y + dy + 0.5 }));
     return;
   }
-  takeTo(n, () => yardPx(at));
+  const { text, founder } = joined.sign(s);
+  const sign = gateSign(text, true, founder).c;
+  takeTo(n, () => yardPx(entranceView(s, HOMESTEAD, sign, available(), restAt(n).scale, S.view.dpr)));
 }
 
 /** A good's name as many of it, as the rules name it ("pipes"). */
