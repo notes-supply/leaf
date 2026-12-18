@@ -32,7 +32,7 @@ import { type Dialogue, type Line, offset, type Prompt, type Speaker } from "./i
 import { greet } from "./interactions/people.ts";
 import { type CityOrder, PLACES, type Visit } from "./neighbours.ts";
 import { plan, wall } from "./plan.ts";
-import type { Clearing, Gate } from "./range.ts";
+import { type Clearing, type Gate, near } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import type { Stop } from "./stops.ts";
 export { hostAt, stairs, threshold } from "./interactions/houses.ts";
@@ -411,7 +411,10 @@ export class Walk {
   /** The wire contains presses and destinations. Both ends resolve them against the same street. */
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
-    if (input.kind === "travel") return this.#route({ x: input.x, y: input.y });
+    if (input.kind === "travel") {
+      const area = near(this.streets.places, input);
+      return this.#route(area?.danger && input.pvp !== area.id ? area.post : { x: input.x, y: input.y });
+    }
     if (input.kind === "track" || input.kind === "gate") {
       if (input.kind === "gate") {
         const gate = this.gates.find((g) => g.site === input.index);

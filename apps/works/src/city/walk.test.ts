@@ -1,16 +1,18 @@
 import { expect, test } from "bun:test";
 
 import { PLACES } from "@sequoia-leaf/core/places.ts";
+import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
 import { placeLabels } from "../country/card.ts";
-import { landmarks } from "../country/landmarks.ts";
+import { landmarks, waypoint } from "../country/landmarks.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -210,6 +212,38 @@ test("a shortcut to a maker from upstairs reaches their actual counter", () => {
   expect(w.room).toBe(other);
   expect(w.floor).toBe(0);
   expect(w.conversation?.who).toBe(PLACES.tailor.host);
+});
+
+test("mark an open patch on the map, see the red flags before setting off and stop clear of a bank", () => {
+  const restore = standInCanvases(new FakeCard());
+  try {
+    const p = { x: 1208, y: 1208 };
+    const s = new Streets([], { site: () => 0, ground: (x) => (x < 72 ? 4 : 0), stands: [] });
+    s.mark([
+      { id: 0, name: "The cut", beast: firstBeast, danger: true, ...p, radius: 32, post: { x: p.x, y: p.y + 80 } },
+    ]);
+    const w = new Walk(s);
+    w.place({ x: p.x, y: p.y + 96 }, 0);
+    const pin = waypoint(s, null, p);
+    expect(pin?.text).toContain("PvP");
+    expect(w.body.going).toBeFalse();
+    if (!pin?.walk) throw Error("missing map directions");
+    w.input({ kind: "travel", x: p.x, y: p.y });
+    play(w);
+    expect(w.body.y).toBeGreaterThan(p.y + 40);
+    w.input(pin.walk);
+    play(w);
+    expect(Math.hypot(w.body.x - p.x, w.body.y - p.y)).toBeLessThan(3);
+    const ride = motor(apron(unmarkedModel(), "Juniper"));
+    ride.driving = true;
+    const bank = waypoint(s, ride, { x: 72 * 16 - 4, y: p.y });
+    expect(bank?.text).toBe("Drive here");
+    expect(bank?.x).toBeGreaterThan(72);
+    expect(waypoint(s, null, { x: 60 * 16, y: p.y })).toBeNull();
+    expect(waypoint(s, null, { x: 100 * 16, y: p.y })?.text).toBe("Walk here");
+  } finally {
+    restore();
+  }
 });
 
 test("walk and drive over vacant country without entering an estate or losing a hunting reserve", () => {

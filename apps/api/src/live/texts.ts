@@ -6,7 +6,13 @@ const Street = Schema.Struct({
   input: Schema.Union([
     Schema.Struct({ kind: Schema.Literals(["begin", "closet", "end", "stop", "close", "use"]) }),
     Schema.Struct({
-      kind: Schema.Literals(["tap", "travel", "steer", "wheel", "strike", "dodge"]),
+      kind: Schema.Literal("travel"),
+      x: Schema.Finite,
+      y: Schema.Finite,
+      pvp: Schema.optionalKey(Schema.Int),
+    }),
+    Schema.Struct({
+      kind: Schema.Literals(["tap", "steer", "wheel", "strike", "dodge"]),
       x: Schema.Finite,
       y: Schema.Finite,
     }),
