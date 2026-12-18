@@ -9,6 +9,7 @@ import {
   LINE,
   makerCredit,
   ready,
+  RECIPE,
   STUDY,
   studyRefusal,
   tierName,
@@ -37,17 +38,19 @@ import {
   wantsWorth,
 } from "./goal.ts";
 import { inOrbit, projectLabel } from "./orbit.ts";
-import { button, iconButton } from "./parts.ts";
+import { button, iconButton, partsWords } from "./parts.ts";
 import { itemRef, machineRef, tierRef } from "./refs.ts";
 import { listedGoal } from "./relations.ts";
 import { given, gives, lockOf, needsOf, researchOf, researchWorth } from "./standing.ts";
 import { studyMap, titleOf } from "./study-map.ts";
 import { tracksPrint, tracksSection } from "./tracks.ts";
+import type { FindMaker } from "./views.ts";
 
 interface Actions {
   study(goal: Goal, into: boolean): void;
   pace(): string;
   orbit: () => void;
+  findMaker: FindMaker;
 }
 
 const tierOf = (g: Goal): number => GOALS[g]?.tier ?? 0;
@@ -124,7 +127,19 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     );
   }
   if (!info.equipment) reading.append(...links.map((l) => l.node));
-  if (cost.length) reading.append(price);
+  if (done && info.equipment) {
+    const n = item(gearName(info.equipment));
+    const r = RECIPE[n];
+    if (r) {
+      const issued = (S.home.depot[n] ?? 0) > 0;
+      reading.append(
+        el("div", "k-row k-wrap", {}, thing(machineRef(r.by)), actions.findMaker(n)),
+        el("div", "k-read", {
+          text: issued ? "Delivered to your depot." : "Use " + partsWords(n) + ". Send one to your depot.",
+        }),
+      );
+    }
+  } else if (cost.length) reading.append(price);
   if (info.equipment) {
     const { detail, bench, sample, tier } = patterns[info.equipment];
     const benefit = learnedFrom(S.home.makerNotes, info.equipment);
@@ -135,7 +150,7 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     if (!done && benefit && credit && count)
       about.append(
         el("div", "k-read k-leafy", {
-          text: teacherName(benefit) + "’s sketch covers the first " + credit + " " + count + ".",
+          text: teacherName(benefit) + "’s sketch covers " + credit + " " + count + ".",
         }),
       );
     if (tier < 3 && !done)

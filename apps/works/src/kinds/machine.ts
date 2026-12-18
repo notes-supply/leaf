@@ -52,7 +52,12 @@ function drawings(p: StandingPrint, hands?: Hands, art?: Art): Block[] {
   if (!art || !hands || p.visiting) return [];
   const cards = [];
   const ordered = p.set !== null && !!ITEM_INFO[p.set]?.equipment;
-  for (const n of p.machine.recipes) {
+  const first = p.drawing ?? p.set;
+  const recipes =
+    first === null || !p.machine.recipes.includes(first)
+      ? p.machine.recipes
+      : [first, ...p.machine.recipes.filter((n) => n !== first)];
+  for (const n of recipes) {
     const gear = ITEM_INFO[n]?.equipment;
     if (!gear) continue;
     const issued = p.machine.issued?.includes(n);
