@@ -1382,10 +1382,13 @@ export async function openWorldUi(
   life.hold(onTitlesChanged(() => void refresh()));
   const choosing = firstHome.on || homeless.on;
   const title = choosing ? "Choose a yard" : "My yard";
+  const switchYard = (site: number | null) => {
+    if (city.walk) city.end();
+    void buildOn(site);
+  };
   const returnHome = button("wood way-home", [yardIcon("home"), el("span", "words", { text: title })], () => {
     if (S.site === null || choosing) return toYard();
-    if (city.walk) city.end();
-    void buildOn(null);
+    switchYard(null);
   });
   returnHome.setAttribute("aria-label", title);
   tip(returnHome, title, () =>
@@ -1596,8 +1599,8 @@ export async function openWorldUi(
     back: closePick,
     take: (site) => pickAct(site),
     nextGate: (site) => void nextGate(site),
-    buildHere: (site) => void buildOn(site),
-    home: () => void buildOn(null),
+    buildHere: switchYard,
+    home: () => switchYard(null),
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.resized());

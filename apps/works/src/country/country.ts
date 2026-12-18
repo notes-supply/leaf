@@ -667,7 +667,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             : riding
               ? "On the way"
               : "Away";
-      const time = distance ?? (away === 0 ? "Here" : `${whole(away)} s`);
+      const time = distance ?? (away === null ? "" : away === 0 ? "Here" : `${whole(away)} s`);
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;
       if (town.post && s.post && !s.post.riding && away === 0 && s.picked && "town" in s.picked) {
@@ -758,6 +758,10 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     if (actions !== state.actions) {
       buttons.classList.toggle("c-journey", town !== null);
       const options = card?.buttons ?? [];
+      buttons.classList.toggle(
+        "c-building",
+        options.some(({ does }) => "buildHere" in does || "home" in does),
+      );
       if (flight) buttons.replaceChildren(flight.tools);
       else if (counter) buttons.replaceChildren(counter.tools, counter.reward, counter.hang);
       else if (town) {

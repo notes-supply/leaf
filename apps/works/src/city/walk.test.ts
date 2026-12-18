@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
-import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { hostAt, shopTrail, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -77,7 +77,13 @@ test("the inn board stays clear of the walker and still leads to the door at str
           const aim = placedUnder((x + width / 2) / dpr, (y + height / 2) / dpr)?.walk;
           if (aim) walk.input(aim);
         }
-        expect(targets).toContainEqual({ kind: "tap", x: d.x, y: d.y - 8 });
+        const trail = { kind: "track", index: shopTrail(inn.use) } as const;
+        expect(targets).toContainEqual(trail);
+        const arriving = new Walk(walk.streets);
+        arriving.body.put(d.x, d.y + 32);
+        arriving.input(trail);
+        play(arriving);
+        expect(arriving.room).toBe(inn);
         expect(placedUnder(foot.x / dpr, foot.y / dpr)).toBeNull();
       } finally {
         Object.assign(named, old);

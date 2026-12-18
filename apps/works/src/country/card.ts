@@ -226,7 +226,7 @@ export interface Card {
   readonly land?: number;
   readonly town?: {
     readonly homes: { readonly free: number; readonly of: number };
-    readonly away: number;
+    readonly away: number | null;
     readonly distance?: string;
     readonly riding: boolean;
     readonly order: ReturnType<typeof orderOf>;
@@ -714,7 +714,7 @@ function rideLine(c: Country, node: number): string {
 const goButton = (c: Country, node: number, label: string): Button[] => {
   const pos = c.traveller;
   if (pos?.yard !== undefined && siteOf(c.world, pos.yard)?.node === node)
-    return [{ label: "Walk out of the gate", does: { go: node }, tone: "go" }];
+    return [{ label: "Walk out", does: { go: node }, tone: "go" }];
   return [
     {
       label: c.traveller?.driving ? "Drive there" : c.traveller ? "Walk there" : label,
@@ -940,10 +940,10 @@ function townCard(c: Country, town: Town): Card {
   const free = homes.filter((s) => !held.has(s.id)).length;
   const place = c.world.towns.indexOf(town);
   const board = c.boards?.find((b) => b.town === place);
-  const away = c.onFoot ? 0 : rideTo(c, town.node);
+  const away = c.onFoot ? 0 : c.traveller ? null : rideTo(c, town.node);
   const fromHere = distance(c, town.node);
   const post =
-    !c.traveller && c.post && c.claims.mine !== null && !c.homeless && !c.first
+    c.post && c.claims.mine !== null && !c.homeless && !c.first
       ? postAt(c.world, town, c.post, board, c.receipt, c.plots?.(town))
       : null;
   const route = post?.route;
@@ -986,7 +986,7 @@ function townCard(c: Country, town: Town): Card {
       homes: { free, of: homes.length },
       ...(fromHere ? { distance: fromHere } : {}),
       away,
-      riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
+      riding: away !== null && away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
       builds: buildingGoods(town, c.tier ?? 1),
       order: board === undefined ? null : orderOf(board, c),
       ...(post ? { post } : {}),

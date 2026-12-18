@@ -1305,7 +1305,7 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
 
 /** A second tap in the same place must never press a yard tool or a book. */
 async function phoneYards(j: Journey): Promise<void> {
-  const taps = [await j.point(centre(button("Go", ".c-dock button")))];
+  const taps = [await j.point(centre(button("Walk there", ".c-dock button")))];
   for (const label of ["Build here", "Build at home", "Close"] as const) {
     await j.picture(label === "Build here" ? "phone-owned" : label === "Build at home" ? "phone-there" : "phone-back");
     const target = button(label, ".c-dock button");
@@ -1366,11 +1366,20 @@ async function selectGate(j: Journey): Promise<void> {
   await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
 }
 
-async function ride(j: Journey): Promise<void> {
-  await j.press("Go", button("Go", dock));
-  await j.until("trap on the road", 'document.querySelector(".c-status").textContent.includes("Riding")');
-  await j.until("view followed the trap", `${scale}>=16`);
-  await j.until("Build here during the ride", centre(button("Build here", dock)));
+async function walkToGate(j: Journey): Promise<void> {
+  await j.press("Walk there", button("Walk there", dock));
+  await j.until(
+    "following the walk through the gate",
+    `!${onMap} && ${scale}>=16 && document.body.classList.contains("on-foot")`,
+  );
+  const start = await j.point(gate);
+  await j.until(
+    "following the walker along the road",
+    `(({x,y})=>Math.hypot(x-(${start.x}), y-(${start.y}))>2*${scale})(${gate})`,
+  );
+  await map(j);
+  await selectGate(j);
+  await j.until("Build here on the way", centre(button("Build here", dock)));
   await switchYard(j, "Build here");
   await switchYard(j, "Build at home");
 }
@@ -3087,10 +3096,10 @@ const visits = {
       ["N frames the country", () => map(j, true)],
       ["Select the gate", () => selectGate(j)],
       ["Build at home", () => switchYard(j, "Build at home")],
-      ["Laptop viewport for the ride", () => j.input("size", 1440, 900)],
+      ["Laptop viewport for the walk", () => j.input("size", 1440, 900)],
       ["Map again", () => map(j, true)],
-      ["Select the gate to ride there", () => selectGate(j)],
-      ["Go, Build here and Home during the ride", () => ride(j)],
+      ["Select the gate to walk there", () => selectGate(j)],
+      ["Walk, Build here and Home on the way", () => walkToGate(j)],
       ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
     ]),
   office: (j: Journey) => interiors(j, true),

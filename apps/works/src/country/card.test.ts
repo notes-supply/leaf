@@ -207,6 +207,10 @@ describe("what the card offers", () => {
     const passenger = (c: Country) => cardOf(c)?.buttons.find((b) => "post" in b.does)?.does;
     expect(passenger({ ...at(NONE, picked), post })).toBeUndefined();
     expect(passenger({ ...here, trap: { at: homeSite.node } })).toBeUndefined();
+    const walking = { ...here, traveller: { x: 43, y: 58, driving: false } };
+    expect(cardOf(walking)?.town?.post).toEqual(cardOf(here)?.town?.post);
+    expect(passenger(walking)).toBeUndefined();
+    expect(passenger({ ...walking, onFoot: true })).toEqual({ post: { from: 0, to: 1, n: 1 } });
     expect(passenger(here)).toEqual({ post: { from: 0, to: 1, n: 1 } });
     expect(passenger({ ...here, post: { ...post, sent: [POST_RUNS] } })).toBeUndefined();
     const riding = { ...here, post: { ...post, riding: { from: 0, to: 1, n: 1, ms: 10 } } };
@@ -275,7 +279,7 @@ describe("what the card offers", () => {
     const home = { ...at(SETTLED, { site: homeSite.id }, { at: homeSite.node }), traveller: away.traveller };
     expect(labels(home)).toEqual(["Drive there"]);
     expect(cardOf(home)?.buttons[0]?.off).toBeUndefined();
-    expect(labels({ ...home, traveller: { ...walker, yard: homeSite.id } })).toEqual(["Walk out of the gate"]);
+    expect(labels({ ...home, traveller: { ...walker, yard: homeSite.id } })).toEqual(["Walk out"]);
   });
 
   test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
