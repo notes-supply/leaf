@@ -1,6 +1,7 @@
 export * from "./places/buildings.ts";
 export * from "./places/makers.ts";
 export * from "./places/people.ts";
+export * from "./places/market.ts";
 export {
   hats,
   hatIds,
