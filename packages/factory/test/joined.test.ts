@@ -41,6 +41,8 @@ test("Joining needs Machines II, matching pieces and a full rectangle", () => {
   must(y, { ...join, y: 3 });
   expect(y.joined.get(F.at(y, 2, 2))?.tiles).toHaveLength(2);
   expect(give(y, join)).toHaveProperty("refused");
+  expect(give(y, { do: "remove", x: 2, y: 3 })).toHaveProperty("refused");
+  expect(y.joined.size).toBe(2);
   must(y, split);
   expect(y.joined.size).toBe(0);
 });

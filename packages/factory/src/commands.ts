@@ -514,6 +514,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
     write: (a) => ({ ...spot(a), ...(a.dismantle && { dismantle: a.dismantle }) }),
     act: (y, a, _coins, no) => {
+      if (y.joined.has(at(y, a.x, a.y))) return no("Split these machines first");
       if (a.dismantle && !confirmed(y, [at(y, a.x, a.y)], a.dismantle)) return no(changedRemoval);
       return refunded(y, remove(y, a.x, a.y, !!a.dismantle), no);
     },

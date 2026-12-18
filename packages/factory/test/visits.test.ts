@@ -441,7 +441,7 @@ describe("what a visitor is told", () => {
       expect(batch.did).toHaveLength(1);
       for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
       const [mine, leafs, heard] = follow(copy, batch);
-      expect([heard, mine, copy.joined.size]).toEqual([true, leafs, command.on ? 2 : 0]);
+      expect([heard, mine, copy.joined.size]).toEqual([true, leafs, "on" in command && command.on ? 2 : 0]);
     }
   });
 
