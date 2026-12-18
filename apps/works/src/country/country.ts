@@ -658,15 +658,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     if (card?.town) {
       // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
       const { away, riding, distance, ...town } = card.town;
-      const label = s.traveller?.driving
-        ? "Driving"
-        : s.onFoot || s.traveller
-          ? "On foot"
-          : away === 0
-            ? "Your trap"
-            : riding
-              ? "On the way"
-              : "Away";
+      const label = distance ? "" : s.onFoot ? "On foot" : away === 0 ? "Your trap" : riding ? "On the way" : "Away";
       const time = distance ?? (away === null ? "" : away === 0 ? "Here" : `${whole(away)} s`);
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;
@@ -754,7 +746,14 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
     const town = card?.town?.post ? card.town : null;
-    const actions = JSON.stringify([state.busy, card?.buttons, town?.homes, counter?.sign, flight?.town]);
+    const actions = JSON.stringify([
+      state.busy,
+      card?.buttons,
+      town?.homes,
+      !!town?.distance,
+      counter?.sign,
+      flight?.town,
+    ]);
     if (actions !== state.actions) {
       buttons.classList.toggle("c-journey", town !== null);
       const options = card?.buttons ?? [];
@@ -768,7 +767,13 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.
         const trips = options.filter((b) => !("hall" in b.does) && !b.off);
-        const facts = el("div", "k-col k-tight", {}, freeHomes(town.homes), travel);
+        const facts = el(
+          "div",
+          town.distance ? "k-col k-tight c-distance" : "k-col k-tight",
+          {},
+          freeHomes(town.homes),
+          travel,
+        );
         const first = trips[0];
         if (!first) buttons.replaceChildren(facts);
         else if (trips.length > 1) buttons.replaceChildren(...trips.map(button));

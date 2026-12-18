@@ -700,7 +700,7 @@ describe("the Map's labels, best first", () => {
     expect(at(0.25)).toEqual([...towns, "Your home", "Your outpost"]);
     expect(at(4).slice(0, towns.length + 2)).toEqual([...towns, homeLabel, `${outpost.name}: your outpost`]);
     expect(at(4).filter((t) => t === outpost.name)).toEqual([]);
-    expect(signOf(outpost, HOME, [outpost.id])).toBe(`${outpost.name}: your outpost`);
+    expect(signOf(outpost, HOME, [outpost.id])).toBe(outpost.name);
   });
 
   test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {

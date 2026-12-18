@@ -690,7 +690,7 @@ export function signOf(
   claims: Claims,
   outposts: readonly number[] = [],
 ): string {
-  if (outposts.includes(site.id)) return `${site.name}: your outpost`;
+  if (outposts.includes(site.id)) return site.name;
   return plateOf(site, claims);
 }
 
