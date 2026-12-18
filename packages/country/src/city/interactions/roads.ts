@@ -81,6 +81,7 @@ export const signs = activity({
       target(greenAt(board), {
         action: "signpost",
         label: "Read the signpost",
+        caption: "Directions",
         services: ["trails"],
         use: () => ({
           who: "West Gate",
@@ -107,7 +108,13 @@ export const signs = activity({
     if (a.kind !== "sign" && a.kind !== "board") return;
     if (distance(foot, { x: REDWOOD.x * 16, y: REDWOOD.y * 16 }) < 550) {
       add(
-        target(foot, { action: "board", label: "Read the notice board", services: ["trails"], use: () => ledger(s) }),
+        target(foot, {
+          action: "board",
+          label: "Read the notice board",
+          caption: "Notices",
+          services: ["trails"],
+          use: () => ledger(s),
+        }),
       );
       return;
     }
@@ -119,6 +126,7 @@ export const signs = activity({
         target(foot, {
           action: "road",
           label: "Read the " + town.name + " board",
+          caption: town.name,
           services: ["trails"],
           use: () => orders(town.name, s.boards[town.id], town.id, s),
         }),
@@ -175,6 +183,7 @@ export const letters = activity({
             {
               action: "post",
               label: "Read the " + who,
+              caption: who,
               services: ["trails"],
               use: () => ({
                 who,

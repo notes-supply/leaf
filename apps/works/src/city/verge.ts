@@ -1,12 +1,13 @@
 /** At street level the surfaces meet irregularly. The middle of a doorstep is worn smooth,
  * stones disappear into the grass at its ends, and the corner under the eaves stays damp. */
-import { CREAM, GOLD, GREEN, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 import { type Building, shop } from "@sequoia-leaf/world/city";
 
 import { drawFern } from "../art/nature.ts";
-import { type Sprite } from "../art/pal.ts";
+import { HULL, IRON, type Sprite, TEAL } from "../art/pal.ts";
+import { pool } from "./woodwork.ts";
 
 function stone(g: Ctx, x: number, y: number, w: number, h: number, tone: number) {
   const c = tone < 0.24 ? "#836853" : tone < 0.65 ? "#96816a" : "#a08b72";
@@ -88,6 +89,37 @@ export function bed(seed: number): Sprite {
   leaves(g, 34, 32, 26, rand, seed % 2 ? PAPER[1] : GOLD[1]);
   drawFern(g, 24, 36, 13, [GREEN[1], GREEN[3], GREEN[2]], seed + 685);
   return { c, ax: 36, ay: 31 };
+}
+
+export function streetLamp(stage: number): Sprite {
+  const { c, g } = makeCanvas(48, 52);
+  const modern = stage > 1;
+  const metal = modern ? HULL : IRON;
+  const x = 24,
+    y = 19;
+  ell(g, x + 3, 41, 9, 3, "#1b192a59");
+  ell(g, x, 40, 4, 2, INK);
+  R(g, x - 1, y + 4, 3, 17, metal[0]);
+  R(g, x - 1, y + 4, 1, 16, metal[3]);
+  R(g, x - 2, 36, 5, 4, metal[1]);
+  R(g, x - 3, 39, 7, 2, STONE[0]);
+  R(g, x - 2, 36, 4, 1, STONE[2]);
+  R(g, x - 2, y + 5, 5, 2, GOLD[0]);
+  R(g, x - 4, y - 5, 9, 10, INK);
+  R(g, x - 3, y - 4, 7, 8, stage === 3 ? TEAL : GOLD[0]);
+  R(g, x - 2, y - 3, 5, 6, GOLD[2]);
+  R(g, x - 1, y - 2, 3, 4, CREAM);
+  if (modern) {
+    R(g, x - 5, y - 6, 11, 2, metal[2]);
+    R(g, x - 3, y - 7, 7, 1, metal[3]);
+  } else {
+    R(g, x - 5, y - 5, 11, 2, BARK[0]);
+    R(g, x - 3, y - 7, 7, 2, metal[2]);
+    R(g, x - 3, y - 7, 7, 1, metal[3]);
+    R(g, x - 1, y - 9, 3, 2, GOLD[0]);
+  }
+  pool(g, x, y, 17);
+  return { c, ax: x, ay: 41 };
 }
 
 export function flagstones(): Sprite {

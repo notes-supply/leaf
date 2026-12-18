@@ -19,12 +19,13 @@ import {
   vehicles,
 } from "@sequoia-leaf/factory/field.ts";
 import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
-import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
+import { buildCity, unpackCity, WEST_GATE } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { findWay } from "../figure/way.ts";
 import { apron, motor } from "./buggy.ts";
 import { reaches } from "./combat.ts";
+import { errands } from "./errands.ts";
 import { Field } from "./hunt.ts";
 import { approach, edge, near, openLand, ranges } from "./range.ts";
 import { townStands } from "./squares.ts";
@@ -50,6 +51,34 @@ function survey(seed?: number) {
   s.mark(ranges(s));
   return s;
 }
+
+test("the first shops have passing trade on real lanes, before any deliveries", () => {
+  for (const seed of [3, 19, 77, 215, 873, 2481, 5429, 10007]) {
+    const streets = survey(seed);
+    Array.from(errands(streets));
+    const reachesGate = (p: Point) => Math.abs(p.x / 16 - WEST_GATE.x) < 11 && Math.abs(p.y / 16 - WEST_GATE.y) < 10;
+    const local = [...streets.residents.values()].filter(
+      ({ home, resident }) => !home.stage && resident.steps.some(reachesGate),
+    );
+    expect(local.length).toBeGreaterThanOrEqual(3);
+    for (const { resident } of local) {
+      const steps = resident.steps;
+      for (const [i, p] of steps.entries()) {
+        expect(streets.lane(Math.floor(p.x / 16), Math.floor(p.y / 16))).toBe(true);
+        const q = steps[i + 1];
+        if (q) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBe(16);
+      }
+    }
+    for (let second = 0; second < 60; second++) {
+      const passers = local.filter(({ resident }) => {
+        const at = resident.pose(second);
+        return at.opacity > 0.5 && reachesGate(at);
+      });
+      expect(passers.length).toBeGreaterThan(0);
+      expect(new Set(passers.map(({ resident }) => resident.who)).size).toBe(passers.length);
+    }
+  }
+}, 10000);
 
 test("all dens fit on dry public land, with a way round the flags in every city", () => {
   for (const seed of [3, 19, 77, 215, 873, 2481, 5429, 10007]) {

@@ -6,6 +6,27 @@ export const inn = store("inn", {
   name: "The Nightjar",
   site: [-51, -13, 10, 8],
   front: {
+    display: (g) => {
+      const { BARK, GOLD, PAPER, GREEN, CREAM } = g;
+      for (const [x, h, c] of [
+        [-11, 9, GREEN[1]],
+        [-5, 7, BARK[2]],
+        [11, 8, GREEN[0]],
+      ] as const) {
+        g.rect(x - 1, -h - 3, 3, 4, c);
+        g.rect(x - 2, -h, 5, h, c);
+        g.rect(x - 1, -h + 2, 3, 3, PAPER[1]);
+        g.rect(x - 1, -h, 1, 2, GOLD[1]);
+      }
+      g.rect(-1, -6, 9, 5, BARK[0]);
+      g.rect(4, -5, 3, 3, GOLD[2]);
+      g.rect(-2, -7, 8, 7, BARK[1]);
+      g.rect(-1, -6, 5, 5, GOLD[0]);
+      g.rect(0, -6, 1, 5, GOLD[2]);
+      g.rect(-2, -8, 8, 3, CREAM);
+      g.rect(3, -7, 2, 4, CREAM);
+    },
+
     roof: "plum",
     wing: "right",
     dormer: true,

@@ -45,6 +45,7 @@ export const trails = activity({
       target(p.post, {
         action: "trail",
         label: "Read the " + p.name.replace(/^The /, "") + " sign",
+        caption: p.name,
         use: () => ({
           who: p.name,
           object: true,

@@ -112,6 +112,7 @@ export function resident(name: string, look: Look, words: string | Person["greet
   return { name, look, greet: typeof words === "string" ? ({ say }) => say(words) : words };
 }
 export interface Front {
+  display?: (g: Brush) => void;
   roof?: "tile" | "moss" | "slate" | "plum";
   masonry?: boolean;
   wing?: "left" | "right";

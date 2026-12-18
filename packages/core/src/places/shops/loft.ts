@@ -5,7 +5,26 @@ export const loft = store("loft", {
   address: 7,
   name: "The Roost",
   site: [-224, -281, 10, 8],
-  front: { roof: "slate", wing: "left", dormer: true, antenna: true, ages: [0, 0, 2, 3] },
+  front: {
+    display: (g) => {
+      const { INK, PAPER, CREAM, GOLD, WATER } = g;
+      for (const x of [-7, 6]) {
+        g.line(x - 6, -3, x, -6, INK, 2);
+        g.oval(x, -4, 5, 4, INK);
+        g.oval(x, -4, 4, 3, x < 0 ? PAPER[1] : WATER[2]);
+        g.rect(x, -11, 5, 8, INK);
+        g.rect(x + 1, -10, 4, 6, CREAM);
+        g.rect(x + 3, -9, 1, 1, INK);
+        g.rect(x + 5, -8, 2, 1, GOLD[0]);
+        g.rect(x - 3, -6, 4, 2, PAPER[2]);
+      }
+    },
+    roof: "slate",
+    wing: "left",
+    dormer: true,
+    antenna: true,
+    ages: [0, 0, 2, 3],
+  },
   sign: {
     offset: 19,
     words: "Ask Dove to see the homing pigeons. Close the loft door behind you.",
