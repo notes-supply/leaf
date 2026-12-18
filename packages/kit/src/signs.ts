@@ -77,22 +77,27 @@ export function promptSize(g: Ctx, key: string, label: string, px: number): Size
   return { w: cap + widthOf(g, label, px, true) + 10 * px, h: 18 * px };
 }
 
-export function prompt(g: Ctx, key: string, label: string, x: number, y: number, px: number): void {
+export function prompt(g: Ctx, key: string, label: string, x: number, y: number, px: number, outline?: string): void {
   const { w, h } = promptSize(g, key, label, px);
   const r = (ax: number, ay: number, aw: number, ah: number, c: string): void => {
     g.fillStyle = c;
     g.fillRect(x + ax * px, y + ay * px, aw * px, ah * px);
   };
-  const W = w / px;
-  const H = h / px;
-  r(1, 0, W - 2, H, INK);
-  r(0, 1, W, H - 2, INK);
-  r(1, 1, W - 2, H - 2, BARK[1]);
-  r(1, 1, W - 3, 1, BARK[3]);
-  r(1, 1, 1, H - 3, BARK[3]);
-  r(2, 2, W - 4, H - 4, "#1f1226");
+  if (!outline) {
+    const W = w / px;
+    const H = h / px;
+    r(1, 0, W - 2, H, INK);
+    r(0, 1, W, H - 2, INK);
+    r(1, 1, W - 2, H - 2, BARK[1]);
+    r(1, 1, W - 3, 1, BARK[3]);
+    r(1, 1, 1, H - 3, BARK[3]);
+    r(2, 2, W - 4, H - 4, "#1f1226");
+  }
+  const ink = outline
+    ? { px, bold: true, colour: outline, edge: INK }
+    : { px, bold: true, colour: GOLD[2], shadow: INK };
   if (key === "") {
-    write(g, label, x + 5 * px, y + 5 * px, { px, bold: true, colour: GOLD[2], shadow: INK });
+    write(g, label, x + 5 * px, y + 5 * px, ink);
     return;
   }
   const kw = widthOf(g, key, px, true) / px + 5;
@@ -100,5 +105,5 @@ export function prompt(g: Ctx, key: string, label: string, x: number, y: number,
   r(5, 4, kw - 2, 9, CREAM);
   r(5, 13, kw - 2, 1, "#c9aa72");
   write(g, key, x + 7 * px, y + 5 * px, { px, bold: true, colour: INK, shadow: false });
-  write(g, label, x + (kw + 8) * px, y + 5 * px, { px, bold: true, colour: GOLD[2], shadow: INK });
+  write(g, label, x + (kw + 8) * px, y + 5 * px, ink);
 }

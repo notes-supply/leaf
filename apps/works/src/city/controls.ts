@@ -117,6 +117,7 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
                 },
                 near.x,
                 yy,
+                true,
               );
             }
           }

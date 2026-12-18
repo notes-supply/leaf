@@ -5,7 +5,26 @@ export const kitchen = store("kitchen", {
   address: 2,
   name: "Five Seats",
   site: [-39, -9, 8, 8],
-  front: { roof: "tile", canopy: "counter", flue: 0.18, dome: "vents", ages: [0, 0, 2, 3] },
+  front: {
+    display: (g) => {
+      const { INK, BARK, GOLD, CREAM } = g;
+      g.oval(-4, -5, 8, 5, INK);
+      g.oval(-4, -5, 6, 4, g.WATER[0]);
+      g.rect(-14, -8, 21, 2, INK);
+      g.rect(-11, -10, 15, 2, BARK[0]);
+      g.rect(-10, -10, 12, 1, GOLD[0]);
+      g.rect(-6, -12, 5, 2, BARK[0]);
+      g.rect(-9, -6, 3, 2, GOLD[1]);
+      g.rect(-7, -6, 2, 1, CREAM);
+      g.rect(9, -9, 4, 8, BARK[1]);
+      for (let i = 0; i < 3; i++) g.rect(8 + i, -8 + i * 2, 7 - i * 2, 2 - (i % 2), GOLD[1]);
+    },
+    roof: "tile",
+    canopy: "counter",
+    flue: 0.18,
+    dome: "vents",
+    ages: [0, 0, 2, 3],
+  },
   sign: {
     offset: 1,
     words: "Pip serves supper until the pot is empty. The long table’s upstairs.",

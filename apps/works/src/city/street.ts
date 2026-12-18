@@ -17,6 +17,7 @@ import {
   patterns,
   specimens,
 } from "@sequoia-leaf/factory/field.ts";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -37,9 +38,10 @@ import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { Footsteps } from "./footsteps.ts";
-import { front } from "./front.ts";
+import { elevation, front, styleOf } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
+import { displayAt, thresholdDoor, wisp } from "./shopfront.ts";
 import { bed, flagstones, verge } from "./verge.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
 
@@ -183,12 +185,15 @@ export class CityPaint {
     const books = far ? this.#distant : this.#nearest[age];
     const old = books?.get(l);
     if (old) return old;
-    const id = `${far ? "mini" : "front" + age}/${l.use}/${l.w}/${l.floors}/${frontOf(l.use).detached ? l.look % 6 : roofOf(l)[2]}`;
+    const id = `${far ? "mini" : "front" + age}/${l.use}/${l.w}/${l.floors}/${frontOf(l.use).detached ? l.look % 6 : roofOf(l)[2]}/${age || far ? 0 : styleOf(l)}`;
     const sprite = this.#keep(id, () =>
       far ? small(l) : frontOf(l.use).bay ? garageFront(age) : age ? laterFront(l, age) : front(l),
     );
     books?.set(l, sprite);
     return sprite;
+  }
+  #opening(n: number, age: number) {
+    return this.#keep("door/" + age + "/" + n, () => thresholdDoor(n, age));
   }
   #parcel(who: Errand["who"]): Sprite {
     return this.#keep("parcel/" + who, () => {
@@ -382,12 +387,17 @@ export class CityPaint {
         glow(x + 42, y - 36, 36, 0.86);
         glow(x + 12, y - 11, 28, 0.53);
       } else if (shop(l)) {
+        glow(x - 8 * l.w + displayAt(l), y - 21, 33, 0.69);
         glow(x - 19, y - 20, 35, 0.74);
         glow(x + 19, y - 20, 35, 0.74);
         if (!frontOf(l.use).tree) glow(x - 8 * l.w + 6, y - 5, 44, 0.9);
       } else if (frontOf(l.use).detached) {
         glow(x + (l.look % 6 === 1 ? -11 : 11), y - 14, 22, 0.63);
-      } else glow(x, y - 20, 42, 0.42);
+      } else {
+        const a = l.w * 4;
+        glow(x - a - 2, y - 19, 25, 0.31);
+        glow(x + a + 2, y - 19, 25, 0.31);
+      }
     }
     if (walk?.car?.driving) {
       const { angle } = walk.car;
@@ -597,24 +607,25 @@ export class CityPaint {
       const facade = () => {
         put(this.#house(l, false), x, y, near ? 0.34 : 1);
         if (!close || !shop(l) || light === l) return;
-        // A patch of light appears in the doorway as the walker approaches.
-        if (body && Math.abs(body.x - x) < 24 && Math.abs(body.y - y) < 31) {
-          p.rect(Math.round((x - 11 - left) * k), Math.round((y - 25 - top) * k), 22 * k, 25 * k, WOOD[0]);
-          p.rect(Math.round((x - 10 - left) * k), Math.round((y - 5 - top) * k), 20 * k, 5 * k, GOLD[0]);
-        }
-        const flue = frontOf(l.use).flue;
-        if (ageOf(l, this.#streets.stage) > 0 || !flue) return;
-        const chimney = x - 8 * l.w + Math.floor(l.w * 16 * flue) + 4;
+        const age = ageOf(l, this.#streets.stage);
+        const approaching = (u: number, v: number) =>
+          v < y - 2 ? 0 : Math.min(7, Math.max(0, Math.round((31 - Math.hypot((u - x) * 1.5, v - y)) * 0.45)));
+        let opened = body && !walk.car?.driving ? approaching(body.x, body.y) : 0;
+        for (const who of this.#people) opened = Math.max(opened, approaching(who.x, who.y));
+        if (opened) put(this.#opening(opened, age), x, y);
+        if (age || !frontOf(l.use).flue || lessMotion()) return;
+        const { peak, chimney } = elevation(l);
         for (let i = 0; i < 4; i++) {
-          const a = (t * 0.32 + i / 4) % 1;
-          const size = 2 + Math.floor(a * 7);
-          p.rect(
-            Math.round((chimney - left + 14 * a + 3 * Math.sin(t + i)) * k),
-            Math.round((y - top - 106 - (l.floors - 2) * 16 - 30 * a) * k),
-            size * k,
-            size * k,
-            PAPER[1],
-            0.26 * (1 - a),
+          const a = (t * 0.28 + i / 4) % 1;
+          const size = 0.32 + 0.68 * a;
+          const dx = Math.round(18 * a * a + 3 * a * Math.sin(t + i));
+          const form = i % 2;
+          put(
+            this.#keep("wisp/" + form, () => wisp(form)),
+            x - 8 * l.w + chimney + 4 + dx,
+            y - peak - 11 - Math.floor(a * 32),
+            0.34 * (1 - a),
+            size,
           );
         }
       };
@@ -839,7 +850,11 @@ export class CityPaint {
           openness * fade,
         );
       };
-      if (openness < 1) put(this.#house(light, false), d.x, d.y - Math.round(openness * 24), 1 - openness);
+      if (openness < 1) {
+        const base = d.y - Math.round(openness * 24);
+        put(this.#house(light, false), d.x, base, 1 - openness);
+        put(this.#opening(7, ageOf(light, this.#streets.stage)), d.x, base, 1 - openness);
+      }
       const offset = walk.fromFloor < f ? 1 : -1;
       p.rect(0, 0, win.w, win.h, INK, 0.52 * openness);
       drawRoom(walk.fromFloor, 1 - landing, landing * offset * 20);

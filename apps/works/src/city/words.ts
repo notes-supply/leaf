@@ -160,7 +160,7 @@ export class Words {
     );
     const y = pos.y + bob;
     this.g.globalAlpha = alpha;
-    this.button(a, pos.x, y);
+    this.button(a, pos.x, y, true);
     this.g.globalAlpha = 1;
     return y;
   }
@@ -172,7 +172,7 @@ export class Words {
     return { key, text, ...size, w: size.w + (icon ? Math.round((icon.width * 15) / icon.height + 3) * this.px : 0) };
   }
   /** Centre the touch area around a sign. Hit areas never overlap the next row. */
-  button(a: Action, x: number, y: number) {
+  button(a: Action, x: number, y: number, name = false) {
     const { g, px } = this;
     const { w, h, key, text } = this.measure(a);
     const left = this.x(x, w),
@@ -181,12 +181,12 @@ export class Words {
     const dy = Math.floor((this.step - h) / 2);
     const active = this.targets.add(a, { x: left - 2 * px, y: top - dy, w: w + 4 * px, h: this.step });
     const lit = a.glow ?? (active ? GOLD[2] : undefined);
-    if (lit) {
+    if (lit && !name) {
       g.fillStyle = lit;
       g.fillRect(x0 - px, top - px, w - (x0 - left) + 2 * px, h + 2 * px);
     }
     if (a.cooling && a.cooling > 0) g.globalAlpha = 0.71;
-    prompt(g, key, text, x0, top, px);
+    prompt(g, key, text, x0, top, px, name ? (active ? GOLD[2] : CREAM) : undefined);
     g.globalAlpha = 1;
     if (a.icon) g.drawImage(a.icon, left, top + px, x0 - left - px, Math.round(15 * px));
     if (a.cooling !== undefined) {
