@@ -155,7 +155,7 @@ export function workfloor(building: Building, at: number, seed: number, frame = 
     const mid = railCentre(m);
     if (m.kind === "window" && outside) sunshine(g, mid);
     if (m.kind === "hearth") glow(g, mid, -10, 86, "#ff7b3286");
-    if (m.kind === "pendant") glow(g, mid, 8, 58, GOLD[1] + "4c");
+    if (m.kind === "pendant") glow(g, mid, 10, 72, GOLD[1] + "5c");
   }
   g.restore();
 

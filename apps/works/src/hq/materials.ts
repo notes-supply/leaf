@@ -6,7 +6,7 @@
  * Wool is a rag rug, woven in bands, bound where it stops and fringed at its
  * two ends. */
 import type { Flooring, Mosaic, Tile } from "@sequoia-leaf/core/interiors.ts";
-import { BARK, CREAM, EARTH, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, EARTH, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas, pick, rng, vnoise } from "@sequoia-leaf/kit/util.ts";
 
@@ -54,24 +54,26 @@ function boards(g: Ctx, kind: keyof typeof woods, seed: number) {
       const face = tone > 0.93 ? wood.odd : tone > 0.48 ? wood.faces[1] : wood.faces[0];
       for (const a of x < 0 ? [x, x + repeat] : x + span > repeat ? [x, x - repeat] : [x]) {
         R(g, a + 1, y, span - 1, row - 1, face);
-        // Grain follows the board, bending a little round where the knot was.
-        for (let k = 0; k < span - 3; k++) {
-          const v = vnoise((a + k) / 9, r * 3.1, seed);
-          const lane = 1 + Math.floor(v * (row - 3));
-          if (hash(a + k, r, seed + 4) < 0.55) R(g, a + 2 + k, y + lane, 1, 1, wood.grain);
+        // A few long streaks of grain per board, drifting across it as the tree grew.
+        const streaks = 1 + Math.floor(hash(n, r, seed + 3) * 3);
+        for (let q = 0; q < streaks; q++) {
+          const from = Math.floor(hash(n, q, seed + 4) * (span - 8));
+          const long = 6 + Math.floor(hash(q, n, seed + 5) * Math.min(22, span - from - 4));
+          for (let k = 0; k < long; k++) {
+            const lane = 2 + Math.floor(vnoise((from + k) / 11, r * 3.1 + q, seed) * (row - 5));
+            R(g, a + 2 + from + k, y + lane, 1, 1, wood.grain);
+          }
         }
-        if (face !== wood.odd && hash(r, n, seed + 5) > 0.86) {
-          const kx = a + 4 + Math.floor(hash(n, r, seed + 6) * (span - 10));
+        if (face !== wood.odd && hash(r, n, seed + 6) > 0.9) {
+          const kx = a + 4 + Math.floor(hash(n, r, seed + 7) * (span - 10));
           R(g, kx, y + 3, 3, 2, wood.grain);
           R(g, kx + 1, y + 3, 1, 1, wood.gap);
         }
-        R(g, a + 1, y, span - 1, 1, face === wood.faces[1] ? wood.lit : wood.faces[1]);
-        R(g, a + 1, y + row - 2, span - 1, 1, wood.grain);
-        // Two nails at each end of the board, one sometimes sunk deeper than the other.
-        for (const nx of [a + 2, a + span - 2]) {
-          R(g, nx, y + 2, 1, 1, wood.gap);
-          if (hash(nx, r, seed + 7) > 0.3) R(g, nx, y + row - 3, 1, 1, wood.gap);
-        }
+        if (face === wood.faces[1]) R(g, a + 1, y, span - 1, 1, wood.lit);
+        // A nail at each end of the board, a second where the board had sprung.
+        R(g, a + 2, y + 2, 1, 1, wood.grain);
+        R(g, a + span - 2, y + 4, 1, 1, wood.grain);
+        if (hash(n, r, seed + 8) > 0.7) R(g, a + span - 2, y + 2, 1, 1, wood.grain);
       }
       x += span;
       n++;
@@ -146,7 +148,7 @@ export function material(g: Ctx, key: Flooring, x: number, y: number, u: number,
   g.drawImage(picture, wrap(u * TILE), wrap(v * TILE), TILE, TILE, x, y, TILE, TILE);
 }
 
-/** Where wool stops it is bound in a darker strip, and at its two ends the warp hangs out as fringe. */
+/** Where painted wool stops it is bound in a darker strip, as a fitted carpet is. */
 function binding(g: Ctx, x: number, y: number, sides: { n: boolean; s: boolean; w: boolean; e: boolean }) {
   const edge = BARK[0],
     tape = CLAY[0];
@@ -168,19 +170,10 @@ function binding(g: Ctx, x: number, y: number, sides: { n: boolean; s: boolean; 
   }
 }
 
-function fringe(g: Ctx, x: number, y: number, down: boolean, u: number) {
-  for (let i = 1; i < TILE; i += 2) {
-    const long = hash(u * TILE + i, y, 47) > 0.35 ? 2 : 1;
-    R(g, x + i, down ? y + TILE : y - long, 1, long, hash(u * TILE + i, y, 48) > 0.2 ? PAPER[0] : STONE[3]);
-  }
-  R(g, x, down ? y + TILE : y - 1, TILE, 1, CREAM + "22");
-}
-
 export function flooring(g: Ctx, key: Flooring, w: number, h: number, origin: Tile, patches?: Mosaic) {
   const at = (i: number, j: number) => (i < 0 || j < 0 || i >= w || j >= h ? null : (patches?.[j]?.[i] ?? key));
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) material(g, at(i, j) ?? key, i * TILE, j * TILE, origin.x + i, origin.y + j);
-  const ends: [number, number, boolean][] = [];
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       if (at(i, j) !== "woven") continue;
@@ -191,8 +184,5 @@ export function flooring(g: Ctx, key: Flooring, w: number, h: number, origin: Ti
         e: at(i + 1, j) !== "woven",
       };
       binding(g, i * TILE, j * TILE, sides);
-      if (sides.n && j > 0) ends.push([i, j, false]);
-      if (sides.s && j < h - 1) ends.push([i, j, true]);
     }
-  for (const [i, j, down] of ends) fringe(g, i * TILE, j * TILE, down, origin.x + i);
 }

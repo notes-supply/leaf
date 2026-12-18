@@ -296,11 +296,12 @@ const plaster = {
 function limewash(g: Ctx, width: number, seed: number) {
   const [, face, light] = plaster.plaster;
   R(g, 0, -77, width, 52, face);
-  for (let y = -77; y < -25; y++)
+  // Trowel strokes run along the wall: short lighter sweeps, the odd darker drag.
+  for (let y = -76; y < -27; y += 2)
     for (let x = 0; x < width; x++) {
-      const v = vnoise(x / 13 + y / 31, y / 7, seed);
-      if (v > 0.64) R(g, x, y, 1, 1, light);
-      else if (v < 0.17 && (x + y) % 2) R(g, x, y, 1, 1, EARTH[0]);
+      const v = vnoise(x / 19, y / 4, seed);
+      if (v > 0.7 && hash(x, y, seed) > 0.25) R(g, x, y, 1, 1, light);
+      else if (v < 0.12 && hash(x, y, seed + 1) > 0.5) R(g, x, y + 1, 1, 1, EARTH[0]);
     }
   if (width < 64) return;
   const fall = 12 + Math.floor(hash(seed, width, 71) * (width - 40));

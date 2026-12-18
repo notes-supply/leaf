@@ -44,11 +44,12 @@ function arch(g: Ctx, w: number, h: number, side: boolean) {
       R(g, -lip, y, w + lip * 2, 1, (y / 8) % 3 === 1 ? BARK[4] : BARK[3]);
       R(g, -lip + 3 + ((y * 7) % 5), y + 3, 6, 1, BARK[1]);
     }
+    // The threshold lies flush, one board across the way, a shade paler where feet cross it.
     const sill = Math.floor(w / 2) - 2;
-    R(g, sill - 1, 0, 6, h, INK);
-    R(g, sill, 0, 4, h, BARK[3]);
-    R(g, sill, 0, 1, h, BARK[4]);
-    R(g, sill + 1, Math.floor(h * 0.38), 2, Math.floor(h * 0.3), BARK[4]);
+    R(g, sill, 0, 5, h, BARK[2]);
+    R(g, sill, 0, 1, h, BARK[0]);
+    R(g, sill + 4, 0, 1, h, BARK[0]);
+    R(g, sill + 1, Math.floor(h * 0.3), 3, Math.floor(h * 0.4), BARK[3]);
     for (const y of [0, h - 3]) R(g, -lip, y, w + 2 * lip, 3, SKY[0] + "66");
     cap(g, sill + 2, -4);
     cap(g, sill + 2, h - 2);
@@ -58,10 +59,10 @@ function arch(g: Ctx, w: number, h: number, side: boolean) {
       R(g, x, 0, 1, h, (x / 8) % 3 === 2 ? BARK[4] : BARK[3]);
     }
     const sill = Math.floor(h / 2) - 2;
-    R(g, 0, sill - 1, w, 6, INK);
-    R(g, 0, sill, w, 4, BARK[3]);
-    R(g, 0, sill, w, 1, BARK[4]);
-    R(g, Math.floor(w * 0.36), sill + 1, Math.floor(w * 0.3), 2, BARK[4]);
+    R(g, 0, sill, w, 5, BARK[2]);
+    R(g, 0, sill, w, 1, BARK[0]);
+    R(g, 0, sill + 4, w, 1, BARK[0]);
+    R(g, Math.floor(w * 0.3), sill + 1, Math.floor(w * 0.4), 3, BARK[3]);
     for (const x of [-5, w]) {
       R(g, x, 0, 6, h, INK);
       R(g, x + 1, 0, 4, h, BARK[1]);

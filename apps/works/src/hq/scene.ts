@@ -72,10 +72,10 @@ function stonework() {
     while (x < w + 20) {
       const long = 9 + Math.floor(hash(x, r, 92) ** 1.3 * 18);
       const v = hash(r, x, 93);
-      const face = v > 0.86 ? IRON[2] : v > 0.38 ? IRON[1] : IRON[0];
+      const face = v > 0.94 ? IRON[2] : v > 0.5 ? IRON[1] : IRON[0];
       for (const a of [x, x - w]) {
         R(g, a + 1, y + 1, long - 1, high - 1, face);
-        if (v > 0.55) R(g, a + 1, y + 1, long - 2, 1, v > 0.86 ? IRON[3] : IRON[2]);
+        if (v > 0.78) R(g, a + 1, y + 1, long - 2, 1, v > 0.94 ? IRON[3] : IRON[2]);
         if (v < 0.12) R(g, a + 3, y + high - 2, Math.min(5, long - 4), 1, SKY[0]);
       }
       x += long;
@@ -84,6 +84,24 @@ function stonework() {
   }
   masonry.tile = c;
   return c;
+}
+
+/** The stone gives way to the page's own dark at the edge of the canvas, wherever the canvas stops. */
+const PAGE = "#120e1c";
+function fade(g: Ctx, { x, y, w, h }: Rect) {
+  const edge = 28;
+  for (const [x0, y0, x1, y1] of [
+    [x, 0, x + edge, 0],
+    [x + w, 0, x + w - edge, 0],
+    [0, y, 0, y + edge],
+    [0, y + h, 0, y + h - edge],
+  ] as const) {
+    const shade = g.createLinearGradient(x0, y0, x1, y1);
+    shade.addColorStop(0, PAGE);
+    shade.addColorStop(1, PAGE + "00");
+    g.fillStyle = shade;
+    g.fillRect(x, y, w, h);
+  }
 }
 
 export interface Actor {
@@ -220,6 +238,7 @@ export function scene(storey: Storey, seed: number, board?: ReturnType<typeof dr
       g.setTransform(1, 0, 0, 1, -view.x, -view.y);
       g.fillStyle = stonePattern(g);
       g.fillRect(view.x, view.y, view.w, view.h);
+      fade(g, view);
       g.drawImage(floor, left, top);
       for (const { x, y } of streams) {
         for (let i = 0; i < 3; i++) R(g, x, y + ((Math.floor(t * 15) + i * 4) % 10), 1, 2, "#b6f9ee");
