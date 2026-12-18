@@ -26,6 +26,7 @@ import {
   type Goal,
   GOALS,
   GROW_OF,
+  hasRoomForOrder,
   holderOf,
   hopPickup,
   hopReach,
@@ -733,7 +734,7 @@ export function makerTile(y: Yard, product: Item): number {
       if (y.set[i] !== NONE) continue;
       const row = holderOf(y, i);
       if (row >= 0 && (y.holders.out[row] === product || y.holders.making[row] === product)) return i;
-      if (empty < 0) empty = i;
+      if (empty < 0 && row >= 0 && y.holders.making[row] === NONE && hasRoomForOrder(y, i, product)) empty = i;
     }
   }
   return empty >= 0 ? empty : first;

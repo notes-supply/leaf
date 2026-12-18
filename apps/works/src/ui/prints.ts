@@ -44,6 +44,7 @@ import {
   goodsText,
   GROW_OF,
   hasClock,
+  hasRoomForOrder,
   HATCH,
   held,
   helpLeft,
@@ -412,8 +413,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const y = Math.floor(i / w.land.w);
   // How it stands, held steady (`steady.ts`): its words, its trouble and what its buttons are of do not change with the ticks.
   const told = status(w, i);
-  const st = told && steady(w, i, told);
-  const flow = flowOf(w, i, saysNumbers(w), st);
   const rate = machineRate(w, i);
   const h = w.holders;
   const r = holderOf(w, i);
@@ -421,6 +420,19 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const making = aim(w, i);
   const grade = w.grade[i] ?? 0;
   const set = asItem(w.set[i] ?? NONE);
+  const st = set !== null && ITEM_INFO[set]?.equipment ? told : told && steady(w, i, told);
+  const desired = S.brought?.tile === i ? S.brought.drawing : undefined;
+  const drawing =
+    desired !== undefined &&
+    !(S.home.depot[desired] ?? 0) &&
+    hasRoomForOrder(w, i, desired) &&
+    set === null &&
+    h.making[r] === NONE &&
+    h.out[r] === NONE
+      ? desired
+      : undefined;
+  const preview = drawing !== undefined && st?.state !== "unpowered";
+  const flow = flowOf(w, i, saysNumbers(w), preview ? null : st, drawing);
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
   const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
   // A sorter or arm is told one thing the yard can make or has at the depot.
@@ -438,7 +450,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const generator = k === GENERATOR && st ? generatorAt(w, i, st) : null;
   const reactor = k === REACTOR && st ? reactorAt(w, i, st) : null;
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
-  const stop = !own && st ? stoppage(w, i, st) : null;
+  const stop = !preview && !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
   const deck = k === HOUSE ? (deckAt(w.site)?.name ?? null) : null;
   const receiver =
@@ -505,33 +517,36 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
       ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
     },
-    line: worth
-      ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-      : (idleStudy ??
-        working ??
-        receiver?.line ??
-        pylon?.line ??
-        generator?.line ??
-        reactor?.line ??
-        burner?.line ??
-        st?.line ??
-        null),
+    line: preview
+      ? "Choose Make one to start this order."
+      : worth
+        ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
+        : (idleStudy ??
+          working ??
+          receiver?.line ??
+          pylon?.line ??
+          generator?.line ??
+          reactor?.line ??
+          burner?.line ??
+          st?.line ??
+          null),
     turns: takesTurns(w, i),
-    trouble: st?.trouble ?? false,
+    trouble: !preview && (st?.trouble ?? false),
     state: st?.state ?? null,
     burning,
     ...(receiver ? { inlets: receiver.inlets } : {}),
     ...(burner ? { fuelFrom: burner.from } : {}),
     ...(generator ? { heatFrom: generator.sources } : {}),
     ...(reactor ? { rods: reactor.rods } : {}),
-    spare: st?.spare ?? null,
-    missing: st?.missing ?? [],
+    spare: preview ? null : (st?.spare ?? null),
+    missing: preview ? [] : (st?.missing ?? []),
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),
     most: holdsUp(k, i),
     count: r < 0 ? 0 : (h.count[r] ?? 0),
     ...(atOutlet === null ? {} : { atOutlet }),
     making: making ? making.out : null,
     flow,
+    ...(desired !== undefined ? { drawing: desired } : {}),
     purpose,
     cause,
     seam: k === GATHERING ? seamAt(w.land, i) : null,

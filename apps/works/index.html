@@ -1843,8 +1843,8 @@
         white-space: normal;
       }
       @media (max-width: 390px) {
-        :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn,
-        :is(.views > .k-tabs, .k-tabs.fit-tabs) > .k-btn:active {
+        .views > .k-tabs > .k-btn,
+        .views > .k-tabs > .k-btn:active {
           font: var(--f-ui);
           padding-inline: var(--k-label-gap);
         }
@@ -1852,8 +1852,15 @@
       .k-tabs.fit-tabs {
         flex-wrap: wrap;
       }
-      .k-tabs.fit-tabs > .k-btn {
+      .k-tabs.fit-tabs > .k-btn,
+      .k-tabs.fit-tabs > .k-btn:active {
         min-width: min-content;
+        padding-inline: var(--u);
+      }
+      @media (max-width: 440px) {
+        .k-tabs.fit-tabs > .k-btn {
+          font: var(--f-ui);
+        }
       }
       .views > .walk-slot:empty {
         display: none;

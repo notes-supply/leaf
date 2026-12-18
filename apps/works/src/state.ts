@@ -17,6 +17,7 @@ import {
   hopPickup,
   type HopReach,
   hopReach,
+  type Item,
   type Kind,
   KIND_COUNT,
   LAND,
@@ -306,7 +307,7 @@ export const S: {
    * with no card (`markedTiles`) until the walk ends or a tap asks about the yard. The mark on it
    * closes in for a moment (`pinPulse`).
    */
-  brought: { readonly tile: number; readonly at: number; readonly card: boolean } | null;
+  brought: { readonly tile: number; readonly at: number; readonly card: boolean; readonly drawing?: Item } | null;
   /** Plots being cleared before the member's eyes: when each began, in screen seconds, where from, and how far it goes (`CLEARS`, `floor.ts`). */
   clearing: Map<Plot, { at: number; x: number; y: number; reach: number }>;
   /** Redwoods being felled before the member's eyes, by their place in the land's `trees`: when each began, in screen seconds. */

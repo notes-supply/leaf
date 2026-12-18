@@ -112,15 +112,15 @@ const narrow = (): boolean => window.matchMedia(SMALL).matches;
  * whose mark then closes in on it. On a phone the card would cover the piece: any card is put away,
  * and the piece is marked with none; a tap on it opens it.
  */
-function goTo(i: number, card: boolean): void {
+function goTo(i: number, card: boolean, drawing?: Item): void {
   const [x, y] = [i % S.world.land.w, Math.floor(i / S.world.land.w)];
   viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
   if (!card) return;
   const opens = !narrow();
   // Pinning the card that is already pinned would put it away.
+  S.brought = { tile: i, at: S.t, card: opens, ...(drawing !== undefined ? { drawing } : {}) };
   if (!opens) closeCard();
   else if (cardShown()?.ref !== tileRef(i)) openCard(x, y);
-  S.brought = { tile: i, at: S.t, card: opens };
 }
 
 export type FindMaker = typeof findMaker;
@@ -135,7 +135,7 @@ export function findMaker(product: Item): HTMLButtonElement | null {
     const current = makerTile(S.world, product);
     if (current < 0) return;
     closePanel();
-    goTo(current, true);
+    goTo(current, true, product);
     sfx.tap();
   });
 }
