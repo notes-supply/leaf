@@ -3,6 +3,9 @@
 import * as F from "@sequoia-leaf/factory";
 import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { crate, put } from "@sequoia-leaf/factory/test/launch.ts";
+import type { World } from "@sequoia-leaf/world";
+
+import { placeHome, stage } from "./stage.ts";
 
 type Part = readonly [number, number, 0 | 1 | 2 | 3];
 
@@ -115,4 +118,20 @@ export function estate(): F.Yard {
   if (size.occupied < 9802 || size.pieces < 7198 || size.carriers < 5133 || size.bytes < 313198)
     throw Error("Below the large-yard sample " + JSON.stringify(size));
   return y;
+}
+
+export async function stageEstate(base: string, world: World) {
+  const yard = estate();
+  console.log("Home", estateSize(yard));
+  await stage(base, "works", [{ text: F.encode(yard) }]);
+  const home = await placeHome(base, world, yard);
+  await stage(base, "town", [{ coins: 5_000_000 }]);
+  const buys = world.sites
+    .filter((s) => s.kind === "outpost")
+    .slice(0, 4)
+    .map((s, held) => ({ outpost: s.id, price: F.outpostPrice(held) }));
+  const last = await stage(base, "world", buys);
+  if (!last || typeof last !== "object" || !("is" in last) || last.is !== "done")
+    throw Error("Missing outposts " + JSON.stringify(last));
+  console.log("Home site", home.id, "and four outposts");
 }

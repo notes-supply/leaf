@@ -17,6 +17,9 @@ export interface Sample {
   parts: Record<string, number>;
   slow: number;
   worst: number;
+  worstFrame?: FrameRow;
+  visits?: unknown[];
+  stalls?: unknown[];
   gpu: number[];
   bytes: number;
   messages: number;
@@ -56,9 +59,11 @@ const yard = () => {
 // This callback goes on the queue before the game's. The matching end goes on after the game is running.
 // Poll only finished queries. Waiting for the card would measure an entirely different frame.
 let begin: (() => void) | null = null;
+let onGap: (() => void) | undefined;
 let beforeFrame = requestAnimationFrame(before);
 function before(): void {
   beforeFrame = requestAnimationFrame(before);
+  onGap?.();
   begin?.();
 }
 
@@ -119,7 +124,10 @@ function add(s: Sample, row: FrameRow): void {
   }
   s.frames++;
   s.slow += Number(row.dt > 50);
-  s.worst = Math.max(s.worst, row.dt);
+  if (row.dt > s.worst) {
+    s.worst = row.dt;
+    s.worstFrame = row;
+  }
   s.lowered ||= row.lowered;
 }
 
@@ -221,7 +229,23 @@ async function measure(view: string, ms: number): Promise<Sample> {
   const stopPan = view === "pan" ? pan() : null;
   const name = view + "/" + s.px;
   performance.mark(name + ":start");
+  const diagnostic = (name: "worksFrameParts" | "worksVisit"): unknown => {
+    const read: unknown = Reflect.get(window, name);
+    return typeof read === "function" ? read() : undefined;
+  };
+  s.visits = [diagnostic("worksVisit")];
+  const stalls: unknown[] = [];
+  let previous = performance.now();
+  onGap = () => {
+    const time = performance.now();
+    if (time - previous > 32 && stalls.length < 60)
+      stalls.push({ gap: time - previous, frame: diagnostic("worksFrameParts") });
+    previous = time;
+  };
   const rec = await w.record(ms);
+  onGap = undefined;
+  s.visits.push(diagnostic("worksVisit"));
+  if (stalls.length) s.stalls = stalls;
   if (tiles.start) s.tiles = { ...tiles };
   performance.mark(name + ":end");
   stop();

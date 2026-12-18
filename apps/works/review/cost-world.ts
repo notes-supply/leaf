@@ -8,6 +8,7 @@ import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { ESTATE_YARD, readWorld, type Site } from "@sequoia-leaf/world";
 import { readRegion } from "@sequoia-leaf/world/regions";
 
+import { stageEstate } from "./estate.ts";
 import { placeHome } from "./stage.ts";
 
 const YARDS = 46;
@@ -77,8 +78,10 @@ export async function stageWorld(
   base: string,
   scale: 1 | 10 | "stress",
   buggy = false,
+  estate = false,
 ): Promise<{ yards: number; homes: number; visit: string }> {
-  await own(base, buggy ? "buggy" : "small");
+  if (estate) await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()));
+  else await own(base, buggy ? "buggy" : "small");
   const total = scale === "stress" ? 215 : YARDS * scale;
   // One population at a time to stay within the server's request timeout. The first includes Tester.
   for (let n = 1; n < total; n += YARDS) {

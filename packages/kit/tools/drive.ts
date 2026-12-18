@@ -197,7 +197,7 @@ async function answer(paused: Record<string, unknown>): Promise<void> {
   });
 }
 
-let phone = visiting && Boolean(process.env.LEAF_JOURNEY_PHONE);
+let phone = visiting ? Boolean(process.env.LEAF_JOURNEY_PHONE) : process.env.DRIVE_TOUCH === "1";
 const metrics = (w: number, h: number, ratio = 1): Promise<unknown> =>
   send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: ratio, mobile: phone });
 
