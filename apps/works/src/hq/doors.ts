@@ -13,14 +13,16 @@ import {
 } from "@sequoia-leaf/core/interiors.ts";
 import { BARK, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
+import { CLAY, IRON } from "../art/pal.ts";
+import { shelf } from "./loft.ts";
 import { flooring } from "./materials.ts";
 
-const bronze = "#b56a3e";
-const brass = "#edab57";
+const bronze = BARK[4];
+const brass = SKY[6];
 
 export const pixels = (r: Rect): Rect => ({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE });
 
@@ -101,55 +103,67 @@ function flight(g: Ctx, up: boolean) {
  * up the eye even at the scale of a whole floor. */
 function closed(g: Ctx, w: number, h: number, seal: Seal | undefined) {
   R(g, 0, 0, w, h, INK);
-  const midX = w / 2,
-    midY = h / 2;
-  for (let y = 1; y < h - 1; y += 8) {
-    R(g, 1, y, w - 2, 7, "#502735");
-    R(g, 1, y, w - 2, 1, "#9e563f");
-    R(g, 1, y + 6, w - 2, 1, "#291727");
-  }
+  const long = w >= h;
+  const span = long ? w : h,
+    across = long ? h : w;
   if (seal === "hidden") {
-    const colours = ["#824442", "#6d3842", "#37555b", "#2d3653", "#8f5639", "#463251"];
-    for (let y = 1; y < h - 12; y += 14) {
-      R(g, 1, y, w - 2, 13, "#22152a");
-      for (let x = 3; x < w - 3; x += 4) {
-        const z = 8 + ((x * y) % 5);
-        R(g, x, y + 13 - z, 3, z, colours[(x + y * 3) % 6] ?? INK);
-        R(g, x, y + 15 - z, 3, 1, "#cd914e");
-      }
-    }
-    R(g, midX - 2, midY - 5, 5, 12, INK);
-    R(g, midX - 1, midY - 4, 3, 10, "#cc4e40");
-    R(g, midX - 1, midY - 3, 3, 1, CREAM);
-    R(g, midX - 1, midY + 4, 3, 1, GOLD[1]);
+    // A run of shelves across the gap, books like the rest; one red spine stands proud of its neighbours.
+    R(g, 1, 1, w - 2, h - 2, BARK[0]);
+    for (let y = 12, k = 0; y < h; y += 13, k++) shelf(g, 1, y, w - 2, 300 + k);
+    const at = Math.floor(hash(w, h, 9) * Math.max(1, w - 8)) + 3,
+      foot = 12 + 13 * Math.floor(hash(h, w, 9) * Math.max(1, Math.floor((h - 12) / 13)));
+    R(g, at - 1, foot - 10, 5, 10, INK);
+    R(g, at, foot - 9, 3, 9, CLAY[1]);
+    R(g, at, foot - 8, 3, 1, GOLD[2]);
     return;
+  }
+  // Planks along the gap, each its own width.
+  for (let u = 1, n = 0; u < across - 1; n++) {
+    const plank = Math.min(across - 1 - u, 5 + Math.floor(hash(n, span, 7) * 4));
+    const face = hash(n, across, 8) > 0.7 ? BARK[2] : BARK[1];
+    if (long) {
+      R(g, 1, u, w - 2, plank - 1, face);
+      R(g, 1, u, w - 2, 1, BARK[3]);
+    } else {
+      R(g, u, 1, plank - 1, h - 2, face);
+      R(g, u, 1, 1, h - 2, BARK[3]);
+    }
+    u += plank;
   }
   if (seal === "boarded") {
-    for (const dir of [-1, 1])
-      for (let i = 0; i < Math.max(w, h); i++) {
-        const t = i / Math.max(w, h) - 0.5;
-        const x = midX + Math.round(t * (w - 6)),
-          y = midY + dir * Math.round(t * (h - 6));
-        R(g, x - 3, y - 2, 7, 7, INK);
-        R(g, x - 2, y - 2, 5, 5, bronze);
-        R(g, x - 2, y - 2, 5, 1, brass);
-        if (i < 3 || i >= Math.max(w, h) - 3) R(g, x, y, 2, 2, "#372037");
+    // Two battens nailed across at the angles they happened to land, neither matching the other.
+    for (const [k, lean] of [
+      [0, 0.32],
+      [1, -0.55],
+    ] as const) {
+      const from = Math.floor(span * (k ? 0.58 : 0.18));
+      for (let i = 0; i < across + 6; i++) {
+        const along = from + Math.round(i * lean * (span / across) * 0.4);
+        const x = long ? along : i - 3,
+          y = long ? i - 3 : along;
+        R(g, x - 2, y - 2, 6, 6, INK);
+        R(g, x - 1, y - 1, 4, 4, BARK[2]);
+        R(g, x - 1, y - 1, 4, 1, BARK[4]);
       }
+      R(g, long ? from + 1 : 2, long ? 2 : from + 1, 1, 1, IRON[4]);
+    }
     return;
   }
-  for (const x of [1, w - 4]) {
-    R(g, x, 0, 3, h, "#322437");
-    for (let y = 3; y < h; y += 10) R(g, x, y, 2, 2, bronze);
+  // A shut door: strap hinges at one end, a ring pull nearer the other.
+  for (const v of [Math.floor(across * 0.25), Math.floor(across * 0.7)]) {
+    if (long) {
+      R(g, 2, v - 1, 12, 3, INK);
+      R(g, 2, v, 11, 1, IRON[3]);
+    } else {
+      R(g, v - 1, 2, 3, 12, INK);
+      R(g, v, 2, 1, 11, IRON[3]);
+    }
   }
-  ell(g, midX, midY - 3, 5, 6, INK);
-  ell(g, midX, midY - 3, 4, 5, GOLD[1]);
-  R(g, midX - 2, midY - 5, 5, 5, INK);
-  R(g, midX - 6, midY - 2, 13, 11, INK);
-  R(g, midX - 5, midY - 1, 11, 8, GOLD[1]);
-  R(g, midX - 4, midY - 1, 9, 2, CREAM);
-  R(g, midX - 1, midY + 2, 3, 2, INK);
-  R(g, midX, midY + 4, 1, 2, INK);
-  glow(g, midX, midY, 16, "#ffb63159");
+  const px = long ? w - 9 : Math.floor(w / 2),
+    py = long ? Math.floor(h / 2) : h - 9;
+  ell(g, px, py, 3, 3, INK);
+  ell(g, px, py, 2, 2, GOLD[0]);
+  R(g, px, py, 1, 1, INK);
 }
 
 /** An old pocket door runs into the wall along its long axis. */
@@ -211,7 +225,7 @@ export function clue(g: Ctx, r: Rect, t: number) {
       age = f - Math.floor(f);
     const u = x + w / 2 + Math.floor(Math.sin(f * 13 + i * 3) * 7);
     const v = y + h / 2 + Math.floor(10 - 20 * age);
-    const colour = age < 0.25 || age > 0.8 ? "#ffc45485" : CREAM;
+    const colour = age < 0.25 || age > 0.8 ? SKY[6] + "85" : CREAM;
     R(g, u - 1, v, 3, 1, colour);
     R(g, u, v - 1, 1, 3, colour);
   }

@@ -3,7 +3,7 @@ import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash } from "@sequoia-leaf/kit/util.ts";
 
-import { CLAY, IRON } from "../art/pal.ts";
+import { CLAY, IRON, TEAL } from "../art/pal.ts";
 import { shelf } from "./loft.ts";
 
 const walnut = BARK[1],
@@ -73,10 +73,10 @@ export function carpet(g: Ctx, w: number, h: number, long: boolean) {
 
 function cushion(g: Ctx, x: number, y: number, w: number, h: number) {
   R(g, x, y, w, h, INK);
-  R(g, x + 1, y + 1, w - 2, h - 2, "#873145");
-  R(g, x + 1, y + 1, w - 2, h - 4, "#bf4e48");
-  R(g, x + 2, y + 1, w - 4, 2, "#f58656");
-  R(g, x + (w >> 1), y + (h >> 1), 1, 2, "#782c40");
+  R(g, x + 1, y + 1, w - 2, h - 2, CLAY[0]);
+  R(g, x + 1, y + 1, w - 2, h - 4, CLAY[1]);
+  R(g, x + 2, y + 1, w - 4, 2, SKY[5]);
+  R(g, x + (w >> 1), y + (h >> 1), 1, 2, CLAY[0]);
   R(g, x + (w >> 1), y + (h >> 1) + 2, 1, 1, GOLD[1]);
 }
 
@@ -100,8 +100,8 @@ export function couch(g: Ctx, side: boolean) {
     }
     for (const a of [-24, 17]) cushion(g, a, -15, 7, 14);
     R(g, -20, -4, 40, 1, rim);
-    R(g, -14, -13, 8, 7, "#ffca73");
-    R(g, -13, -12, 6, 5, "#5c9691");
+    R(g, -14, -13, 8, 7, SKY[6]);
+    R(g, -13, -12, 6, 5, TEAL);
     R(g, -11, -11, 2, 3, CREAM);
   }
 }
@@ -217,16 +217,16 @@ export function trolley(g: Ctx, side: boolean, on: boolean) {
   for (const a of [-10, -4]) {
     R(g, a, -14, 5, 5, INK);
     R(g, a + 1, -13, 3, 3, CREAM);
-    R(g, a + 1, -13, 3, 1, on ? "#933e23" : "#d59350");
+    R(g, a + 1, -13, 3, 1, on ? CLAY[1] : GOLD[0]);
     R(g, a + 4, -13, 2, 2, GOLD[2]);
   }
   g.translate(side ? -12 : 0, side ? -6 : 0);
   ell(g, 8, -14, 6, 5, INK);
-  ell(g, 8, -14, 5, 4, "#4b928b");
+  ell(g, 8, -14, 5, 4, TEAL);
   R(g, 3, -15, 9, 1, GOLD[2]);
   R(g, 5, -19, 6, 2, GOLD[0]);
   R(g, 7, -20, 2, 2, GOLD[1]);
-  R(g, 1, -17, 3, 3, "#60a795");
+  R(g, 1, -17, 3, 3, TEAL);
   R(g, 2, -18, 2, 1, CREAM);
   g.restore();
 }

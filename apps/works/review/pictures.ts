@@ -1623,10 +1623,21 @@ function depotSteps(first: boolean): Step[] {
     tapElement(leave),
     until('!document.querySelector(".hq")', "Still inside"),
     ...enter,
-    ...(name === "office" ? [] : ([until(whole, "No floor view"), tapElement(whole), ["wait", 600]] satisfies Step[])),
+    ...(name === "office"
+      ? []
+      : ([
+          until("window.officeWing", "No wing"),
+          ["tapAt", walkInto],
+          until('document.querySelector(".hq-name")?.innerText !== "Office"', "Did not reach the room"),
+          ["wait", 1600],
+        ] satisfies Step[])),
   ];
 }
-const whole = 'document.querySelector("#corner [data-toggle=floor]")';
+/** A tap two squares inside the new room, at its middle row: the walker goes in and the room is framed. */
+const walkInto = `(() => {
+  const c = document.querySelector(".hq-canvas"), r = c.getBoundingClientRect(), k = r.width / c.width, p = window.officeWing;
+  return { x: r.left + ((p.x + 2) * 16 + 8 - Number(c.dataset.left)) * k, y: r.top + ((p.y + Math.floor(p.h / 2)) * 16 + 8 - Number(c.dataset.top)) * k };
+})()`;
 
 /** The office the journey leaves: a birch floor with a woven frame painted mirrored, a lamp and shelves
  * on the wall, and a furnished Study east of it. For another plan, that room furnished east of a plain
@@ -1667,6 +1678,7 @@ const furnishOffice = `(async () => {
             ]
           : [{action:"build",room:0,kind:wing,door:"east",furnished:true}];
   for (const change of changes) hq = await send({action:"edit",id:hq.id,rev:hq.rev,change});
+  window.officeWing = hq.building.rooms[1]?.plot;
   return 0;
 })()`;
 

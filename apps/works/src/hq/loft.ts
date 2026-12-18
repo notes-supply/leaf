@@ -4,13 +4,13 @@
  * Nothing on a wall is spaced evenly or mirrored: posts, joists and worn
  * places fall where a builder would have put them. */
 import { type Fixture, RAIL, type Wall } from "@sequoia-leaf/core/interiors.ts";
-import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas, rng, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
-import { CLAY, DEEP, IRON } from "../art/pal.ts";
+import { CLAY, DEEP, IRON, TEAL } from "../art/pal.ts";
 import { pendant } from "./lamp.ts";
 import { atlas } from "./stars.ts";
 
@@ -124,11 +124,11 @@ export function leaves(g: Ctx, x: number, y: number, length: number, seed: numbe
       a += Math.floor(random() * 3) - 1;
       const b = y + i;
       const side = i % 2 ? 1 : -1;
-      R(g, a, b, 1, 4, "#40603b");
-      R(g, a + side - 2, b, 5, 3, "#22392f");
-      R(g, a + side - 1, b + 2, 3, 2, "#22392f");
-      R(g, a + side - 1, b, 3, 2, i % 3 || random() < 0.6 ? "#638242" : "#4e743b");
-      R(g, a + side - 1, b, 2, 1, random() > 0.7 ? "#bbbf5e" : "#86a641");
+      R(g, a, b, 1, 4, GREEN[1]);
+      R(g, a + side - 2, b, 5, 3, DEEP[2]);
+      R(g, a + side - 1, b + 2, 3, 2, DEEP[2]);
+      R(g, a + side - 1, b, 3, 2, i % 3 || random() < 0.6 ? GREEN[3] : GREEN[2]);
+      R(g, a + side - 1, b, 2, 1, random() > 0.7 ? GOLD[2] : GREEN[4]);
     }
   }
 }
@@ -203,27 +203,27 @@ export function shelf(g: Ctx, x: number, y: number, w: number, seed: number): vo
 
 function stove(g: Ctx, x: number): void {
   R(g, x - 7, -78, 14, 56, INK);
-  R(g, x - 5, -78, 10, 56, "#423546");
-  R(g, x - 4, -78, 2, 56, "#766074");
+  R(g, x - 5, -78, 10, 56, IRON[2]);
+  R(g, x - 4, -78, 2, 56, IRON[4]);
   for (const y of [-66, -45]) {
     R(g, x - 8, y, 16, 5, INK);
-    R(g, x - 7, y, 14, 3, "#927068");
+    R(g, x - 7, y, 14, 3, STONE[1]);
     R(g, x - 7, y, 14, 1, brass);
   }
   ell(g, x, -22, 16, 15, INK);
-  ell(g, x, -22, 14, 13, "#b85234");
-  ell(g, x, -21, 12, 12, "#65323b");
+  ell(g, x, -22, 14, 13, CLAY[1]);
+  ell(g, x, -21, 12, 12, BARK[1]);
   R(g, x - 16, -24, 32, 22, INK);
-  R(g, x - 14, -24, 28, 19, "#593140");
-  for (const y of [-25, -6]) R(g, x - 17, y, 34, 3, "#be6b3b");
+  R(g, x - 14, -24, 28, 19, IRON[2]);
+  for (const y of [-25, -6]) R(g, x - 17, y, 34, 3, BARK[4]);
   R(g, x - 10, -21, 20, 14, INK);
   for (let i = -7; i <= 7; i++) {
     const h = 2 + (((i + 11) * 5) % 9);
-    R(g, x + i, -9 - h, 1, h, "#e94821");
-    R(g, x + i, -10 - (h >> 1), 1, (h >> 1) + 1, "#ffdd62");
+    R(g, x + i, -9 - h, 1, h, CLAY[1]);
+    R(g, x + i, -10 - (h >> 1), 1, (h >> 1) + 1, SKY[6]);
   }
-  for (let i = -6; i <= 6; i += 4) R(g, x + i, -21, 1, 14, "#662735");
-  glow(g, x, -12, 34, "#ff802894");
+  for (let i = -6; i <= 6; i += 4) R(g, x + i, -21, 1, 14, CLAY[0]);
+  glow(g, x, -12, 34, GOLD[0] + "94");
 }
 
 /** A wall cut through, seen from above: the timber sill and the joints where one length met the next. */
@@ -249,58 +249,85 @@ export function rafter(g: Ctx, x: number, top: number, h: number): void {
 }
 
 export function pump(g: Ctx, x: number, y: number, broken: boolean) {
-  ell(g, x, y + 7, 15, 6, "#2c3b4e");
-  ell(g, x, y + 6, 13, 5, "#cd8546");
-  ell(g, x, y + 5, 12, 4, "#36586b");
-  ell(g, x, y + 5, 9, 3, "#55babe");
+  ell(g, x, y + 7, 15, 6, IRON[2]);
+  ell(g, x, y + 6, 13, 5, GOLD[0]);
+  ell(g, x, y + 5, 12, 4, IRON[3]);
+  ell(g, x, y + 5, 9, 3, WATER[3]);
   R(g, x - 4, y - 15, 9, 20, INK);
-  R(g, x - 2, y - 14, 6, 18, "#347769");
-  R(g, x - 2, y - 14, 2, 18, "#7da67f");
+  R(g, x - 2, y - 14, 6, 18, GREEN[1]);
+  R(g, x - 2, y - 14, 2, 18, TEAL);
   for (const v of [-15, -10, 0]) {
     R(g, x - 5, y + v, 11, 4, INK);
     R(g, x - 4, y + v + 1, 9, 2, GOLD[0]);
     R(g, x - 4, y + v, 9, 1, GOLD[1]);
   }
   R(g, x - 10, y - 9, 8, 4, INK);
-  R(g, x - 10, y - 8, 8, 2, "#cd8546");
-  R(g, x - 10, y - 7, 3, 4, "#cd8546");
+  R(g, x - 10, y - 8, 8, 2, GOLD[0]);
+  R(g, x - 10, y - 7, 3, 4, GOLD[0]);
   for (let i = 0; i < 10; i++) {
     const dx = broken ? -2 : 4;
     R(g, x + i + dx, y + (broken ? -i + 6 : -17 + Math.floor(i / 2)), 2, 3, INK);
-    R(g, x + i + dx, y + (broken ? -i + 6 : -17 + Math.floor(i / 2)), 1, 1, broken ? "#ee6648" : GOLD[1]);
+    R(g, x + i + dx, y + (broken ? -i + 6 : -17 + Math.floor(i / 2)), 1, 1, broken ? SKY[5] : GOLD[1]);
   }
   if (broken) {
-    for (let i = 0; i < 3; i++) R(g, x - 9 + i * 4, y + 9 + i, 3, 1, "#88e0d9");
+    for (let i = 0; i < 3; i++) R(g, x - 9 + i * 4, y + 9 + i, 3, 1, WATER[3]);
   }
 }
 
+/** String lights pinned at two nails of different heights, the bulbs where the string was bought with them. */
 function garland(g: Ctx, mid: number, width: number) {
+  const left = -76,
+    right = -71;
+  let next = -width + 3;
   for (let u = -width; u <= width; u++) {
-    const y = -76 + Math.floor(10 * Math.cos((u * Math.PI) / (width * 2)));
-    R(g, mid + u, y, 1, 2, INK);
-    if (u % 8 === 0) {
-      R(g, mid + u - 1, y + 1, 3, 4, "#bf7332");
-      R(g, mid + u, y + 2, 1, 2, CREAM);
-      glow(g, mid + u, y + 3, 8, "#ffbb427f");
+    const t = (u + width) / (2 * width);
+    const y = Math.round(left + (right - left) * t + 11 * Math.sin(Math.PI * t) ** 1.3);
+    R(g, mid + u, y, 1, 1, INK);
+    if (u >= next && u < width - 2) {
+      const lit = hash(u, 1, mid) > 0.12;
+      R(g, mid + u - 1, y + 1, 3, 3, INK);
+      R(g, mid + u, y + 1, 1, 2, lit ? GOLD[2] : BARK[2]);
+      if (lit) glow(g, mid + u, y + 2, 7, GOLD[1] + "70");
+      next = u + 6 + Math.floor(hash(u, 2, mid) * 5);
     }
   }
+  for (const [x, y] of [
+    [mid - width, left],
+    [mid + width, right],
+  ] as const)
+    R(g, x - 1, y - 1, 2, 2, IRON[3]);
 }
 
-const plaster = {
-  timber: ["#542637", "#733539", "#964435"],
-  sage: [GREEN[0], GREEN[1], GREEN[2]],
-  tile: ["#375166", "#779997", "#90ada3"],
-  brick: ["#532132", "#9d4442", "#bc5c42"],
-  paper: ["#3d2943", "#704052", "#8e5364"],
-  plaster: [EARTH[0], EARTH[1], EARTH[2]],
-  glass: ["#224049", "#376259", "#498479"],
-  atlas: ["#2a2449", "#203054", "#384574"],
-} as const;
+/** A clay pot hung from the beam on a cord, its plant spilling further down one side than the other. */
+function hanging(g: Ctx, x: number, top: number, length: number, seed: number) {
+  const foot = top + Math.min(26, length);
+  R(g, x, top, 1, foot - top - 6, BARK[2]);
+  for (const d of [-4, 4]) for (let i = 0; i < 5; i++) R(g, x + Math.round((d * i) / 5), foot - 10 + i, 1, 1, BARK[2]);
+  R(g, x - 6, foot - 5, 13, 6, INK);
+  R(g, x - 5, foot - 5, 11, 4, CLAY[1]);
+  R(g, x - 5, foot - 5, 11, 1, CLAY[2]);
+  R(g, x - 4, foot - 1, 9, 1, CLAY[0]);
+  const reach = [9, 15, 5, 22, 11];
+  for (const [i, long] of reach.entries()) {
+    const sx = x - 5 + i * 3 + (hash(i, 1, seed) > 0.5 ? 1 : 0);
+    const run = Math.round(long * (0.6 + 0.6 * hash(i, 2, seed)));
+    for (let k = 0; k < run; k += 2) {
+      const lx = sx + Math.round(Math.sin(k / 4 + i) * 1.5);
+      R(g, lx, foot - 6 + k, 1, 2, GREEN[0]);
+      if (k % 4 === 0) {
+        R(g, lx + (k % 8 ? 1 : -2), foot - 5 + k, 2, 2, GREEN[2]);
+        R(g, lx + (k % 8 ? 1 : -2), foot - 5 + k, 1, 1, GREEN[3]);
+      }
+    }
+  }
+  for (let i = -6; i <= 6; i += 2) R(g, x + i, foot - 8 - (Math.abs(i) < 3 ? 2 : 0), 2, 3, i % 4 ? GREEN[2] : GREEN[1]);
+}
 
 /** Lime plaster laid by hand: broad lighter sweeps of the trowel, a hairline crack, and
  * one place low down where it has fallen away from the brick behind. */
 function limewash(g: Ctx, width: number, seed: number) {
-  const [, face, light] = plaster.plaster;
+  const face = EARTH[1],
+    light = EARTH[2];
   R(g, 0, -77, width, 52, face);
   // Trowel strokes run along the wall: short lighter sweeps, the odd darker drag.
   for (let y = -76; y < -27; y += 2)
@@ -332,7 +359,9 @@ function limewash(g: Ctx, width: number, seed: number) {
 
 /** Painted boards, each a slightly different width, the paint gone thin at hand height. */
 function boarded(g: Ctx, width: number, seed: number) {
-  const [base, face, light] = plaster.sage;
+  const base = GREEN[0],
+    face = GREEN[1],
+    light = GREEN[2];
   R(g, 0, -77, width, 52, base);
   let x = 0,
     n = 0;
@@ -384,38 +413,135 @@ function wainscot(g: Ctx, width: number, seed: number) {
   R(g, 0, -5, width, 1, BARK[2]);
 }
 
+/** Panelling to the beam, boards of a few widths with the grain running up them, knots where they fell. */
+function panelled(g: Ctx, width: number, seed: number) {
+  R(g, 0, -77, width, 77, BARK[0]);
+  let x = 0,
+    n = 0;
+  while (x < width) {
+    const w = 7 + Math.floor(hash(n, 1, seed) * 6);
+    const face = hash(n, 2, seed) > 0.8 ? BARK[2] : BARK[1];
+    R(g, x + 1, -77, w - 1, 77, face);
+    R(g, x + 1, -77, 1, 77, face === BARK[2] ? BARK[3] : BARK[2]);
+    for (let q = 0; q < 2; q++) {
+      const lane = x + 2 + Math.floor(hash(n, q + 3, seed) * (w - 3));
+      const from = -76 + Math.floor(hash(q, n, seed) * 40);
+      for (let y = from; y < from + 18 + Math.floor(hash(n, q, seed + 1) * 20); y++)
+        R(g, lane + (vnoise(n, y / 9, seed) > 0.6 ? 1 : 0), y, 1, 1, BARK[0]);
+    }
+    if (hash(n, 5, seed) > 0.85) {
+      const ky = -60 + Math.floor(hash(n, 6, seed) * 40);
+      R(g, x + 2, ky, 3, 2, BARK[0]);
+      R(g, x + 3, ky, 1, 1, BARK[3]);
+    }
+    x += w;
+    n++;
+  }
+  R(g, 0, -42, width, 2, INK);
+  R(g, 0, -42, width, 1, BARK[3]);
+  skirting(g, width);
+}
+
+/** Brick laid course by course: lengths vary, a header now and then, a few spalled faces, soot near the beam. */
+function brickwork(g: Ctx, width: number, seed: number) {
+  R(g, 0, -77, width, 77, BARK[0]);
+  for (let r = 0, y = -77; y < 0; r++, y += 6) {
+    let x = -Math.floor(hash(r, 0, seed) * 12);
+    while (x < width) {
+      const long = hash(x, r, seed + 1) > 0.86 ? 6 : 11 + Math.floor(hash(r, x, seed + 2) * 5);
+      const v = hash(x, r, seed + 3);
+      const face = v > 0.9 ? BARK[2] : v > 0.55 ? CLAY[0] : v > 0.2 ? BARK[3] : CLAY[1];
+      R(g, x + 1, y + 1, long - 1, 5, face);
+      R(g, x + 1, y + 1, long - 1, 1, face === CLAY[1] ? CLAY[2] : face === BARK[2] ? BARK[3] : CLAY[1]);
+      if (v < 0.06) R(g, x + 3, y + 3, Math.min(4, long - 4), 2, BARK[1]);
+      x += long;
+    }
+  }
+  for (let y = -77; y < -55; y++)
+    for (let x = 0; x < width; x++)
+      if (vnoise(x / 23, y / 6, seed) > 0.55 + (y + 77) / 40) R(g, x, y, 1, 1, SKY[0] + "66");
+  skirting(g, width);
+}
+
+/** Glazed tiles set by hand: rows not quite true, crazing on a few, three replaced in a paler glaze. */
+function tiled(g: Ctx, width: number, seed: number) {
+  R(g, 0, -77, width, 77, IRON[3]);
+  for (let r = 0, y = -77; y < -8; r++, y += 9) {
+    const shift = r % 2 ? 0 : Math.floor(hash(r, 1, seed) * 2);
+    for (let x = shift - 9; x < width; x += 9) {
+      const v = hash(x, r, seed);
+      const face = v > 0.95 ? WATER[3] : v > 0.4 ? TEAL : STONE[3];
+      R(g, x + 1, y + 1, 8, 8, face);
+      R(g, x + 1, y + 1, 8, 1, face === TEAL ? WATER[3] : PAPER[2]);
+      R(g, x + 8, y + 2, 1, 7, IRON[4]);
+      if (v < 0.07) {
+        for (let k = 0; k < 5; k++) R(g, x + 2 + k, y + 3 + ((k * 3) % 4), 1, 1, IRON[4]);
+      }
+    }
+  }
+  // A band of darker tiles at the foot, where the mop reaches.
+  R(g, 0, -10, width, 4, IRON[2]);
+  R(g, 0, -10, width, 1, IRON[4]);
+  skirting(g, width);
+}
+
+/** Paper hung in strips, each a little off the last; sprigs printed by hand, some faded where the sun reached. */
+function papered(g: Ctx, width: number, seed: number) {
+  R(g, 0, -77, width, 52, SKY[1]);
+  let x = 0,
+    n = 0;
+  while (x < width) {
+    const w = 22 + Math.floor(hash(n, 1, seed) * 5);
+    R(g, x + 1, -77, w - 1, 52, SKY[1]);
+    R(g, x, -77, 1, 52, SKY[0]);
+    const drop = Math.floor(hash(n, 2, seed) * 8);
+    for (let y = -74 + drop, k = 0; y < -30; y += 13 + Math.floor(hash(n, k, seed + 3) * 4), k++) {
+      for (const [dx, lean] of [
+        [4 + (k % 3), 0],
+        [13 + ((k + n) % 4), 1],
+      ] as const) {
+        if (x + dx + 3 >= width) continue;
+        const faded = hash(n, k + dx, seed + 4) > 0.8;
+        const leaf = faded ? SKY[2] : GREEN[1];
+        R(g, x + dx + lean, y, 1, 5, faded ? SKY[2] : BARK[2]);
+        R(g, x + dx - 1, y + 1, 1, 2, leaf);
+        R(g, x + dx + 1 + lean, y + 2, 2, 1, leaf);
+        R(g, x + dx + lean, y - 1, 2, 2, faded ? SKY[3] : CLAY[1]);
+      }
+    }
+    x += w;
+    n++;
+  }
+  // One strip has lifted at the top seam.
+  const lift = 20 + Math.floor(hash(seed, 7, 2) * Math.max(1, width - 50));
+  for (let i = 0; i < 5; i++) R(g, lift + i, -77, 5 - i, 1, PAPER[0]);
+}
+
+function skirting(g: Ctx, width: number) {
+  R(g, 0, -6, width, 6, INK);
+  R(g, 0, -5, width, 4, BARK[1]);
+  R(g, 0, -5, width, 1, BARK[2]);
+}
+
+const plaster = {
+  timber: BARK[0],
+  sage: GREEN[0],
+  tile: IRON[3],
+  brick: BARK[0],
+  paper: SKY[0],
+  plaster: EARTH[0],
+  glass: IRON[2],
+  atlas: SKY[0],
+} as const;
+
 function panels(g: Ctx, width: number, wall: Wall, seed: number) {
-  const random = rng(seed);
-  const [base, face, light] = plaster[wall];
-  R(g, -8, -84, width + 16, 84, base);
+  R(g, -8, -84, width + 16, 84, plaster[wall]);
   if (wall === "plaster") limewash(g, width, seed);
   else if (wall === "sage") boarded(g, width, seed);
-  else if (wall === "paper" || wall === "timber") {
-    const step = wall === "timber" ? 9 : 12;
-    for (let x = 0; x < width; x += step) {
-      R(g, x, -79, step - 1, 74, face);
-      R(g, x, -79, 1, 69, light);
-      R(g, x + 1, -79, 1, 69, "#ffe39911");
-      if (wall === "paper")
-        for (let y = -72 + (x % 24 ? 5 : 0); y < -24; y += 10) {
-          R(g, x + 5, y, 3, 3, light);
-          R(g, x + 6, y - 2, 1, 7, "#da915b");
-          R(g, x + 4, y, 5, 1, "#faad6b");
-          R(g, x + 5, y + 2, 1, 1, "#f7b176");
-        }
-      if (wall === "timber")
-        for (let j = 0; j < 4; j++)
-          R(g, x + 3 + Math.floor(random() * 4), -72 + Math.floor(random() * 48), 1, 5, "#38172c69");
-    }
-  } else {
-    const step = wall === "tile" ? 8 : 14;
-    for (let y = -79; y < -4; y += wall === "tile" ? 8 : 6)
-      for (let x = wall === "tile" ? 0 : (y % 4) * 4; x < width; x += step) {
-        R(g, x, y, step - 1, wall === "tile" ? 7 : 5, random() > 0.84 ? light : face);
-        R(g, x, y, step - 2, 1, light);
-        R(g, x, y, step - 1, 6, "#21152b30");
-      }
-  }
+  else if (wall === "timber") panelled(g, width, seed);
+  else if (wall === "brick") brickwork(g, width, seed);
+  else if (wall === "tile") tiled(g, width, seed);
+  else if (wall === "paper") papered(g, width, seed);
   if (wall === "plaster") posts(g, width, seed);
   // The lamp is below the beam, so the top of the wall falls into shadow.
   const shade = g.createLinearGradient(0, -78, 0, -26);
@@ -431,7 +557,7 @@ function panels(g: Ctx, width: number, wall: Wall, seed: number) {
     R(g, x, -78, w, 78, SKY[0] + "40");
     R(g, x, -78, Math.ceil(w / 2), 78, SKY[0] + "30");
   }
-  wainscot(g, width, seed);
+  if (wall === "plaster" || wall === "sage" || wall === "paper" || wall === "atlas") wainscot(g, width, seed);
 }
 
 function library(g: Ctx, x: number, n: number, seed: number) {
@@ -456,13 +582,13 @@ export function looseBook(g: Ctx, mid: number, foot: number) {
   g.save();
   g.translate(mid, foot);
   library(g, -43, 86, 17);
-  R(g, -40, -70, 80, 66, "#15133163");
-  glow(g, 4, -33, 32, "#faad4169");
+  R(g, -40, -70, 80, 66, SKY[0] + "63");
+  glow(g, 4, -33, 32, SKY[6] + "69");
   for (let i = 0; i < 16; i++) {
     const x = Math.floor(i / 4);
     R(g, x, -39 + i, 8, 2, INK);
-    R(g, x + 1, -39 + i, 6, 1, "#a93237");
-    R(g, x + 2, -39 + i, 2, 1, i === 2 || i === 12 ? CREAM : "#ff6747");
+    R(g, x + 1, -39 + i, 6, 1, CLAY[1]);
+    R(g, x + 2, -39 + i, 2, 1, i === 2 || i === 12 ? CREAM : SKY[5]);
   }
   for (const [x, y] of [
     [-5, -31],
@@ -486,7 +612,7 @@ export function fixture(g: Ctx, kind: Fixture, mid: number, seed: number, rise: 
     case "hearth":
       return stove(g, mid);
     case "ivy":
-      return leaves(g, mid, -rise + 10, Math.min(49, rise - 15), seed);
+      return hanging(g, mid, -rise + 9, rise - 20, seed);
     case "pendant":
       return pendant(g, mid, -Math.floor(rise * 0.42));
     case "garland":

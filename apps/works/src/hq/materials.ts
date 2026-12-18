@@ -6,9 +6,9 @@
  * Wool is a rag rug, woven in bands, bound where it stops and fringed at its
  * two ends. */
 import type { Flooring, Mosaic, Tile } from "@sequoia-leaf/core/interiors.ts";
-import { BARK, EARTH, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, EARTH, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, hash, makeCanvas, pick, rng, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash, makeCanvas, pick, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { CLAY, IRON } from "../art/pal.ts";
@@ -32,12 +32,90 @@ const woods = {
   birch: { gap: BARK[1], grain: EARTH[0], faces: [EARTH[1], EARTH[2]], lit: EARTH[2], odd: BARK[2] },
   walnut: { gap: INK, grain: BARK[0], faces: [BARK[1], BARK[2]], lit: BARK[3], odd: SKY[1] },
 } as const;
+/** Joint, faces from most to fewest, lit edge. */
 const stone = {
-  limestone: ["#a7957d", "#b8a58d", "#baa992", "#b7a58f", "#beac92"],
-  slate: ["#48565c", "#536469", "#56686b", "#556468", "#56666a"],
-  terracotta: ["#934d3d", "#a75a44", "#a95d46", "#ab6048", "#a55a45"],
-  checker: ["#675656", "#aa9276", "#55696a"],
+  limestone: { joint: STONE[1], faces: [STONE[2], EARTH[2], STONE[3]], lit: PAPER[0] },
+  slate: { joint: IRON[0], faces: [IRON[2], IRON[1], IRON[3]], lit: IRON[4] },
+  terracotta: { joint: BARK[0], faces: [CLAY[0], BARK[3], CLAY[1]], lit: CLAY[2] },
 } as const;
+
+/** Flagstones as a mason sets them: courses of a few depths, stones of any length, the odd one cracked. */
+function flags(g: Ctx, key: "limestone" | "slate", seed: number) {
+  const { joint, faces, lit } = stone[key];
+  R(g, 0, 0, repeat, repeat, joint);
+  const depths = [24, 18, 30, 20, 26, 22, 34, 18, 28, 36];
+  let y = 0;
+  for (const [r, deep] of depths.entries()) {
+    let x = -Math.floor(hash(r, 0, seed) * 30);
+    while (x < repeat) {
+      const long = 18 + Math.floor(hash(x, r, seed + 1) * 26);
+      const v = hash(r, x, seed + 2);
+      const face = v > 0.85 ? faces[2] : v > 0.5 ? faces[1] : faces[0];
+      for (const a of x < 0 ? [x, x + repeat] : x + long > repeat ? [x, x - repeat] : [x]) {
+        R(g, a + 1, y + 1, long - 1, deep - 1, face);
+        R(g, a + 1, y + 1, long - 2, 1, lit + "55");
+        R(g, a + 1, y + deep - 1, long - 1, 1, joint + "88");
+        // Pits in the stone along its grain.
+        for (let k = 0; k < long / 7; k++) {
+          const px = a + 3 + Math.floor(hash(k, x, seed + 3) * (long - 6));
+          const py = y + 3 + Math.floor(vnoise(k, r, seed) * (deep - 6));
+          R(g, px, py, 2, 1, joint + "66");
+        }
+        if (v < 0.07) {
+          let cx = a + 4 + Math.floor(long / 3);
+          for (let cy = y + 2; cy < y + deep - 2; cy++) {
+            R(g, cx, cy, 1, 1, joint);
+            if (hash(cx, cy, seed) > 0.6) cx += hash(cy, cx, seed) > 0.5 ? 1 : -1;
+          }
+        }
+      }
+      x += long;
+    }
+    y += deep;
+  }
+}
+
+/** Fired quarry tiles: square, but each its own colour from the kiln, edges worn round, a few chipped. */
+function quarry(g: Ctx, seed: number) {
+  const { joint, faces, lit } = stone.terracotta;
+  R(g, 0, 0, repeat, repeat, joint);
+  for (let y = 0; y < repeat; y += TILE)
+    for (let x = 0; x < repeat; x += TILE) {
+      const v = hash(x, y, seed);
+      const face = v > 0.82 ? faces[2] : v > 0.4 ? faces[0] : faces[1];
+      R(g, x + 1, y + 1, TILE - 2, TILE - 2, face);
+      R(g, x + 2, y, TILE - 4, 1, face);
+      R(g, x, y + 2, 1, TILE - 4, face);
+      R(g, x + 2, y + 1, TILE - 5, 1, lit + "66");
+      if (v < 0.1) R(g, x + TILE - 4, y + TILE - 4, 3, 3, joint);
+      for (let k = 0; k < 3; k++)
+        R(
+          g,
+          x + 3 + Math.floor(hash(k, x + y, seed) * 9),
+          y + 4 + Math.floor(hash(x + y, k, seed) * 8),
+          1,
+          1,
+          BARK[0] + "55",
+        );
+    }
+}
+
+/** Chequer laid in two stones, the pale one worn grey in the walking line, chips at a few corners. */
+function chequer(g: Ctx, seed: number) {
+  R(g, 0, 0, repeat, repeat, IRON[0]);
+  for (let y = 0; y < repeat; y += TILE)
+    for (let x = 0; x < repeat; x += TILE) {
+      const pale = ((x + y) / TILE) % 2 === 0;
+      const v = hash(x, y, seed);
+      const face = pale ? (v > 0.7 ? STONE[2] : PAPER[0]) : v > 0.85 ? IRON[2] : IRON[1];
+      R(g, x + 1, y + 1, TILE - 1, TILE - 1, face);
+      R(g, x + 1, y + 1, TILE - 2, 1, pale ? PAPER[1] : IRON[3]);
+      if (v < 0.08) R(g, x + 1, y + TILE - 3, 3, 2, IRON[0]);
+      if (pale)
+        for (let k = 0; k < 4; k++)
+          R(g, x + 2 + Math.floor(hash(k, x, seed) * 11), y + 3 + Math.floor(hash(y, k, seed) * 11), 2, 1, STONE[2]);
+    }
+}
 
 /** One row of boards: where each board starts and ends, with nails at each end. */
 function boards(g: Ctx, kind: keyof typeof woods, seed: number) {
@@ -108,31 +186,11 @@ function wool(g: Ctx) {
 
 function surface(key: Flooring) {
   const { c, g } = makeCanvas(repeat, repeat);
-  const random = rng(297);
   if (key === "woven") wool(g);
   else if (key === "oak" || key === "walnut" || key === "birch") boards(g, key, key.length * 131);
-  else {
-    const [seam, ...shades] = stone[key];
-    const step = key === "limestone" || key === "slate" ? TILE * 2 : TILE;
-    R(g, 0, 0, repeat, repeat, seam);
-    for (let y = 0; y < repeat; y += step)
-      for (let x = 0; x < repeat; x += step) {
-        const colour =
-          key === "checker" ? (((x + y) / step) % 2 ? stone.checker[1] : stone.checker[2]) : pick(shades, random());
-        R(g, x, y, step - 1, step - 1, colour);
-        R(g, x + 1, y, step - 3, 1, "#fff5ce2d");
-        R(g, x, y + 1, 1, step - 3, "#fff5ce1c");
-        for (let i = 0; i < step / 4; i++)
-          R(
-            g,
-            x + 2 + Math.floor(random() * (step - 6)),
-            y + 2 + Math.floor(random() * (step - 5)),
-            2,
-            1,
-            i % 2 ? "#451f301d" : "#fff2c918",
-          );
-      }
-  }
+  else if (key === "limestone" || key === "slate") flags(g, key, key.length * 71);
+  else if (key === "terracotta") quarry(g, 83);
+  else chequer(g, 89);
   return c;
 }
 

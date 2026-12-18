@@ -1,15 +1,16 @@
 import type { Decor } from "@sequoia-leaf/core/interiors.ts";
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { glow } from "../art/glow.ts";
+import { CLAY, IRON, LILAC, TEAL } from "../art/pal.ts";
 import { worktop } from "./quarters.ts";
 
-const copper = "#a15238",
-  brass = "#ffb747",
-  blue = "#3b536b",
-  light = "#91c5bb";
+const copper = BARK[4],
+  brass = GOLD[0],
+  blue = IRON[3],
+  light = TEAL;
 
 function foot(g: Ctx, r: number) {
   R(g, -r, -5, r * 2, 5, INK);
@@ -20,18 +21,18 @@ function foot(g: Ctx, r: number) {
 export function bottles(g: Ctx, w: number, h: number, on: boolean) {
   worktop(g, w, h);
   const side = h > w;
-  for (const [i, colour] of ["#52ebae", "#ec5583", "#70b6fb"].entries()) {
+  for (const [i, colour] of [GREEN[4], SKY[4], LILAC[4]].entries()) {
     const x = side ? 0 : 14 * (i - 1),
       y = side ? i * 14 - 48 : -16;
     const r = i === 1 ? 6 : 4;
     ell(g, x, y, r + 1, r + 1, INK);
     R(g, x - 3, y - 13, 7, 10, INK);
-    ell(g, x, y, r, r, "#7ab3b3");
-    R(g, x - 2, y - 12, 5, 9, "#6d8fa1");
+    ell(g, x, y, r, r, TEAL);
+    R(g, x - 2, y - 12, 5, 9, WATER[2]);
     R(g, x - 3, y - 13, 7, 2, light);
     R(g, x - 1, y - 11, 1, 8, CREAM);
-    ell(g, x, y + 1, r - 1, r - 2, on ? colour : "#426077");
-    R(g, x - r + 1, y - 2, 2, 3, "#f3ffe4");
+    ell(g, x, y + 1, r - 1, r - 2, on ? colour : WATER[1]);
+    R(g, x - r + 1, y - 2, 2, 3, GOLD[3]);
     R(g, x, y, 2, 1, CREAM);
     if (i === 1) {
       R(g, x - 2, y - 15, 5, 3, copper);
@@ -42,7 +43,7 @@ export function bottles(g: Ctx, w: number, h: number, on: boolean) {
     for (let i = 0; i < 14; i++) {
       const y = -29 - Math.round(Math.sin((Math.PI * i) / 14) * 4);
       R(g, i, y, 1, 3, INK);
-      R(g, i, y + 1, 1, 1, "#e2a35a");
+      R(g, i, y + 1, 1, 1, GOLD[0]);
     }
   }
 }
@@ -85,18 +86,18 @@ export function orrery(g: Ctx) {
   R(g, -1, -25, 2, 14, brass);
   ell(g, 0, -25, 15, 15, INK);
   ell(g, 0, -25, 14, 14, copper);
-  ell(g, 0, -25, 13, 13, "#25253e");
+  ell(g, 0, -25, 13, 13, LILAC[0]);
   for (let i = 0; i < 70; i++) {
     const x = Math.round(15 * Math.cos(i * 0.09)),
       y = Math.round(7 * Math.sin(i * 0.09));
     R(g, x, y - 25 - Math.floor(x / 3), 2, 1, i % 3 ? brass : CREAM);
-    R(g, x, -25 - y + Math.floor(x / 3), 1, 1, "#a56546");
+    R(g, x, -25 - y + Math.floor(x / 3), 1, 1, BARK[4]);
   }
   ell(g, 0, -25, 6, 6, INK);
-  ell(g, 0, -25, 5, 5, "#f28a2f");
+  ell(g, 0, -25, 5, 5, GOLD[0]);
   ell(g, -1, -26, 4, 4, GOLD[2]);
   R(g, -2, -28, 2, 2, CREAM);
-  glow(g, 0, -25, 12, "#ffc33a63");
+  glow(g, 0, -25, 12, SKY[6] + "63");
 }
 
 export function standard(g: Ctx) {
@@ -109,8 +110,8 @@ export function standard(g: Ctx) {
   for (let i = -7; i <= 7; i++) {
     const h = 21 - Math.floor(Math.abs(i) * 0.7);
     R(g, i, -29, 1, h + 1, INK);
-    R(g, i, -29, 1, h, "#9c2440");
-    R(g, i, -28, 1, h - 3, Math.abs(i) % 5 ? "#be3d40" : "#772546");
+    R(g, i, -29, 1, h, CLAY[0]);
+    R(g, i, -28, 1, h - 3, Math.abs(i) % 5 ? CLAY[1] : CLAY[0]);
     R(g, i, -29 + h - 2, 1, 1, brass);
   }
   for (let i = 0; i < 5; i++) {
@@ -129,12 +130,12 @@ export function parade(g: Ctx) {
     R(g, d * 5 - 2, -20, 4, 1, light);
     R(g, d * 5 - 3, -16, 7, 1, brass);
     R(g, d * 4 - 2, -14, 4, 9, INK);
-    R(g, d * 4 - 1, -14, 2, 7, "#7b8698");
+    R(g, d * 4 - 1, -14, 2, 7, STONE[2]);
   }
   for (let i = -5; i <= 5; i++) {
     const b = -9 - Math.floor(Math.abs(i) / 2);
     R(g, i, -20, 1, b + 21, INK);
-    R(g, i, -19, 1, b + 19, i < 0 ? "#879aab" : "#4d6b7c");
+    R(g, i, -19, 1, b + 19, i < 0 ? STONE[3] : IRON[4]);
     R(g, i, b - 1, 1, 1, brass);
   }
   R(g, -3, -17, 2, 4, light);
@@ -144,9 +145,9 @@ export function parade(g: Ctx) {
   R(g, -5, -25, 11, 3, INK);
   R(g, -4, -25, 9, 1, GOLD[1]);
   R(g, 0, -28, 1, 8, brass);
-  ell(g, 3, -32, 5, 3, "#841c3c");
-  R(g, 0, -34, 6, 2, "#f04c44");
-  R(g, -1, -32, 3, 3, "#f17a42");
+  ell(g, 3, -32, 5, 3, CLAY[0]);
+  R(g, 0, -34, 6, 2, SKY[5]);
+  R(g, -1, -32, 3, 3, SKY[5]);
 }
 
 export function screen(g: Ctx, w: number, h: number) {
@@ -156,14 +157,14 @@ export function screen(g: Ctx, w: number, h: number) {
       y = -h - 15 + (i % 2) * 3;
     R(g, x, y, 16, -y - 2, INK);
     R(g, x + 1, y + 1, 14, -y - 4, copper);
-    R(g, x + 2, y + 2, 12, -y - 9, "#e6b774");
-    R(g, x + 3, y + 3, 10, -y - 12, i % 2 ? "#326462" : "#40766b");
+    R(g, x + 2, y + 2, 12, -y - 9, PAPER[0]);
+    R(g, x + 3, y + 3, 10, -y - 12, i % 2 ? STONE[0] : STONE[1]);
     for (let j = 0; j < -y - 12; j++) {
       const p = x + 8 + Math.round(3 * Math.sin(j / 6 + i)),
         a = -10 - j;
-      R(g, p, a, 1, 2, "#5a332f");
+      R(g, p, a, 1, 2, BARK[1]);
       if (j % 5 === 3) {
-        ell(g, p + 2, a, 2, 2, "#ea8f73");
+        ell(g, p + 2, a, 2, 2, CLAY[3]);
         R(g, p + 1, a - 1, 2, 1, CREAM);
       }
     }
@@ -174,11 +175,11 @@ export function longcase(g: Ctx) {
   foot(g, 7);
   R(g, -6, -26, 13, 23, INK);
   R(g, -5, -24, 11, 20, copper);
-  R(g, -3, -19, 7, 14, "#361c2d");
+  R(g, -3, -19, 7, 14, SKY[0]);
   ell(g, 0, -26, 9, 9, INK);
-  ell(g, 0, -26, 8, 8, "#9a4935");
+  ell(g, 0, -26, 8, 8, BARK[3]);
   ell(g, 0, -26, 7, 7, brass);
-  ell(g, 0, -26, 6, 6, "#fff2bb");
+  ell(g, 0, -26, 6, 6, PAPER[2]);
   R(g, 0, -30, 1, 5, INK);
   R(g, 0, -26, 4, 1, INK);
   for (const d of [-1, 1]) R(g, d * 5, -26, 1, 1, copper);
@@ -189,24 +190,24 @@ export function lantern(g: Ctx, on: boolean) {
   R(g, -2, -23, 5, 21, INK);
   R(g, -1, -23, 2, 19, brass);
   R(g, -6, -23, 13, 13, INK);
-  R(g, -5, -22, 11, 10, on ? "#ee8336" : "#433743");
+  R(g, -5, -22, 11, 10, on ? GOLD[0] : IRON[2]);
   if (on) {
-    R(g, -4, -21, 9, 8, "#ffdd69");
+    R(g, -4, -21, 9, 8, GOLD[2]);
     R(g, -3, -20, 7, 6, CREAM);
   }
   for (const d of [-1, 1]) R(g, d * 3, -23, 1, 13, copper);
   for (let i = 0; i < 5; i++) {
     R(g, -7 + i, -23 - i, 15 - 2 * i, 1, INK);
-    R(g, -6 + i, -24 - i, 13 - 2 * i, 1, i % 2 ? blue : "#2d615c");
+    R(g, -6 + i, -24 - i, 13 - 2 * i, 1, i % 2 ? blue : STONE[0]);
   }
   R(g, -7, -24, 15, 1, GOLD[1]);
   R(g, -4, -11, 9, 1, GOLD[1]);
-  if (on) glow(g, 0, -17, 14, "#ffca4f87");
+  if (on) glow(g, 0, -17, 14, SKY[6] + "87");
 }
 
 export function moving(g: Ctx, kind: Decor, side: boolean, on: boolean, t: number) {
   if (kind === "orrery") {
-    for (const [i, colour] of ["#53dfcb", "#e94c59", "#d68bef"].entries()) {
+    for (const [i, colour] of [WATER[3], SKY[5], LILAC[4]].entries()) {
       const a = i * 4 + (on ? t * (1 + i * 0.7) : 0);
       const x = Math.round(15 * Math.cos(a));
       const y = Math.round(7 * Math.sin(a)) - 25 - Math.floor(x / 3);
@@ -230,7 +231,7 @@ export function moving(g: Ctx, kind: Decor, side: boolean, on: boolean, t: numbe
         (side ? i * 14 - 61 : -29) - y,
         2,
         2,
-        "#c6ffe7b0",
+        WATER[3] + "b0",
       );
     }
   }

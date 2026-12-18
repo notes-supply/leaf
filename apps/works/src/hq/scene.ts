@@ -11,8 +11,8 @@ import {
   type Room,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
-import { GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
-import { ell, R } from "@sequoia-leaf/kit/pix.ts";
+import { GOLD, INK, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
@@ -44,50 +44,50 @@ export function repairMarker(g: Ctx, p: Tile, t: number) {
   R(g, x, y + 2, 1, 1, INK);
 }
 
-/** The storey's own fabric round its rooms: dark coursed stone, laid in courses
- * of a few heights with stones of any length, as the depot's foot is laid. */
-const MASON = { w: 272, h: 178 } as const;
-const masonry: { tile: HTMLCanvasElement | null } = { tile: null };
+/** The house round its rooms, unlit: the joists that carry the floors run off into the dark, a long
+ * timber and a narrow one, butted where one length ran out. Nearly the colour of the night, so the eye
+ * stays on the lit rooms. */
+const DARK_HOUSE = { w: 416, h: 230 } as const;
+const shadowed: { tile: HTMLCanvasElement | null } = { tile: null };
+function joists() {
+  if (shadowed.tile) return shadowed.tile;
+  const { w, h } = DARK_HOUSE;
+  const { c, g } = makeCanvas(w, h);
+  R(g, 0, 0, w, h, INK);
+  // Depths that add up to the tile, so the timbers carry on past its edge.
+  const depths = [22, 9, 26, 18, 24, 11, 21, 25, 17, 23, 34];
+  let y = 0;
+  for (const [r, deep] of depths.entries()) {
+    const gap = 3 + (r % 3);
+    let x = Math.floor(hash(r, 0, 94) * w);
+    const ends = [x, (x + 150 + Math.floor(hash(r, 1, 94) * 140)) % w];
+    R(g, 0, y + gap, w, deep - gap, IRON[0]);
+    R(g, 0, y + gap, w, 1, hash(r, 2, 94) > 0.5 ? IRON[1] : IRON[0]);
+    R(g, 0, y + deep - 1, w, 1, SKY[0]);
+    for (const e of ends) {
+      R(g, e, y + gap, 1, deep - gap, INK);
+      R(g, e + 1, y + gap, 1, deep - gap, IRON[1]);
+    }
+    x = Math.floor(hash(r, 3, 94) * (w - 40));
+    if (hash(r, 4, 94) > 0.45)
+      R(g, x, y + gap + 2 + Math.floor((deep - gap) / 2), 14 + Math.floor(hash(r, 5, 94) * 30), 1, INK);
+    y += deep;
+  }
+  shadowed.tile = c;
+  return c;
+}
 const patterns = new WeakMap<Ctx, CanvasPattern>();
-function stonePattern(g: Ctx) {
+function housePattern(g: Ctx) {
   let fill = patterns.get(g);
   if (!fill) {
-    fill = g.createPattern(stonework(), "repeat") ?? undefined;
+    fill = g.createPattern(joists(), "repeat") ?? undefined;
     if (fill) patterns.set(g, fill);
   }
   return fill ?? INK;
 }
-function stonework() {
-  if (masonry.tile) return masonry.tile;
-  const { w, h } = MASON;
-  const { c, g } = makeCanvas(w, h);
-  R(g, 0, 0, w, h, INK);
-  // Course heights that add up to the tile, so the wall carries on past its edge.
-  const courses = [7, 6, 8, 6, 7, 5, 8, 7, 6, 7, 8, 6, 5, 7, 6, 8, 7, 6, 7, 6, 8, 7, 6, 6, 5, 7, 6];
-  let y = 0;
-  for (const [r, tall] of courses.entries()) {
-    if (y >= h) break;
-    const high = Math.min(tall, h - y);
-    let x = Math.floor(hash(r, 0, 91) * 20);
-    while (x < w + 20) {
-      const long = 9 + Math.floor(hash(x, r, 92) ** 1.3 * 18);
-      const v = hash(r, x, 93);
-      const face = v > 0.94 ? IRON[2] : v > 0.5 ? IRON[1] : IRON[0];
-      for (const a of [x, x - w]) {
-        R(g, a + 1, y + 1, long - 1, high - 1, face);
-        if (v > 0.78) R(g, a + 1, y + 1, long - 2, 1, v > 0.94 ? IRON[3] : IRON[2]);
-        if (v < 0.12) R(g, a + 3, y + high - 2, Math.min(5, long - 4), 1, SKY[0]);
-      }
-      x += long;
-    }
-    y += high;
-  }
-  masonry.tile = c;
-  return c;
-}
 
-/** The stone gives way to the page's own dark at the edge of the canvas, wherever the canvas stops. */
-const PAGE = "#120e1c";
+/** The dark house gives way to the page's own dark at the edge of the canvas, wherever the canvas stops. */
+const PAGE = INK;
 function fade(g: Ctx, { x, y, w, h }: Rect) {
   const edge = 28;
   // Each strip is filled only where it shades, so the whole view is not painted four more times a frame.
@@ -110,26 +110,27 @@ export interface Actor {
   draw(): void;
 }
 
+/** A room nobody has found: unlit boards and the walls round them, gone into the house's dark. */
 function cover(g: Ctx, w: number, h: number) {
   R(g, -7, -36, w + 14, h + 43, INK);
-  R(g, -5, -34, w + 10, h + 39, "#43304a");
-  R(g, -4, -33, w + 8, h + 37, "#251d34");
-  for (let y = -30; y < h; y += 8)
-    for (let x = 0; x < w; x += 16) {
-      R(g, x, y, 15, 7, (x / 16 + y) % 3 ? "#2d233b" : "#31263f");
-      R(g, x, y, 14, 1, "#3e2e48");
-      R(g, x + 14, y + 1, 1, 6, "#291f38");
+  for (let y = -30, r = 0; y < h; y += 8, r++) {
+    let x = -Math.floor(hash(r, 1, w) * 30);
+    while (x < w) {
+      const long = 24 + Math.floor(hash(x, r, h) * 40);
+      R(
+        g,
+        Math.max(0, x + 1),
+        y,
+        Math.min(long - 1, w - Math.max(0, x + 1)),
+        7,
+        hash(r, x, 3) > 0.7 ? IRON[1] : IRON[0],
+      );
+      x += long;
     }
-  for (const x of [0, w - 5]) R(g, x, -30, 5, h + 30, "#1f162a6b");
-  for (const y of [-31, h - 4]) R(g, 0, y, w, 4, "#21172b84");
-  const x = w / 2,
-    y = h / 2 - 16;
-  for (let i = 0; i < 10; i++) {
-    R(g, x - i, y - 9 + i, 2 * i + 1, 1, "#42334e");
-    R(g, x - i, y + 9 - i, 2 * i + 1, 1, "#42334e");
   }
-  ell(g, x, y - 2, 3, 3, INK);
-  R(g, x - 1, y, 3, 5, INK);
+  R(g, -5, -34, w + 10, 4, IRON[1]);
+  for (const x of [-5, w]) R(g, x, -34, 5, h + 38, IRON[1]);
+  R(g, -5, h, w + 10, 4, IRON[1]);
 }
 
 const includes = (a: Rect, b: Rect) =>
@@ -153,8 +154,8 @@ export function roomArt(plan: Building, at: number, seed: number, frame = rim(pl
     .toSorted((a, b) => a.y - b.y);
   const lamp = props.find((a) => a.piece.kind === "orrery" && a.piece.on);
   if (lamp) {
-    R(base, 0, 0, w, h, "#17174751");
-    glow(base, lamp.x, lamp.y - 13, 102, "#6675f386");
+    R(base, 0, 0, w, h, SKY[1] + "51");
+    glow(base, lamp.x, lamp.y - 13, 102, SKY[3] + "86");
   }
   for (const a of props) cast(base, a.piece, a.x, a.y);
   for (const fault of room.damage) rubble(base, fault);
@@ -224,7 +225,7 @@ export function scene(storey: Storey, seed: number, board?: ReturnType<typeof dr
     const art = board ? board.render(plan, at, seed) : roomArt(plan, at, seed);
     art.draw(base, x, y, !open);
     if (!open) {
-      R(base, x - 8, y - art.rise, w + 16, h + art.rise + 8, room.seal ? "#15152b90" : "#10122bb5");
+      R(base, x - 8, y - art.rise, w + 16, h + art.rise + 8, room.seal ? INK + "90" : INK + "b5");
       continue;
     }
     for (const mid of art.water) streams.push({ x: x + mid - 9, y: y - 19 });
@@ -237,12 +238,12 @@ export function scene(storey: Storey, seed: number, board?: ReturnType<typeof dr
   return {
     draw(g: Ctx, view: Rect, t: number, actors: readonly Actor[]) {
       g.setTransform(1, 0, 0, 1, -view.x, -view.y);
-      g.fillStyle = stonePattern(g);
+      g.fillStyle = housePattern(g);
       g.fillRect(view.x, view.y, view.w, view.h);
       fade(g, view);
       g.drawImage(floor, left, top);
       for (const { x, y } of streams) {
-        for (let i = 0; i < 3; i++) R(g, x, y + ((Math.floor(t * 15) + i * 4) % 10), 1, 2, "#b6f9ee");
+        for (let i = 0; i < 3; i++) R(g, x, y + ((Math.floor(t * 15) + i * 4) % 10), 1, 2, WATER[3]);
       }
       for (const light of stars) {
         const { x, y, w, h } = light.floor;
