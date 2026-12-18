@@ -1,0 +1,10 @@
+{
+  "id": "yard-tools-past-fence",
+  "at": "2026-12-18T20:28Z",
+  "title": "Building tools hide when you pan past your land",
+  "lines": [
+    "Once the last tile of your yard leaves the view, the building tools and coach tuck away. A tool already in your hand stays.",
+    "Walking or driving up to your own gate now brings its name into view beside you.",
+    "On a phone, the first tap after research no longer lands on the ground below the bench."
+  ]
+}
