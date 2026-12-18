@@ -164,7 +164,10 @@ export function fieldControls(w: Walk) {
       const rule = specimens[m.beast];
       const at = frame.project({ x: m.x, y: m.y - rule.height - 9 });
       const cue = m.tell && now < m.tell.impact ? cueFor(m.tell) : undefined;
-      if (frame.inside(at)) frame.caption(cue ?? rule.name, at.x, at.y - 11 * px, cue ? GOLD[1] : CREAM);
+      if (frame.inside(at)) {
+        frame.targets.spoken = cue ? rule.name + " · " + cue : rule.name;
+        frame.caption(cue ?? rule.name, at.x, at.y - 11 * px, cue ? GOLD[1] : CREAM);
+      }
     }
     if (q) {
       const other = w.others.find((v) => v.gear?.guard.tag === q.tag);

@@ -655,6 +655,7 @@ const scenes: Record<string, Scene> = {
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -745,6 +746,7 @@ const cityVisit =
   name === "city" ||
   name === "city-sign" ||
   name === "city-inn" ||
+  name === "city-trails" ||
   name === "city-map" ||
   name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
@@ -1265,6 +1267,39 @@ const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+const gearButton = (text: string) =>
+  `[...document.querySelectorAll("#panel button")].find(b=> b.offsetWidth&&b.innerText.trim().startsWith(${JSON.stringify(text)}))`;
+function openEquipment(): Step[] {
+  const steps: Step[] = [
+    tapElement('document.querySelector("#books [data-book=equipment]")'),
+    until(gearButton("Hunts"), "Equipment stayed shut"),
+    ["wait", 300],
+  ];
+  if (name === "field-book") return steps;
+  steps.push(tapElement(gearButton("Hunts")), until(gearButton("Briar Hollow"), "No trail to Briar Hollow"));
+  if (name === "field-trails") return steps;
+  steps.push(
+    tapElement(gearButton("Briar Hollow")),
+    until(ink("Read the Briar Hollow sign"), "Did not reach Briar Hollow"),
+    useInk,
+    ...streetPress("Enter clearing"),
+    until(ink("Strike"), "Outside the flags"),
+  );
+  if (name === "field-made" || name === "field-return") {
+    const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
+    steps.push(["keyDown", "f"], until(home, "Did not win a sample"), ["keyUp", "f"]);
+    if (name === "field-return") return steps;
+    steps.push(
+      ["key", "v", "KeyV"],
+      ...streetPress("Show samples"),
+      until(gearButton("Show sample"), "No matching sample"),
+      ["wait", 300],
+      tapElement(gearButton("Show sample")),
+      until('document.querySelector("#panel").innerText.includes("In Research")', "No study sent back to the yard"),
+    );
+  }
+  return steps;
+}
 function readFieldBook(): Step[] {
   const open = 'document.querySelector(".field-open:not([hidden])")';
   const steps: Step[] = [
@@ -2237,7 +2272,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ),
               ]
             : []),
-          ...(hasBook && i === 0 ? readFieldBook() : []),
+          ...(i === 0 && fieldVisit && canvasSpeech ? openEquipment() : hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
@@ -2329,7 +2364,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   : [["wait", 2300]]),
               ]
             : []),
-          ...(name === "city-inn" && i === 0
+          ...((name === "city-inn" || name === "city-trails") && i === 0
             ? [
                 canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
                 until(
@@ -2343,6 +2378,31 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   canvasSpeech ? ink("Hunting trails") : 'document.querySelector(".city-talk")?.offsetWidth',
                   "Nell did not answer",
                 ),
+                ...(name === "city-trails"
+                  ? [
+                      ...(canvasSpeech
+                        ? streetPress("Hunting trails")
+                        : [
+                            tapElement(
+                              '[...document.querySelectorAll(".city-talk button")].find(b=>b.innerText.includes("Hunting trails"))',
+                            ),
+                          ]),
+                      until(
+                        canvasSpeech
+                          ? gearButton("Briar Hollow")
+                          : 'document.querySelector(".fb-beasts")?.offsetHeight',
+                        "No hunting trails",
+                      ),
+                      ...(canvasSpeech
+                        ? [
+                            until(
+                              '!document.querySelector("#words button")',
+                              "A second window is still covering the world",
+                            ),
+                          ]
+                        : []),
+                    ]
+                  : []),
               ]
             : []),
           ["wait", 600],
@@ -2778,13 +2838,20 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
-    ...(hasBook && (name === "field-hunt" || name === "field-dodge")
+    ...((hasBook || canvasSpeech) && (name === "field-hunt" || name === "field-dodge")
       ? [
-          until('document.querySelector(".field-warning")?.innerText.includes("Charge")', "No charge at the clearing"),
+          until(
+            canvasSpeech
+              ? 'document.querySelector("#words").textContent.includes("Charge")'
+              : 'document.querySelector(".field-warning")?.innerText.includes("Charge")',
+            "No charge at the clearing",
+          ),
           ...(name === "field-dodge"
             ? [
                 until(
-                  '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
+                  canvasSpeech
+                    ? '!document.querySelector("#words").textContent.includes("Charge")'
+                    : '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
                   "Charge never started",
                 ),
                 ["key", "q", "KeyQ"],
