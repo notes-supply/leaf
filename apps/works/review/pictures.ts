@@ -1287,6 +1287,7 @@ function openEquipment(): Step[] {
   if (name === "field-trails") return steps;
   steps.push(
     tapElement(gearButton("Briar Hollow")),
+    until('!document.querySelector("#panel:not([hidden])")', "Trail button did not set off"),
     until(ink("Read the Briar Hollow sign"), "Did not reach Briar Hollow"),
     useInk,
     ...streetPress("Enter clearing"),
@@ -1299,10 +1300,8 @@ function openEquipment(): Step[] {
     steps.push(
       ["key", "v", "KeyV"],
       ...streetPress("Show samples"),
-      until(gearButton("Show sample"), "No matching sample"),
-      ["wait", 300],
-      tapElement(gearButton("Show sample")),
-      until('document.querySelector("#panel").innerText.includes("In Research")', "No study sent back to the yard"),
+      ...streetPress("Burr shell"),
+      until(ink("View sketches"), "No sketch offered"),
     );
   }
   return steps;

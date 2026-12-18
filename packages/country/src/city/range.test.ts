@@ -130,10 +130,19 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
   function visit(maker: Bench) {
     follow({ kind: "track", index: trailTo[maker] });
     expect(walk.conversation?.bench).toBe(maker);
+    const show = (name: string) => {
+      const index = walk.conversation?.choices.findIndex((c) => c.label === name) ?? -1;
+      expect(index).toBeGreaterThanOrEqual(0);
+      follow({ kind: "reply", index });
+    };
+    show("Show samples");
     for (const specimen of beasts) {
       if (!p.book.samples[specimen]) continue;
-      press({ kind: "lesson", index: beasts.indexOf(specimen) });
-      tick();
+      const offer = walk.conversation?.choices.findIndex((c) => c.specimen === specimen) ?? -1;
+      if (offer >= 0) {
+        follow({ kind: "reply", index: offer });
+        if (walk.conversation?.choices.some((c) => c.label === "Show another")) show("Show another");
+      }
       for (const product of products) {
         if (canTeach(maker, product) && specimen === patterns[product].sample) {
           expect(p.book.notes).toContain(lessonKey(maker, specimen));

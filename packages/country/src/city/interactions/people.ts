@@ -1,4 +1,4 @@
-import { barrows, isBench, type Neighbour, passing, PLACES } from "@sequoia-leaf/core/places.ts";
+import { barrows, type Neighbour, passing, PLACES } from "@sequoia-leaf/core/places.ts";
 import { beasts } from "@sequoia-leaf/factory/field.ts";
 
 import { enterClearing, trailWords } from "../range.ts";
@@ -28,13 +28,6 @@ export const traders = activity({
   },
 });
 
-export const sample = activity({
-  offer: ({ bench }, _, words) =>
-    bench && !words.offers?.some((o) => o.preview)
-      ? { label: "Show samples", link: { id: "samples", value: bench } }
-      : undefined,
-  service: { id: "samples", open: ({ value }, pages) => (isBench(value) ? () => pages.pack(value) : null) },
-});
 export const service = activity({
   offer: ({ services }) =>
     services?.includes("trails") ? { label: "Hunting trails", link: { id: "trails" } } : undefined,

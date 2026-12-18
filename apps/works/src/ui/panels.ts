@@ -551,8 +551,9 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
 
 /** Each panel's builder: from its body and what it holds while it is open (`life`), how to bring it up to date. */
 type Book = (art: Art, body: HTMLElement, life: Scope) => () => void;
-function equipPage(body: HTMLElement, first: PackPage) {
+function equipPage(art: Art, body: HTMLElement, first: PackPage) {
   return equipment(
+    art,
     body,
     first,
     (g, from) => {
@@ -564,7 +565,7 @@ function equipPage(body: HTMLElement, first: PackPage) {
   );
 }
 const BUILD: Record<PanelId, Book> = {
-  equipment: (_art, body) => equipPage(body, "equipment"),
+  equipment: (art, body) => equipPage(art, body, "equipment"),
   notices: (_art, body) => noticeBook(body, closePanel),
   orders,
   board,
@@ -598,7 +599,7 @@ export function initPanels(art: Art): void {
   activeYard.use((life) => life.hold(closePanel));
   theArt = art;
   city.pack = (first) =>
-    presentPanel("equipment", TITLES.equipment(), HEAD.equipment(), true, (body) => equipPage(body, first));
+    presentPanel("equipment", TITLES.equipment(), HEAD.equipment(), true, (body) => equipPage(art, body, first));
   tierHooks.changed = (): void => panelHooks.changed();
   tierHooks.research = (): void => openPanel("research");
   tierHooks.close = closePanel;

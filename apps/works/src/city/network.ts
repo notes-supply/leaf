@@ -106,7 +106,8 @@ function field(v: unknown) {
 }
 function offered(v: unknown) {
   if (!isRecord(v) || typeof v.label !== "string") return false;
-  const { preview, link, towards } = v;
+  const { preview, specimen, link, towards } = v;
+  if (specimen !== undefined && !beasts.some((b) => b === specimen)) return false;
   if (preview !== undefined && (!isRecord(preview) || !isVehicle(preview.model) || !finish(preview.paint)))
     return false;
   if (towards !== undefined && !point(towards)) return false;
@@ -289,13 +290,7 @@ export class StreetLink {
   }
   #request(input: StreetInput): boolean {
     if (this.#walk?.connecting || this.#room?.state().at !== "in") return false;
-    if (
-      input.kind === "strike" ||
-      input.kind === "dodge" ||
-      input.kind === "challenge" ||
-      input.kind === "wear" ||
-      input.kind === "lesson"
-    ) {
+    if (input.kind === "strike" || input.kind === "dodge" || input.kind === "challenge" || input.kind === "wear") {
       this.#send(input);
       return true;
     }

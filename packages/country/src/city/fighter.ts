@@ -3,7 +3,6 @@ import { blocked } from "@sequoia-leaf/factory";
 import {
   arms,
   type Beast,
-  beasts,
   dressed,
   type FieldBook,
   fighting as f,
@@ -12,9 +11,7 @@ import {
   pieces,
   rankOf,
   ranks,
-  showSample,
   specimens,
-  startingGear,
   wearPiece,
 } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
@@ -36,7 +33,9 @@ const angleOf = (w: Walk) => [Math.PI / 2, Math.PI, 0, -Math.PI / 2][w.body.way]
 export class Fighter {
   readonly walk: Walk;
   readonly guard: Guard;
-  book: FieldBook = startingGear();
+  get book(): FieldBook {
+    return this.walk.book;
+  }
   revision = 0;
   online = true;
   place: Clearing | undefined;
@@ -56,6 +55,7 @@ export class Fighter {
   #quiet = 0;
   constructor(walk: Walk, tag: number) {
     this.walk = walk;
+    walk.fighter = this;
     this.guard = { tag, life: this.coat.life };
   }
   get at() {
@@ -90,7 +90,7 @@ export class Fighter {
     this.notice = { kind, text, at };
   }
   load(book: FieldBook) {
-    this.book = book;
+    this.walk.book = book;
     this.guard.life = this.coat.life;
   }
   earn(beast: Beast, now: number) {
@@ -105,17 +105,9 @@ export class Fighter {
       now,
     );
   }
-  dress(job: "wear" | "lesson", index: number, now: number) {
+  dress(index: number, now: number) {
     const w = this.walk;
     if (w.car?.driving || this.place || this.duelling || this.strike > now || this.step > now) return;
-    if (job === "lesson") {
-      const bench = w.conversation?.bench;
-      const specimen = beasts[index];
-      if (!bench || !specimen || !showSample(this.book, bench, specimen)) return;
-      this.revision++;
-      this.tell("lesson", specimens[specimen].sample + " · Sketches sent to Research", now);
-      return;
-    }
     const piece = pieces[index];
     if (!piece || Object.values(this.book.outfit).includes(piece)) return;
     const life = this.coat.life;

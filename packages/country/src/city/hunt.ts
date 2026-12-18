@@ -248,8 +248,8 @@ export class Field {
       else if (rival) player.challenge(rival, now);
       return true;
     }
-    if (input.kind === "lesson" || input.kind === "wear") {
-      player.dress(input.kind, input.index, now);
+    if (input.kind === "wear") {
+      player.dress(input.index, now);
       return true;
     }
     if (input.kind !== "steer" || input.x || input.y) this.#approach.delete(player);

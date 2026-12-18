@@ -23,6 +23,7 @@ import { Walker } from "../figure/walker.ts";
 import { Drive, facing, type Key, type Motor, type Parking } from "./buggy.ts";
 import { type FieldState, rolling } from "./combat.ts";
 import { type Errand, Pauses } from "./errands.ts";
+import type { Fighter } from "./fighter.ts";
 import { underfoot } from "./green.ts";
 import { ignition, type Workshop } from "./interactions/drive.ts";
 import { stairs } from "./interactions/houses.ts";
@@ -268,6 +269,8 @@ export class Walk {
   others: readonly Visitor[] = [];
   gates: readonly Gate[] = [];
   book = startingGear();
+  /** Only the authority owns a participant. The page receives its field of view. */
+  fighter: Fighter | null = null;
   field: FieldState | null = null;
   connecting = false;
   send: ((input: StreetInput) => boolean) | null = null;
@@ -390,7 +393,6 @@ export class Walk {
     if (
       input.kind === "strike" ||
       input.kind === "dodge" ||
-      input.kind === "lesson" ||
       input.kind === "wear" ||
       input.kind === "challenge" ||
       input.kind === "depart" ||
@@ -440,7 +442,7 @@ export class Walk {
       case "reply": {
         const a = this.#audience;
         if (this.send || !a || a.said !== line) return;
-        const next = line.choices[input.index]?.select?.(this);
+        const next = line.choices[input.index]?.select?.(this, now * 1000);
         if (next) this.say(a.source, next);
         return;
       }

@@ -15,10 +15,11 @@ export function speak(speaker: Speaker, w: Walk, line: Line): Dialogue {
   const choices: Choice[] = [];
   for (const [label, respond] of line.replies ?? []) choices.push({ label, select: respond });
   for (const c of line.offers ?? []) choices.push(c);
-  for (const interaction of interactions) {
-    const extra = interaction.offer?.(speaker, w, line);
-    if (extra) choices.push(extra);
-  }
+  if (!line.focused)
+    for (const interaction of interactions) {
+      const extra = interaction.offer?.(speaker, w, line);
+      if (extra) choices.push(extra);
+    }
   return {
     who: line.who,
     text: line.text,

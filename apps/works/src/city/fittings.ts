@@ -55,7 +55,17 @@ function goods(g: Ctx, x: number, y: number, use: Room["table"]): void {
       planter(g, x + 4, y - 2, 36);
       break;
     case "dial":
-      dial(g, x + 18, y - 8);
+      // A watch under repair, small enough to lie flat on the workbench.
+      R(g, x + 3, y - 2, 24, 7, WOOD[1]);
+      R(g, x + 4, y - 2, 22, 6, STEEL[1]);
+      ell(g, x + 14, y, 6, 4, INK);
+      ell(g, x + 14, y, 5, 3, GOLD[1]);
+      ell(g, x + 14, y, 4, 2, PAPER[1]);
+      line(g, x + 14, y, x + 16, y - 1, IRON[0]);
+      R(g, x + 13, y, 2, 1, CLAY[1]);
+      R(g, x + 32, y - 1, 11, 1, INK);
+      R(g, x + 38, y - 2, 5, 2, CLAY[3]);
+      R(g, x + 30, y + 1, 3, 2, GOLD[1]);
       break;
     case "ledger":
       R(g, x, y - 3, 26, 6, CLAY[0]);

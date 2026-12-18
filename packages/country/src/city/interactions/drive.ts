@@ -35,6 +35,7 @@ function rollOut(w: Walk, key: Key): Line {
 function colour(w: Walk, model: VehicleId): Line {
   return {
     ...says(patterns[model].vehicle.words.ready),
+    focused: true,
     offers: FINISHES.map((paint) => ({
       label: paint,
       preview: { model, paint },

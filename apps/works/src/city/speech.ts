@@ -10,6 +10,7 @@ import { widthOf } from "@sequoia-leaf/kit/text.ts";
 
 import { S } from "../state.ts";
 import { sample } from "./buggy.ts";
+import { specimen } from "./clearing.ts";
 import { city } from "./state.ts";
 import type { Action, Words } from "./words.ts";
 
@@ -35,7 +36,11 @@ export function speech(w: Walk) {
       answers.push({
         label: c.label,
         key: String(answers.length + 1),
-        ...(c.preview ? { icon: sample(c.preview.paint, c.preview.model) } : {}),
+        ...(c.preview
+          ? { icon: sample(c.preview.paint, c.preview.model) }
+          : c.specimen
+            ? { icon: specimen(c.specimen).c }
+            : {}),
         press: () => {
           if (w.conversation !== next) return;
           sfx.tap();

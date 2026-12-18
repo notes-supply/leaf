@@ -64,20 +64,25 @@ test("a shared hunt awards each contributor once and a maker helps with research
   expect(c.book.samples.burr).toBe(0);
   field.advance(2200);
   const hook = pieces.indexOf("hook");
-  const lesson = { kind: "lesson", index: beasts.indexOf("burr") } as const;
+  function consult(at: number) {
+    for (const label of ["Show samples", "Burr shell"]) {
+      const index = a.walk.conversation?.choices.findIndex((c) => c.label === label) ?? -1;
+      a.walk.input({ kind: "reply", index: Math.max(0, index) }, at / 1000);
+    }
+  }
   field.input(a, { kind: "wear", index: hook }, 2300);
-  field.input(a, lesson, 2300);
+  consult(2300);
   expect(a.book.outfit.weapon).toBe("mallet");
   a.at.put(clearing.post.x, clearing.post.y);
   field.advance(2350);
   a.walk.say({ above: { x: 0, y: 0 }, bench: "tailor" }, { who: "Ida", text: "" });
-  field.input(a, lesson, 2400);
+  consult(2400);
   expect(a.book.made).not.toContain("hook");
   expect(hasLesson(a.book.notes, "canvas")).toBe(true);
   expect(hasLesson(a.book.notes, "mallet")).toBe(false);
   a.walk.say({ above: { x: 0, y: 0 }, bench: "garage" }, { who: "Winnie", text: "" });
-  field.input(a, lesson, 2500);
-  field.input(a, lesson, 2600);
+  consult(2500);
+  consult(2600);
   expect(hasLesson(a.book.notes, "mallet")).toBe(true);
   expect(a.book.made).toHaveLength(3);
   field.input(a, { kind: "wear", index: hook }, 2700);

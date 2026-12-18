@@ -7,6 +7,7 @@ export interface Teacher {
   place: Store | typeof workshop.id;
   subject: string;
   offer: string;
+  sent: string;
   /** A specialist can also advise visitors using these materials. */
   materials?: readonly string[];
 }

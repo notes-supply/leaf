@@ -140,7 +140,6 @@ export class Street {
           fighter.load(book);
           Object.assign(walk.visit, { hat, met: new Set(met), tune, supper });
         }
-        walk.book = fighter.book;
         // The first garage kept a single unmarked key per member. Copy that
         // key on read and leave the original row intact, including its paint.
         walk.keys.push(...(journal.keys ?? []));

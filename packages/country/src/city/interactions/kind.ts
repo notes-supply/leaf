@@ -27,13 +27,16 @@ export interface Link {
 export interface Response {
   label: string;
   preview?: Key;
+  specimen?: Beast;
   towards?: Point;
   link?: Link;
 }
 export interface Choice extends Response {
-  select?: (w: Walk) => Line | void;
+  select?: (w: Walk, now: number) => Line | void;
 }
 export interface Line extends Speech {
+  /** While choosing a variant, answer just that question. */
+  focused?: boolean;
   object?: boolean;
   notes?: readonly number[];
   replies?: readonly [string, () => Line][];

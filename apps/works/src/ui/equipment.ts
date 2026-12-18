@@ -36,6 +36,7 @@ import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 
+import type { Art } from "../art/index.ts";
 import { wardrobe } from "../city/attire.ts";
 import { specimen } from "../city/clearing.ts";
 import { equipmentIcon } from "../city/equipment.ts";
@@ -70,6 +71,7 @@ function goods(id: Product) {
   return n;
 }
 export function equipment(
+  art: Art,
   body: HTMLElement,
   first: PackPage,
   go: (g: Goal, from: HTMLElement) => void,
@@ -296,30 +298,33 @@ export function equipment(
         ),
       );
   }
-  function samples(bench: Bench) {
-    body.append(label(makers[bench]), read(teachers[bench].offer));
-    const ordered = beasts.toSorted((a, b) => Number(!!book.samples[b]) - Number(!!book.samples[a]));
+  function sketches(bench: Bench) {
+    body.append(label(makers[bench]));
+    const sent = (b: Beast) => book.notes?.includes(lessonKey(bench, b));
+    const ordered = beasts.toSorted(
+      (a, b) => Number(!!sent(b)) - Number(!!sent(a)) || Number(!!book.samples[b]) - Number(!!book.samples[a]),
+    );
     for (const b of ordered) {
       const designs = catalogue.filter((p) => canTeach(bench, p) && patterns[p].sample === b);
-      const first = designs[0];
-      if (!first) continue;
-      const sent = book.notes?.includes(lessonKey(bench, b));
-      const learned = el("span", "k-chip lit", { text: "In Research" });
-      const action = book.samples[b]
-        ? button("sm", ["Show sample"], () => walk?.input({ kind: "lesson", index: beasts.indexOf(b) }))
-        : button("wood sm", ["Find"], () => {
-            subject = b;
-            choose("trails");
-          });
+      if (!designs.length) continue;
+      const learned = sent(b);
+      const action = learned
+        ? el("span", "k-chip lit", { text: "Sketches sent" })
+        : book.samples[b]
+          ? null
+          : button("wood sm", ["Find"], () => {
+              subject = b;
+              choose("trails");
+            });
       body.append(
         section(
-          line(pic(specimen(b).c), name(specimens[b].sample + " × " + book.samples[b]), sent ? learned : action),
-          line(...designs.map(goods)),
-          hint(
-            sent
-              ? "Sketches sent. They count when each design reaches the front of the line."
-              : "A head start on each design.",
-          ),
+          line(pic(specimen(b).c), name(specimens[b].sample + " × " + book.samples[b]), action),
+          learned
+            ? hint("Each design starts a quarter of the way through Research.")
+            : book.samples[b]
+              ? hint("Show this to " + teacherName(bench) + " at the counter.")
+              : null,
+          ...designs.map((p) => line(pic(art.item(item(gearName(p)))), goods(p), research(p))),
         ),
       );
     }
@@ -339,11 +344,11 @@ export function equipment(
           option("Hunts", () => choose("trails"), isTrails),
           option("Places", () => choose("places"), page === "places"),
           ...(walk?.conversation?.bench
-            ? [option("Samples", () => choose(walk.conversation?.bench ?? "equipment"), !!bench)]
+            ? [option("Sketches", () => choose(walk.conversation?.bench ?? "equipment"), !!bench)]
             : []),
         ),
       );
-      if (bench) samples(bench);
+      if (bench) sketches(bench);
       else if (isTrails) trails();
       else if (page === "places") places();
       else wardrobePage();

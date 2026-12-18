@@ -5,7 +5,7 @@ import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, deliver, FACTORY, item } from "@sequoia-leaf/factory";
-import { beasts, gearName, lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
+import { gearName, lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 
@@ -304,7 +304,7 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     const post = feetOf(hollow.post);
     for (const user of users) {
       press(user, { kind: "wear", index: hook });
-      press(user, { kind: "lesson", index: beasts.indexOf("burr") });
+      press(user, { kind: "reply", index: 0 });
       press(user, { kind: "track", index: 0 });
     }
     await pass(15500);
@@ -327,7 +327,10 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     press(one, { kind: "track", index: trailTo.garage });
     await pass(17600);
     expect(last(one)).toMatchObject({ line: { bench: "garage" } });
-    press(one, { kind: "lesson", index: beasts.indexOf("burr") });
+    press(one, { kind: "reply", index: 0 });
+    await pass(300);
+    expect(last(one)).toMatchObject({ line: { choices: [{ specimen: "burr" }] } });
+    press(one, { kind: "reply", index: 0 });
     await pass(300);
     expect(last(one)).toMatchObject({ field: { notice: { kind: "lesson" } } });
     const factory = create({ tier: 2, seed: 7 });

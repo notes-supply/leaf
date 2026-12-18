@@ -2,7 +2,7 @@
 export type StreetInput =
   | { kind: "begin" | "closet" | "end" | "stop" | "close" | "use" }
   | { kind: "steer" | "tap" | "wheel" | "strike" | "dodge"; x: number; y: number }
-  | { kind: "reply" | "hail" | "lesson" | "wear" | "track" | "challenge" | "depart" | "gate"; index: number };
+  | { kind: "reply" | "hail" | "wear" | "track" | "challenge" | "depart" | "gate"; index: number };
 
 export interface StreetRequest {
   t: "street";

@@ -223,10 +223,11 @@ async function firstHunt(j: Journey): Promise<void> {
   }
   await j.input("key", "v");
   await streetChoice(j, "Show samples");
-  await j.press("Show sample", button("Show sample", "#panel button"));
+  await streetChoice(j, "Burr shell");
+  await streetChoice(j, "View sketches");
   await j.until(
     "the maker sent the sketches to Research",
-    'document.querySelector("#panel").innerText.includes("In Research")',
+    'document.querySelector("#panel").innerText.includes("Sketches sent")',
   );
   await j.input("key", "Escape");
   await j.press("My yard", button("My yard", "#corner .way-home"));
