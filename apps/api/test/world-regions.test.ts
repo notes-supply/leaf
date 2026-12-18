@@ -55,6 +55,19 @@ let extension: {
   before: number;
   centre: Streets["centre"];
 };
+function arrive(streets: Streets, start: { x: number; y: number }) {
+  const visitor = new Walk(streets, undefined, start);
+  const press = (input: StreetInput) => {
+    visitor.input(input);
+    for (let i = 0; i < 1800; i++) {
+      visitor.step(1 / 40);
+      if (!visitor.body.going && i >= 14) break;
+    }
+    for (let i = 0; i < 12; i++) visitor.step(1 / 40);
+  };
+  return { visitor, press };
+}
+
 beforeAll(async () => {
   const sites = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world.sites ?? [])));
   const homes = sites.filter((s) => s.kind === "home");
@@ -206,6 +219,41 @@ describe("the world as it grows", () => {
     expect(await taken.json()).toEqual({ site: site.id });
   });
 
+  it("walks up to the traders and the post in each new market", () => {
+    const { streets, before } = extension;
+    for (const town of streets.towns.slice(before)) {
+      const q = town.square;
+      const start = { x: q.x + q.w / 2, y: q.y + q.h / 2 };
+      const stalls = streets.furniture.filter(
+        (a) => a.kind === "stall" && a.x >= q.x && a.x < q.x + q.w && a.y >= q.y && a.y < q.y + q.h,
+      );
+      expect(stalls.length).toBeGreaterThan(0);
+      const traders = new Set<string>();
+      for (const stall of stalls) {
+        const { visitor, press } = arrive(streets, start);
+        press({ kind: "tap", x: (stall.x + stall.w / 2) * 16, y: (stall.y + stall.h) * 16 - 19 });
+        const line = visitor.conversation;
+        if (!line) throw Error("No one at the stall");
+        traders.add(line.who);
+        press({ kind: "reply", index: 0 });
+        expect(visitor.conversation?.text).not.toBe(line.text);
+        expect(visitor.conversation?.who).toBe(line.who);
+        press({ kind: "reply", index: 0 });
+        expect(visitor.conversation?.choices.find((c) => c.link?.id === "orders")?.link?.index).toBe(town.id);
+      }
+      expect(traders.size).toBe(stalls.length);
+      for (const { x, y, name } of boxesAt(town)) {
+        const { visitor, press } = arrive(streets, start);
+        press({ kind: "tap", x: x * 16, y: y * 16 - 15 });
+        expect(visitor.conversation?.choices.find((c) => c.link?.id === "post")?.link).toEqual({
+          id: "post",
+          index: town.id,
+          value: name,
+        });
+      }
+    }
+  });
+
   it("takes the local shop signs to both floors and reads the order for the right town", async () => {
     const { streets, before } = extension;
     const world = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world)));
@@ -217,15 +265,7 @@ describe("the world as it grows", () => {
       const town = shop.town === undefined ? undefined : world.towns[shop.town];
       const start = town && world.nodes[town.node];
       if (!town || !start) throw Error("Shop with no town");
-      const visitor = new Walk(streets, undefined, start);
-      const press = (input: StreetInput) => {
-        visitor.input(input);
-        for (let i = 0; i < 1800; i++) {
-          visitor.step(1 / 40);
-          if (!visitor.body.going && i >= 14) break;
-        }
-        for (let i = 0; i < 12; i++) visitor.step(1 / 40);
-      };
+      const { visitor, press } = arrive(streets, start);
       press({ kind: "track", index: shopTrail(shop.use, shop.town) });
       expect(visitor.room).toBe(shop);
       press({ kind: "tap", ...hostAt(shop) });

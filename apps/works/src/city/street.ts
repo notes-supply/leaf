@@ -455,8 +455,8 @@ export class CityPaint {
       }
     }
     if (walk && !walk.map) for (const { x, y } of this.#people) glow(x - left, y - top - 14, 17, 0.22);
-    for (const hand of this.#streets.actions.traders)
-      if (hand.light) glow(hand.light.x - left, hand.light.y - top, hand.light.radius, 1);
+    for (const seller of this.#streets.actions.traders)
+      if (seller.light) glow(seller.light.x - left, seller.light.y - top, seller.light.radius, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) lanternAt(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy);
   }

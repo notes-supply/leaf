@@ -314,9 +314,9 @@ function stall({ seller, angled }: (typeof booths)[number], look: number): Sprit
     R(g, x, y + 6, 1, 2 + wave, shade ? cloth : CREAM);
     R(g, x, y + 5, 1, 1, shade ? BARK[2] : PAPER[0]);
   }
-  const lamp = angled ? 25 : 3;
-  R(g, lamp + 2, 9, 1, 5, INK);
-  lantern(g, lamp, 13, GOLD[0], CREAM);
+  const lampX = angled ? 25 : 3;
+  R(g, lampX + 2, 9, 1, 5, INK);
+  lantern(g, lampX, 13, GOLD[0], CREAM);
   planks(g, 2, 27, 28, 14, 151 + look);
   R(g, 1, 26, 30, 3, BARK[0]);
   R(g, 1, 26, 30, 1, PAPER[0]);
