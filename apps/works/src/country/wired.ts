@@ -1713,6 +1713,8 @@ export async function openWorldUi(
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    if (city.streets && !city.walk?.send)
+      for (const b of on.boards) if (w.towns[b.town]?.district) city.streets.filled(b.filled, city.walk?.body, b.town);
     const board = on.boards.find((b) => b.town === (capital ? w.towns.indexOf(capital) : -1));
     if (board && city.streets) {
       const o = board.order;

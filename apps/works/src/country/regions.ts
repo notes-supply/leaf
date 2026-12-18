@@ -9,7 +9,7 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { buildCity } from "@sequoia-leaf/world/city";
+import { buildCity, paveTown } from "@sequoia-leaf/world/city";
 import {
   cellsOf,
   type Grown,
@@ -69,6 +69,7 @@ export interface SiteIn {
 }
 
 interface Held {
+  readonly towns: RegionFile["towns"];
   readonly region: Region;
   /** Its pictures' addresses: ground, heights, sites. */
   readonly urls: readonly [string, string, string];
@@ -201,6 +202,7 @@ export class Country {
     [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
     this.#held = this.world.regions.map((region, k) => ({
       region,
+      towns: files[k]?.towns ?? [],
       urls: urls[k] ?? ["", "", ""],
       heights: null,
       far: null,
@@ -381,6 +383,11 @@ export class Country {
 
   /** A region's whole pictures kept; past `KEPT_WHOLE` regions besides the first, the longest unwanted let go. */
   #whole(h: Held, read: Pictures): void {
+    const { at, size } = h.region;
+    for (const town of h.towns)
+      paveTown(town, (x, y, code) => {
+        if (code !== 5) read.ground[(y - at[1]) * size + x - at[0]] = code;
+      });
     [h.pictures, h.far, h.heights] = [read, { height: read.height, wide: read.wide, blocks: read.blocks }, read.height];
     const whole = this.#held
       .filter((o) => o.pictures !== null && o.region.region > 0)

@@ -174,6 +174,7 @@ export function state(v: unknown): v is StreetState {
     v.floor >= 0 &&
     Number.isInteger(v.floor) &&
     dir(v.stage) &&
+    (v.outlying === undefined || (Array.isArray(v.outlying) && v.outlying.every(dir))) &&
     hat(v.hat) &&
     typeof v.tune === "boolean" &&
     typeof v.supper === "boolean" &&
@@ -361,6 +362,7 @@ export class StreetLink {
     if (s.places) w.streets.mark(s.places);
     if (s.gates) w.gates = s.gates;
     if (s.held) w.streets.boundaries(s.held);
+    if (s.outlying) w.streets.outlying = s.outlying;
     if (s.book) w.book = s.book;
     if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, book: w.book });
     if (s.field) {
