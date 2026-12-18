@@ -311,6 +311,7 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
   for (const g of y.queue) mix(goalWord(g));
   mix(-1);
   for (const g of y.line) mix(goalWord(g));
+  if (y.makerNotes) mix(-1 - y.makerNotes);
   mix(-1);
   y.got.forEach((got, g) => {
     if (got === null) return;

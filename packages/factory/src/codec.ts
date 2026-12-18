@@ -1044,7 +1044,6 @@ function* vouchSteps(
     board: [],
     depot: untally(raw.depot, Number.MAX_SAFE_INTEGER),
   });
-  if (raw.makerNotes) y.makerNotes = whole(raw.makerNotes, 4095) ?? 0;
   y.boardBack = boardBackOf(raw.boardBack);
 
   // Goals in the order they were done, each that today's tables have; and the launches, whose track
@@ -1073,6 +1072,9 @@ function* vouchSteps(
     if (order) y.board.push(order);
   }
   const studied = goalsOnto(y, raw, untally);
+  // goalsOnto starts the line and replays its exact credits. A visit already
+  // included in those counts must never be credited a second time on load.
+  if (raw.makerNotes) y.makerNotes = whole(raw.makerNotes, 4095) ?? 0;
   const ungraded = raw.v === UNGRADED;
   const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
