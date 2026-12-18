@@ -22,12 +22,12 @@ export async function play(view: Screen, input: InputDevice) {
   const say = (...s: unknown[]) => console.log("+" + ((Date.now() - started) / 1000).toFixed(2), ...s);
   async function look(name: string, delay = 450) {
     await pause(delay);
-    if (process.env.DRIVE_MOVIE) return;
+    if (process.env.DRIVE_MOVIE || /^(street|yard|pack|drawing|tree|studying|after-study)$/.test(name)) return;
     await input(["shot", "ui-" + name]);
     say(
       name,
       await view.read(
-        `[...document.querySelectorAll('button')].filter(e=>e.offsetWidth&&e.getBoundingClientRect().bottom>=0&&e.getBoundingClientRect().top<innerHeight).map(e=>e.getAttribute("aria-label")||e.innerText.trim()).slice(-40).join("|")`,
+        `[...document.querySelectorAll('button')].filter(e=>e.offsetWidth&&e.getBoundingClientRect().bottom>=0&&e.getBoundingClientRect().top<innerHeight).map(e=>e.getAttribute("aria-label")||e.innerText.trim()).slice(-22).join("|").slice(-500)`,
       ),
     );
   }
@@ -43,6 +43,31 @@ export async function play(view: Screen, input: InputDevice) {
     const p = await view.read(at);
     if (!point(p)) throw Error("Moved before I could press " + label);
     await tap(label, p.x, p.y);
+  }
+  /* oxlint-disable no-await-in-loop -- each finger move and scroll uses the last visible position */
+  async function drag(x: number, y: number, u: number, v: number, t = 300) {
+    await input(["down", x, y]);
+    const n = Math.floor(t / 24);
+    for (let i = 1; i <= n; i++) {
+      await pause(t / n);
+      await input(["move", Math.round(x + ((u - x) * i) / n), Math.round(y + ((v - y) * i) / n)]);
+    }
+    await pause(135);
+    await input(["up", u, v]);
+  }
+  async function rollTo(target: string) {
+    for (let n = 0; n < 12; n++) {
+      if (await view.read(centre(target))) return;
+      if (phone) await drag(192, 522, 192, 270);
+      else await input(["wheel", 1150, 600, 344]);
+      await pause(445);
+    }
+    throw Error("No control on this page " + target);
+  }
+  /* oxlint-enable no-await-in-loop */
+  async function book(title: string) {
+    if (phone && !(await view.read(centre(button(title))))) await press("More");
+    await press(title);
   }
   try {
     say(phone ? "Phone" : "Desktop");
@@ -64,8 +89,75 @@ export async function play(view: Screen, input: InputDevice) {
     await pause(1000);
     if (await view.read(centre(button("Back to work")))) await press("Back to work");
     await look("yard", 1100);
-    await press("Equipment");
+    await book("Equipment");
     await look("pack");
+    const drawing = `[...document.querySelectorAll('#panel .k-card.goal')].find(e=>e.innerText.includes("Twin bore"))?.querySelector("button")`;
+    await rollTo(drawing);
+    await look("drawing");
+    await press("Research Twin bore", drawing);
+    await look("tree");
+    const study = button("Study", ".study-detail button");
+    if (phone && !(await view.read(centre(study))))
+      await press("Study details", 'document.querySelector(".study-more")');
+    await press("Study", study);
+    await look("studying", 1400);
+    await view.until(
+      "the finished drawing",
+      `document.querySelector('.study-step[aria-pressed=true]')?.getAttribute("aria-label")?.includes("Known")`,
+      9000,
+    );
+    await pause(500);
+    await press("Close");
+    await look("after-study");
+    await tap("Bench", phone ? 68 : 400, phone ? 349 : 321);
+    await look("bench");
+    const recipe = button("Make one · Twin bore");
+    if (phone && !(await view.read(centre(recipe)))) {
+      await drag(114, 342, 114, 213);
+      await look("order-choice");
+    }
+    await press("Make a Twin bore", recipe);
+    await look("order", 570);
+    await press("Close");
+    await look("dispatch", 2100);
+    await book("Equipment");
+    await look("equipped", 1100);
+    await press("Hunts");
+    await look("trails");
+    const hollow = '[...document.querySelectorAll("#panel button")].find(b=>b.innerText.startsWith("Briar Hollow"))';
+    if (phone && !(await view.read(centre(hollow)))) await rollTo(hollow);
+    await press("Briar Hollow", hollow);
+    await look("towards-gate", 2700);
+    await look("road", 11200);
+    await look("country", 10400);
+    await view.until(
+      "Briar Hollow sign",
+      `[...document.querySelectorAll('#words button')].some(b=>b.textContent.includes("Read the Briar Hollow sign"))`,
+      106000,
+    );
+    await look("trail-sign");
+    if (!phone) {
+      await input(["key", "e"]);
+      await look("clearing");
+      const key = await view.read(
+        `[...document.querySelectorAll('#words button')].find(e=>e.textContent.includes("Enter clearing"))?.getAttribute("aria-keyshortcuts")`,
+      );
+      if (typeof key !== "string") throw Error("No entry on this sign");
+      await input(["key", key.toLowerCase()]);
+      await view.until(
+        "Fire the Twin bore",
+        `[...document.querySelectorAll('#words button')].some(b=>b.textContent.includes("Fire"))`,
+        6000,
+      );
+      await input(["keyDown", "f"]);
+      try {
+        await look("hunt", 990);
+        await view.until("a maker", `document.querySelector('#words [aria-keyshortcuts="V"]')`, 13500);
+      } finally {
+        await input(["keyUp", "f"]);
+      }
+      await look("trophy");
+    }
   } catch (error) {
     await input(["shot", "ui-stop"]);
     throw error;

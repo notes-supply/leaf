@@ -283,6 +283,39 @@ test("a finished chassis, one personal buggy and another member seeing it move a
     await close();
   }
 }, 20000);
+test("a delivery on the road reaches its owner without ending the visit or changing another traveller", async () => {
+  const { one, two, press, pass, leaf, close } = await pair();
+  try {
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) press(user, { kind: "begin" });
+    await pass(250);
+    const before = feetOf(last(one));
+    const factory = create({ tier: 3, seed: 7 });
+    supplied(factory, "blunderbuss");
+    await leaf.query(
+      (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at)
+        VALUES (${first},'works',1,${FACTORY.encode(factory)},0)`,
+    );
+    for (const user of [one, two]) press(user, { kind: "closet" });
+    await pass(250);
+    expect(feetOf(last(one))).toEqual(before);
+    const receipt = one.texts.findLast(
+      (m) => m.t === "street" && !!m.state && typeof m.state === "object" && "book" in m.state,
+    );
+    expect(receipt?.t === "street" && receipt.state).toMatchObject({
+      book: { made: ["blunderbuss"], outfit: { weapon: "blunderbuss" } },
+    });
+    expect(last(two)).toMatchObject({ others: [{ player: first, gear: { outfit: { weapon: "blunderbuss" } } }] });
+    press(two, { kind: "end" });
+    press(two, { kind: "closet" });
+    await pass(250);
+    expect(last(two)).toMatchObject({ closet: { book: { made: [] } } });
+  } finally {
+    await close();
+  }
+});
+
 test("two travellers leave by the same road, hunt together, get a lesson and wear a delivered hook and keep their own books", async () => {
   const { one, two, press, pass, leaf, close } = await pair(true);
   const users = [one, two];

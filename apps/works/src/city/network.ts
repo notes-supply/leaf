@@ -280,7 +280,7 @@ export class StreetLink {
     this.#since = this.#seq;
   }
   refreshGear(): void {
-    if (!this.#walk && this.#room?.state().at === "in") this.#send({ kind: "closet" });
+    if (this.#room?.state().at === "in" && !this.#walk?.connecting) this.#send({ kind: "closet" });
   }
   equip(index: number): boolean {
     return this.#request({ kind: "wear", index });

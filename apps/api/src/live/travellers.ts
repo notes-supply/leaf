@@ -9,10 +9,10 @@ import {
   isVehicle,
   type Piece,
   pieces,
+  type Product,
+  products,
   readBook,
   startingGear,
-  type VehicleId,
-  vehicles,
   wearPiece,
 } from "@sequoia-leaf/factory/field.ts";
 import { Cause, Effect, Queue, Schema } from "effect";
@@ -39,7 +39,7 @@ type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites
 type Job = { player: PlayerId } & (
   | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
   | { journal: string }
-  | { inventory: (delivered: VehicleId[] | null) => void }
+  | { inventory: (delivered: Product[] | null) => void }
 );
 
 export function remember(p: Fighter): string {
@@ -98,7 +98,7 @@ export const travellers = Effect.gen(function* () {
       }
       if ("inventory" in job) {
         const goods = yield* delivered(player);
-        job.inventory(vehicles.filter((id) => goods.some((g) => g.good === gearName(id))));
+        job.inventory(products.filter((id) => goods.some((g) => g.good === gearName(id))));
         return;
       }
       if ("open" in job) {

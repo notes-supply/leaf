@@ -11,7 +11,7 @@ import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
-import { pieces, startingGear, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
+import { isPiece, isVehicle, pieces, startingGear, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
@@ -124,7 +124,8 @@ export class Street {
   #open(p: Player, t: Trip, site: number | undefined) {
     const { walk, fighter } = t;
     walk.rest = () => fighter.rest(t.at);
-    walk.workshop = (inventory) => this.#travel({ player: p.identity.playerId, inventory });
+    walk.workshop = (take) =>
+      this.#travel({ player: p.identity.playerId, inventory: (goods) => take(goods?.filter(isVehicle) ?? null) });
     this.#travel({
       player: p.identity.playerId,
       open: (entry) => {
@@ -187,24 +188,36 @@ export class Street {
     if (place.at !== "room" || place.room.kindName !== visitRoom("works", p.identity.playerId)) return;
     const { input, seq } = m;
     const old = this.#here.get(p);
-    if (input.kind === "closet" || (!old && input.kind === "wear")) {
-      if (!old)
-        this.#travel({
-          player: p.identity.playerId,
-          wear: input.kind === "wear" ? pieces[input.index] : undefined,
-          open: (entry) => {
-            if (!entry || this.#here.has(p) || p.place !== place) return;
-            p.send(
-              JSON.stringify({
-                t: "street",
-                state: {
-                  places: this.streets.places,
-                  closet: { book: entry.journal?.book ?? startingGear(), hat: entry.journal?.hat ?? null },
-                },
-              }),
-            );
-          },
-        });
+    if (input.kind === "closet" && old) {
+      // The factory can finish an order while its owner is on the road.
+      // Merge arrivals into the live book without overwriting a hunt or a sketch.
+      this.#travel({
+        player: p.identity.playerId,
+        inventory: (goods) => {
+          if (!goods || this.#here.get(p) !== old || !old.ready) return;
+          old.fighter.receive(goods.filter(isPiece), old.at);
+          this.#keep(p, old);
+        },
+      });
+      return;
+    }
+    if (!old && (input.kind === "closet" || input.kind === "wear")) {
+      this.#travel({
+        player: p.identity.playerId,
+        wear: input.kind === "wear" ? pieces[input.index] : undefined,
+        open: (entry) => {
+          if (!entry || this.#here.has(p) || p.place !== place) return;
+          p.send(
+            JSON.stringify({
+              t: "street",
+              state: {
+                places: this.streets.places,
+                closet: { book: entry.journal?.book ?? startingGear(), hat: entry.journal?.hat ?? null },
+              },
+            }),
+          );
+        },
+      });
       return;
     }
     if (input.kind === "begin" || input.kind === "depart") {

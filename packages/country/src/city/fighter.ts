@@ -3,11 +3,13 @@ import { blocked } from "@sequoia-leaf/factory";
 import {
   arms,
   type Beast,
+  collectPiece,
   dressed,
   type FieldBook,
   fighting as f,
   hitPower,
   patterns,
+  type Piece,
   pieces,
   rankOf,
   ranks,
@@ -105,9 +107,19 @@ export class Fighter {
       now,
     );
   }
+  canDress(now: number) {
+    return !(this.walk.car?.driving || this.place || this.duelling || this.strike > now || this.step > now);
+  }
+  receive(goods: readonly Piece[], now: number) {
+    for (const piece of goods) {
+      const life = this.coat.life;
+      if (!collectPiece(this.book, piece, this.canDress(now))) continue;
+      this.guard.life = (this.coat.life * this.guard.life) / life;
+      this.revision++;
+    }
+  }
   dress(index: number, now: number) {
-    const w = this.walk;
-    if (w.car?.driving || this.place || this.duelling || this.strike > now || this.step > now) return;
+    if (!this.canDress(now)) return;
     const piece = pieces[index];
     if (!piece || Object.values(this.book.outfit).includes(piece)) return;
     const life = this.coat.life;

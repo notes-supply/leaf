@@ -5,6 +5,7 @@
  */
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
+import { answering, sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { at, BELT, build, check, CRATE, create, DEPOT, NONE, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
@@ -13,7 +14,7 @@ import { noKeysHeld } from "@sequoia-leaf/kit/keys.ts";
 import { LONG_PRESS } from "@sequoia-leaf/kit/press.ts";
 
 import { ctx, type FakeLeaf, isRecord, opened, until, useFakeLeaf } from "../test/fake-leaf.ts";
-import { leave, placeYou, you } from "./figure/you.ts";
+import { leave, placeYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS } from "./keymap.ts";
 import { hoverTiles } from "./pinned.ts";
@@ -387,6 +388,24 @@ async function standing(): Promise<{ canvas: EventTarget; door: { x: number; y: 
   stepInput(1 / 60);
   return { canvas, door };
 }
+
+test("a yard route continues across frames after the previous city's search time has run out", async () => {
+  const { door } = await standing();
+  // A city frame has used the last of its share. Hold the first result for
+  // two more frames to exercise the exact path a longer search takes.
+  sliceBegins(0);
+  answering.after = 2;
+  try {
+    expect(walkTo(door.x + 28, door.y)).toBe(true);
+    for (let i = 0; i < 80; i++) stepInput(1 / 60);
+    expect(you()?.x).toBe(door.x + 28);
+    expect(you()?.going).toBe(false);
+  } finally {
+    answering.after = 0;
+    sliceBegins();
+    leave();
+  }
+});
 
 /** A moment of a hand's finger: where it is (CSS pixels from where it went down) and when (milliseconds from then). */
 interface Touch {

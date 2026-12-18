@@ -5,6 +5,7 @@
  */
 
 import { goalNamed, isFilled, isNode, item, ITEM_INFO, type News, NODES, type Standing } from "@sequoia-leaf/factory";
+import { patterns, type Product } from "@sequoia-leaf/factory/field.ts";
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { coinsText, num } from "@sequoia-leaf/kit/say.ts";
 import { tell } from "@sequoia-leaf/kit/shell.ts";
@@ -290,6 +291,18 @@ function measureNews(n: Extract<News, { kind: "measured" | "unmeasured" }>): voi
 
 /** The two things that take the whole yard, and what has ever come in of each, to notice the first of each. */
 const CAPSTONES = [item("beacon"), item("crab")] as const;
+
+export function parcelArrived(id: Product): void {
+  const product = patterns[id];
+  const door = onPage(doorOf(S.home.land));
+  sparkle(door.x, door.y - 19, 18, 14);
+  yardSfx.ready();
+  feed(
+    product.name +
+      ("vehicle" in product ? " delivered. Pick a paint at the garage." : " delivered. Open Equipment to try it on."),
+    "gold",
+  );
+}
 
 /** The yard's firsts, each told once: the first Beacon or clockwork crab made, and outposts opening to its member (`outposts/open.ts`). */
 export function yardFirsts(): void {

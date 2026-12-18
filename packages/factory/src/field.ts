@@ -106,10 +106,10 @@ export function readBook(raw: unknown): FieldBook | null {
   return isBook(next) ? next : null;
 }
 /** Grant each manufactured item once. A first piece goes straight on an empty slot. */
-export function collectPiece(book: FieldBook, piece: Piece): boolean {
+export function collectPiece(book: FieldBook, piece: Piece, equip = true): boolean {
   if (book.made.includes(piece)) return false;
   book.made.push(piece);
-  if (!isPiece(book.outfit[slotOf(piece)])) wearPiece(book, piece);
+  if (equip && !isPiece(book.outfit[slotOf(piece)])) wearPiece(book, piece);
   return true;
 }
 export function wearPiece(book: FieldBook, p: Piece): boolean {

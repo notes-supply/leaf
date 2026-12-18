@@ -55,11 +55,12 @@ import {
   zooming,
 } from "./camera.ts";
 import { city } from "./city/capital.ts";
+import { streetLink } from "./city/network.ts";
 import { cityDoor } from "./city/visit.ts";
 import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
 import { enterHall } from "./country/town-hall.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
-import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
+import { atTheGate, callers, handOver, onNews, parcelArrived, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
 import { onTheWay } from "./figure/you.ts";
 import { updateFx } from "./fx.ts";
@@ -100,6 +101,8 @@ import { worldBox } from "./view/camera.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords, forgetWords } from "./words.ts";
 import {
+  collect,
+  drained,
   gate,
   keepScreen,
   keepZoom,
@@ -797,14 +800,25 @@ async function boot(): Promise<Page | null> {
   let arriveAt = 0;
   function arrivals(): void {
     const w = S.world;
+    let issued = false;
     for (const k of ALL_ITEMS) {
       const n = w.depot[k] ?? 0;
+      if (n > 0 && !heard[k] && w === S.home && !S.visiting && !w.away) {
+        const product = ITEM_INFO[k]?.equipment;
+        if (product) {
+          parcelArrived(product.id);
+          issued = true;
+        }
+      }
       if (n > (heard[k] ?? 0) && S.t > arriveAt) {
         arriveAt = S.t + 0.11;
         yardSfx.arrive(ITEM_INFO[k]?.step ?? 0);
       }
       heard[k] = n;
     }
+    // A first delivery needs a receipt now. Wait for the ordinary yard save
+    // before asking Leaf which items the wearer has earned.
+    if (issued && !S.alone && !("refused" in collect())) void drained().then(() => streetLink.refreshGear());
   }
 
   /** When the lessons were last moved on, and where they stand (`teach.ts`). */
