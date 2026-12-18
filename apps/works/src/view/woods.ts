@@ -8,6 +8,7 @@
 
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
+import { VERGE } from "@sequoia-leaf/world/city";
 
 import type { Sprite } from "../art/pal.ts";
 import { type WoodPictures, woodPictures } from "../art/woods.ts";
@@ -16,7 +17,18 @@ import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 import { GROUND_ART } from "./yard-ground.ts";
 
-const LISTS = ["broad", "pines", "birches", "giants", "under"] as const satisfies readonly (keyof WoodPictures)[];
+const LISTS = [
+  "broad",
+  "pines",
+  "birches",
+  "giants",
+  "under",
+  "tufts",
+  "yarrow",
+  "heather",
+  "poppies",
+  "rushes",
+] as const satisfies readonly (keyof WoodPictures)[];
 
 /** The pictures side by side in one canvas: each one's box in it and its foot, and where each list starts. */
 interface Atlas {
@@ -50,6 +62,11 @@ function atlasOf(pics: WoodPictures): Atlas {
     birches: at("birches"),
     giants: at("giants"),
     under: at("under"),
+    tufts: at("tufts"),
+    yarrow: at("yarrow"),
+    heather: at("heather"),
+    poppies: at("poppies"),
+    rushes: at("rushes"),
   };
   return { canvas: c, boxes, feet: all.map((s) => [s.ax, s.ay] as const), lists };
 }
@@ -87,6 +104,26 @@ ${GROUND_ART}
 uint byteAt(ivec2 t) { return texelFetch(ground, t & ivec2(${SIZE - 1}), 0).r; }
 bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
 int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
+bool meadow(uint b) { return ((b & 15u) == 0u && b != ${VERGE}u) || (b & 15u) == 8u; }
+bool grows(vec2 p) { return meadow(byteAt(ivec2(floor(p / 16.0)))); }
+int wild(uint b, float r, float k, float n, vec2 f) {
+  vec2 q = f/16.0;
+  bool wet = (b&15u) == 8u || (b>>6) >= 2u;
+  float bank = vnoise(q.x*.16 + q.y*.052, q.y*.31, 732);
+  float thick = smoothstep(.39,.84,bank);
+  if (r > .021 + thick*.61 + (wet ? .11 : 0.0)) return -1;
+  float soil = vnoise(q.x*.057, q.y*.087, 739);
+  int i;
+  if (wet && k < .60) i = pick(${a.lists.rushes[0]}, ${a.lists.rushes[1]}, n);
+  else if (k < .32 || thick < .41) i = pick(${a.lists.tufts[0]}, ${a.lists.tufts[1]}, n);
+  else if (k < .63 && thick > .60) i = pick(${a.lists.under[0]}, ${a.lists.under[1]}, n);
+  else if (((b>>4)&3u) == 1u || soil < .34) i = pick(${a.lists.heather[0]}, ${a.lists.heather[1]}, n);
+  else if (soil < .68) i = pick(${a.lists.yarrow[0]}, ${a.lists.yarrow[1]}, n);
+  else i = pick(${a.lists.poppies[0]}, ${a.lists.poppies[1]}, n);
+  vec2 left = f-FOOT[i];
+  return grows(left+vec2(2.0,4.0)) && grows(left+vec2(BOX[i].z-2.0,4.0))
+    && grows(vec2(left.x+1.0, f.y)) && grows(vec2(left.x+BOX[i].z-1.0, f.y)) ? i : -1;
+}
 /** Whether picture \`i\` with its foot at \`f\` lies within the woods: its lower corners and its top. */
 bool fits(int i, vec2 f) {
   vec4 b = BOX[i];
@@ -97,20 +134,22 @@ void main() {
   gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   ivec2 t = first + ivec2(gl_InstanceID % across, gl_InstanceID / across);
   uint b = byteAt(t);
-  if ((b & 15u) != 1u) return;
+  bool woodlot = (b & 15u) == 1u;
+  if (!woodlot && !meadow(b)) return;
   uint wood = (b >> 4) & 3u;
   float r = hash(t.x, t.y, 801), kind = hash(t.x, t.y, 802), n = hash(t.x, t.y, 803);
   vec2 f = vec2(t) * 16.0 + vec2(8.0 + floor((hash(t.x, t.y, 804) - 0.5) * 10.0), 13.0 + floor((hash(t.x, t.y, 805) - 0.5) * 6.0));
   float dense = wood == 1u ? 0.7 : wood == 2u ? 0.45 : wood == 3u ? 0.42 : 0.55;
   int i = -1;
-  if (r < dense) {
+  if (!woodlot) i = wild(b,r,kind,n,f);
+  else if (r < dense) {
     if (wood == 1u) i = kind < 0.1 ? pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n) : pick(${a.lists.pines[0]}, ${a.lists.pines[1]}, n);
     else if (wood == 2u) i = kind < 0.2 ? pick(${a.lists.broad[0]}, ${a.lists.broad[1]}, n) : pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n);
     else if (wood == 3u) i = kind < 0.45 ? pick(${a.lists.giants[0]}, ${a.lists.giants[1]}, n) : pick(${a.lists.broad[0] + 3}, ${a.lists.broad[1] - 3}, n);
     else i = kind < 0.08 ? pick(${a.lists.pines[0]}, ${a.lists.pines[1]}, n) : kind < 0.16 ? pick(${a.lists.birches[0]}, ${a.lists.birches[1]}, n) : pick(${a.lists.broad[0]}, ${a.lists.broad[1]}, n);
     if (!fits(i, f)) i = -1;
   }
-  if (i < 0 && r < dense + (1.0 - dense) * (wood == 2u ? 0.5 : 0.35)) {
+  if (woodlot && i < 0 && r < dense + (1.0 - dense) * (wood == 2u ? 0.5 : 0.35)) {
     i = pick(${a.lists.under[0]}, ${a.lists.under[1]}, n);
     if (!fits(i, f)) return;
   }
@@ -151,7 +190,8 @@ void main() {
   }
   vec2 d = (a + 0.5 - foot - vec2(box.z * 0.1, -0.5)) / vec2(box.z * 0.45, 2.5);
   if (dot(d, d) > 1.0) discard;
-  colour = vec4(vec3(0.078, 0.039, 0.11) * 0.4, 0.4);
+  float shade = box.w <= 16.0 ? 0.19 : 0.4;
+  colour = vec4(vec3(0.078, 0.039, 0.11) * shade, shade);
 }`;
 
 /** The woods' trees and undergrowth on a card: their pictures' texture and the program that lays them. */
