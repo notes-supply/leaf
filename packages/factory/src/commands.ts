@@ -82,6 +82,7 @@ import {
 } from "./fields.ts";
 import { dismantleIds, shellPrice } from "./floors.ts";
 import { isId, reverse } from "./history.ts";
+import { joinMachines } from "./joined.ts";
 import { type Hop, isHopReach, isPickup } from "./kinds/hop.ts";
 import { RULES } from "./kinds/list.ts";
 import { isPlotId, plotNamed, XY_MOST } from "./land.ts";
@@ -194,6 +195,7 @@ interface Carries
   recipe: At & { readonly item: Item | null; readonly was?: Item };
   tipOut: At & { readonly item: Item | null };
   hop: At & Hop;
+  joinMachines: At & { readonly on: boolean };
   frontInputs: At & { readonly on: boolean };
   way: At & { readonly way: number; readonly open: boolean };
   first: At & { readonly way: number | null };
@@ -512,6 +514,7 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
     write: (a) => ({ ...spot(a), ...(a.dismantle && { dismantle: a.dismantle }) }),
     act: (y, a, _coins, no) => {
+      if (y.joined.has(at(y, a.x, a.y))) return no("Split these machines first");
       if (a.dismantle && !confirmed(y, [at(y, a.x, a.y)], a.dismantle)) return no(changedRemoval);
       return refunded(y, remove(y, a.x, a.y, !!a.dismantle), no);
     },
@@ -613,6 +616,13 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     act: (y, a, _coins, no) => (tipOut(y, a.x, a.y, a.item) > 0 ? done() : no("There is nothing to tip out")),
   },
   ...CRATE_COMMANDS,
+  joinMachines: {
+    refused: "cannot_join_machines",
+    lock: needs({ joining: true }),
+    read: (v, f) => (f.spot && typeof v.on === "boolean" ? { do: "joinMachines", on: v.on, ...f.spot } : null),
+    write: (a) => ({ on: a.on, ...spot(a) }),
+    act: (y, a, _coins, no) => doneUnless(joinMachines(y, at(y, a.x, a.y), a.on), no),
+  },
   frontInputs: {
     refused: "cannot_set_inputs",
     read: (v, f) => (f.spot && typeof v.on === "boolean" ? { do: "frontInputs", on: v.on, ...f.spot } : null),

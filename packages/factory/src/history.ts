@@ -65,6 +65,7 @@ import { fromBase64, NEWER, type Newer, Reader, spanByte, spanOfByte, toBase64, 
 import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { factoryLand, makeFactory } from "./floors.ts";
+import { detach, joinedTiles, joinTiles, linksOf, restoreJoined } from "./joined.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
@@ -93,6 +94,7 @@ import {
   gradeOf,
   isFactory,
   isKind,
+  JOINABLE,
   keptKind,
   type Kind,
   LEAPFROG,
@@ -453,6 +455,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   sortBut: one,
   hop: one,
   crateHolds: one,
+  joinMachines: (y, a) => joinTiles(y, tileOf(y, a)),
   frontInputs: one,
   way: one,
   first: one,
@@ -471,7 +474,7 @@ export function before(y: Yard, a: Act): Before | null {
   const near = reach(y, a);
   if (!near) return null;
   // A tunnel's mouths go together, and every tile of a piece of more than one; the depot never changes.
-  const mouths = near.flatMap((i) => (i < 0 ? [] : piecesTiles(y, i).concat(otherMouth(y, i))));
+  const mouths = joinedTiles(y, near).flatMap((i) => (i < 0 ? [] : piecesTiles(y, i).concat(otherMouth(y, i))));
   const tiles = [...new Set(mouths)].filter((i) => i >= 0 && FIXED[y.kind[i] ?? NONE] !== 1).toSorted((i, j) => i - j);
   const contents = (a.do === "remove" || a.do === "clear") && !!a.dismantle;
   const was = new Map(tiles.flatMap((i) => [settingAt(y, i, contents) ?? []].flat().map((s) => [i, s] as const)));
@@ -516,7 +519,7 @@ function readId(r: Reader): string | null {
 }
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
-type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways">;
+type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways"> & { readonly joined?: boolean };
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const p of pieces) {
@@ -533,11 +536,13 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null)
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
   hop: hopKept(pieces),
+  ...(pieces.some((p) => p.joined || (JOINABLE[p.kind] && p.ways)) ? { joined: true } : {}),
   ...(pieces.some((p) => p.paidFactory) ? { paidFactory: true } : {}),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
 });
 /** What an entry asks of a piece as it stood. */
 const asked = (s: Setting): Asked => ({
+  ...(s.interior?.pieces.some((p) => linksOf({ kind: p.kind, ...p.kept })) ? { joined: true } : {}),
   ...(s.interior?.paid ? { paidFactory: true } : {}),
   span: s.span,
   kind: s.kind,
@@ -873,6 +878,10 @@ function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null]
     }
     const inside: [number, Clock | null][] = [];
     for (const p of pieces) standBack(f.floor, p, inside);
+    restoreJoined(
+      f.floor,
+      pieces.map((p) => p.tile),
+    );
     restoreClocks(f.floor, inside);
   }
   if (s.kind === BOX && s.kept.design !== undefined) y.boxes.set(s.tile, boxRun(y, s.kept.design));
@@ -894,6 +903,11 @@ function standBack(y: Yard, s: Setting, clocks: (readonly [number, Clock | null]
  * stood on is bare by then (`fitsBack`), and no step can refuse: it is done whole once begun.
  */
 function putBack(y: Yard, u: Undoing): void {
+  if (y.joined.size)
+    for (const i of u.tiles) {
+      const g = y.joined.get(i);
+      if (g) detach(y, g);
+    }
   const kept = keptOn(u);
   const clocks: (readonly [number, Clock | null])[] = [];
   for (const own of goneFrom(y, u, kept)) takeAway(y, own);
@@ -905,6 +919,7 @@ function putBack(y: Yard, u: Undoing): void {
     if ((mask >> 1) & CLOCK_BITS) clocks.push([s.tile, s.kept.clock ?? null]);
     cover(y, s.tile, s.kind, y.dir[s.tile] ?? 0);
   });
+  restoreJoined(y, u.tiles);
   restoreClocks(y, clocks);
 }
 

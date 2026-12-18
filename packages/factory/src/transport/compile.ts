@@ -33,7 +33,8 @@ import {
 
 type Nodes = CompiledTransport["nodeOf"];
 
-const isOwn = (y: Yard, i: number): boolean => y.part[i] === 0 || y.part[i] === OWN;
+const isOwn = (y: Yard, i: number): boolean =>
+  (y.part[i] === 0 || y.part[i] === OWN) && (y.joined.get(i)?.i ?? i) === i;
 const handsKind = (k: number): boolean => (RULES[k]?.hands ?? null) !== null;
 
 /** Entry side on `to` when handed from an adjacent tile `from` (or -1 if not adjacent). */
@@ -62,7 +63,7 @@ function bumpInput(y: Yard, taken: Uint8Array, ins: Inputs, from: number, to: nu
 }
 
 function countPieceInputs(y: Yard, i: number, k: number, taken: Uint8Array, ins: Inputs, del: Delivery): void {
-  const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
+  const outs = y.part[i] === 0 && !y.joined.has(i) ? 0 : outsOf(y, i).length;
   if (outs > 0) {
     const w = y.land.w;
     const list = outsOf(y, i);
@@ -96,6 +97,7 @@ function countInputs(y: Yard, occupied: readonly number[], taken: Uint8Array, de
 function repOf(y: Yard, t: number, nodeOf: Nodes, segCount: number, segHead: readonly number[]): number {
   if (t < 0) return -1;
   if (y.part[t] !== 0) return pieceOf(y, t);
+  if (y.joined.size && y.joined.has(t)) return y.joined.get(t)?.i ?? t;
   const node = nodeOf.length > 0 ? (nodeOf[t] ?? -1) : -1;
   if (node >= 0 && node < segCount) return segHead[node] ?? t;
   if (SPANS[y.kind[t] ?? NONE] === 1 && (y.span[t] ?? 0) > 0) return farMouth(y, t);
@@ -103,7 +105,7 @@ function repOf(y: Yard, t: number, nodeOf: Nodes, segCount: number, segHead: rea
 }
 
 function pieceChild(y: Yard, i: number, k: number, c: number, del: Delivery): number {
-  const outs = y.part[i] === 0 ? 0 : outsOf(y, i).length;
+  const outs = y.part[i] === 0 && !y.joined.has(i) ? 0 : outsOf(y, i).length;
   const ways = outs > 0 ? outs : (WAYS[k] ?? 0);
   if (c >= Math.max(1, ways)) return -2;
   return outs > 0 ? del.portTo(y, i, c) : ways > 0 ? del.wayOut(y, i, c) : del.nextOf(y, i);
@@ -146,7 +148,7 @@ function buildOrder(
 ): TileList {
   const n = y.kind.length;
   const seen = new Uint8Array(n);
-  const child = new Uint8Array(n);
+  const child = y.joined.size ? new Uint32Array(n) : new Uint8Array(n);
   const stack = new Int32Array(occupied.length);
   const order: number[] = [];
   let top = 0;

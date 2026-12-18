@@ -25,6 +25,7 @@ import {
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
 import { factoryWhy, filledFactory, floorArea, makeFactory, shellPrice } from "./floors.ts";
+import { detach, joinedTiles, link, linksKept, linksOf, restoreJoined } from "./joined.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { sharesAt } from "./shares.ts";
@@ -40,6 +41,7 @@ import {
   isGraded,
   isKind,
   type Item,
+  JOINABLE,
   type Kind,
   LINED,
   locked,
@@ -105,13 +107,18 @@ export const waysOn = (y: Yard, i: number): number => packWays(y.shut[i] ?? 0, y
 
 /** Sets the ways a piece keeps on the tile it stands on, as far as the yard may have them, as its kind says (`Hooks.waysTo`). */
 export function waysTo(y: Yard, i: number, k: Kind, kept: Kept): void {
+  if (JOINABLE[k]) return link(y, i, linksOf({ kind: k, ...kept }));
   if (FRONT_INPUTS[k]) y.ins[i] = kept.ins ?? 0;
   else RULES[k]?.waysTo(KIT, y, i, kept);
 }
 
 /** What a record has of what a piece keeps, if that kind of piece may keep it, as its kind says (`Hooks.keeps`); and a clock, for a kind with one. */
 export function keptOf(v: { readonly [K in keyof Kept]?: unknown }, k: Kind): Kept {
-  const settings = RULES[k]?.keeps(KIT, k, v) ?? {};
+  let settings = RULES[k]?.keeps(KIT, k, v) ?? {};
+  if (JOINABLE[k] && (v.shut || v.first === 0)) {
+    const mask = (typeof v.shut === "number" ? v.shut & 7 : 0) | (v.first === 0 ? 8 : 0);
+    settings = { ...settings, ...linksKept(mask) };
+  }
   const kept = FRONT_INPUTS[k] && v.ins === 1 ? { ...settings, ins: 1 } : settings;
   const c = hasClock(k) ? clockIn(v.clock) : null;
   return c === null || isFull(c) ? kept : { ...kept, clock: c };
@@ -195,6 +202,11 @@ function turned(p: Piece): Piece {
   const d = right(p.dir);
   const [w2, h2] = sizeOf(p.kind, d);
   const [cx2, cy2] = cornerOf(p.kind, d);
+  const mask = linksOf(p);
+  if (mask) {
+    const { shut: _shut, first: _first, ...rest } = p;
+    p = { ...rest, ...linksKept(((mask << 1) | (mask >> 3)) & 15) };
+  }
   return Object.assign({}, p, { x: (-my - (w2 - 1)) / 2 - cx2, y: (mx - (h2 - 1)) / 2 - cy2, dir: d });
 }
 
@@ -210,7 +222,7 @@ export function placed(pieces: readonly Piece[], turns: number, x: number, y: nu
 export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
   const out = new Map<number, Piece>();
   const W = y.land.w;
-  for (const named of tiles) {
+  for (const named of joinedTiles(y, tiles)) {
     const t = named < 0 ? named : pieceOf(y, named);
     const k = y.kind[t] ?? NONE;
     const d = y.dir[t] ?? 0;
@@ -274,6 +286,12 @@ function wholeIn(
 ): boolean {
   const k = y.kind[i] ?? NONE;
   const d = (y.dir[i] ?? 0) & 3;
+  const g = y.joined.get(i);
+  if (g)
+    return (
+      inside([g.i % y.land.w, Math.floor(g.i / y.land.w)]) &&
+      inside([(g.i % y.land.w) + g.w - 1, Math.floor(g.i / y.land.w) + g.h - 1])
+    );
   if (isBig(k)) return cellsOf({ kind: k, x, y: z, dir: d, span: 0 }).every(inside);
   const span = y.span[i] ?? 0;
   const far = (Math.abs(span) + 1) * Math.sign(span);
@@ -324,6 +342,7 @@ export function priceOf(
  */
 export const pieceRefusal = (open: Open, p: Piece): string | null =>
   locked(open, { build: p.kind, grade: p.grade }) ??
+  (linksOf(p) ? locked(open, { joining: true }) : null) ??
   (p.recipe !== undefined && makesThing(p.kind, p.recipe) ? locked(open, { make: p.recipe }) : null) ??
   ((p.tint ?? 0) > 0 ? locked(open, { use: "paint" }) : null) ??
   RULES[p.kind]?.locks(KIT, open, p) ??
@@ -461,10 +480,16 @@ export function stand(
     cost += did.cost;
     const kept = keptOf(p, p.kind);
     for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
+    if (!did.laid.length && linksOf(p)) link(y, at(y, p.x, p.y), linksOf(p));
     if (!joins) clearCarrier(y, at(y, p.x, p.y));
     if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
   join(y, laid);
+  if (pieces.some(linksOf))
+    restoreJoined(
+      y,
+      pieces.map((p) => at(y, p.x, p.y)),
+    );
   if (clocked) placeClocks(y, clocks);
   for (const p of pieces) {
     if (!p.interior) continue;
@@ -517,6 +542,11 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   const left = tilesOf(y, from);
   const why = refusals(y, to, left).find((r) => r !== null);
   if (why !== undefined) return why;
+  if (y.joined.size)
+    for (const i of left) {
+      const g = y.joined.get(i);
+      if (g) detach(y, g);
+    }
   const lifted = left.map((i) => PARTS.map((part) => y[part][i] ?? 0));
   // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces; and a box's design and what it made.
   const shared = left.map((i) => y.shares.get(i));
@@ -562,7 +592,11 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     const t = tunnelOf(y, i);
     if (t >= 0) y.tunnels.tile[t] = i;
   });
-  for (const p of to) if (isBig(p.kind)) cover(y, at(y, p.x, p.y), p.kind, p.dir);
+  for (const p of to) {
+    if (isBig(p.kind)) cover(y, at(y, p.x, p.y), p.kind, p.dir);
+    if (linksOf(p)) link(y, at(y, p.x, p.y), linksOf(p));
+  }
+  if (to.some(linksOf)) restoreJoined(y, destinations);
   changed(y);
   y.powered = false;
   return null;

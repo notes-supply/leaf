@@ -58,7 +58,7 @@ const BEFORE_RETIRED: readonly ResearchInfo[] = [
     name: "Machines II",
     cost: { timber: 600 },
     needs: ["workshop"],
-    unlocks: { grades: { leapfrog: 2, mill: 2, bench: 2, workshop: 2 } },
+    unlocks: { grades: { leapfrog: 2, mill: 2, bench: 2, workshop: 2 }, joining: true },
   },
   {
     id: "sorter",

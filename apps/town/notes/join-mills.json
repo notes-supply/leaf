@@ -1,0 +1,11 @@
+{
+  "id": "join-mills",
+  "at": "2026-12-18T21:50Z",
+  "title": "Mills can be joined into one building in the Works",
+  "lines": [
+    "Machines II adds Join to the Mill card. Place Mills in a full rectangle, press Join, and they share one hold and clock.",
+    "Belts can connect along the whole edge. Press Split to get the single Mills back with their grades, goods and work.",
+    "Existing yards stay as they are until you press Join."
+  ],
+  "post": "now"
+}

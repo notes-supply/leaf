@@ -40,6 +40,7 @@ import { boxDesignAt } from "./boxes.ts";
  */
 import { NEWER, type Newer, Reader, spanByte, spanOfByte, Writer } from "./bytes.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull } from "./clocks.ts";
+import { link } from "./joined.ts";
 import { RULES } from "./kinds/list.ts";
 import { waysOn } from "./pieces.ts";
 import { sharesAt } from "./shares.ts";
@@ -55,6 +56,7 @@ import {
   type Goal,
   isFactory,
   isItem,
+  JOINABLE,
   keptKind,
   NONE,
   SHUTS,
@@ -561,6 +563,7 @@ function underOnto(y: Yard, i: number, o: KeptPiece): void {
  */
 export function keptOnto(y: Yard, i: number, o: KeptPiece, studied: Goal | undefined): void {
   // Older machines have no ways byte. Keep their front closed until its owner opens it.
+  if (o.ways && JOINABLE[o.kind]) link(y, i, o.ways);
   if (FRONT_INPUTS[o.kind]) y.ins[i] = unpackWays(o.ways ?? 0).ins === 1 ? 1 : 0;
   carriedOnto(y, i, o);
   const r = holderOf(y, i);
