@@ -76,6 +76,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.ARM_ENDS,
     F.TOWN_HELP,
     F.DOCK_QUEUES,
+    F.JOINED_MACHINES,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -500,6 +501,14 @@ function fullV23(): F.Yard {
   return y;
 }
 
+function joinedYard(): F.Yard {
+  const joined = F.create({ tier: 4, seed: 39 });
+  stood(joined, "mill", -3, 2);
+  stood(joined, "mill", -2, 2, { grade: 2 });
+  sent(joined, { do: "joinMachines", ...near(-3, 2), on: true });
+  return joined;
+}
+
 /** A version 23 route switched to dock queues, with a partly unloaded cart at a full dock. */
 function dockQueueYard(): F.Yard {
   const y = fullV23();
@@ -821,6 +830,7 @@ export function cases(seen: Seen): void {
   watch(seen, fullV23(), "full");
   watch(seen, fullV24(), "full");
   watch(seen, dockQueueYard(), "dock-queue");
+  watch(seen, joinedYard(), "joined");
   watch(seen, queuedYard(), "queued");
   watch(seen, designedYard(), "designed");
   watch(seen, boxedYard(), "boxed");

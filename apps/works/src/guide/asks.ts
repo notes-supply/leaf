@@ -33,6 +33,8 @@ import {
   isFactory,
   isGraded,
   ITEM_INFO,
+  JOINABLE,
+  joinTiles,
   keepsQueue,
   type Kind,
   KIND_INFO,
@@ -40,6 +42,7 @@ import {
   LEAPFROG,
   LOADING,
   locked,
+  machineAt,
   nextCart,
   OUTPOST_TIERS,
   plotPrice,
@@ -542,6 +545,34 @@ const tierUp: Ask = {
 /** What a piece draws at half its pace, in per cent of its own (`drawAt`). */
 const HALF_DRAWS = (100 * drawAt(POWER, { n: 1, d: 2 })) / POWER;
 
+const joining: Ask = {
+  id: "joining",
+  ask: "join machines?",
+  has: () => S.world.open.joining,
+  about: (o) => !!JOINABLE[kindOpen(o) ?? -1],
+  opens: () => GOALS.find((g) => g.unlocks.joining)?.tier ?? 0,
+  answer: (o) => {
+    const y = S.world;
+    const kinds = ALL_KINDS.filter((k) => JOINABLE[k]);
+    const names = kinds.map((k) => KIND_INFO[k]?.name + "s").join(" or ");
+    const ready = (i: number) => !!JOINABLE[y.kind[i] ?? -1] && !y.joined.has(i) && joinTiles(y, i).length > 1;
+    const tile = ready(o.picked) ? o.picked : y.kind.findIndex((_, i) => ready(i));
+    const joined = y.joined.has(o.picked) ? o.picked : y.joined.keys().next().value;
+    const target = tile >= 0 ? tile : joined;
+    return {
+      lines: [
+        `Place two or more ${names} of the same kind in a full rectangle.`,
+        "Press Join on any of them. They share a hold and a clock, and belts can connect on any side.",
+        "Press Split to separate them again. They keep their grades, goods and work.",
+      ],
+      show:
+        target === undefined
+          ? { part: `#dock [data-tool="${kinds[0]}"]` }
+          : { card: machineAt(y, target), button: tile >= 0 ? "Join" : "Split" },
+    };
+  },
+};
+
 const speed: Ask = {
   id: "speed",
   ask: "change a machine's speed?",
@@ -926,6 +957,7 @@ export const ASKS: readonly Ask[] = [
   ground,
   dearer,
   bare,
+  joining,
   speed,
   faster,
   arm,

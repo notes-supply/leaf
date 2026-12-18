@@ -14,8 +14,8 @@ import {
   isItem,
   LEAPFROG,
   LOADING,
+  machineAt,
   NONE,
-  pieceOf,
   piecesAt,
   redwoodAt,
   tilesOf,
@@ -106,7 +106,7 @@ export function refAt(x: number, y: number): string | null {
   const plot = w.land.plots[w.land.plot[i] ?? NONE];
   if (plot && !w.plots.includes(plot.plot)) return plotRef(plot.plot);
   // A piece of more than one tile is one card, its own tile's, from any of its tiles.
-  if (w.kind[i] !== NONE) return tileRef(pieceOf(w, i));
+  if (w.kind[i] !== NONE) return tileRef(machineAt(w, i));
   const raw = w.land.deposit[i] ?? NONE;
   if (isItem(raw)) return itemRef(raw);
   if (w.land.water[i] === 1 || redwoodAt(w, i)) return tileRef(i);
@@ -181,7 +181,7 @@ const HANDS: Hands = {
     if ("refused" in doNow(a)) return false;
     // The buttons select immediately. Keep the printed settings in step,
     // even if Undo comes before the next tick would refresh the card.
-    if (a.do === "hop") refreshCard();
+    if (a.do === "hop" || a.do === "joinMachines") refreshCard();
     return true;
   },
   setArm: (choice) => {
@@ -254,7 +254,7 @@ const HANDS: Hands = {
     const r = from.getBoundingClientRect();
     deck.follow(ref, { x: r.left, y: r.top, w: r.width, h: r.height });
   },
-  statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
+  statusRoom: (x, y) => (room.ref === tileRef(machineAt(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
   headquarters: () => void enterHQ(),

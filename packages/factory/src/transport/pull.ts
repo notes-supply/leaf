@@ -116,6 +116,7 @@ function pullFromHolder(
   wire: Wire,
   del: Delivery,
 ): boolean {
+  if (y.joined.size && y.joined.has(src)) return del.pullPort(y, src, dst, wire);
   if (y.part[src] !== 0 && y.kind[dst] === BELT) return del.pullPort(y, src, dst, wire);
   if (ahead(y, src) !== dst) return false;
   const h = y.holders;

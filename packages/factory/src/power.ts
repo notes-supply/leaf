@@ -106,5 +106,7 @@ export function litOf(y: Yard): Uint8Array {
 /** Whether power reaches the piece on a tile: any of its tiles, for a piece of more than one. */
 export function litAt(y: Yard, i: number): boolean {
   const tiles = litOf(y);
+  const group = y.joined.get(i);
+  if (group) return group.tiles.some((t) => tiles[t] === 1);
   return i >= 0 && (y.part[i] === 0 ? tiles[i] === 1 : lit(y, tiles, pieceOf(y, i)) === 1);
 }

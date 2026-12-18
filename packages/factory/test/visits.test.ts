@@ -15,6 +15,7 @@ import {
   clearingFilled,
   clerkFilled,
   clocksOpen,
+  joiningLine,
   outpostless,
   pickupOrders,
   Player,
@@ -426,6 +427,21 @@ describe("what a visitor is told", () => {
       for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
       const [mine, leafs, heard] = follow(copy, batch);
       expect([heard, mine, copy.outposts.length]).toEqual([true, leafs, built ? 1 : 0]);
+    }
+  });
+
+  test("a visitor sees two Mills join and split at the same tick", () => {
+    const y = F.create({ seed: 3, tier: 4 });
+    y.at = at0;
+    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
+    const copy = shown && F.decode(shown.yard, y.land);
+    if (!copy) throw Error("the visit does not read");
+    for (const command of joiningLine) {
+      const batch = leafBatch(y, [{ ...command, tick: 0 }], at0);
+      expect(batch.did).toHaveLength(1);
+      for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
+      const [mine, leafs, heard] = follow(copy, batch);
+      expect([heard, mine, copy.joined.size]).toEqual([true, leafs, "on" in command && command.on ? 2 : 0]);
     }
   });
 

@@ -46,6 +46,7 @@ export const GRADES = [
 export const REACH = { depot: 660, wall: 700, pylon: 460, link: 810 } as const;
 /** How many recipes' worth of each part a machine keeps by it, how much fuel a boiler holds, and how many of each folio a Study holds. */
 export const BUFFER = 4;
+export const JOINED = { pace: 1, inputs: 1, outputs: 1, power: 1 } as const;
 export const FUEL = 8;
 export const STUDY_HOLDS = 20;
 /** The most tiles across and down a blueprint holds. */

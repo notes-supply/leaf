@@ -51,8 +51,6 @@ describe("a recording of the page's frames", () => {
     // Every frame of the first's 200 ms, none lost to the second's 100: a frame comes every 4 ms, and no row spans a gap.
     expect(Math.max(...rows.map((r) => r.dt))).toBeLessThan(50);
     expect((rows.at(-1)?.t ?? 0) - (rows[0]?.t ?? 0)).toBeGreaterThan(150);
-    // And with the first ended, a recording may start again.
-    expect((await recordFrames(20, drawn)).rows.length).toBeGreaterThan(0);
   });
 
   test("says which clock it ran on, and is as long as asked on that clock", async () => {

@@ -57,6 +57,7 @@ function pictured(u: Unlock): boolean {
     case "board":
     case "first":
     case "ins":
+    case "joining":
     case "felling":
     case "mouths":
     case "autohand":

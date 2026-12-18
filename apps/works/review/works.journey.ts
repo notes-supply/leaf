@@ -59,6 +59,7 @@ const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const studyVisit = process.env.LEAF_JOURNEY_PART === "study";
 const goodsVisit = process.env.LEAF_JOURNEY_PART === "goods";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
+const joiningVisit = process.env.LEAF_JOURNEY_PART === "joining";
 const joinerVisit = process.env.LEAF_JOURNEY_PART === "joiner";
 const cartStopVisit = process.env.LEAF_JOURNEY_PART === "cart-stop";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
@@ -81,6 +82,7 @@ const phone = phoneVisit
         lessonVisit ||
         studyVisit ||
         stallsVisit ||
+        joiningVisit ||
         joinerVisit ||
         cartStopVisit ||
         routingVisit ||
@@ -117,7 +119,7 @@ async function enter(j: Journey): Promise<void> {
   if (cityVisit || huntVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
-  else if (commissionsVisit || sideOrdersVisit || studyVisit)
+  else if (commissionsVisit || sideOrdersVisit || studyVisit || joiningVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }
@@ -2883,7 +2885,20 @@ async function buyCarts(j: Journey): Promise<void> {
 
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
+async function joinAndSplit(j: Journey): Promise<void> {
+  const spot = await nearDepot(j, -2, 2);
+  await j.input("tap", spot.x, spot.y);
+  const join = button("Join", ".k-info.pinned button");
+  const split = button("Split", ".k-info.pinned button");
+  await j.press("Join", join);
+  await j.until("one Mill with a Split button", centre(split));
+  await j.press("Split", split);
+  await j.until("the Mills can be joined again", centre(join));
+}
+
 const visits = {
+  joining: (j: Journey) =>
+    joiningVisit ? j.rows([["Join two Mills and split them again", () => joinAndSplit(j)]]) : Promise.resolve(),
   hunt: (j: Journey) =>
     huntVisit
       ? j.rows([["Follow a trail and take a burr to a maker for Research", () => firstHunt(j)]])
@@ -3345,11 +3360,13 @@ if (import.meta.main) {
           ? 8
           : part === "outposts"
             ? 5
-            : plotsVisit || tunnelVisit
-              ? 7
-              : commissionsVisit
-                ? 1
-                : null;
+            : joiningVisit
+              ? 4
+              : plotsVisit || tunnelVisit
+                ? 7
+                : commissionsVisit
+                  ? 1
+                  : null;
     const early = lessonVisit || studyVisit || pickupVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")
@@ -3380,6 +3397,12 @@ if (import.meta.main) {
                               : tier === null
                                 ? TESTER
                                 : F.create({ tier, seed: 3 });
+    if (joiningVisit)
+      for (const dx of [-3, -2]) {
+        const [x, z] = yard.land.depot;
+        const built = F.build(yard, F.MILL, x + dx, z + 2, 0, Infinity);
+        if (!built.ok) throw Error(built.why);
+      }
     if (yard === TESTER) crossing(yard);
     if (growerVisit) growerLine(yard);
     if (commissionsVisit) oneBeltShort(yard);

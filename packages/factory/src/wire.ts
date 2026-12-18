@@ -16,6 +16,8 @@ import { clockAt, drawOf, givesAt } from "./clocks.ts";
 import { BUFFER } from "./content/machines.ts";
 import { REACTOR_INFO } from "./content/reactor.ts";
 import { heatGiven, heatOf } from "./heat.ts";
+import { type Joined, machineAt, machineRow } from "./joined.ts";
+import { connectGroup, giveJoined, type JoinedWork, pacedGroup, sentJoined } from "./joinedwork.ts";
 import { readyPorts } from "./kinds/big.ts";
 import { alight } from "./kinds/burner.ts";
 import { handOut } from "./kinds/holder.ts";
@@ -182,6 +184,7 @@ export const waysOf = (k: number): number => WAYS[k] ?? 0;
 
 /** The one tile a piece hands to, or -1: none for a piece with ways, nor for one that hands nothing on. */
 export function nextOf(y: Yard, i: number): number {
+  if (y.joined.size && y.joined.has(i)) return -1;
   const r = rulesAt(y, i);
   return r ? r.next(KIT, y, pieceOf(y, i)) : -1;
 }
@@ -208,6 +211,7 @@ export function sendsOf(y: Yard, i: number, n: number): number {
  */
 export function sidesTaken(y: Yard, i: number): number {
   if (y.part[i] !== 0) return takesAt(y, i);
+  if (y.joined.size && y.joined.has(i)) return 15 & ~((y.shut[i] ?? 0) | ((y.first[i] ?? 0) << 3));
   const r = rulesAt(y, i);
   return r ? r.sides(KIT, y, i) : 0;
 }
@@ -230,7 +234,7 @@ export function takes(y: Yard, to: number, from: number): boolean {
  */
 export function wants(y: Yard, to: number, n: number): boolean {
   const r = rulesAt(y, to);
-  return r ? r.wants(KIT, y, pieceOf(y, to), n) : false;
+  return r ? r.wants(KIT, y, machineAt(y, to), n) : false;
 }
 
 // ---------- the one rule by which a piece hands a thing to another ----------
@@ -254,6 +258,8 @@ export function ready(y: Yard, i: number, to: number): boolean {
   if (wire && (wire.taken[to] ?? 0) >= 16 && outletMask(y, i, to)) return false;
   if (CARRIES[y.kind[i] ?? NONE] === 1 && wire) return readyCarrier(y, i, to, wire, DELIVERY);
   const r = rulesAt(y, i);
+  const group = y.joined.get(i);
+  if (group) return y.holders.out[group.r] !== NONE && !!joinedPort(group, to);
   const own = pieceOf(y, i);
   if (y.kind[i] === UNPACKER && (wire?.unpacking?.sent[holderOf(y, own)] ?? 0) >= UNPACKS_MOST) return false;
   return r ? r.ready(KIT, y, own, to) : false;
@@ -310,7 +316,7 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   }
   if (PLAIN[k] === 1) return carrierRoom(y, to, wire);
   // A piece of more than one tile takes on the tile handed to, by its ports (`Wire.taken`), and as itself.
-  const own = pieceOf(y, to);
+  const own = machineAt(y, to);
   const takesIt = WANTS[k];
   const roomFor = ROOM[k];
   // A machine's, which most of what is not a belt is, by its own name (`tick.ts` says why).
@@ -340,7 +346,9 @@ function handTo(
     if (wire.taps && wire.taps[to] && pickedUp(y, to, n, wire)) return over;
     return handIntoCarrier(y, to, n, side, over, vFrom, fromWait, wire, deliveryOf(wire), depth);
   }
-  GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire, to);
+  const group = y.joined.get(to);
+  if (group) giveJoined(KIT, y, group, n, wire);
+  else GIVE[k]?.(KIT, y, pieceOf(y, to), n, side, over, wire, to);
   return over;
 }
 
@@ -368,7 +376,10 @@ export function roomBeside(y: Yard, i: number, waiting: Uint8Array): void {
  * that stays as small as it must.
  */
 export function roomAt(y: Yard, i: number, waiting: Uint8Array): void {
-  if (y.part[i] !== 0) roomRound(y, i, waiting);
+  const group = y.joined.get(i);
+  if (group) {
+    for (let j = 0; j < group.neighbours.length; j++) waiting[group.neighbours[j] ?? -1] = 0;
+  } else if (y.part[i] !== 0) roomRound(y, i, waiting);
   else roomBeside(y, i, waiting);
 }
 
@@ -550,12 +561,42 @@ export function landHop(y: Yard, i: number, r: number, wire: Wire): void {
  * The adjacent tile names the port. The machine's middle owns its stock.
  * Use the same hand-off as the machine, including the Unpacker’s limit. */
 function pullPort(y: Yard, src: number, to: number, wire: Wire): boolean {
+  const group = y.joined.get(src);
+  if (group) {
+    const port = joinedPort(group, to);
+    return !!port && offerJoined(y, group, to, port.side, wire);
+  }
   if (RULES[y.kind[src] ?? NONE]?.ready !== readyPorts) return false;
   const i = pieceOf(y, src);
   if (y.kind[i] === UNPACKER) return sendUnpacked(KIT, y, i, holderOf(y, i), wire);
   const ports = outsOf(y, i);
   for (let p = 0; p < ports.length; p++) if (portTo(y, i, p) === to) return sendPort(y, i, holderOf(y, i), p, wire);
   return false;
+}
+
+function joinedPort(group: Joined, to: number) {
+  for (let j = 0; j < group.outlets.length; j++) {
+    const port = group.outlets[j];
+    if (port?.to === to) return port;
+  }
+  return undefined;
+}
+
+function offerJoined(y: Yard, g: Joined, to: number, side: number, wire: Wire): boolean {
+  const n = y.holders.out[g.r] ?? NONE;
+  if (n === NONE || !offer(y, to, n, side, wire)) return false;
+  sentJoined(y, g);
+  return true;
+}
+
+export function sendJoined(y: Yard, g: Joined, wire: Wire): void {
+  if (y.holders.out[g.r] === NONE) return;
+  const ports = g.outlets;
+  for (let p = 0; p < ports.length; p++) {
+    const o = ports[(p + y.tick) % ports.length];
+    if (o) offerJoined(y, g, o.to, o.side, wire);
+    if (y.holders.out[g.r] === NONE) break;
+  }
 }
 
 /** A finished thing has left a holder's row: the next of the same it holds is ready (`Holders.more`), or none is. */
@@ -640,8 +681,8 @@ const NO_ARMS = new Int32Array(0);
 export function facesArm(y: Yard, from: number, d: number): boolean {
   // Even an adjacent drop has its own destination. It cannot be diverted by a longer pickup.
   if (from < 0 || y.kind[from] === NONE || y.kind[from] === LEAPFROG) return false;
-  if (y.part[from] !== 0) {
-    const own = pieceOf(y, from);
+  if (y.part[from] !== 0 || y.joined.has(from)) {
+    const own = machineAt(y, from);
     for (const o of outsOf(y, own)) if (o.way === d && own + o.dx + o.dy * y.land.w === from) return true;
     return false;
   }
@@ -671,7 +712,7 @@ function handSteps(y: Yard, order: TileList, nodeOf: Wire["nodeOf"], segments: n
     if (node >= 0) {
       if (node < segments) action = SEGMENT;
       else if (SPANS[k] !== 1) action = JUNCTION;
-    } else if (RULES[k]?.hands === handOut) action = OUTPUT;
+    } else if (RULES[k]?.hands === handOut && !y.joined.has(i)) action = OUTPUT;
     steps[o] = (i << 2) | action;
   }
   return steps;
@@ -691,6 +732,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
   // machines. The first one reached can set the order of hand-offs.
   const occupied: number[] = [];
   const work: number[] = [];
+  const joined: JoinedWork[] = [];
   const burners: number[] = [];
   // As the tick runs them (`Paced`): those with no clock, and those with one.
   const plain: number[] = [];
@@ -710,6 +752,18 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     const r = RULES[k];
     // A piece of more than one tile is listed once, by its own tile, and has power if any of its tiles has.
     if (!r || !isOwn(y, i) || carries(k)) continue;
+    const g = y.joined.get(i);
+    if (g) {
+      if (g.i === i) {
+        const run = pacedGroup(y, g, lit);
+        if (run) {
+          work.push(i);
+          joined.push(run);
+          demand += run.draw;
+        }
+      }
+      continue;
+    }
     if ((y.part[i] === 0 ? lit[i] : litBig(y, lit, i)) !== 1) continue;
     const c = clockAt(y.holders, holderOf(y, i));
     const burns = BURNS[k];
@@ -759,7 +813,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     if (passing) continue;
     if (carries(kind[from] ?? NONE)) redirects = true;
     atOutlet ??= new Map();
-    const source = pieceOf(y, from);
+    const source = machineAt(y, from);
     const list = atOutlet.get(source);
     if (list) list.push(i);
     else atOutlet.set(source, [i]);
@@ -769,6 +823,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     taken[to] = ((taken[to] ?? 0) & ~(1 << side)) | (16 << side);
   }
   yield;
+  for (const [t, g] of y.joined) if (g.i === t) connectGroup(y, g, taken);
   const { order, ...transport } = yield* compileTransport(y, occupied, taken, DELIVERY, taps, atOutlet);
   yield;
   const recipes = ALL_KINDS.map((k) => recipesFor(y.open, k));
@@ -783,6 +838,7 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     redirects,
     receiving: -1,
     taken,
+    joined,
     work: every.work,
     burners: every.burners,
     paced: pacedOf(y, every, { plain, cold, clocked, fired, gives }),
@@ -818,7 +874,7 @@ function pacedOf(
   const n = y.kind.length;
   const { plain, cold, clocked, fired, gives } = lists;
   return {
-    plain: clocked.length === 0 ? every.work : tileList(plain, n),
+    plain: plain.length === every.work.length ? every.work : tileList(plain, n),
     clocked: tileList(clocked, n),
     burners: fired.length === 0 ? every.burners : tileList(cold, n),
     fired: tileList(fired, n),
@@ -1022,7 +1078,7 @@ export const KIT: Kit = {
   toBeat,
   whole,
   // The yard's reads and writes.
-  holderOf,
+  holderOf: machineRow,
   tunnelOf,
   put,
   take,

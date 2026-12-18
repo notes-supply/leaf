@@ -74,3 +74,4 @@ yard 44 stored/yard-v44-arm-pickup.json
 yard 45 stored/yard-v45-arm-ends.json
 yard 46 stored/yard-v46-town-help.json
 yard 49 stored/yard-v49-dock-queue.json
+yard 50 stored/yard-v50-joined.json
