@@ -1,0 +1,9 @@
+{
+  "id": "town-counter-signs",
+  "at": "2026-12-18T22:28Z",
+  "title": "Finishing a town job works after walking to the counter",
+  "lines": [
+    "Finishing a keeper's job at a town counter you walked up to used to say you were away. Now it earns the sign.",
+    "Rides and post work as before."
+  ]
+}

@@ -6,6 +6,7 @@ import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import type { KeeperBody } from "../api/schemas.ts";
+import { Live } from "../live/live.ts";
 import { WorldClaims } from "./claims.ts";
 import { TownOrders } from "./orders.ts";
 import { PostRuns } from "./post.ts";
@@ -16,6 +17,7 @@ const Sign = Schema.Struct({ town: Schema.Int, shop: Schema.Int });
 export const keepers = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const claims = yield* WorldClaims;
+  const live = yield* Live;
   const orders = yield* TownOrders;
   const post = yield* PostRuns;
   const regions = yield* WorldRegions;
@@ -61,8 +63,10 @@ export const keepers = Effect.gen(function* () {
             const { town, shop } = job;
             if (!regions.now()?.world.towns[town] || !keeperJob(job, job.moves)?.solved)
               return { refused: "unfinished" as const };
-            const here = Option.getOrNull(yield* stop(player));
-            if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
+            if (!live.offers(player, { id: "orders", index: town })) {
+              const here = Option.getOrNull(yield* stop(player));
+              if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
+            }
             const letter = yield* post.shown(player, now);
             if (letter.riding) return { refused: "away" as const };
             const marks = yield* orders.marks(town);
