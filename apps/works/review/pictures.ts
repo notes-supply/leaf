@@ -725,7 +725,12 @@ const scenes: Record<string, Scene> = {
     visible: canvas,
   },
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "letter-boxes": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "letter-boxes": {
+    page: "works",
+    stage: "orders",
+    open: () => 'document.querySelector("#corner .map-out").click()',
+    visible: canvas,
+  },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
@@ -1189,7 +1194,7 @@ async function prepare(
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
-  if (carryingPost) return { at: world.towns.findIndex((t) => t.kind === "capital") };
+  if (carryingPost) return { at: home.id };
   if (name === "yard-gate" && (hasBook || canvasSpeech))
     return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
@@ -2489,7 +2494,15 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(carryingPost
       ? [
-          ...(i === 0 ? [...press("Go to the square"), ...press("Ride to Saltby"), ["wait", 4400]] : []),
+          ...(i === 0
+            ? [
+                until('document.querySelector(".c-mail button")', "No post in the map bar"),
+                tapElement('document.querySelector(".c-mail button")'),
+                ...press("Go to the square"),
+                ...press("Ride to Saltby"),
+                ["wait", 4400],
+              ]
+            : []),
           ...press("Show boxes"),
           until(`(${ink("Sun box")} || document.querySelector(".c-box"))`, "No post boxes on screen"),
           ["wait", 1250],
