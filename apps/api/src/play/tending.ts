@@ -65,7 +65,7 @@ export function left(
     changed,
     ...(held.estate && (changed || before.rev === null) && { estate: held.estate() }),
     standing: changed ? game.standing() : null,
-    won: changed ? game.awards().filter((id) => !given.awards.includes(id)) : [],
+    won: changed ? game.awards(given.awards).filter((id) => !given.awards.includes(id)) : [],
     dueAt: played.tends && !standsStill(held, player, guest) ? at + TEND_AFTER : null,
     postcard: held.post(changed),
   };

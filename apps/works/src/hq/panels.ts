@@ -25,11 +25,12 @@ import {
 } from "@sequoia-leaf/core/interiors.ts";
 import { type Choice, choices } from "@sequoia-leaf/kit/choices.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
-import { GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { GOLD, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
+import { IRON } from "../art/pal.ts";
 import { toolSlot } from "../ui/dock.ts";
 import { button } from "../ui/parts.ts";
 import { fittingSlot } from "./card.ts";
@@ -181,12 +182,12 @@ function guide(plan: Building, room: Room, index: number) {
   for (const [i, r] of plan.rooms.entries()) {
     if (r.plot.level !== level) continue;
     const { x, y, w, h } = r.plot;
-    R(g, x, y, w, h, i === index ? GOLD[1] : landing(plan, i) !== i ? "#5f4658" : "#50837d");
+    R(g, x, y, w, h, i === index ? GOLD[1] : landing(plan, i) !== i ? IRON[3] : STONE[1]);
   }
   for (const edge of joints(plan)) {
     if (plan.rooms[edge.a]?.plot.level !== level || stairs(edge.door) || !openPath(plan, edge)) continue;
     const { x, y, w, h } = gap(edge);
-    R(g, x, y, w, h, "#eab77e");
+    R(g, x, y, w, h, PAPER[0]);
   }
   return c;
 }

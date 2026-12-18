@@ -443,7 +443,7 @@ function keepAsYouGo(held: Scope): void {
   if (!S.alone) {
     here("works");
     // In the town, the town says when the member's Leaf changes; opened on its own, the yard listens itself.
-    keepLeaf();
+    keepLeaf(feed);
   }
   // A phone may take back what the graphics card keeps while the page is put away: the picture says
   // so itself (`scene.ts`), and only then is the ground painted again.

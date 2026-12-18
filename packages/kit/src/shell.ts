@@ -10,7 +10,10 @@ export type ToTown =
   | { readonly town: "purse"; readonly purse: Balances }
   | { readonly town: "open"; readonly url: string };
 
-export type FromTown = { readonly town: "closing" } | { readonly town: "purse"; readonly purse: Balances };
+export type FromTown =
+  | { readonly town: "closing" }
+  | { readonly town: "purse"; readonly purse: Balances }
+  | { readonly town: "accolade"; readonly text: string };
 
 export const inTown = (): boolean => {
   try {
@@ -60,6 +63,7 @@ export function fromTown(fn: (msg: FromTown) => void): () => void {
     const purse = e.data.town === "purse" ? readBalances(e.data.purse) : null;
     if (e.data.town === "closing") fn({ town: "closing" });
     else if (purse) fn({ town: "purse", purse });
+    else if (e.data.town === "accolade" && typeof e.data.text === "string") fn({ town: "accolade", text: e.data.text });
   };
   window.addEventListener("message", on);
   return () => window.removeEventListener("message", on);

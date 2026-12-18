@@ -243,7 +243,8 @@ export function initCat(): void {
     });
   };
   life.hold(watch(again));
-  life.observe(document.body, { attributes: true, attributeFilter: ["class"] }, again);
+  // The action line keeps its size when it falls quiet, so a resize won't move Fika back to the toolbar.
+  life.observe([document.body, $("hand")], { attributes: true, attributeFilter: ["class"] }, again);
   blinkSoon(life, b);
   placeCat();
 }

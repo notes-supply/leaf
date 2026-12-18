@@ -6,6 +6,7 @@
  */
 import { type Ctx, type Done, type Game, LOGGED, type Logged } from "@sequoia-leaf/core";
 
+import { productionAwards } from "./accolades.ts";
 import { check } from "./check.ts";
 import { awayOf, here, stillAt, TICK_MS } from "./clock.ts";
 import { decode, encode, encodeSteps, landsNamed } from "./codec.ts";
@@ -278,8 +279,8 @@ export const FACTORY: Game<Yard, Command, View, News, Short, Land> = {
     score: Math.floor((y.sold + y.paid) / MILLI),
     also: { tier: y.open.tier },
   }),
-  // A model of each capstone the depot has taken in, for the member's camp.
-  awards: (y) => capstonesMade(y).map((k) => `model-${k}`),
+  // Camp models follow the depot's lifetime totals. Production accolades use only this settlement.
+  awards: (y, held) => [...capstonesMade(y).map((k) => `model-${k}`), ...productionAwards(y, held)],
   // What is waiting at the gate and the Coins in the till, for the town's door and its letter.
   postcard,
   // A design to measure, one at a time (`designs.ts`): Leaf's worker measures it off the thread that serves, and what it

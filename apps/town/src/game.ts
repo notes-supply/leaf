@@ -167,6 +167,7 @@ export type Going =
 export const hooks: {
   visit: (id: PlaceId) => void;
   feed: (text: string, tone?: Tone) => void;
+  accolade: (text: string) => void;
   go: (where: Going) => void;
   groveBanner: () => string | null;
   tell: (name: string) => void;
@@ -175,6 +176,7 @@ export const hooks: {
 } = {
   visit: () => undefined,
   feed: () => undefined,
+  accolade: () => undefined,
   go: () => undefined,
   groveBanner: () => null,
   tell: () => undefined,

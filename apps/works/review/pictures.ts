@@ -290,6 +290,29 @@ const roadViews = new Map([
   ["bakehouse", "Wheatley"],
   ["green", "Guild Town"],
 ]);
+const officeScene: Scene = {
+  page: "tour",
+  stage: "depot",
+  open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
+  visible: canvas,
+};
+/** `old-glasshouse` is the overgrown find, opened but not repaired, with the hidden room west of the office. */
+const OFFICE_WINGS = [
+  "archive",
+  "glasshouse",
+  "old-glasshouse",
+  "kitchen",
+  "studio",
+  "lounge",
+  "empty",
+  "corridor",
+  "bedroom",
+  "quarters",
+  "lab",
+  "armoury",
+  "observatory",
+] as const;
+
 const scenes: Record<string, Scene> = {
   // Both banks and the transition from a straight road to a bend.
   "river-bend": {
@@ -433,6 +456,16 @@ const scenes: Record<string, Scene> = {
   },
   notices: { page: "works", stage: "free", open: () => "", visible: canvas },
   fika: { page: "works", stage: "free", open: () => "", visible: "#cat" },
+  "fika-idle": {
+    page: "tour",
+    open: () => `
+      const cat = document.querySelector("#cat");
+      cat.click(); cat.click();
+      works.card(...works.state().land.depot);
+      works.pick("remove");
+    `,
+    visible: "#hand.building",
+  },
   "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
   "first-pole": { page: "works", stage: "short", open: () => "", visible: "#track .go" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
@@ -459,6 +492,10 @@ const scenes: Record<string, Scene> = {
     open: () => 'history.replaceState(null,"","?interiors");' + openDepot(),
     visible: canvas,
   },
+  // A tier 7 office with a furnished Study through its east door: the rooms the interiors are judged by.
+  office: officeScene,
+  // Each other plan, furnished, east of a plain office, the whole floor framed.
+  ...Object.fromEntries(OFFICE_WINGS.map((kind) => [`office-${kind}`, officeScene])),
   drawing: { page: "tour", stage: "depot", open: openDepot, visible: canvas },
   bench: {
     page: "tour",
@@ -839,6 +876,8 @@ function turnBench(first: boolean, phone: boolean): Step[] {
 }
 
 function depotYard(): F.Yard {
+  if (name === "office") return F.create({ tier: 7, seed: 3 });
+  if (name.startsWith("office-")) return F.create({ tier: 9, seed: 3 });
   if (name !== "drawing") return F.create({ tier: 1, seed: 3 });
   const y = F.create({ tier: 3, seed: 3 });
   y.done = [...y.done.filter((g) => g !== F.goal("drawing")), F.goal("planchest")];
@@ -870,6 +909,7 @@ async function prepare(
       ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
       : studyTier !== null ||
           name === "room" ||
+          name === "fika-idle" ||
           name === "sale-sign" ||
           name === "save-place" ||
           name === "mill-aim" ||
@@ -1563,16 +1603,19 @@ const hasOrbit =
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
 const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
-const hasHall = name === "headquarters" && (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
+const officeVisit = name === "office" || name.startsWith("office-");
+const hasHall =
+  (name === "headquarters" || officeVisit) &&
+  (await Bun.file(join(tree, "apps/works/src/hq/headquarters.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
   (await Bun.file(join(tree, "apps/api/migrations/0089_works_outpost_refunds.ts")).exists());
 const hasOffice = hasHall && (await Bun.file(join(tree, "apps/api/src/world/offices.ts")).exists());
 function depotSteps(first: boolean): Step[] {
   const tap: Step = ["tapAt", "works.page(...works.state().land.depot)"];
-  if (name === "depot-card" || (name === "headquarters" && !hasHall))
+  if (name === "depot-card" || ((name === "headquarters" || officeVisit) && !hasHall))
     return [tap, until(button("Tier"), "Depot did not open"), ["wait", 330]];
-  if (name !== "headquarters")
+  if (name !== "headquarters" && !officeVisit)
     return [
       tap,
       ...press("Tier"),
@@ -1585,14 +1628,80 @@ function depotSteps(first: boolean): Step[] {
     until(found, "No company keys"),
     ["tapAt", `(()=>{const r=${found}.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()`],
   ];
-  return [
+  const enter: Step[] = [
     tap,
     ...press("Headquarters"),
     ...(hasOffice ? [] : foundCompany),
     until('document.querySelector(".hq-canvas")', "No hall"),
     ["wait", 850],
   ];
+  if (!officeVisit) return enter;
+  const leave = '[...document.querySelectorAll("#visit button")].find(b => b.innerText.trim() === "Leave")';
+  return [
+    ...enter,
+    ["eval", furnishOffice],
+    until(leave, "No way out"),
+    tapElement(leave),
+    until('!document.querySelector(".hq")', "Still inside"),
+    ...enter,
+    ...(name === "office"
+      ? []
+      : ([
+          until("window.officeWing", "No wing"),
+          ["tapAt", walkInto],
+          until('document.querySelector(".hq-name")?.innerText !== "Office"', "Did not reach the room"),
+          ["wait", 1600],
+        ] satisfies Step[])),
+  ];
 }
+/** A tap two squares inside the new room, at its middle row: the walker goes in and the room is framed. */
+const walkInto = `(() => {
+  const c = document.querySelector(".hq-canvas"), r = c.getBoundingClientRect(), k = r.width / c.width, p = window.officeWing;
+  return { x: r.left + ((p.x + 2) * 16 + 8 - Number(c.dataset.left)) * k, y: r.top + ((p.y + Math.floor(p.h / 2)) * 16 + 8 - Number(c.dataset.top)) * k };
+})()`;
+
+/** The office the journey leaves: a birch floor with a woven frame painted mirrored, a lamp and shelves
+ * on the wall, and a furnished Study east of it. For another plan, that room furnished east of a plain
+ * office instead. Sent as the owner's own edits, so both sides judge one plan. */
+const wing = name.replace(/^office-?/, "");
+const furnishOffice = `(async () => {
+  const send = async (order) => {
+    const r = await fetch("/v1/game/world/office", {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(order)});
+    const body = await r.json();
+    if (!body.hq) throw Error("Office refused " + JSON.stringify(body));
+    return body.hq;
+  };
+  let hq = await send({action:"enter"});
+  const frame = Array.from({length:10}, (_, y) => Array.from({length:15}, (_, x) =>
+    ((y === 2 || y === 9) && x >= 3 && x <= 14 && (x <= 7 || x >= 10)) || ((x === 3 || x === 14) && y >= 2) ? "woven" : null));
+  const wing = ${JSON.stringify(wing)};
+  const changes = !wing
+    ? [
+        {action:"build",room:0,kind:"study",door:"east",furnished:true},
+        {action:"finish",room:0,floor:"birch",wall:"plaster",mosaic:frame,mounts:[{kind:"pendant",x:4},{kind:"window",x:7},{kind:"shelves",x:12}]},
+      ]
+    : wing === "old-glasshouse"
+      ? [
+          {action:"build",room:0,kind:"glasshouse",door:"east",source:{from:"old"}},
+          {action:"discover",room:1},
+          {action:"build",room:0,kind:"observatory",door:"west",source:{from:"old"}},
+        ]
+      : wing === "observatory"
+        ? [
+            {action:"build",room:0,kind:"observatory",door:"east",source:{from:"old"}},
+            {action:"discover",room:1},
+            {action:"discover",room:1},
+          ]
+        : wing === "corridor"
+          ? [
+              {action:"build",room:0,kind:"corridor",door:"east",furnished:true},
+              {action:"build",room:0,kind:"bedroom",door:"up",furnished:true},
+            ]
+          : [{action:"build",room:0,kind:wing,door:"east",furnished:true}];
+  for (const change of changes) hq = await send({action:"edit",id:hq.id,rev:hq.rev,change});
+  window.officeWing = hq.building.rooms[1]?.plot;
+  return 0;
+})()`;
 
 function feedSteps(first: boolean): Step[] {
   return [
@@ -1905,6 +2014,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view === recipe ||
     name.startsWith("plot-") ||
     name === "room" ||
+    name === "fika-idle" ||
     name === "sale-sign" ||
     name === "mill-aim" ||
     name === "save-place" ||
@@ -2269,6 +2379,13 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ...(hasJobs ? press("Help out") : []),
           until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
           ["wait", 900],
+        ]
+      : []),
+    ...(name === "fika-idle"
+      ? [
+          ["eval", "(works.pick(null), true)"],
+          until('document.querySelector("#hand.quiet")', "The action line did not go quiet"),
+          ["wait", 300],
         ]
       : []),
     ...(name === "fika" || name === "outpost-fika"

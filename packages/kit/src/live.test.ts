@@ -373,7 +373,10 @@ describe("the member's purse on the guild's server", () => {
     world = live({ status: 200, body: TESTER }, { top: false });
     await start();
     const town = aFramedPage();
-    const stop = keepLeaf();
+    const notices: string[] = [];
+    const stop = keepLeaf((line) => notices.push(line));
+    town.say({ town: "accolade", text: "Your yard makes every good." });
+    expect(notices).toEqual(["Your yard makes every good."]);
     town.say({ town: "purse", purse: word(2, { coins: 420, leaf: 2560 }) });
     expect(balance()).toEqual({ coins: 420, leaf: 2560 });
     for (const purse of [word(1, { coins: 5 }), { coins: -1, leaf: 0, version: 99 }, { coins: 3.5 }, "9", null]) {
@@ -404,11 +407,16 @@ describe("the member's purse on the guild's server", () => {
     world = standin({
       "GET /v1/game/hello": HELLO,
       "GET /v1/game/me": { status: 200, body: TESTER },
-      "GET /v1/me/events/stream": memberStream([], 140),
+      "GET /v1/me/events/stream": memberStream(
+        [{ id: 141, type: "accolade_earned", data: { id: "makes-everything" } }],
+        141,
+      ),
     });
     await start();
-    const stop = keepLeaf();
-    await Bun.sleep(20);
+    const notices: string[] = [];
+    const stop = keepLeaf((line) => notices.push(line));
+    await until(() => notices.length > 0);
+    expect(notices).toEqual(["Your yard makes every good."]);
     expect(world.sent.map((s) => s.path)).toContain("/v1/me/events/stream?after=140");
     stop();
   });

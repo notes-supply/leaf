@@ -9,12 +9,41 @@ import { TILE } from "../art/belts.ts";
 
 const fit = (n: number, u: number, v: number) => (u >= v ? (u + v) / 2 : clamp(n, u, v));
 
+/** The part of the stage the controls leave clear, from its corner. On a phone the room's card spans the
+ * top and a column of buttons stands at one side, so the floor is framed below the card and beside the
+ * column. The band under the stage stays empty: a touched piece's card opens there. On a wide screen the
+ * controls keep to the edges and the stage is left as it is. */
+function clearOf(stage: HTMLElement) {
+  const s = stage.getBoundingClientRect();
+  const bottom = s.bottom;
+  let top = s.top,
+    leftEdge = s.left,
+    rightEdge = s.right;
+  const seen = (id: string) => {
+    const r = document.getElementById(id)?.getBoundingClientRect();
+    return r && r.width && r.height ? r : null;
+  };
+  const card = seen("visit");
+  if (card && card.width > s.width / 2 && card.bottom > top && card.top < s.top + s.height / 2) top = card.bottom + 4;
+  for (const id of ["books", "corner"]) {
+    const r = seen(id);
+    if (!r || r.height < r.width) continue;
+    const covered = Math.min(r.bottom, bottom) - Math.max(r.top, top);
+    if (covered < (bottom - top) / 4 || r.width > s.width / 3) continue;
+    if (r.left + r.width / 2 > s.left + s.width / 2) rightEdge = Math.min(rightEdge, r.left - 4);
+    else leftEdge = Math.max(leftEdge, r.right + 4);
+  }
+  return { x: leftEdge - s.left, y: top - s.top, w: rightEdge - leftEdge, h: bottom - top };
+}
+
 export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box: Rect, home: Rect) {
   let changed = true;
   let world = box,
     focus = home;
   let sw = 0,
     sh = 0,
+    vx = 0,
+    vy = 0,
     zoom = 1,
     mode: "room" | "floor" | "free" | "plan" = "room";
   let left = 0,
@@ -49,8 +78,8 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     // when a resize leaves the count of visible world pixels unchanged.
     if (c.style.width !== wpx + "px") c.style.width = wpx + "px";
     if (c.style.height !== hpx + "px") c.style.height = hpx + "px";
-    const l = Math.floor((sw - wpx) / 2) + "px",
-      t = Math.floor((sh - hpx) / 2) + "px";
+    const l = vx + Math.floor((sw - wpx) / 2) + "px",
+      t = vy + Math.floor((sh - hpx) / 2) + "px";
     if (c.style.left !== l) c.style.left = l;
     if (c.style.top !== t) c.style.top = t;
     if (left !== u || !c.dataset.left) c.dataset.left = String(u);
@@ -67,15 +96,21 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     focus = r;
     // Leave enough of the neighbouring wings visible to read the openings.
     const near = Math.min(4, sw / (Math.max(22, r.w + 9) * TILE), sh / (Math.max(18, r.h + 8) * TILE));
-    setZoom(view !== "room" ? whole(r) : Math.max(1, Math.floor(near * 4) / 4));
+    // Whole screen pixels to an art pixel, as in the yard. Only a floor too big for the screen goes below one.
+    const all = whole(r);
+    setZoom(view !== "room" ? (all >= 1 ? Math.floor(all) : all) : Math.max(1, Math.floor(near)));
     aimX = x = (r.x + r.w / 2) * TILE;
     aimY = y = (r.y + r.h / 2 - 1.9) * TILE;
     position();
   }
   function resize() {
-    const resized = sw !== stage.clientWidth || sh !== stage.clientHeight;
-    sw = stage.clientWidth;
-    sh = stage.clientHeight;
+    if (!stage.clientWidth || !stage.clientHeight) return;
+    const clear = clearOf(stage);
+    const resized = sw !== clear.w || sh !== clear.h || vx !== clear.x || vy !== clear.y;
+    sw = clear.w;
+    sh = clear.h;
+    vx = clear.x;
+    vy = clear.y;
     if (!sw || !sh) return;
     if (mode === "floor" || mode === "plan" || (resized && mode === "room")) frame(focus, mode);
     else position();
@@ -166,7 +201,7 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
         return true;
       } else {
         mode = "free";
-        setZoom(Math.min(6, Math.max(whole(world) * 1.5, Math.min(sw / 240, sh / 176), 1.5)));
+        setZoom(Math.min(6, Math.max(2, Math.ceil(Math.max(whole(world) * 1.5, Math.min(sw / 240, sh / 176))))));
         aimX = x = near?.x ?? x;
         aimY = y = near?.y ?? y;
         position();
@@ -174,7 +209,9 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
       return false;
     },
     zoomBy(n: number, anchor?: Pt) {
-      const z = clamp(zoom * Math.pow(1.3, n), Math.min(1, whole(world)), 6);
+      const low = Math.min(1, whole(world));
+      const step = n > 0 ? Math.floor(zoom) + n : Math.ceil(zoom) + n;
+      const z = clamp(step >= 1 ? step : low, low, 6);
       if (anchor) {
         x += (anchor.x - x) * (1 - zoom / z);
         y += (anchor.y - y) * (1 - zoom / z);

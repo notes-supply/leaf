@@ -159,7 +159,7 @@ export interface Game<State, Command, View, Note, Short = never, Rec = never, De
   command(v: unknown): Command | null;
   chore?(command: Command): boolean;
   standing?(state: State): Standing;
-  awards?(state: State): readonly string[];
+  awards?(state: State, held?: readonly string[]): readonly string[];
   postcard?(state: State): Postcard;
   between?(a: State, b: State, deal: Deal): Both<State, Made> | PairRefused;
   /**
