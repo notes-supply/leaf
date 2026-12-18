@@ -86,7 +86,7 @@ import { followCards, initCard, keepCardBeside, refreshCard } from "./ui/card.ts
 import { coversMoved, shows } from "./ui/covers.ts";
 import { initDock, refreshDock } from "./ui/dock.ts";
 import { placeFeed } from "./ui/feed-place.ts";
-import { initHud, myYard, refreshHud, sheetFloor, toTown } from "./ui/hud.ts";
+import { initHud, myYard, refreshHud, sheetFloor } from "./ui/hud.ts";
 import { letters } from "./ui/letter.ts";
 import { feed, initNotes, tickNotes } from "./ui/notes.ts";
 import { initPanels, panelHooks, refreshPanel } from "./ui/panels.ts";
@@ -669,8 +669,6 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   const arrival = cityDoor(
     held,
     country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
-    firstHome.on || homeless.on,
-    toTown,
   );
   if (terrain)
     askCountry(
@@ -866,8 +864,7 @@ async function boot(): Promise<Page | null> {
     lap("effects");
     ease(dt);
     lap("camera");
-    if (city.walk) city.tick(dt);
-    else stepInput(dt);
+    stepInput(dt);
     lap("figures");
     arrivals();
     lap("arrivals");
@@ -882,7 +879,11 @@ async function boot(): Promise<Page | null> {
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
-    if (city.walk || city.waiting) return;
+    if (city.waiting) return;
+    if (city.walk) {
+      refreshInterface(lap);
+      return;
+    }
     if (!S.visiting) yardFirsts();
     lap("notices");
     atTheGate(letter.reading());

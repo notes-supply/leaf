@@ -65,7 +65,7 @@ import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
-import { city, cityLights } from "./city/capital.ts";
+import { cityLights } from "./city/capital.ts";
 import {
   countryShown,
   drawCountry,
@@ -762,7 +762,7 @@ export function drawYard(art: Art, now: Moment): boolean {
         preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), around);
         lap("plan ahead");
       }
-      const dusk = city.walk ? STREET_DUSK : DUSK;
+      const dusk = DUSK;
       // The street still shows at 8–15 pixels a tile. Keep the same pools of light on its
       // doors and lamps, scaled by the same camera as the fronts and the walker.
       if (back) cityLights(seen, seen.w, seen.h, (x, y, r, power) => light(x * z, y * z, r * z, power));
@@ -1113,7 +1113,6 @@ function lamps(f: Frame): void {
 }
 
 /** Dusk over everything, on a layer of its own with every lamp and fire cut out of it; their warm glow; then the bits that glow. */
-const STREET_DUSK = [10 / 255, 4 / 255, 16 / 255, 82 / 255] as const;
 function lampLayer(f: Frame, others: readonly Still[], kept: readonly StillDrawn[]): void {
   const { g, W, H, cx, cy } = f;
   lamps(f);
@@ -1121,7 +1120,7 @@ function lampLayer(f: Frame, others: readonly Still[], kept: readonly StillDrawn
   for (const o of others) asStill(o, lamps);
   const laid = keptLaid(f, kept, 1, f.view);
   keptSmoke(kept, f.view, S.t);
-  lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x, laid, city.walk ? STREET_DUSK : DUSK);
+  lamplight(g, f.dusk, W, H, lights, lit, S.t, corner.x, laid, DUSK);
   for (const b of bits) {
     if (!b.glow) continue;
     const a = clamp((b.ttl - b.life) / (b.ttl * 0.5), 0, 1);

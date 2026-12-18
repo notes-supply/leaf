@@ -151,8 +151,7 @@ export const named: {
 const holds = (b: Box | null, x: number, y: number): boolean =>
   b !== null && x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3];
 
-// On foot we aim in world pixels, including during a zoom. The builder's
-// labels live in screen coordinates and stay out of the walking view.
+// Close to a gate, the same sign can be approached on foot in world pixels.
 export function walkingSign(x: number, y: number): Site | undefined {
   return named.roadside.findLast((post) => holds(post.box, x, y))?.site;
 }
@@ -300,14 +299,20 @@ export function drawCountryTop(p: Painter, corner: Pt): void {
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (city.walk) return;
+  if (city.walk?.reveal && !city.walk.map) {
+    named.placed = [];
+    named.roadside.length = 0;
+    return;
+  }
   const v = shown.view;
   if (v === null || !v.ready() || !joined.behind()) return;
   // Close in they stand among the yard's things (`standSignposts`).
-  if (framing.k < 1)
+  if (framing.k < 1) {
+    named.roadside.length = 0;
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
+  }
   names(p, corner);
 }
 
@@ -378,7 +383,6 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
         site,
         box: [at.x * TILE - s.ax * k, at.y * TILE - s.ay * k, s.c.width * k, s.c.height * k],
       });
-      continue;
     }
     // Where it stands, for a press on it (`signUnder`).
     const [fx, fy] = [((at.x - place.x) * TILE - corner.x) * fk, ((at.y - place.y) * TILE - corner.y) * fk];

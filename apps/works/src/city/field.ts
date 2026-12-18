@@ -66,7 +66,7 @@ export function fieldControls(
   actions: JournalActions,
 ) {
   const book = journal(life, root, w, actions);
-  const link = el("button", "field-open", {
+  const link = el("button", "k-btn wood field-open", {
     type: "button",
     text: "Field book",
     onclick: () => book.show(),
@@ -77,20 +77,20 @@ export function fieldControls(
     breath = meter("STA", "field-breath");
   const warning = el("div", "field-warning", { "aria-live": "polite" });
   const vitals = el("div", "field-body", {}, hp.node, breath.node);
-  const call = el("div", "field-call", { role: "status" });
+  const call = el("div", "field-call k-tip", { role: "status" });
   const hands = el("div", "field-hands");
   const after = el("div", "field-return");
   const spar = el("div", "field-spar");
   const strike = el(
     "button",
-    "field-press field-strike",
+    "k-btn field-press field-strike",
     { type: "button", "aria-keyshortcuts": "F" },
     el("kbd", "", { text: "F" }),
     "Strike",
   );
   const dodge = el(
     "button",
-    "field-press",
+    "k-btn wood field-press",
     { type: "button", "aria-keyshortcuts": "Shift Space" },
     el("kbd", "", { text: "⇧" }),
     "Dodge",
@@ -117,7 +117,7 @@ export function fieldControls(
       const piece = pieces.find((p) => patterns[p].needs?.[m.beast] && canMake(w.book, p));
       const maker = piece && patterns[piece].bench;
       const route = (label: string, go: () => void) =>
-        el("button", "", {
+        el("button", "k-btn wood", {
           type: "button",
           text: label,
           onclick: () => {
@@ -208,7 +208,7 @@ export function fieldControls(
     spar.replaceChildren();
     if (!q) return;
     const button = (name: string, index: number) =>
-      el("button", "", {
+      el("button", "k-btn wood", {
         text: name,
         type: "button",
         onclick: () => {

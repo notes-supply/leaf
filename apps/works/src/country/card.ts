@@ -1,5 +1,5 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, type StreetInput, whole } from "@sequoia-leaf/core";
 import { nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
@@ -157,6 +157,7 @@ export interface Country {
   readonly hall?: boolean;
   readonly walk?: boolean;
   readonly onFoot?: boolean;
+  readonly travelling?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -370,6 +371,8 @@ export interface Label {
   readonly y: number;
   /** What it names (none for a mark that names nothing to press). */
   readonly of?: Named;
+  /** A point on a walk, shared by the street sign and the map. */
+  readonly walk?: StreetInput;
   /**
    * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
    * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
@@ -516,6 +519,8 @@ export interface Placed {
   readonly post: Box | null;
   /** What it names (`Label.of`). */
   readonly of?: Named;
+  /** A point on a walk, shared by the street sign and the map. */
+  readonly walk?: StreetInput;
   /** Its own board, where it has one (`Label.sign`). */
   readonly sign?: HTMLCanvasElement;
 }
@@ -589,6 +594,7 @@ export function placeLabels(
       ...at,
       ...(look.sign ? { sign: look.sign } : {}),
       ...(l.of ? { of: l.of } : {}),
+      ...(l.walk ? { walk: l.walk } : {}),
     });
   }
   return out;
@@ -670,10 +676,10 @@ function rideLine(c: Country, node: number): string {
 /** Go: greyed where the trap stands or rides to already, so that the buttons after it keep their places. */
 const goButton = (c: Country, node: number, label: string): Button[] => [
   {
-    label,
+    label: c.travelling ? "Walk there" : label,
     does: { go: node },
     tone: "go",
-    ...(rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node) ? { off: true } : {}),
+    ...(!c.travelling && (rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node)) ? { off: true } : {}),
   },
 ];
 

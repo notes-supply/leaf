@@ -2084,22 +2084,30 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
           ["tapAt", `worksSigns().find(s => s.of.site === ${at})`],
           until(
-            '!document.body.classList.contains("walking") && !document.body.classList.contains("on-map")',
+            '!document.body.matches(".on-foot,.walking") && !document.body.classList.contains("on-map")',
             "Did not enter my yard",
           ),
           ["wait", 340],
           ["keyDown", outward],
-          until('document.querySelector("body.walking .field-open")?.offsetHeight', "Could not walk out of my yard"),
+          until(
+            'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
+            "Could not walk out of my yard",
+          ),
           ["wait", 450],
           ["keyUp", outward],
         ]
       : []),
     ...(hasCity
       ? [
-          until('document.querySelector("body.walking .city-walk")?.offsetWidth', "Guild City closed"),
+          until('document.querySelector("body:is(.on-foot,.walking) .city-walk")?.offsetWidth', "Guild City closed"),
           ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
           ...(hasBook && i === 0 ? readFieldBook() : []),
-          ...(name === "city-map" && i === 0 ? [tapElement('document.querySelector(".city-atlas")')] : []),
+          ...(name === "city-map" && i === 0
+            ? [
+                tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
+                ["wait", 2100] as const,
+              ]
+            : []),
           ...(name === "city-streets" && i === 0
             ? [
                 [
@@ -2109,7 +2117,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                     const px = streetScale();
                     const stops = worksRests().map(z => z * devicePixelRatio);
                     for (const step of stops)
-                      if (step > 9 && step <= px) document.querySelector(".city-zoom button:last-child").click();
+                      if (step > 9 && step <= px) (document.querySelector(".city-zoom button:last-child") ? document.querySelector(".city-zoom button:last-child").click() : document.querySelector("#words").dispatchEvent(new WheelEvent("wheel",{deltaY:100,clientX:innerWidth/2,clientY:innerHeight/2})));
                     return true;
                   })()`,
                 ],
@@ -2142,14 +2150,14 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
               : [
                   [
                     "eval",
-                    '(Array.from({length:7},()=>document.querySelector(".city-zoom button:last-child").click()), true)',
+                    '(Array.from({length:7},()=>(document.querySelector(".city-zoom button:last-child") ? document.querySelector(".city-zoom button:last-child").click() : document.querySelector("#words").dispatchEvent(new WheelEvent("wheel",{deltaY:100,clientX:innerWidth/2,clientY:innerHeight/2})))), true)',
                   ],
                   ["wait", 250],
                   ["tapAt", "worksScreenAt(1976,1828.625)"],
                   ["wait", 3100],
                   [
                     "eval",
-                    '(Array.from({length:7},()=>document.querySelector(".city-zoom button:first-child").click()), true)',
+                    '(Array.from({length:7},()=>(document.querySelector(".city-zoom button:first-child") ? document.querySelector(".city-zoom button:first-child").click() : document.querySelector("#words").dispatchEvent(new WheelEvent("wheel",{deltaY:-100,clientX:innerWidth/2,clientY:innerHeight/2})))), true)',
                   ],
                 ]
             : []),

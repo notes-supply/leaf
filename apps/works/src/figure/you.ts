@@ -17,8 +17,10 @@ import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
 import { wardrobe } from "../city/attire.ts";
 import { clothing, hatHeight, headwear } from "../city/equipment.ts";
+import { city } from "../city/state.ts";
 import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
+import { place } from "../view/camera.ts";
 import { Character } from "./character.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
 import { notYou } from "./found.ts";
@@ -62,7 +64,9 @@ interface You {
 const here: { you: You | null } = { you: null };
 
 /** Your figure, or nothing: in a visit, on a review page's own yard, or before the yard has opened. */
-export const you = (): OnFoot | null => here.you?.character ?? null;
+export const you = (): OnFoot | null => city.walk?.body ?? here.you?.character ?? null;
+
+export const relative = (at: Place): Place => ({ x: at.x - place.x * TILE_PX, y: at.y - place.y * TILE_PX });
 
 /** The same figure on a workshop floor, without moving the one outside. */
 export const yourLook = (): Body | null => here.you?.body ?? null;
@@ -151,6 +155,8 @@ export function goesOut(going: Going): void {
 
 /** Where you are: your feet, or the trap's spot while you drive (where it is drawn, or with `drawn` false where it is); nothing without a figure. */
 export function youAt(drawn = true): Place | null {
+  const b = city.walk?.body;
+  if (b) return relative(drawn ? { x: b.drawX, y: b.drawY } : b);
   const y = here.you;
   if (!y) return null;
   const c = y.character;
@@ -171,6 +177,8 @@ export interface Seen {
 
 /** Whether you are on your way anywhere: walking, steered or sent, or driven. */
 export function onTheWay(): boolean {
+  const b = city.walk?.body;
+  if (b) return b.moving || b.steered || b.going || !!city.walk?.car?.driving;
   const y = here.you;
   if (!y) return false;
   if (y.going) return y.going.moving;
@@ -184,6 +192,17 @@ export function onTheWay(): boolean {
  * are steered or sent. Nothing without a figure.
  */
 export function seenOf(most: { readonly w: number; readonly h: number }): Seen | null {
+  if (city.walk) {
+    const { body } = city.walk;
+    const at = relative(city.walk.focus(2 * most.w, 2 * most.h));
+    return {
+      ...at,
+      moving: onTheWay(),
+      steered: body.steered || body.going,
+      drawn: relative({ x: body.drawX, y: body.drawY }),
+      fresh: true,
+    };
+  }
   const y = here.you;
   if (!y) return null;
   const c = y.character;
@@ -201,7 +220,7 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
  * through a step of zoom (`follow.ts`). Today's walk in a yard alone keeps a drag for the view, and
  * the view's step of zoom, as they always were.
  */
-export const byNewWalk = (): boolean => here.you?.character instanceof Walker;
+export const byNewWalk = (): boolean => you() instanceof Walker;
 
 /** The ground the trap goes at while you are up in it: what the view is driven at goes by it (`camera.ts`); null on foot or with no figure. */
 export const drivingGround = (): Ground | null => here.you?.going?.ground ?? null;
@@ -260,6 +279,11 @@ export function walkTo(x: number, y: number): boolean {
 
 /** You stop where you were going: the yard is put away behind the settings menu, or the window lost the focus. */
 export function halt(): void {
+  if (city.walk) {
+    city.controls?.clear();
+    if (!city.walk.conversation && !city.walk.seat) city.walk.input({ kind: "stop" });
+    return;
+  }
   if (here.you?.going) here.you.going.halt();
   else here.you?.character.halt();
 }

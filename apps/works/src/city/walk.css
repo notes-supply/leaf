@@ -1,140 +1,109 @@
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter),
-body.walking > :not(#view, .city-walk, #meter, .k-scrim, .k-info, .t-hall, .c-root.city-counter) * {
-  visibility: hidden !important;
-  pointer-events: none !important;
+/* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
+body:not(.on-foot) #corner .way-home,
+body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay) {
+  display: none;
 }
-body.walking .c-root.city-counter {
+body.on-foot .c-root.city-counter {
   z-index: 14;
   background: #1b112236;
   pointer-events: auto;
 }
-body.walking .city-counter > :not(.c-dock) {
+body.on-foot .city-counter > :not(.c-dock) {
   display: none;
 }
 .city-walk {
-  position: absolute;
+  position: fixed;
   inset: 0;
-  z-index: 12;
-  font: var(--f-ui);
-  color: #fff3cf;
-  text-shadow: 1px 2px #1a0f1e;
-  outline: none;
-  touch-action: none;
-  user-select: none;
-  -webkit-user-select: none;
-  cursor: crosshair;
-  --city-top: max(14px,env(safe-area-inset-top));
-  --city-side: max(14px,env(safe-area-inset-left));
-  --city-bottom: max(16px,env(safe-area-inset-bottom));
+  pointer-events: none;
+  --city-top: calc(var(--top) + var(--u) * 32);
+  --city-bottom: var(--bottom);
+  --city-side: var(--edge);
 }
-.city-walk [hidden] {
+.city-walk :is(button, .city-talk, .k-scrim) {
+  pointer-events: auto;
+}
+.city-walk [hidden],
+body.on-map .city-walk,
+.city-walk[inert] {
   display: none !important;
 }
-.city-walk button,
-.city-talk {
-  appearance: none;
-  background: #312331;
-  box-shadow:
-    inset 0 0 0 2px #644552,
-    0 3px #1a0f1e;
-  border: 2px solid #1a0f1e;
-  border-radius: 4px;
-  padding: var(--k-inline-gap) var(--k-gutter);
-  color: inherit;
-  text-shadow: inherit;
-  font: inherit;
-}
-.city-walk button {
-  cursor: pointer;
-  min-height: 40px;
-}
-.city-walk button:hover,
-.city-walk button:focus-visible {
-  background: #553547;
-  box-shadow:
-    inset 0 0 0 2px #f5b95e,
-    0 3px #1a0f1e;
-}
-.city-walk button:active {
-  transform: translateY(2px);
-  box-shadow: inset 0 0 0 2px #a35d3b;
-}
-.city-walk .city-home {
-  color: #ffd98a;
-}
-.city-where {
-  position: absolute;
-  left: var(--city-side);
-  right: calc(var(--city-side) + 124px);
-  top: var(--city-top);
-  pointer-events: none;
-  filter: drop-shadow(0 1px 2px #1a0f1e);
-  text-shadow:
-    -2px 0 #1a0f1e,
-    0 -2px #1a0f1e,
-    2px 0 #1a0f1e,
-    0 2px #1a0f1e,
-    1px 3px #1a0f1e;
-}
-.city-where > span {
-  display: block;
-  color: #ffda90;
-  font: var(--f-ui);
-  margin-bottom: var(--k-label-gap);
-}
-.city-where strong {
-  display: block;
-  font: var(--f-name);
-}
-/* Put My yard below the yard's own Back to town, clear of the book column on phones. */
-.city-links {
-  position: absolute;
-  top: var(--city-top);
-  right: var(--city-side);
-  display: grid;
-  min-width: 104px;
-  gap: var(--k-row-gap);
-}
-.city-links button {
-  padding: var(--k-row-gap) var(--k-inline-gap);
-}
-.city-walk .city-action {
-  position: absolute;
-  bottom: var(--city-bottom);
-  left: 50%;
-  translate: -50% 0;
-  white-space: nowrap;
-  box-shadow:
-    inset 0 0 0 2px #b17e4b,
-    0 3px #1a0f1e;
-}
-.city-talk {
-  position: absolute;
-  bottom: var(--city-bottom);
-  left: 50%;
-  translate: -50% 0;
-  width: min(560px, calc(100% - 28px));
-  box-sizing: border-box;
-  padding: var(--k-gutter);
-  max-height: calc(100% - var(--city-bottom) - var(--city-top));
-  overflow: auto;
-  cursor: default;
-}
+.city-where,
+.city-links,
+.city-action,
+.city-talk,
 .city-hint {
   position: absolute;
+}
+.city-where {
+  bottom: var(--bottom);
+  left: var(--edge);
+  padding: var(--k-label-gap) var(--k-inline-gap);
+  max-width: min(36vw, calc(var(--u) * 126));
+}
+.city-where > span,
+.city-where strong {
+  display: block;
+}
+.city-where > span {
+  color: var(--k-gold-lt);
+}
+.city-links {
+  right: var(--edge);
+  bottom: var(--bottom);
+}
+.city-action,
+.city-talk,
+.city-hint {
   translate: -50% 0;
-  pointer-events: none;
-  padding: var(--k-row-gap) var(--k-group-gap);
-  background: #312331;
-  border: 2px solid #986d47;
-  box-shadow: 0 2px #1a0f1e;
-  border-radius: 4px;
-  color: #ffda90;
-  font: var(--f-ui);
+}
+.city-action,
+.city-talk {
+  bottom: var(--city-bottom);
+  left: 50%;
+}
+.city-walk .city-action {
+  white-space: nowrap;
+  z-index: 3;
+}
+.city-walk .city-talk {
+  width: min(calc(var(--u) * 294), calc(100% - var(--edge) * 2));
+  z-index: 7;
+  display: flex;
+  flex-direction: column;
+}
+.city-talk > .k-body {
+  max-height: min(52dvh, calc(100dvh - var(--city-top) - var(--city-bottom) - var(--u) * 16));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.city-hint {
+  z-index: 6;
+  padding: var(--k-label-gap) var(--k-inline-gap);
   max-width: 180px;
   width: max-content;
 }
-.city-talk > canvas {
+.city-walk:has(.city-talk:not([hidden])) :is(.city-links, .city-action) {
+  display: none;
+}
+.city-walk:has(.field-hands:not([hidden])) .city-where {
+  max-width: min(calc(var(--u) * 114), calc(100% - 194px));
+}
+@media (max-width: 760px) {
+  #corner .way-home {
+    font: var(--f-small);
+    padding-inline: var(--k-label-gap);
+  }
+  .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-where,
+  .city-walk:has(.city-talk:not([hidden])) .city-where {
+    bottom: auto;
+    top: calc(var(--city-top) + var(--u) * 14);
+    max-width: 60vw;
+  }
+  .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-links {
+    bottom: calc(var(--bottom) + var(--u) * 26);
+  }
+}
+.city-talk canvas.portrait {
   float: left;
   width: 48px;
   height: 56px;
@@ -153,13 +122,8 @@ body.walking .city-counter > :not(.c-dock) {
   min-width: 0;
   padding-inline: var(--k-label-gap);
 }
-.city-talk strong {
-  font: var(--f-name);
-  color: #ffd98a;
-}
 .city-talk p {
   margin: var(--k-label-gap) 0 var(--k-gutter);
-  color: #fff3cf;
   font: var(--f-read);
 }
 .city-replies {
@@ -185,42 +149,6 @@ body.walking .city-counter > :not(.c-dock) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-.city-replies button {
-  padding: var(--k-row-gap) var(--k-group-gap);
-  background: #503341;
-}
-@media (max-width: 520px) {
-  .city-walk {
-    --city-side: max(9px,env(safe-area-inset-left));
-  }
-  .city-walk button {
-    padding: var(--k-row-gap) var(--k-inline-gap);
-  }
-}
-body.on-map.walking #corner > *,
-body.on-map.walking #corner > * *,
-body.on-map.walking #purse,
-body.on-map.walking #purse *,
-body.on-map.walking #power,
-body.on-map.walking #power * {
-  visibility: hidden !important;
-  pointer-events: none !important;
-}
-.city-zoom {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--k-row-gap);
-}
-.city-walk .city-zoom button {
-  padding: 0;
-  font: var(--f-name);
-}
-.city-walk .city-atlas {
-  color: #ffda90;
-}
-.city-walk[inert] {
-  visibility: hidden;
-}
 
 .city-action.city-anchor::after {
   content: "";
@@ -230,36 +158,24 @@ body.on-map.walking #power * {
   width: 12px;
   height: 7px;
   clip-path: polygon(0 0, 100% 0, 50% 100%);
-  background: #d99751;
+  background: var(--k-gold);
 }
 @media (hover: hover) and (pointer: fine) {
   .city-action::before {
     content: "E";
-    color: #ffda90;
+    color: var(--k-gold-lt);
     background: #211620;
     padding: var(--k-label-gap) var(--k-row-gap);
     margin-right: var(--k-inline-gap);
     box-shadow: inset 0 -2px #6c4a43;
   }
 }
-.city-directions .city-route {
-  color: #ffe4a8;
-  background: #633d2c;
-  box-shadow:
-    inset 0 0 0 2px #94603e,
-    0 3px #1a0f1e;
-}
+
 .city-route::before {
   content: "";
-  display: inline-block;
-  vertical-align: middle;
-  width: 14px;
-  height: 14px;
-  margin-right: var(--k-row-gap);
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 7);
   rotate: var(--bearing);
-  background: #ffce71;
+  background: var(--k-gold-lt);
   clip-path: polygon(0 36%, 55% 36%, 55% 0, 100% 50%, 55% 100%, 55% 64%, 0 64%);
-}
-.city-directions .city-route:hover {
-  background: #835439;
 }

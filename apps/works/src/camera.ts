@@ -10,6 +10,7 @@
 import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
+import { city } from "./city/state.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { byNewWalk, seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
@@ -121,6 +122,12 @@ function bound(still = false): void {
     const { w, h } = S.world.land;
     S.cam.x = clamp(S.cam.x, 8 - m.x, w * 16 - 8 - m.x);
     S.cam.y = clamp(S.cam.y, 8 - m.y, h * 16 - 8 - m.y);
+  } else if (framing.map && S.view.z < YARD_AT_FURTHEST) {
+    // At the last stop the whole region fits. Keep the centre on the
+    // country, but let a drag bring even a coastal gate to that centre.
+    const m = middle();
+    S.cam.x = clamp(S.cam.x, ground.x - m.x, ground.x + ground.w - m.x);
+    S.cam.y = clamp(S.cam.y, ground.y - m.y, ground.y + ground.h - m.y);
   } else {
     S.cam.x = boundCorner(S.cam.x, ground.x, ground.w, S.view.w, inset.left * k, inset.right * k);
     S.cam.y = boundCorner(S.cam.y, ground.y, ground.h, S.view.h, inset.top * k, inset.bottom * k);
@@ -200,7 +207,7 @@ export function resize(): void {
   const i = clamp(at + steps, 0, rests.length - 1);
   steps = i - at;
   const z = rests[i] ?? 1;
-  if (!S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
+  if (!city.walk && !S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     opening.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
@@ -588,7 +595,7 @@ function middleAt(): Pt {
 }
 
 /** Whether the view may go with you at the step it stands at: any near step; at the plan's steps the yard is for looking about. */
-const goesWith = (): boolean => S.view.z >= 1;
+const goesWith = (): boolean => S.view.z >= (city.walk ? YARD_AT_FURTHEST : 1);
 
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();
