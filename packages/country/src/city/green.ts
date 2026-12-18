@@ -78,13 +78,16 @@ export const benches = [
 ] as const;
 export const well = [43, -18] as const;
 /** The leaves overhang the lane. Only a trunk or a stone foot blocks the walk. */
-export function underfoot(x: number, y: number): boolean {
+export function underfoot(x: number, y: number, margin = 0): boolean {
   const u = x - WEST_GATE.x * 16,
     v = y - WEST_GATE.y * 16;
-  if ((u < -312 || u > 270 || v < -245 || v > 156) && (Math.abs(u - greenX) > 330 || Math.abs(v - greenY) > 270))
+  if (
+    (u < -312 - margin || u > 270 + margin || v < -245 - margin || v > 156 + margin) &&
+    (Math.abs(u - greenX) > 330 + margin || Math.abs(v - greenY) > 270 + margin)
+  )
     return false;
   const by = ([px, py]: readonly [number, number, ...number[]], w: number, h: number) =>
-    Math.abs(px - u) < w && Math.abs(py - v) < h;
+    Math.abs(px - u) < w + margin && Math.abs(py - v) < h + margin;
   return (
     by(well, 11, 6) ||
     trees.some((p) => by(p, 4, 3)) ||

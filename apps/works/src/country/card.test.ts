@@ -207,6 +207,10 @@ describe("what the card offers", () => {
     const passenger = (c: Country) => cardOf(c)?.buttons.find((b) => "post" in b.does)?.does;
     expect(passenger({ ...at(NONE, picked), post })).toBeUndefined();
     expect(passenger({ ...here, trap: { at: homeSite.node } })).toBeUndefined();
+    const walking = { ...here, traveller: { x: 43, y: 58, driving: false } };
+    expect(cardOf(walking)?.town?.post).toEqual(cardOf(here)?.town?.post);
+    expect(passenger(walking)).toBeUndefined();
+    expect(passenger({ ...walking, onFoot: true })).toEqual({ post: { from: 0, to: 1, n: 1 } });
     expect(passenger(here)).toEqual({ post: { from: 0, to: 1, n: 1 } });
     expect(passenger({ ...here, post: { ...post, sent: [POST_RUNS] } })).toBeUndefined();
     const riding = { ...here, post: { ...post, riding: { from: 0, to: 1, n: 1, ms: 10 } } };
@@ -261,6 +265,21 @@ describe("what the card offers", () => {
     expect(cardOf(at(NONE, { town: capital.id }))?.buttons.map((b) => [b.label, b.off])).toEqual([
       ["Go to the square", true],
     ]);
+  });
+
+  test("the map offers one journey from your feet or wheels, independent of the post carriage", () => {
+    const partner = world.nodes[town.node] ?? expect.unreachable("town centre");
+    const walker = { x: partner.x + 5, y: partner.y + 12, driving: false };
+    const here = { ...at(SETTLED, { town: town.id }, { at: town.node }), traveller: walker };
+    expect(labels(here)).toEqual(["Walk there"]);
+    expect(cardOf(here)?.town?.distance).toBe("13 tiles");
+    const away = { ...here, traveller: { ...walker, driving: true } };
+    expect(labels(away)).toEqual(["Drive there"]);
+    expect(cardOf(away)?.buttons[0]).toEqual({ label: "Drive there", does: { go: town.node }, tone: "go" });
+    const home = { ...at(SETTLED, { site: homeSite.id }, { at: homeSite.node }), traveller: away.traveller };
+    expect(labels(home)).toEqual(["Drive there"]);
+    expect(cardOf(home)?.buttons[0]?.off).toBeUndefined();
+    expect(labels({ ...home, traveller: { ...walker, yard: homeSite.id } })).toEqual(["Walk out"]);
   });
 
   test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
@@ -370,7 +389,6 @@ describe("what the card offers", () => {
         gift: idle,
         land: idle,
         hall: idle,
-        walk: idle,
         post: idle,
         market: idle,
         plots: idle,
@@ -503,15 +521,15 @@ test("the map marks every site somebody else holds, and the member's home, or ev
   expect(marks.filter((m) => m.site === takenSite.id)).toEqual([{ site: takenSite.id, is: "held" }]);
 });
 
-test("a site's plate names its holder, but for the member's own home and a free site", () => {
-  expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
+test("a site's plate marks an occupied yard without putting a member’s name on the map", () => {
+  expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name} · Yard`);
   expect(plateOf(homeSite, HOME)).toBe(homeSite.name);
   expect(plateOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
-test("a site's signpost names its holder, the member's own home too, and a free site alone", () => {
-  expect(signOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
-  expect(signOf(homeSite, HOME)).toBe(`${homeSite.name}: Me`);
+test("a site's signpost keeps its place name on both sides of the gate", () => {
+  expect(signOf(takenSite, HOME)).toBe(`${takenSite.name} · Yard`);
+  expect(signOf(homeSite, HOME)).toBe(homeSite.name);
   expect(signOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
@@ -682,7 +700,7 @@ describe("the Map's labels, best first", () => {
     expect(at(0.25)).toEqual([...towns, "Your home", "Your outpost"]);
     expect(at(4).slice(0, towns.length + 2)).toEqual([...towns, homeLabel, `${outpost.name}: your outpost`]);
     expect(at(4).filter((t) => t === outpost.name)).toEqual([]);
-    expect(signOf(outpost, HOME, [outpost.id])).toBe(`${outpost.name}: your outpost`);
+    expect(signOf(outpost, HOME, [outpost.id])).toBe(outpost.name);
   });
 
   test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {
@@ -694,9 +712,9 @@ describe("the Map's labels, best first", () => {
     expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
   });
 
-  test("from the plates' step: held sites, with whose, then free ones, each carrying its kind's room", () => {
+  test("from the plates' step: held sites, then free ones, each carrying its kind's room", () => {
     const all = labelsOf(world, HOME, null, 4, false);
-    const held = all.findIndex((l) => l.text === `${takenSite.name}: Bob`);
+    const held = all.findIndex((l) => l.text === `${takenSite.name} · Yard`);
     const free = all.findIndex((l) => l.text === freeSite.name);
     expect(held).toBeGreaterThan(towns.length);
     expect(free).toBeGreaterThan(held);

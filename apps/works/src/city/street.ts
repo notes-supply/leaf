@@ -411,7 +411,7 @@ export class CityPaint {
     };
     return { put, person, visitor };
   }
-  draw(p: Surface, win: Window, t: number, walk: Walk | null): void {
+  draw(p: Surface, win: Window, t: number, walk: Walk | null, parked?: Parking | null): void {
     const { left, top, w, h, k } = win,
       right = left + w / k,
       bottom = top + h / k;
@@ -626,6 +626,7 @@ export class CityPaint {
         actors.push({ y, draw: () => person(resident.who, x, y, dir, pose) });
       }
     }
+    if ((!walk || walk.connecting) && parked && !far) vehicle(parked.x, parked.y, parked);
     if (walk && !light && !far) {
       const now = (walk.clock?.() ?? t) * 1000;
       for (const place of this.#streets.places) {

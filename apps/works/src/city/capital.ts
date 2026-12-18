@@ -42,8 +42,10 @@ export function drawCapital(p: Painter, corner: Pt): void {
     top = corner.y + place.y * 16;
   const w = p.canvas.width,
     h = p.canvas.height;
+  const car = streetLink.parked;
   if (
     !walk &&
+    (!car || car.x + 44 < left || car.x - 44 > left + w / k || car.y + 44 < top || car.y - 44 > top + h / k) &&
     (left > 2400 * 16 || top > 2380 * 16 || left + w / k < 1380 * 16 || top + h / k < 1340 * 16) &&
     !streets.towns.some(
       ({ square: q }) =>
@@ -54,7 +56,7 @@ export function drawCapital(p: Painter, corner: Pt): void {
     )
   )
     return;
-  paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk);
+  paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk, car);
 }
 
 export function cityLights(

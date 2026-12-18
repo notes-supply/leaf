@@ -188,7 +188,22 @@ export class Streets {
   tyre(x: number, y: number): boolean {
     const i = Math.floor(x / T),
       j = Math.floor(y / T);
-    return !this.ground(i, j) && !this.at(i, j) && !underfoot(x, y);
+    return this.#track(x, y, i, j, 0) && !underfoot(x, y);
+  }
+  #track(x: number, y: number, i: number, j: number, margin: number): boolean {
+    const why = this.ground(i, j);
+    if (why === null) return !this.at(i, j);
+    if (why !== "bank" || !this.trails) return false;
+    const tile = (this.#land.ground(i, j) ?? 0) & 15;
+    return (tile === 4 || tile === 7 || tile === 8) && this.trails.bed.covers(x / T, y / T, margin / T);
+  }
+  room(x: number, y: number, margin: number): boolean {
+    const right = Math.floor((x + margin) / T),
+      bottom = Math.floor((y + margin) / T);
+    for (let i = Math.floor((x - margin) / T); i <= right; i++)
+      for (let j = Math.floor((y - margin) / T); j <= bottom; j++)
+        if (!this.#track(x, y, i, j, Math.min(margin, 7))) return false;
+    return !underfoot(x, y, margin);
   }
   surface(x: number, y: number): number {
     const terrain = (this.#land.ground(Math.floor(x / T), Math.floor(y / T)) ?? 0) & 15;
@@ -338,7 +353,7 @@ export class Walk {
     });
   }
   get destination(): string {
-    const goal = this.body.goingTo;
+    const goal = this.car?.driving ? this.drive.goal : this.body.goingTo;
     if (!goal) return "";
     if (this.#intent?.name) return this.#intent.name;
     const here = (p: Point) => Math.abs(p.x - goal.x) < 1 && Math.abs(p.y - goal.y) < 1;
@@ -360,6 +375,10 @@ export class Walk {
     if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
     return w.name;
   }
+  gateNearby(range = 33) {
+    if (this.room || this.connecting) return;
+    return this.gates.find((g) => distance(g.x - this.body.x, g.y - this.body.y) < range);
+  }
   get prompt(): Prompt | null {
     return this.streets.actions.find(this, null);
   }
@@ -367,7 +386,7 @@ export class Walk {
   input(input: StreetInput, now = this.clock?.() ?? 0, ago = 0): void {
     if (this.send && !this.send(input)) return;
     if (input.kind === "track" || input.kind === "gate") {
-      if (this.car?.driving || this.floor) return;
+      if (this.floor) return;
       if (input.kind === "gate") {
         const gate = this.gates.find((g) => g.site === input.index);
         if (gate) this.go(gate);
@@ -375,7 +394,7 @@ export class Walk {
       }
       if (input.index === trailTo.city) return this.go(feet(WEST_GATE.x, WEST_GATE.y));
       if (input.index === trailTo.car) {
-        if (this.car) this.act(ignition(this.car));
+        if (this.car && !this.car.driving) this.act(ignition(this.car));
         return;
       }
       const mentor = this.streets.actions.mentors.get(input.index);
@@ -406,9 +425,12 @@ export class Walk {
           return this.drive.keys(input.x, input.y);
         case "steer":
           return this.drive.aim(input.x, input.y);
-        case "tap":
-          if (distance(this.car.x - input.x, this.car.y - input.y) < 18) return this.drive.park();
-          return this.drive.to({ x: input.x, y: input.y });
+        case "tap": {
+          const range = distance(this.car.x - input.x, this.car.y - input.y);
+          if (range < 18) return this.drive.park();
+          if (range < 90) return this.drive.to(input);
+          return this.go(input);
+        }
         case "use":
           return this.drive.park();
         case "stop":
@@ -502,6 +524,7 @@ export class Walk {
     this.caller = null;
     this.#intent = null;
     this.conversation = null;
+    if (this.car?.driving) return this.drive.follow(this.streets, this.car, p);
     if (this.body.steered) this.body.steer(0, 0);
     const path = safeWay(this.solid, this.streets.places, this.body, p);
     const stops = this.streets.trails?.way(this.body, p) ?? [p];
@@ -529,7 +552,7 @@ export class Walk {
       intent.use(this, intent);
       return;
     }
-    this.go(intent.destination);
+    this.go(this.car?.driving ? (intent.kerb ?? intent.destination) : intent.destination);
     this.#intent = intent;
   }
   takeStairs(by: 1 | -1): void {
@@ -547,11 +570,14 @@ export class Walk {
   #dx = 0;
   #dy = 0;
   /** Correct the actual axle immediately. Bleed small corrections out of the picture over a few frames. */
-  confirm(car: Motor, lag: number): void {
+  confirm(car: Motor, lag: number, goal: Point | null): void {
     const { drawX, drawY } = this.body;
     const began = !!this.car?.driving;
     if (!began) this.stop();
     this.car = car;
+    const planned = this.drive.goal;
+    if (goal && (planned?.x !== goal.x || planned.y !== goal.y)) this.go(goal);
+    if (!goal && planned) this.drive.clear();
     this.#dx = this.#dy = 0;
     this.#ride(car, lag);
     if (began && distance(drawX - car.x, drawY - car.y) < 54) {
@@ -582,8 +608,8 @@ export class Walk {
   }
   step(dt: number, share = false): void {
     const b = this.body;
-    if (this.car?.driving) return this.#ride(this.car, dt);
     if (!share) sliceBegins();
+    if (this.car?.driving) return this.#ride(this.car, dt);
     b.step(dt, this.solid);
     const caller = this.caller;
     if (caller && !caller.spoke && !this.conversation) {

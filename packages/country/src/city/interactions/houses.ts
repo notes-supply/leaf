@@ -28,6 +28,7 @@ export const doors = activity({
       target(d, {
         action: "enter",
         address: shop.use,
+        kerb: offset(d, 0, 28),
         label: "Enter " + place.name,
         name: place.name,
         destination: offset(d, 0, -30),
@@ -99,6 +100,7 @@ export const rooms = activity({
           action: "talk",
           label: "Talk to " + actor.name,
           name: actor.name,
+          kerb: offset(d, 0, 28),
           inside,
           shop: inside,
           floor,

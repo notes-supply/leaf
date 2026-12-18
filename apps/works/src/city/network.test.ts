@@ -12,6 +12,24 @@ import { StreetLink } from "./network.ts";
 
 const walk = () => new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
 
+test("crossing the gate keeps walking from the sill through the welcome", () => {
+  const page = walk();
+  const b = page.body;
+  const from = { x: b.x - 62, y: b.y + 14 };
+  const landing = { x: b.x, y: b.y };
+  b.crossFrom(from);
+  page.place(landing, 0);
+  expect([b.drawX, b.drawY]).toEqual([from.x, from.y]);
+  for (let frame = 0; frame < 60; frame++) {
+    const x = b.drawX;
+    page.step(1 / 60);
+    expect(b.drawX - x).toBeWithin(0, 3);
+    expect([b.x, b.y]).toEqual([landing.x, landing.y]);
+  }
+  expect(b.crossing).toBe(false);
+  expect([b.drawX, b.drawY]).toEqual([landing.x, landing.y]);
+});
+
 test("the page waits for a new welcome and can only ask for the answers on the current street", () => {
   const link = new StreetLink();
   const sent: StreetRequest[] = [];
@@ -138,7 +156,9 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   });
   expect(sent[0]?.input.kind).toBe("closet");
   collectPiece(server.book, "mallet");
-  link.hear({ closet: { book: structuredClone(server.book), hat: "pine" } });
+  const garage = motor(apron(unmarkedModel(), "Cherry"));
+  link.hear({ closet: { book: structuredClone(server.book), hat: "pine", car: garage } });
+  expect(link.parked).toEqual(garage);
   expect(changes[0]).toEqual({ book: server.book, hat: "pine" });
   link.enter(page, 6);
   expect(sent[1]?.input).toEqual({ kind: "depart", index: 6 });
@@ -176,13 +196,17 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   const changed = report(server, 6, false, []);
   changed.book = server.book;
   changed.hat = "rust";
+  changed.car = { ...garage, x: 801, y: 1450 };
   link.hear(changed);
   expect(page.book.outfit.weapon).toBe("hook");
   expect(page.gates[0]?.site).toBe(6);
   expect(page.streets.places[0]?.name).toBe("Briar Hollow");
   expect(page.field?.creatures[0]?.life).toBe(66);
   link.leave();
+  expect(link.parked).toEqual(changed.car);
   expect(changes.at(-1)).toMatchObject({ book: { outfit: { weapon: "hook" } }, hat: "rust" });
+  link.attach(null);
+  expect(link.parked).toBeNull();
 });
 
 test("a hart crosses the marked ground on the same beat as Dodge, even between packets", () => {

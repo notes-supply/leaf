@@ -258,7 +258,10 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.before();
   if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
   joined.over(p, corner);
-  if (ready) drawCapital(p, corner);
+}
+
+export function drawStreets(p: Painter, corner: Pt): void {
+  if (countryShown()) drawCapital(p, corner);
 }
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */

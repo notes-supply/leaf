@@ -5,6 +5,7 @@ import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
+import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
@@ -155,9 +156,8 @@ export interface Country {
   readonly many?: (name: string) => string;
   /** Whether the town hall is open. */
   readonly hall?: boolean;
-  readonly walk?: boolean;
   readonly onFoot?: boolean;
-  readonly travelling?: boolean;
+  readonly traveller?: { x: number; y: number; driving: boolean; yard?: number };
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -185,7 +185,6 @@ export type Does =
   | { readonly cancel: true }
   | { readonly later: true }
   | { readonly hall: true }
-  | { readonly walk: true | number }
   | { readonly post: Run }
   | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
@@ -227,7 +226,8 @@ export interface Card {
   readonly land?: number;
   readonly town?: {
     readonly homes: { readonly free: number; readonly of: number };
-    readonly away: number;
+    readonly away: number | null;
+    readonly distance?: string;
     readonly riding: boolean;
     readonly order: ReturnType<typeof orderOf>;
     readonly builds: ReturnType<typeof buildingGoods>;
@@ -330,15 +330,18 @@ export function statusOf(c: Country): Status {
       buildAtHome: null,
     };
   const town = townOf(c.world, home.town)?.name ?? "";
-  // Where the trap stands, or is riding to, its Go is greyed.
-  const there = (node: number): boolean => at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
+  const yard = c.traveller?.yard === undefined ? undefined : siteOf(c.world, c.traveller.yard);
+  const there = (node: number): boolean =>
+    yard ? yard.node === node : at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
   const mine = c.outposts?.mine ?? [];
   const goOutposts = mine.flatMap((id) => {
     const s = siteOf(c.world, id);
     return s === undefined ? [] : [{ node: s.node, name: s.name, off: there(s.node) }];
   });
   return {
-    text: `${where} Your home: ${home.name}, ${town}.`,
+    text: yard
+      ? yard.name + " · " + (townOf(c.world, yard.town)?.name ?? town)
+      : `${where} Your home: ${home.name}, ${town}.`,
     goHome: { node: home.node, off: there(home.node) },
     goOutposts,
     buildAtHome: mine.length > 0 ? { off: (c.outposts?.building ?? null) === null } : null,
@@ -677,25 +680,30 @@ function claimOn(claims: Claims, site: number): Claim | undefined {
   return index.get(site);
 }
 
-/** A site's plate: its name, and whose it is where somebody else holds it. */
 export function plateOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
   const held = claimOn(claims, site.id);
-  return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
+  return held === undefined || held.site === claims.mine ? site.name : `${site.name} · Yard`;
 }
 
-/** What a site's signpost at its gate says: its name, and whose it is where it is held, your own too; an outpost of yours (`outposts`), that it is yours. */
 export function signOf(
   site: { readonly id: number; readonly name: string },
   claims: Claims,
   outposts: readonly number[] = [],
 ): string {
-  if (outposts.includes(site.id)) return `${site.name}: your outpost`;
-  const held = claims.claims.find((c) => c.site === site.id);
-  return held === undefined ? site.name : `${site.name}: ${held.name ?? "a member"}`;
+  if (outposts.includes(site.id)) return site.name;
+  return plateOf(site, claims);
 }
 
-/** How far, said in the card: here, on the way, or the ride's seconds. */
+function distance(c: Country, node: number) {
+  const pos = c.traveller;
+  const to = c.world.towns.some((t) => t.kind === "capital" && t.node === node) ? WEST_GATE : c.world.nodes[node];
+  if (!pos || !to) return;
+  const tiles = Math.round(Math.hypot(pos.x - to.x, pos.y - to.y));
+  return tiles <= 2 ? "Here" : whole(tiles) + " tiles";
+}
 function rideLine(c: Country, node: number): string {
+  const d = distance(c, node);
+  if (d) return d === "Here" ? "You’re here." : d + " away.";
   const n = rideTo(c, node);
   if (n === 0) return "Your trap is here.";
   const going = standing(c) === null && "ride" in c.trap && c.trap.ride.to === node;
@@ -703,14 +711,21 @@ function rideLine(c: Country, node: number): string {
 }
 
 /** Go: greyed where the trap stands or rides to already, so that the buttons after it keep their places. */
-const goButton = (c: Country, node: number, label: string): Button[] => [
-  {
-    label: c.travelling ? "Walk there" : label,
-    does: { go: node },
-    tone: "go",
-    ...(!c.travelling && (rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node)) ? { off: true } : {}),
-  },
-];
+const goButton = (c: Country, node: number, label: string): Button[] => {
+  const pos = c.traveller;
+  if (pos?.yard !== undefined && siteOf(c.world, pos.yard)?.node === node)
+    return [{ label: "Walk out", does: { go: node }, tone: "go" }];
+  return [
+    {
+      label: c.traveller?.driving ? "Drive there" : c.traveller ? "Walk there" : label,
+      does: { go: node },
+      tone: "go",
+      ...(!c.traveller && (rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node))
+        ? { off: true }
+        : {}),
+    },
+  ];
+};
 
 function siteCard(c: Country, site: Site, asked: Asked): Card {
   const claim = c.claims.claims.find((k) => k.site === site.id);
@@ -858,12 +873,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     ...card,
     lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
     question: null,
-    buttons: [
-      ...goButton(c, site.node, "Go"),
-      ...buildHome,
-      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: true }, tone: "plain" } as const] : []),
-      ...offer,
-    ],
+    buttons: [...goButton(c, site.node, "Go"), ...buildHome, ...offer],
   };
 }
 
@@ -930,7 +940,8 @@ function townCard(c: Country, town: Town): Card {
   const free = homes.filter((s) => !held.has(s.id)).length;
   const place = c.world.towns.indexOf(town);
   const board = c.boards?.find((b) => b.town === place);
-  const away = c.onFoot ? 0 : rideTo(c, town.node);
+  const away = c.onFoot ? 0 : c.traveller ? null : rideTo(c, town.node);
+  const fromHere = distance(c, town.node);
   const post =
     c.post && c.claims.mine !== null && !c.homeless && !c.first
       ? postAt(c.world, town, c.post, board, c.receipt, c.plots?.(town))
@@ -973,8 +984,9 @@ function townCard(c: Country, town: Town): Card {
     lines: board?.order === null ? ["No order on the board yet."] : [],
     town: {
       homes: { free, of: homes.length },
+      ...(fromHere ? { distance: fromHere } : {}),
       away,
-      riding: away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
+      riding: away !== null && away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
       builds: buildingGoods(town, c.tier ?? 1),
       order: board === undefined ? null : orderOf(board, c),
       ...(post ? { post } : {}),
@@ -984,9 +996,6 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
-      ...(c.walk && !(c.picked && "town" in c.picked && c.picked.viaPost)
-        ? [{ label: "Walk there", does: { walk: town.node }, tone: "plain" } as const]
-        : []),
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),

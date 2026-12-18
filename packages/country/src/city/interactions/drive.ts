@@ -88,6 +88,7 @@ export const garage = activity({
         label: "Talk to " + mechanic,
         name: workshop.name,
         address: workshop.id,
+        kerb: offset(BAY, 0, 42),
         bench: teacherAt(workshop.id),
         trader: { who: mechanic, at: offset(BAY, -23, 3) },
         hit: over(BAY, 48, 76, 9),
@@ -101,6 +102,7 @@ export const garage = activity({
 export function ignition(car: Motor) {
   return target(car, {
     action: "ride",
+    caption: "Drive",
     label: "Drive " + patterns[car.model].name,
     destination: { x: car.x, y: car.y },
     priority: -1,
@@ -118,15 +120,19 @@ export const vehicles = activity({
   moving(w) {
     const c = w.car;
     if (!c) return null;
-    if (c.driving)
+    if (c.driving) {
+      const gate = !c.speed && !w.drive.goal ? w.gateNearby() : undefined;
+      const caption = w.drive.parking ? "Braking…" : "Park";
       return target(c, {
         action: "park",
-        label: w.drive.parking ? "Braking…" : "Park",
+        label: gate ? "Park at " + gate.name : caption,
+        caption,
         score: () => 0,
         immediate: true,
         hit: over(c, 21, 23, 12),
         use: (v) => v.drive.park(),
       });
+    }
     // A parked vehicle doesn't move between frames. Reuse its target.
     const before = parked.get(c);
     if (before && before.x === c.x && before.y === c.y) return before;

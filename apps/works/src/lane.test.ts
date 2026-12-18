@@ -264,7 +264,8 @@ describe("the yard's lane", () => {
     const trunk = lane.ways[0]?.at ?? new Float32Array(0);
     // Out past the sill first, then in.
     expect(trunk[0]).toBeGreaterThan(gate.x);
-    expect(Math.abs((trunk[1] ?? 0) - gate.y)).toBeLessThan(1);
+    expect(trunk[1]).toBe(cy * F.TILE_PX);
+    expect(lane.ways[0]?.half[0]).toBe(F.TILE_PX);
   });
 
   test("is the same lane from the same yard, worked out again", () => {

@@ -31,7 +31,8 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
   const busy = () => !!(city.dismiss || S.panel || S.inInterior);
   const hidden = () => busy() || w.connecting || w.map || isBare();
   const use = () => {
-    if (!w.prompt && actions.byGate()) actions.throughGate();
+    if (w.body.crossing) return;
+    if (actions.byGate()) actions.throughGate();
     else w.input({ kind: "use" });
   };
   let hint: ReturnType<Actions["hint"]> = null,
@@ -73,18 +74,36 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
         field.clear();
         talk.draw(f, w.conversation);
       } else {
-        const walking = w.body.going;
+        const walking = w.body.going || w.body.crossing;
         const p = walking ? null : w.prompt;
-        const gate = !walking && !p ? actions.byGate() : undefined;
-        const label = p?.label ?? (gate ? "Through my gate" : "");
-        const anchor = p?.glyph ?? gate;
+        const gate = walking ? undefined : actions.byGate();
+        const label = gate ? "Through my gate" : p?.label;
+        const entrance = gate && w.streets.site(gate.site)?.gate;
+        const anchor = entrance ? { x: entrance.x * 16, y: entrance.y * 16 } : (gate ?? p?.glyph);
         if (anchor && label) {
           const at = f.project(anchor);
           if (f.inside(at)) {
             const bob = lessMotion() ? 0 : Math.round(Math.sin(S.t * 3)) * px;
             const key = S.finger ? "" : "E";
-            const caption = p?.caption ?? p?.trader?.who ?? (p?.inside && p.name ? p.name : label);
-            f.button({ label, key, caption: caption || (S.finger ? "Tap" : ""), press: use }, at.x, at.y + bob);
+            const caption = gate ? "Gate" : (p?.caption ?? p?.trader?.who ?? (p?.inside && p.name ? p.name : label));
+            const y = at.y + bob;
+            f.button({ label, key, caption: caption || (S.finger ? "Tap" : ""), press: use }, at.x, y);
+            if (gate && p) {
+              const near = f.project(p.glyph);
+              const feet = f.project({ x: p.x, y: p.y + 21 });
+              const below = w.body.y < p.y || near.y < f.top + f.step;
+              const yy = below ? Math.max(feet.y, y + f.step) : Math.min(near.y, y - f.step);
+              f.button(
+                {
+                  label: p.label,
+                  key: S.finger ? "" : "R",
+                  caption: p.caption ?? p.label,
+                  press: () => w.input({ kind: "use" }),
+                },
+                near.x,
+                yy,
+              );
+            }
           }
         }
         if (hint && hint.label !== label) {

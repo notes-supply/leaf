@@ -11,7 +11,7 @@ import { townStands } from "@sequoia-leaf/country/city/squares.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
-import { isPiece, isVehicle, pieces, startingGear, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
+import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
@@ -19,7 +19,7 @@ import { Effect } from "effect";
 import { TownOrders } from "../world/orders.ts";
 import { WorldRegions } from "../world/regions.ts";
 import type { Player } from "./player.ts";
-import { remember, travellers } from "./travellers.ts";
+import { type Entry, remember, travellers } from "./travellers.ts";
 
 /** A private drawing copy is needed only during the survey. WorldRegions keeps its immutable ground. */
 export function survey(regions: WorldRegions["Service"]): Streets | null {
@@ -95,7 +95,21 @@ const block = (x: number, y: number) => Math.floor(x / HEAR) + 65536 * Math.floo
 const pulse = 1000 / 15;
 const alive = 2000;
 
-/** Crossing a threshold or a flight of stairs takes you out of earshot of the previous room. */
+function garage(streets: Streets, { journal, paint }: Entry) {
+  const keys = [...(journal.keys ?? [])];
+  if (paint && !keys.some((k) => k.model === unmarkedModel())) keys.push({ model: unmarkedModel(), paint });
+  const parked = journal.parking;
+  const key = keys.find((k) => k.model === (parked?.model ?? unmarkedModel())) ?? keys[0];
+  const car = key
+    ? motor(
+        parked && fits(streets, key.model, parked.x, parked.y, parked.angle)
+          ? { ...parked, ...key }
+          : apron(key.model, key.paint),
+      )
+    : null;
+  return { keys, car };
+}
+
 export class Street {
   readonly #here = new Map<Player, Trip>();
   readonly streets: Streets;
@@ -145,25 +159,15 @@ export class Street {
           p.pipe?.close(CLOSE.restart, "equipment unavailable");
           return;
         }
-        const { journal, paint, sites } = entry;
+        const { journal, sites } = entry;
         if (journal) {
           const { hat, met, tune, supper, book } = journal;
           fighter.load(book);
           Object.assign(walk.visit, { hat, met: new Set(met), tune, supper });
         }
-        // The first garage kept a single unmarked key per member. Copy that
-        // key on read and leave the original row intact, including its paint.
-        walk.keys.push(...(journal.keys ?? []));
-        if (paint && !walk.keys.some((k) => k.model === unmarkedModel()))
-          walk.keys.push({ model: unmarkedModel(), paint });
-        const parked = journal.parking;
-        const key = walk.keys.find((k) => k.model === (parked?.model ?? unmarkedModel())) ?? walk.keys[0];
-        if (key)
-          walk.car = motor(
-            parked && fits(this.streets, key.model, parked.x, parked.y, parked.angle)
-              ? { ...parked, ...key }
-              : apron(key.model, key.paint),
-          );
+        const { keys, car } = garage(this.streets, entry);
+        walk.keys.push(...keys);
+        walk.car = car;
         walk.gates = sites.flatMap((id) => {
           const lot = this.streets.site(id);
           const gate = lot && approach(this.streets, lot);
@@ -223,7 +227,7 @@ export class Street {
               t: "street",
               state: {
                 places: this.streets.places,
-                closet: { book: entry.journal?.book ?? startingGear(), hat: entry.journal?.hat ?? null },
+                closet: { book: entry.journal.book, hat: entry.journal.hat, car: garage(this.streets, entry).car },
               },
             }),
           );

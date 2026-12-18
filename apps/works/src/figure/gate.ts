@@ -28,6 +28,7 @@ import {
   yardSolid,
 } from "@sequoia-leaf/factory";
 import { IN_THE_WAY, WATER } from "@sequoia-leaf/land";
+import { ROAD_HALF } from "@sequoia-leaf/world";
 
 import { type Gate, type Lane, laneFor, laneSteps } from "../lane.ts";
 
@@ -103,11 +104,15 @@ function siteGate(land: Land, at: readonly [number, number]): Gate {
   }
   const [mx, my] = [tx * TILE_PX + TILE_PX / 2, ty * TILE_PX + TILE_PX / 2];
   // The lane comes in from the gate's own tile, though it is the world's lane and none of the land's plots, and past it.
-  const mouth: [number, number] = [
-    at[0] * TILE_PX + TILE_PX / 2 + out[0] * 18,
-    at[1] * TILE_PX + TILE_PX / 2 + out[1] * 18,
-  ];
-  return { x: mx + (out[0] * TILE_PX) / 2, y: my + (out[1] * TILE_PX) / 2, out, tile: [tx, ty], mouth };
+  const mouth: [number, number] = [at[0] * TILE_PX + out[0] * (TILE_PX + 2), at[1] * TILE_PX + out[1] * (TILE_PX + 2)];
+  return {
+    x: mx + (out[0] * TILE_PX) / 2,
+    y: my + (out[1] * TILE_PX) / 2,
+    out,
+    tile: [tx, ty],
+    mouth,
+    half: ROAD_HALF.lane * TILE_PX,
+  };
 }
 
 /** The gate of a yard on no site: where the line south from the depot's door meets the fence. */

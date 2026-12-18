@@ -16,12 +16,14 @@ import {
   products,
   rankOf,
   ranks,
+  vehicles,
 } from "@sequoia-leaf/factory/field.ts";
 import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 
 import { findWay } from "../figure/way.ts";
+import { apron, motor } from "./buggy.ts";
 import { reaches } from "./combat.ts";
 import { Field } from "./hunt.ts";
 import { approach, edge, near, openLand, ranges } from "./range.ts";
@@ -102,6 +104,69 @@ test("walk both ways between the city and every gate and sign without crossing t
     check(p.name, p, walk.body);
   }
 }, 15000);
+
+test("take the wheel at the garage, reach gates across the bridges and turn round on narrow lanes", () => {
+  const s = survey();
+  for (const model of vehicles) {
+    for (const id of [0, 15, 69, 74, 81, 188]) {
+      const site = world.sites[id];
+      const gate = site && approach(s, site);
+      if (!gate) throw Error("Missing gate " + id);
+      const car = motor(apron(model, "Marigold"));
+      const bay = { x: car.x, y: car.y };
+      const walk = new Walk(s);
+      walk.gates = [gate];
+      walk.car = car;
+      walk.body.put(car.x, car.y);
+      car.driving = true;
+      const arrive = (p: Point) => {
+        let ticks = 0;
+        while ((walk.drive.goal || car.speed) && ticks++ < 30 * 300) {
+          walk.step(1 / 30);
+          if (near(s.places, car)) throw Error("Drove into a hunt heading to or from " + gate.name);
+        }
+        expect(walk.drive.bumps).toBe(0);
+        expect(walk.drive.goal).toBeNull();
+        expect(Math.hypot(car.x - p.x, car.y - p.y)).toBeLessThan(20);
+        expect(car.speed).toBe(0);
+        expect(car.driving).toBeTrue();
+      };
+      walk.input({ kind: "gate", index: id });
+      expect(walk.drive.goal).toEqual({ x: gate.x, y: gate.y });
+      arrive(gate);
+      walk.input({ kind: "tap", ...bay });
+      arrive(bay);
+      walk.input({ kind: "use" });
+      walk.step(1 / 30);
+      expect(car.driving).toBeFalse();
+      expect(s.tyre(walk.body.x, walk.body.y)).toBeTrue();
+    }
+  }
+});
+
+test("steering, braking and the keys take over from directions immediately", () => {
+  const s = survey();
+  const model = vehicles[0],
+    site = world.sites[188];
+  if (!model || !site) throw Error();
+  const gate = approach(s, site);
+  if (!gate) throw Error();
+  const walk = new Walk(s);
+  walk.car = motor(apron(model, "Marigold"));
+  walk.car.driving = true;
+  walk.gates = [gate];
+  for (const input of [{ kind: "wheel", x: -1, y: -1 }, { kind: "steer", x: 1, y: 0 }, { kind: "use" }] as const) {
+    walk.input({ kind: "gate", index: site.id });
+    walk.step(1 / 30);
+    expect(walk.drive.goal).toBeTruthy();
+    walk.input(input);
+    expect(walk.drive.goal).toBeNull();
+    walk.step(1 / 30);
+    expect(walk.drive.goal).toBeNull();
+  }
+  for (let i = 0; i < 60; i++) walk.step(1 / 30);
+  expect(walk.car.driving).toBeFalse();
+});
 
 test("a lone walker can hunt and get every maker’s lesson without crossing red flags", () => {
   const s = survey(),

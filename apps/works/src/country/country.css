@@ -983,13 +983,17 @@ body.at-post .c-status .c-said {
 .c-passenger {
   color: var(--k-dim);
 }
-.c-buttons.c-journey {
+.c-buttons:is(.c-journey, .c-building) {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   min-height: calc(var(--u) * 28);
 }
-.c-journey > .k-btn {
+.c-building > .k-btn:nth-child(3) {
+  grid-column: 1 / -1;
+}
+:is(.c-journey, .c-building) > .k-btn {
+  min-width: 0;
   white-space: normal;
   line-height: 1.1;
   padding-inline: var(--k-row-gap);
@@ -999,6 +1003,14 @@ body.at-post .c-status .c-said {
   grid-column: 1 / -1;
   flex-direction: row;
   justify-content: space-between;
+}
+@media (max-width: 760px) {
+  .c-distance .k-info-stat > b {
+    font: var(--f-ui);
+  }
+  .c-distance .k-info-stat:last-child .k-label {
+    display: none;
+  }
 }
 .c-journey > .k-col:nth-child(2) .k-info-stat {
   justify-content: flex-end;

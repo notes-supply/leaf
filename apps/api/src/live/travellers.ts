@@ -35,7 +35,7 @@ export const TravellerProfile = Schema.Struct({
   paint: Schema.NullOr(Schema.Literals(FINISHES)),
 });
 type Saved = typeof TravellerProfile.Type;
-type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
+export type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
 type Job = { player: PlayerId } & (
   | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
   | { journal: string; saved?: () => void }

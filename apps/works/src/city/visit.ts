@@ -18,7 +18,7 @@ import {
   zoomSteps,
 } from "../camera.ts";
 import { walkingSign } from "../country-behind.ts";
-import { relative } from "../figure/you.ts";
+import { relative, youAt } from "../figure/you.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { refreshHud } from "../ui/hud.ts";
 import { place } from "../view/camera.ts";
@@ -57,6 +57,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     const feet = city.paint?.feet;
     const site = gate === undefined ? undefined : city.streets.site(gate);
     const landing = site && approach(city.streets, site);
+    const was = landing && youAt();
     const walk: Walk = (city.walk = new Walk(
       city.streets,
       {
@@ -67,6 +68,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       },
       landing ? { x: landing.x / 16, y: landing.y / 16 } : undefined,
     ));
+    if (was) walk.body.crossFrom({ x: was.x + place.x * 16, y: was.y + place.y * 16 });
     streetLink.enter(walk, gate);
     const listen = foley(walk);
     let room = walk.room;
@@ -94,19 +96,15 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
-    const atGate = (range = 33) =>
-      !walk.room && !walk.car?.driving && !walk.connecting
-        ? walk.gates.find((g) => Math.hypot(g.x - walk.body.x, g.y - walk.body.y) < range)
-        : undefined;
+    const atGate = (range?: number) => (!walk.car?.driving ? walk.gateNearby(range) : undefined);
     const throughGate = () => {
       const here = atGate();
       if (!here) return;
-      visit.close();
       city.enterGate(here.site);
       sfx.knock();
     };
     const sign = (x: number, y: number) =>
-      !walk.map && !walk.room && !walk.conversation && !walk.car?.driving ? walkingSign(x, y) : undefined;
+      !walk.map && !walk.room && !walk.conversation ? walkingSign(x, y) : undefined;
     const world = (u: number, v: number) => {
       const { x, y } = framedPoint(u, v);
       const p = toYard(x, y);
@@ -130,7 +128,13 @@ export function cityDoor(life: Scope, fromTown: boolean) {
         const { x, y } = world(u, v);
         const yard = sign(x, y);
         return yard
-          ? { label: atGate()?.site === yard.id ? "Through my gate" : "Walk to " + yard.name, at: { x, y: y - 26 } }
+          ? {
+              label:
+                atGate()?.site === yard.id
+                  ? "Through my gate"
+                  : (walk.car?.driving ? "Drive to " : "Walk to ") + yard.name,
+              at: { x, y: y - 26 },
+            }
           : (city.paint?.hint(walk, x, y) ?? null);
       },
     });

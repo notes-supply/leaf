@@ -185,6 +185,8 @@ export async function play(view: Screen, input: InputDevice) {
       await input(["keyDown", "s"]);
       await pause(940);
       await input(["keyUp", "s"]);
+      await pause(225);
+      if (await view.read("!!" + ink("Back outside"))) await choose("Back outside", 0, 0);
     }
     await look("Thimble", 1360);
     await book("Equipment");
@@ -211,6 +213,19 @@ export async function play(view: Screen, input: InputDevice) {
     await look("road-test", 850);
     await press("Map");
     await look("map-home", 1800);
+    await tap("Your home", phone ? 132 : 628, phone ? 329 : 324);
+    await look("drive-card", 930);
+    await press("Drive there");
+    await look("turn", 1900);
+    await look("on-road", 11400);
+    await view.until("Back at my own gate", ink("Park at Windy Field"), 110000);
+    await look("drive-end", 880);
+    await choose("Park at Windy Field", 172, 354);
+    await view.until("Walk in", ink("Through my gate"), 6500);
+    await look("unload", 1000);
+    await choose("Through my gate", 118, 516);
+    await view.until("Standing in the yard", "!document.body.classList.contains('on-foot')", 5500);
+    await look("home-again", 1300);
   } catch (error) {
     await input(["shot", "ui-stop"]);
     throw error;

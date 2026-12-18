@@ -9,7 +9,7 @@
  * ride across a square is not drawn. Its pixels are marked in their alpha (`MARK`) for the fade below 16 a tile.
  */
 
-import { type EdgeKind, SIZE, WIDTH, type World } from "@sequoia-leaf/world";
+import { type EdgeKind, ROAD_HALF, SIZE, type World } from "@sequoia-leaf/world";
 import { PAVEMENT, SETTS } from "@sequoia-leaf/world/city";
 
 import type { Camera } from "./camera.ts";
@@ -20,7 +20,7 @@ import { GROUND_ART } from "./yard-ground.ts";
 /** Each kind of way's style as the shader numbers it (a square's way is not drawn). */
 const STYLE: Readonly<Record<EdgeKind, number>> = { spur: 0, lane: 1, road: 2, square: -1 };
 /** Half of each style's width as drawn, in tiles: a road's and a lane's as painted (`WIDTH`), a spur's narrower. */
-const HALF = [0.75, WIDTH.lane / 2, WIDTH.road / 2] as const;
+const HALF = [ROAD_HALF.spur, ROAD_HALF.lane, ROAD_HALF.road] as const;
 /** The longest stretch of an arc drawn as one piece, in tiles, so its quad stays close about it. */
 const ARC_PIECE = 8;
 /** What a way's pixel leaves in the alpha of a kept tile: a road's, a bridge's (the ground's own is 1). */

@@ -2,7 +2,7 @@ import type { StreetInput } from "@sequoia-leaf/core";
 import { teacherAt, workshop } from "@sequoia-leaf/core/places.ts";
 import { BAY, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { type Streets, threshold, trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { shopTrail, type Streets, threshold, trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { BARK, CORAL, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
@@ -70,7 +70,7 @@ export function landmarks(streets: Streets, car: Walk["car"], scale: number): La
     // board otherwise covers its door at the phone's neighbourhood scale.
     for (const shop of streets.shops) {
       const door = threshold(shop);
-      const label = stop(PLACES[shop.use].name, door, { kind: "tap", x: door.x, y: door.y - 8 }, (g) =>
+      const label = stop(PLACES[shop.use].name, door, { kind: "track", index: shopTrail(shop.use) }, (g) =>
         g.drawImage(emblem(shop.use), 1, 1),
       );
       if (PLACES[shop.use].address === 0) list.unshift(label);
