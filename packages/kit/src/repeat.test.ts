@@ -153,9 +153,23 @@ test("leaving the area, pressing elsewhere or waiting releases it, a rejected pr
   expect(tap(b, 220)).toEqual(allowed);
 });
 
+test("a second tap in place stays blocked while a nearby map sign opens after Close", () => {
+  const { tap } = presses();
+  const close = control("Close");
+  close.getBoundingClientRect = () => ({ left: 296, top: 310, right: 340, bottom: 354, width: 44, height: 44 });
+  const map = new Part("canvas");
+  map.setAttribute("data-press-surface", "");
+  const finger = { pointerType: "touch", clientY: 332 };
+  expect(tap(close, 318, finger)).toEqual(allowed);
+  clock.now = 300;
+  expect(tap(map, 316, finger)).toEqual(blocked);
+  expect(tap(map, 302, { ...finger, clientY: 315 })).toEqual(allowed);
+});
+
 test("a tile owns only a finger's tap, including the next finger with a new pointer id", () => {
   const { tap } = presses();
   const field = new Part("canvas");
+  field.setAttribute("data-press-surface", "");
   const gear = control("Gear");
   tap(field, 150, { pointerType: "touch", pointerId: 2 });
   expect(tap(gear, 153, { pointerType: "touch", pointerId: 3 })).toEqual(blocked);
