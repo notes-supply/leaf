@@ -1,23 +1,27 @@
-import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
 import { glow } from "../art/glow.ts";
 
-/** A lamp hung from the rafters on a chain. */
+/** A lamp hung from the beam on a chain: a dented tin shade over one warm bulb. */
 export function pendant(g: Ctx, x: number, y: number): void {
-  R(g, x - 1, -82, 2, y + 82, INK);
-  for (let z = y - 5; z > -80; z -= 4) R(g, x, z, 1, 2, "#c88149");
-  R(g, x - 3, y - 8, 6, 14, INK);
-  R(g, x - 5, y - 5, 10, 10, INK);
-  R(g, x - 4, y - 4, 8, 8, GOLD[0]);
-  R(g, x - 3, y - 3, 6, 6, "#fff293");
-  R(g, x - 2, y - 3, 4, 5, "#ffffd5");
-  R(g, x - 7, y - 5, 14, 2, INK);
-  R(g, x - 6, y - 6, 12, 2, "#2a545a");
-  R(g, x - 4, y - 7, 8, 2, "#42817c");
-  R(g, x - 2, y - 8, 4, 2, GOLD[0]);
-  R(g, x - 5, y - 5, 10, 1, GOLD[1]);
-  R(g, x - 3, y + 4, 6, 1, GOLD[2]);
-  glow(g, x, y, 32, "#ffb43183");
+  for (let z = -80; z < y - 7; z += 3) {
+    R(g, x, z, 1, 2, BARK[0]);
+    R(g, x, z + 2, 1, 1, BARK[2]);
+  }
+  R(g, x - 1, y - 10, 3, 3, INK);
+  // A tin shade, dented on the left where it was knocked once, so it hangs a little askew.
+  R(g, x - 4, y - 8, 9, 2, INK);
+  R(g, x - 8, y - 6, 17, 6, INK);
+  R(g, x - 3, y - 7, 7, 1, BARK[3]);
+  R(g, x - 7, y - 5, 15, 4, BARK[2]);
+  R(g, x - 7, y - 5, 15, 1, BARK[4]);
+  R(g, x - 6, y - 4, 3, 1, BARK[1]);
+  R(g, x - 9, y - 1, 19, 2, INK);
+  R(g, x - 8, y - 1, 17, 1, BARK[3]);
+  R(g, x - 4, y + 1, 9, 4, INK);
+  R(g, x - 3, y + 1, 7, 3, GOLD[2]);
+  R(g, x - 2, y + 1, 4, 2, CREAM);
+  glow(g, x, y + 3, 44, GOLD[1] + "8c");
 }

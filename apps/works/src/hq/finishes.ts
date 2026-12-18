@@ -279,7 +279,7 @@ export function paintRoom({ latest, follow, view, layout, note, save, cancel }: 
     },
     draw(g) {
       if (mode === "Floor") {
-        outline(g, plot, "#ffda8055");
+        outline(g, plot, GOLD[2] + "55");
         if (!paint) return;
         g.save();
         g.globalAlpha = 0.85;
