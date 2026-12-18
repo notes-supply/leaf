@@ -7,6 +7,7 @@ import {
   beasts,
   type Bench,
   collectPiece,
+  grounds,
   hasLesson,
   patterns,
   products,
@@ -49,8 +50,8 @@ test("all dens fit on dry public land, with a way round the flags in every city"
   for (const seed of [3, 19, 77, 215, 873, 2481, 5429, 10007]) {
     const s = survey(seed);
     expect(openLand(s, new Walk(s).body)).toBeFalse();
-    expect(s.places).toHaveLength(6 + world.towns.length - 1);
-    expect(new Set(s.places.filter((p) => !p.danger).map((p) => p.beast)).size).toBe(4);
+    expect(s.places).toHaveLength(grounds.length + world.towns.length - 1);
+    expect(new Set(s.places.filter((p) => !p.danger).map((p) => p.beast)).size).toBe(beasts.length);
     for (const p of s.places) {
       expect(near(s.places, p.post, 35)).toBeUndefined();
       expect(near(s.places, p)).toEqual(p);
@@ -133,7 +134,7 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
       tick();
       for (const product of products) {
         const { bench, sample } = patterns[product];
-        if (bench === maker && specimen === sample) expect(hasLesson(p.book.notes ?? 0, product)).toBe(true);
+        if (bench === maker && specimen === sample) expect(hasLesson(p.book.notes, product)).toBe(true);
       }
     }
   }
@@ -178,5 +179,5 @@ test("a lone walker can hunt and get every maker’s lesson without crossing red
   visit("clock");
   expect(rankOf(p.book)).toBe(ranks.length - 1);
   expect(p.book.made).toHaveLength(3);
-  for (const product of products) expect(hasLesson(p.book.notes ?? 0, product)).toBe(true);
+  for (const product of products) expect(hasLesson(p.book.notes, product)).toBe(true);
 }, 15000);

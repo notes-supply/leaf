@@ -1,19 +1,13 @@
-import type { Beast } from "@sequoia-leaf/core/field.ts";
+import { type Beast, quarry } from "@sequoia-leaf/core/field.ts";
 import { type Clearing, rim } from "@sequoia-leaf/country/city/range.ts";
-import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CORAL, CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
+import * as colours from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlineInPlace, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 
+import { brush, stitch } from "../art/brush.ts";
 import { drawFern } from "../art/nature.ts";
 import type { Sprite } from "../art/pal.ts";
-import { stitch } from "./fauna.ts";
-
-const tints = {
-  burr: [GOLD[0], GOLD[2], "#98674422"],
-  moth: ["#c08294", PAPER[2], "#70527b26"],
-  hart: ["#d67548", GOLD[2], "#97543327"],
-  bell: [WATER[2], WATER[3], "#284c5645"],
-} as const;
 const tau = Math.PI * 2;
 const finds = new Map<Beast, Sprite>();
 /** The thing that flies into your pack is the thing the maker asks to see. */
@@ -21,50 +15,7 @@ export function specimen(b: Beast): Sprite {
   const cached = finds.get(b);
   if (cached) return cached;
   const { c, g } = makeCanvas(20, 20);
-  if (b === "burr") {
-    ell(g, 10, 12, 7, 5, BARK[2]);
-    for (let i = 0; i < 5; i++) {
-      const x = 4 + i * 3,
-        y = 4 + Math.abs(i - 2) * 2;
-      R(g, x - 1, y, 3, 7, GREEN[1]);
-      R(g, x, y, 2, 5, GREEN[3]);
-      R(g, x, y - 1, 1, 3, GOLD[1]);
-      R(g, x - 1, y + 3, 2, 1, GREEN[4]);
-    }
-    R(g, 6, 14, 7, 1, BARK[4]);
-    R(g, 8, 7, 3, 2, CREAM);
-  } else if (b === "moth") {
-    R(g, 6, 5, 8, 11, SKY[2]);
-    for (const y of [3, 14]) {
-      R(g, 4, y, 12, 3, GOLD[0]);
-      R(g, 5, y, 9, 1, GOLD[2]);
-    }
-    for (let i = 0; i < 3; i++) stitch(g, 5, 8 + i * 3, 14, 6 + i * 3, i === 1 ? CREAM : SKY[4], 2);
-    R(g, 14, 10, 2, 5, CORAL);
-    R(g, 15, 14, 3, 1, CORAL);
-  } else if (b === "hart") {
-    for (const [x, y, a, z] of [
-      [4, 15, 14, 9],
-      [13, 10, 16, 3],
-      [8, 12, 8, 4],
-      [12, 10, 12, 5],
-    ] as const) {
-      stitch(g, x, y, a, z, "#984535", 3);
-      stitch(g, x, y - 1, a, z - 1, CORAL, 2);
-      R(g, a, z - 1, 1, 3, GOLD[2]);
-    }
-    R(g, 4, 13, 3, 4, GOLD[0]);
-    R(g, 4, 13, 2, 2, CREAM);
-  } else {
-    ell(g, 10, 10, 7, 7, WATER[1]);
-    ell(g, 10, 10, 6, 6, WATER[3]);
-    ell(g, 10, 10, 5, 5, GOLD[0]);
-    ell(g, 10, 9, 3, 3, GOLD[2]);
-    R(g, 9, 7, 2, 4, CREAM);
-    R(g, 4, 10, 3, 2, SKY[4]);
-    R(g, 14, 7, 2, 2, CREAM);
-    R(g, 8, 15, 4, 2, GOLD[1]);
-  }
+  quarry[b].find(brush(g));
   outlineInPlace(c, g, INK);
   const s = { c, ax: 10, ay: 10 };
   finds.set(b, s);
@@ -73,7 +24,8 @@ export function specimen(b: Beast): Sprite {
 
 /** Clumps at the rim leave the entrance and the warning line clear. */
 function fringe(g: Ctx, b: Beast, x: number, y: number, n: number) {
-  const [flower, pollen] = tints[b];
+  const { terrain, tints } = quarry[b].habitat;
+  const [flower, pollen] = tints(colours);
   ell(g, x, y, 14, 5, "#201a284a");
   ell(g, x, y - 2, 10, 6, "#29302765");
   for (let i = 0; i < 4; i++) {
@@ -82,18 +34,18 @@ function fringe(g: Ctx, b: Beast, x: number, y: number, n: number) {
     const h = 7 + ((n * 31 + i * 5) % 9);
     drawFern(g, px, py, h, [GREEN[0], GREEN[1], GREEN[3]], n + i);
     const top = py - h;
-    if (b === "moth") {
+    if (terrain === "reeds") {
       stitch(g, px, py, px + 2, top - 5, GREEN[3]);
       R(g, px + 1, top - 4, 3, 7, "#754564");
       R(g, px + 1, top - 4, 2, 4, flower);
       R(g, px + 1, top - 5, 1, 1, pollen);
-    } else if (b === "bell") {
+    } else if (terrain === "ruins") {
       const w = 4 + (i % 3);
       R(g, px, top, w, h, "#3d3740");
       R(g, px, top, w - 1, h - 2, "#605355");
       R(g, px, top, w - 1, 2, "#958570");
       R(g, px + 1, top + 3, 1, h - 6, flower);
-    } else if (b === "burr") {
+    } else if (terrain === "shrubs") {
       ell(g, px, top + 2, 5, 4, GREEN[0]);
       ell(g, px - 1, top + 1, 4, 3, GREEN[2]);
       R(g, px - 3, top, 3, 1, GREEN[4]);
@@ -108,33 +60,7 @@ function fringe(g: Ctx, b: Beast, x: number, y: number, n: number) {
 export function trackMark(g: Ctx, beast: Beast, x: number, y: number, light: string) {
   g.save();
   g.translate(x, y);
-  if (beast === "burr") {
-    ell(g, 0, 2, 3, 2, light);
-    R(g, -4, -2, 2, 2, light);
-    R(g, -1, -4, 2, 3, light);
-    R(g, 2, -2, 2, 2, light);
-  } else if (beast === "moth") {
-    R(g, -1, -3, 2, 7, light);
-    for (const i of [-5, 2]) {
-      R(g, i, -4, 3, 4, light);
-      R(g, i, 1, 3, 2, light);
-    }
-  } else if (beast === "hart") {
-    for (const s of [-1, 1]) {
-      g.save();
-      g.scale(s, 1);
-      stitch(g, 0, 1, 3, -2, light, 2);
-      R(g, 4, -5, 1, 4, light);
-      R(g, 1, -4, 1, 4, light);
-      g.restore();
-    }
-    R(g, -1, 1, 2, 4, light);
-  } else {
-    R(g, -3, -3, 6, 6, light);
-    R(g, -1, -5, 2, 2, light);
-    R(g, -4, 2, 8, 1, light);
-    R(g, -1, 4, 2, 1, light);
-  }
+  quarry[beast].sign(brush(g), light);
   g.restore();
 }
 export function trailSign(p: Clearing): Sprite {
@@ -203,7 +129,8 @@ export function litter(p: Clearing): Sprite {
   const r = Math.ceil(p.radius * 1.16) + 56;
   const { c, g } = makeCanvas(2 * r, 2 * r);
   const random = rng(731 + p.id * 941);
-  const [flower, pollen, stain] = tints[p.beast];
+  const { litter, tints } = quarry[p.beast].habitat;
+  const [flower, pollen, stain] = tints(colours);
   // The sign stands on the old approach. Let the worn centre fade into
   // the nest, leaving the flag line and combat cues above it.
   const approach = Math.atan2(p.post.y - p.y, p.post.x - p.x);
@@ -264,15 +191,15 @@ export function litter(p: Clearing): Sprite {
     const d = 9 + random() * 27;
     const x = r + Math.round(Math.cos(a) * d * 1.4),
       y = r + Math.round(Math.sin(a) * d * 0.72);
-    if (p.beast === "bell") {
+    if (litter === "stones") {
       ell(g, x, y, 5, 3, "#30232a65");
       R(g, x - 3, y - 3, 6, 3, "#515456");
       R(g, x - 2, y - 3, 4, 1, "#857769");
       if (i % 6 === 0) R(g, x, y - 2, 1, 3, flower);
-    } else if (p.beast === "hart") {
+    } else if (litter === "leaves") {
       ell(g, x, y, 7, 4, "#9f593523");
       R(g, x, y, 3, 1, i % 4 ? "#a35d3b88" : "#d4864880");
-    } else if (p.beast === "moth") {
+    } else if (litter === "motes") {
       ell(g, x, y, 6, 3, "#35355326");
       if (i % 4 === 0) R(g, x, y - 1, 2, 1, i % 3 ? SKY[4] : GOLD[2]);
     } else {

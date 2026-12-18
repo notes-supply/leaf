@@ -101,7 +101,7 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
     if (m.back !== backAt) {
       backAt = m.back;
       const piece = pieces
-        .filter((p) => patterns[p].sample === m.beast && !hasLesson(w.book.notes ?? 0, p) && !w.book.made.includes(p))
+        .filter((p) => patterns[p].sample === m.beast && !hasLesson(w.book.notes, p) && !w.book.made.includes(p))
         .toSorted(
           (a, b) => Math.abs(patterns[a].tier - S.home.open.tier) - Math.abs(patterns[b].tier - S.home.open.tier),
         )[0];
@@ -258,11 +258,13 @@ export function fieldControls(life: Scope, root: HTMLElement, where: HTMLElement
           t && now < t.impact
             ? t.shape === "pool"
               ? "Move"
-              : t.shape === "charge"
-                ? "Charge"
-                : t.inner
-                  ? "Stay close"
-                  : "Ring"
+              : t.shape === "shot"
+                ? "Sidestep"
+                : t.shape === "lane"
+                  ? "Charge"
+                  : t.inner
+                    ? "Stay close"
+                    : "Ring"
             : "";
         if (area.danger) {
           const at = f?.self.pvp;

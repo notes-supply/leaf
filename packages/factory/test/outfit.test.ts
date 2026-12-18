@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { gearName, lessonBit, patterns, products } from "@sequoia-leaf/core/field.ts";
+import { gearName, lessonKey, patterns, products } from "@sequoia-leaf/core/field.ts";
 
 import * as F from "../src/index.ts";
 import { wireOf } from "../src/wire.ts";
@@ -21,11 +21,11 @@ test("a sample starts one drawing, removing it and queuing it again never pays t
   const y = yard(0),
     design = F.goal("fieldsling");
   expect(F.study(y, design)).toBe(true);
-  F.learnFromMakers(y, lessonBit("clock", "burr"));
+  F.learnFromMakers(y, [lessonKey("clock", "burr")]);
   expect(y.got[design]?.[F.item("plank")]).toBe(1);
   expect(F.unstudy(y, design)).toBe(true);
   expect(F.study(y, design)).toBe(true);
-  F.learnFromMakers(y, lessonBit("clock", "burr"));
+  F.learnFromMakers(y, [lessonKey("clock", "burr")]);
   const saved = F.decode(F.encode(y), land);
   if (!saved) throw Error("Could not reopen the design");
   F.deliver(saved, F.item("plank"), 2);

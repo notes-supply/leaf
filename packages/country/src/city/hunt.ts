@@ -3,7 +3,18 @@ import { fighting as f, quarry, stride } from "@sequoia-leaf/core/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { Ballistics } from "./ballistics.ts";
-import { aim, apart, type Creature, type FieldState, position, reaches, type Tell, towards } from "./combat.ts";
+import {
+  aim,
+  apart,
+  type Creature,
+  type FieldState,
+  flight,
+  position,
+  reaches,
+  swept,
+  type Tell,
+  towards,
+} from "./combat.ts";
 import { Fighter } from "./fighter.ts";
 import { type Clearing, edge } from "./range.ts";
 import type { Walk } from "./walk.ts";
@@ -18,7 +29,9 @@ class Hunt {
   #last = 0;
   #engaged = false;
   #struck = false;
-  #echo = false;
+  #beat = 0;
+  #passed = 0;
+  readonly #contacts = new Set<Fighter>();
   constructor(place: Clearing) {
     this.place = place;
     const { id, x, y, beast } = place;
@@ -29,6 +42,7 @@ class Hunt {
   }
   forget(fighter: Fighter) {
     this.#helpers.delete(fighter);
+    this.#contacts.delete(fighter);
   }
   wound(player: Fighter, amount: number, stun: boolean, now: number) {
     const m = this.body;
@@ -66,20 +80,23 @@ class Hunt {
     this.#ready = 0;
     this.#engaged = false;
   }
-  #warn(target: Point, now: number, echo = false): Tell {
+  #warn(target: Point, now: number, beat = 0): Tell {
     const m = this.body;
-    const { radius, wind, travel } = this.rule;
+    this.#beat = beat;
+    const { shape, radius, inner, wind, travel } = this.rule.attacks[beat] ?? this.rule.attacks[0];
     this.#struck = false;
-    this.#echo = echo;
-    const start = now,
-      impact = start + (echo ? 680 : wind);
-    const base = { from: position(m), start, impact, end: impact + travel, radius, inner: 0 };
-    if (m.beast === "moth") return { ...base, shape: "pool", ...position(target) };
-    if (m.beast === "bell")
-      return { ...base, shape: "ring", ...position(m), radius: echo ? 110 : radius, inner: echo ? 48 : 0 };
+    this.#contacts.clear();
+    const impact = now + wind;
+    this.#passed = impact;
+    const base = { shape, from: position(m), start: now, impact, end: impact + travel, radius, inner };
+    if (shape === "pool") return { ...base, ...position(target) };
+    if (shape === "ring") return { ...base, ...position(m) };
+    m.angle = aim(m, target);
+    // Survey guarantees open ground to the rim, including for a shot fired
+    // diagonally. Clip the warning and its collision segment together.
     let d = this.rule.reach + 20;
     while (d > 0 && edge(this.place, towards(m, m.angle, d)) > -7) d -= 3;
-    return { ...base, shape: "charge", ...towards(m, m.angle, Math.max(0, d)) };
+    return { ...base, ...towards(m, m.angle, Math.max(0, d)) };
   }
   #move(where: Point, d: number) {
     const m = this.body;
@@ -115,19 +132,26 @@ class Hunt {
     const t = m.tell;
     if (t) {
       if (now < t.impact) return;
-      if (t.shape === "charge") {
-        const share = Math.min(1, (now - t.impact) / (t.end - t.impact));
-        m.x = t.from.x + (t.x - t.from.x) * share;
-        m.y = t.from.y + (t.y - t.from.y) * share;
-      }
-      if (!this.#struck && now >= t.end) {
-        const hits = (at: Point) => reaches(t, at);
-        for (const p of players) if (p.place === this.place) p.hurt(this.rule.power, now, undefined, hits);
-        this.#struck = true;
-        this.#ready = now + this.rule.recover;
+      if (t.shape === "lane") Object.assign(m, flight(t, now));
+      if (!this.#struck && (t.shape === "shot" || now >= t.end)) {
+        const { power } = this.rule.attacks[this.#beat] ?? this.rule.attacks[0];
+        // A shot hits as it passes. Keep the whole marked lane as the tell,
+        // but only the distance flown since the last tick can hurt somebody.
+        const area = t.shape === "shot" ? { ...t, from: flight(t, this.#passed), ...flight(t, now) } : t;
+        const hits = (at: Point) => reaches(area, at);
+        for (const p of players) {
+          if (p.place !== this.place || this.#contacts.has(p)) continue;
+          if (p.hurt(power, now, undefined, hits) || p.guard.evaded === now) this.#contacts.add(p);
+        }
+        this.#passed = now;
+        if (now >= t.end) {
+          this.#struck = true;
+          this.#ready = now + this.rule.recover;
+          this.#contacts.clear();
+        }
       }
       if (now >= t.end + 200) {
-        if (m.beast === "bell" && !this.#echo) m.tell = this.#warn(m, now, true);
+        if (this.#beat + 1 < this.rule.attacks.length) m.tell = this.#warn(prey.at, now, this.#beat + 1);
         else delete m.tell;
       }
       return;
@@ -145,7 +169,7 @@ class Hunt {
 function sidestep(player: Fighter, place: Clearing, t: Tell) {
   const at = player.at;
   let angle = aim(t, at);
-  if (t.shape === "charge") {
+  if (swept(t)) {
     angle = aim(t.from, t) + Math.PI / 2;
     if ((at.x - t.from.x) * Math.cos(angle) + (at.y - t.from.y) * Math.sin(angle) < 0) angle += Math.PI;
     const distance = stride[player.book.outfit.boots].distance;

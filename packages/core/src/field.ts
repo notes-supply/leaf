@@ -1,12 +1,6 @@
 /** The yard makes the equipment. The traveller keeps it, the samples and the makers' advice. */
-export const beasts = ["burr", "moth", "hart", "bell"] as const;
-export type Beast = (typeof beasts)[number];
-export const specimens = {
-  burr: { name: "Burrback", sample: "Burr shell", xp: 8 },
-  moth: { name: "Lamp moth", sample: "Lamp silk", xp: 12 },
-  hart: { name: "Copper hart", sample: "Copper tine", xp: 18 },
-  bell: { name: "Bellwether", sample: "Bell heart", xp: 34 },
-} as const;
+import { type Beast, beasts, samplesOf, specimens } from "./hunts/index.ts";
+export * from "./hunts/index.ts";
 export const ranks = [
   { title: "Rambler", xp: 0 },
   { title: "Scout", xp: 8 },
@@ -124,24 +118,23 @@ export const makers = { tailor: "Ida at Thimble", clock: "Bram at Small Hours", 
 export type Samples = Record<Beast, number>;
 export interface FieldBook {
   samples: Samples;
-  notes?: number;
+  notes?: string[];
   made: Piece[];
   outfit: Outfit;
 }
 /** One lesson per maker and species. Multiple patterns can benefit from one visit. */
-export const lessonBit = (at: Bench, sample: Beast): number =>
-  1 << (4 * (at === "tailor" ? 0 : at === "clock" ? 1 : 2) + beasts.indexOf(sample));
-export const hasLesson = (notes: number, p: Product): boolean =>
-  !!(notes & lessonBit(patterns[p].bench, patterns[p].sample));
+export const lessonKey = (at: Bench, sample: Beast) => at + "/" + sample;
+export const hasLesson = (notes: readonly string[] | undefined, p: Product): boolean =>
+  notes?.includes(lessonKey(patterns[p].bench, patterns[p].sample)) ?? false;
 export function showSample(book: FieldBook, at: Bench, sample: Beast): boolean {
-  const bit = lessonBit(at, sample);
+  const key = lessonKey(at, sample);
   if (
     !book.samples[sample] ||
-    (book.notes ?? 0) & bit ||
+    book.notes?.includes(key) ||
     !products.some((p) => patterns[p].bench === at && patterns[p].sample === sample)
   )
     return false;
-  book.notes = (book.notes ?? 0) | bit;
+  (book.notes ??= []).push(key);
   return true;
 }
 interface Pattern {
@@ -421,7 +414,7 @@ export const stride = {
   phase: { distance: 72, cost: 19, cooldown: 603 },
 };
 export const startingGear = (): FieldBook => ({
-  samples: { burr: 0, moth: 0, hart: 0, bell: 0 },
+  samples: samplesOf(() => 0),
   made: [],
   outfit: { weapon: "hands", coat: "shirt", boots: "shoes" },
 });
@@ -456,7 +449,7 @@ export function isBook(v: unknown): v is FieldBook {
     !Array.isArray(made) ||
     !made.every(isPiece) ||
     !Object.values(outfit).every((p) => !isPiece(p) || made.includes(p)) ||
-    ("notes" in v && (typeof v.notes !== "number" || !Number.isInteger(v.notes) || v.notes < 0 || v.notes >= 4096))
+    ("notes" in v && (!Array.isArray(v.notes) || !v.notes.every((n) => typeof n === "string")))
   )
     return false;
   if (!samples || typeof samples !== "object") return false;
@@ -464,6 +457,24 @@ export function isBook(v: unknown): v is FieldBook {
     const n: unknown = Reflect.get(samples, b);
     return typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
   });
+}
+/** Only fill in absent entries. Bad counts or lost ownership must not turn a
+ * real traveller into a blank one on their next visit. */
+export function readBook(raw: unknown): FieldBook | null {
+  if (!raw || typeof raw !== "object" || !("samples" in raw) || !("outfit" in raw)) return null;
+  const { samples, outfit } = raw;
+  if (
+    !samples ||
+    typeof samples !== "object" ||
+    Array.isArray(samples) ||
+    !outfit ||
+    typeof outfit !== "object" ||
+    Array.isArray(outfit)
+  )
+    return null;
+  const defaults = startingGear();
+  const next = { ...raw, samples: { ...defaults.samples, ...samples }, outfit: { ...defaults.outfit, ...outfit } };
+  return isBook(next) ? next : null;
 }
 /** Grant each manufactured item once. A first piece goes straight on an empty slot. */
 export function collectPiece(book: FieldBook, piece: Piece): boolean {
@@ -506,10 +517,4 @@ export const fighting = {
   help: 12500,
   preview: 720,
   reward: 4400,
-};
-export const quarry = {
-  burr: { life: 66, pace: 44, reach: 57, wind: 790, travel: 210, radius: 17, recover: 1280, power: 18 },
-  moth: { life: 91, pace: 39, reach: 114, wind: 1060, travel: 0, radius: 36, recover: 1000, power: 21 },
-  hart: { life: 142, pace: 63, reach: 108, wind: 680, travel: 240, radius: 19, recover: 1110, power: 32 },
-  bell: { life: 216, pace: 49, reach: 76, wind: 1010, travel: 0, radius: 63, recover: 1570, power: 25 },
 };

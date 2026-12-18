@@ -2,11 +2,13 @@ import { arms, fighting, lining, type Outfit, quarry, type Weapon } from "@sequo
 import { type Dir, POSE } from "@sequoia-leaf/core/poses.ts";
 import {
   type Creature,
+  flight,
   type Guard,
   type Hit,
   type Projectile,
   reaches,
   rolling,
+  swept,
   type Tell,
 } from "@sequoia-leaf/country/city/combat.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
@@ -132,7 +134,7 @@ function warning(m: Creature, t: Tell): Sprite {
   const kept = warnings.get(m.id);
   if (kept?.start === t.start) return kept.s;
   const r = t.radius + 2,
-    travel = t.shape === "charge";
+    travel = swept(t);
   const x0 = travel ? Math.round(t.from.x - t.x) : 0,
     y0 = travel ? Math.round(t.from.y - t.y) : 0;
   const ax = r - Math.min(0, x0),
@@ -166,7 +168,7 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
   const alpha = (0.68 + 0.29 * u + 0.1 * Math.sin(u * 19)) * (1 - after);
   put(warning(m, t), t.x, t.y, alpha);
   if (now > t.end + 200) return;
-  if (t.shape === "charge") {
+  if (swept(t)) {
     const angle = Math.atan2(t.y - t.from.y, t.x - t.from.x);
     const dx = Math.cos(angle),
       dy = Math.sin(angle);
@@ -186,6 +188,15 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
     }
   }
   if (now >= t.impact && now < t.end) {
+    if (t.shape === "shot") {
+      for (let i = 8; i >= 0; i--) {
+        const at = flight(t, now - i * 13);
+        const r = i > 2 ? 2 : 4;
+        dot(p, v, at.x - r, at.y - r - 8, 2 * r, 2 * r, i < 2 ? GOLD[1] : CORAL, 1 - i / 9);
+        if (i === 0) dot(p, v, at.x - 2, at.y - 10, 4, 4, CREAM, 1);
+      }
+      return;
+    }
     // The hooves throw dirt behind them. The burst belongs where they land.
     const dx = t.x - t.from.x,
       dy = t.y - t.from.y;
@@ -298,7 +309,6 @@ function health(p: Surface, v: Window, x: number, y: number, n: number, of: numb
   dot(p, v, x - 14, y + 1, 28, 2, "#583343");
   if (n > 0) dot(p, v, x - 14, y + 1, Math.max(1, Math.round((28 * n) / of)), 2, red ? CORAL : GOLD[1]);
 }
-const heights = { hart: 46, burr: 25, moth: 36, bell: 44 };
 export function catchSample(
   m: Creature,
   put: Put,
@@ -337,8 +347,8 @@ export function catchSample(
   }
 }
 export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: number, shade: Sprite) {
-  const h = heights[m.beast];
   const rule = quarry[m.beast];
+  const h = rule.height;
   if (!m.life && m.back) {
     const age = now - (m.back - fighting.return);
     const u = clip(age / 520);
@@ -360,12 +370,12 @@ export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: 
   const shake = charging && t && t.impact - now < 305 ? Math.round(Math.sin(now / 19)) : 0;
   const x = m.x + shake - Math.cos(m.angle) * recoil;
   const y = m.y - recoil;
-  const rushing = !!t && now >= t.impact && now < t.end;
+  const rushing = t?.shape === "lane" && now >= t.impact && now < t.end;
   const frame = rushing
     ? Math.floor(((now - t.impact) * 8) / (t.end - t.impact))
     : animalFrame(m.beast, now, m.moving, charging);
   const s = animal(m.beast, frame, Math.cos(m.angle) < 0, m.moving || rushing, charging);
-  put(shade, m.x, m.y, 1, m.beast === "bell" ? 1.1 : m.beast === "moth" ? 0.54 : 0.82);
+  put(shade, m.x, m.y, 1, rule.shadow);
   put(s, x, y);
   if (age < 120) put(flash(s), x, y, clip(1 - age / 120) * 0.82);
   if (m.dazed && now < m.dazed)

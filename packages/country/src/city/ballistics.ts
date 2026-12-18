@@ -1,4 +1,4 @@
-import { fighting, hitPower, type Shot } from "@sequoia-leaf/core/field.ts";
+import { fighting, hitPower, quarry, type Shot } from "@sequoia-leaf/core/field.ts";
 import { blocked } from "@sequoia-leaf/factory";
 import type { Point } from "@sequoia-leaf/world";
 
@@ -13,7 +13,7 @@ interface Hunt {
 }
 type Target = Hunt | Fighter;
 const at = (t: Target) => ("body" in t ? t.body : t.at);
-const size = (t: Target) => ("body" in t ? (t.body.beast === "bell" ? 13 : 9) : 6);
+const size = (t: Target) => ("body" in t ? quarry[t.body.beast].hitRadius : 6);
 
 /** Distance to the first point on the rim, including shots fired at arm's length. */
 function contact(a: Point, dx: number, dy: number, b: Point, radius: number) {

@@ -267,16 +267,16 @@ function finish(y: Yard, g: Goal): void {
  */
 export function makerCredit(y: Yard, g: Goal): number {
   const info = GOALS[g];
-  if (!info?.equipment || !hasLesson(y.makerNotes ?? 0, info.equipment)) return 0;
+  if (!info?.equipment || !hasLesson(y.makerNotes, info.equipment)) return 0;
   // A note gets the first quarter on paper. Fill to this point once. Removing
   // and re-queuing the plan cannot compound the discount.
   const part = info.want.find((n) => n > 0) ?? 0;
   return Math.floor(part / 4);
 }
-export function learnFromMakers(y: Yard, notes: number) {
-  const before = y.makerNotes ?? 0;
-  if ((notes | before) === before) return;
-  y.makerNotes = notes | before;
+export function learnFromMakers(y: Yard, notes: readonly string[]) {
+  const held = y.makerNotes ?? [];
+  if (!notes.some((n) => !held.includes(n))) return;
+  y.makerNotes = [...new Set([...held, ...notes])].sort();
   startDrawing(y);
 }
 function startDrawing(y: Yard) {

@@ -112,7 +112,7 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
   if (cost.length) reading.append(price);
   if (info.equipment) {
     const { detail, bench, sample, tier } = patterns[info.equipment];
-    const benefit = hasLesson(S.home.makerNotes ?? 0, info.equipment);
+    const benefit = hasLesson(S.home.makerNotes, info.equipment);
     reading.append(el("p", "k-read", { text: detail }));
     if (!done)
       reading.append(

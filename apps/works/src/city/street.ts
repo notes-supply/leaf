@@ -374,11 +374,12 @@ export class CityPaint {
       }
       for (const m of walk.field?.creatures ?? []) {
         if (!m.life) continue;
-        if (m.beast === "moth" || m.beast === "bell") glow(m.x - left, m.y - top - 18, 29, 0.66);
+        const radius = specimens[m.beast].glow;
+        if (radius) glow(m.x - left, m.y - top - 18, radius, 0.66);
         if (m.tell) {
           const d = m.tell;
           glow(d.x - left, d.y - top, d.radius + 32, 0.65);
-          if (d.shape === "charge") glow(d.from.x - left, d.from.y - top - 8, 48, 0.72);
+          if (d.shape === "lane") glow(d.from.x - left, d.from.y - top - 8, 48, 0.72);
         }
       }
     }

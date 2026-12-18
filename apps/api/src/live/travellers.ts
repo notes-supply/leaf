@@ -1,10 +1,11 @@
 import type { PlayerId } from "@sequoia-leaf/core";
 import {
   collectPiece,
+  type FieldBook,
   gearName,
-  isBook,
   type Piece,
   pieces,
+  readBook,
   startingGear,
   wearPiece,
 } from "@sequoia-leaf/core/field.ts";
@@ -14,7 +15,7 @@ import { Cause, Effect, Queue, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 const Journal = Schema.Struct({
-  book: Schema.declare(isBook),
+  book: Schema.Unknown,
   hat: Schema.NullOr(Schema.Literals(["rust", "pine", "straw"])),
   met: Schema.Array(Schema.String),
   supper: Schema.Boolean,
@@ -26,7 +27,7 @@ const Profile = Schema.Struct({
   paint: Schema.NullOr(Schema.Literals(FINISHES)),
 });
 type Saved = typeof Profile.Type;
-type Entry = Saved & { sites: readonly number[] };
+type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
 type Job = { player: PlayerId } & (
   { open: (entry: Entry | null) => void; wear?: Piece | undefined } | { journal: string }
 );
@@ -90,7 +91,7 @@ export const travellers = Effect.gen(function* () {
           job.open(null);
           return;
         }
-        const journal = profile.journal ?? {
+        const saved = profile.journal ?? {
           book: startingGear(),
           hat: null,
           met: [],
@@ -98,8 +99,13 @@ export const travellers = Effect.gen(function* () {
           tune: false,
           parking: null,
         };
+        const book = readBook(saved.book);
+        if (!book) {
+          job.open(null);
+          return;
+        }
+        const journal = { ...saved, book };
         const goods = yield* delivered(player);
-        const book = journal.book;
         let changed = false;
         for (const row of goods) {
           const piece = pieces.find((p) => gearName(p) === row.good);

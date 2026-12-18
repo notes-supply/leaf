@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
-import { beasts, pieces } from "@sequoia-leaf/core/field.ts";
+import { beasts, lessonKey, pieces } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
@@ -279,7 +279,7 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     }
     await pass(300);
     expect(last(one)).toMatchObject({
-      closet: { book: { outfit: { weapon: "hook" }, samples: { burr: 1 }, notes: expect.any(Number) } },
+      closet: { book: { outfit: { weapon: "hook" }, samples: { burr: 1 }, notes: [lessonKey("garage", "burr")] } },
     });
     expect(last(two)).toMatchObject({ closet: { book: { outfit: { weapon: "mallet" }, samples: { burr: 1 } } } });
     for (const user of users) press(user, { kind: "begin" });

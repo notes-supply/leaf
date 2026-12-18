@@ -190,7 +190,7 @@ test("a hart crosses the marked ground on the same beat as Dodge, even between p
   link.enter(page);
   const start = { x: 620, y: 600 };
   const tell = {
-    shape: "charge",
+    shape: "lane",
     from: start,
     x: 740,
     y: 600,

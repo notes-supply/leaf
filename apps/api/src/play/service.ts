@@ -270,18 +270,18 @@ export class Play extends Context.Service<
       // What a game is given as it is played; a state made only where its home is taken is told its home's roads to the towns too.
       const lessons = SqlSchema.findAll({
         Request: Schema.String,
-        Result: Schema.Struct({ notes: Schema.Int }),
-        execute: (player) => sql`SELECT coalesce(json_extract(journal,'$.book.notes'),0) AS notes
+        Result: Schema.Struct({ notes: Schema.fromJsonString(Schema.Array(Schema.String)) }),
+        execute: (player) => sql`SELECT coalesce(json_extract(journal,'$.book.notes'),'[]') AS notes
           FROM works_travellers WHERE player_id=${player}`,
       });
       const worldFor = (player: PlayerId, at: number, trading = true) =>
         Effect.gen(function* () {
           const world = yield* claims.towns(player);
           if (!world) return null;
-          const makerNotes = (yield* lessons(player).pipe(Effect.orDie))[0]?.notes ?? 0;
+          const makerNotes = (yield* lessons(player).pipe(Effect.orDie))[0]?.notes ?? [];
           if (!trading) {
             const townHelp = yield* towns.earned(player);
-            return world.between || townHelp || makerNotes
+            return world.between || townHelp || makerNotes.length
               ? { names: [], ways: [], ...(world.between ? { between: world.between } : {}), townHelp, makerNotes }
               : null;
           }

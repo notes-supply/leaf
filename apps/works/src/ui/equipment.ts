@@ -3,6 +3,7 @@ import {
   type Beast,
   beasts,
   type Bench,
+  firstBeast,
   gearName,
   hasLesson,
   isPiece,
@@ -22,7 +23,6 @@ import {
 import { garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { apart } from "@sequoia-leaf/country/city/combat.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
-import { hints } from "@sequoia-leaf/country/city/range.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { type Goal, goal, item, KIND_INFO, RECIPE } from "@sequoia-leaf/factory";
 import { link } from "@sequoia-leaf/kit/card.ts";
@@ -79,7 +79,7 @@ export function equipment(
   let preview: ReturnType<typeof study> | undefined, avatar: HTMLCanvasElement | undefined;
   let seen = "",
     pose = -1;
-  let subject: Beast = beasts.find((b) => b === first) ?? "burr";
+  let subject: Beast = beasts.find((b) => b === first) ?? firstBeast;
   let selected: Piece | undefined;
   let start = S.t;
   if (walk && !walk.conversation && !walk.seat && !walk.car?.driving) walk.input({ kind: "stop" });
@@ -242,7 +242,7 @@ export function equipment(
       line(...choices),
       section(
         line(face, stack(name(info.name), line(pic(specimen(m).c), hint(info.sample + " × " + book.samples[m])))),
-        read(hints[m]),
+        read(specimens[m].hint),
         hint("Dodge just before a hit to recover the stamina you spent."),
       ),
     );
@@ -311,7 +311,7 @@ export function equipment(
       const designs = catalogue.filter((p) => patterns[p].bench === bench && patterns[p].sample === b);
       const first = designs[0];
       if (!first) continue;
-      const sent = hasLesson(book.notes ?? 0, first);
+      const sent = hasLesson(book.notes, first);
       const learned = el("span", "k-chip lit", { text: "In Research" });
       const action = book.samples[b]
         ? button("sm", ["Show sample"], () => walk?.input({ kind: "lesson", index: beasts.indexOf(b) }))

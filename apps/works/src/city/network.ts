@@ -1,5 +1,5 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
-import { beasts, isBook, isOutfit, isWeapon } from "@sequoia-leaf/core/field.ts";
+import { beasts, isBook, isOutfit, isWeapon, shapes } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -35,7 +35,7 @@ const tell = (v: unknown) =>
   (isRecord(v) &&
     point(v) &&
     point(v.from) &&
-    (v.shape === "charge" || v.shape === "pool" || v.shape === "ring") &&
+    shapes.some((k) => k === v.shape) &&
     number(v.radius) &&
     number(v.inner) &&
     number(v.start) &&
@@ -323,7 +323,7 @@ export class StreetLink {
       // Leaf already gave us both ends of a charge. Blending the next two
       // positions would have its feet arrive a packet after the impact.
       const t = f.to.tell;
-      if (t?.shape === "charge" && t.end > t.impact && this.#room) {
+      if (t?.shape === "lane" && t.end > t.impact && this.#room) {
         const now = this.#room.serverNow();
         if (now >= t.impact) {
           const u = Math.min(1, (now - t.impact) / (t.end - t.impact));

@@ -8,11 +8,27 @@ import {
   patterns,
   pieces,
   rankOf,
+  readBook,
   showSample,
   startingGear,
   wearPiece,
 } from "./field.ts";
 
+test("old journals keep their worn and made gear and every sample when the roster grows", () => {
+  const old = {
+    samples: { burr: 1, moth: 2, hart: 3, bell: 4 },
+    made: ["mallet", "hook", "work", "reed", "canvas", "shell"],
+    outfit: { weapon: "hook", coat: "shell", boots: "reed" },
+  };
+  const trial = readBook(JSON.parse(JSON.stringify(old)));
+  if (!trial) throw Error("Lost an existing journal");
+  expect(old.made).toEqual(trial.made);
+  expect(trial.outfit).toMatchObject(old.outfit);
+  expect(trial.samples).toEqual({ ...startingGear().samples, ...old.samples });
+  expect(rankOf(trial)).toBe(4);
+  expect(readBook({ ...old, samples: { ...old.samples, bell: -1 } })).toBeNull();
+  expect(readBook({ ...old, made: [] })).toBeNull();
+});
 test("a garage lesson needs a sample, keeps it and never grants free equipment", () => {
   const b = startingGear();
   expect(wearPiece(b, "hook")).toBe(false);
@@ -21,8 +37,8 @@ test("a garage lesson needs a sample, keeps it and never grants free equipment",
   expect(rankOf(b)).toBe(1);
   expect(showSample(b, "garage", "burr")).toBe(true);
   expect(showSample(b, "garage", "burr")).toBe(false);
-  expect(hasLesson(b.notes ?? 0, "mallet")).toBe(true);
-  expect(hasLesson(b.notes ?? 0, "sling")).toBe(false);
+  expect(hasLesson(b.notes, "mallet")).toBe(true);
+  expect(hasLesson(b.notes, "sling")).toBe(false);
   expect(b.samples.burr).toBe(1);
   expect(b.made).toEqual([]);
   expect(collectPiece(b, "hook")).toBe(true);
@@ -40,7 +56,7 @@ test("each workshop pattern has a path from a fresh book to a wearable piece", (
     const { bench, sample } = patterns[p];
     b.samples[sample] = 1;
     expect(showSample(b, bench, sample)).toBe(true);
-    expect(hasLesson(b.notes ?? 0, p)).toBe(true);
+    expect(hasLesson(b.notes, p)).toBe(true);
     expect(wearPiece(b, p)).toBe(false);
     expect(collectPiece(b, p)).toBe(true);
     expect(wearPiece(b, p)).toBe(true);

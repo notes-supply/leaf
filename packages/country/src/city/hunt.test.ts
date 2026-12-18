@@ -72,12 +72,12 @@ test("a shared hunt awards each contributor once and a maker helps with research
   a.walk.conversation = { who: "Ida", text: "", bench: "tailor" };
   field.input(a, lesson, 2400);
   expect(a.book.made).not.toContain("hook");
-  expect(hasLesson(a.book.notes ?? 0, "canvas")).toBe(true);
-  expect(hasLesson(a.book.notes ?? 0, "mallet")).toBe(false);
+  expect(hasLesson(a.book.notes, "canvas")).toBe(true);
+  expect(hasLesson(a.book.notes, "mallet")).toBe(false);
   a.walk.conversation = { who: "Winnie", text: "", bench: "garage" };
   field.input(a, lesson, 2500);
   field.input(a, lesson, 2600);
-  expect(hasLesson(a.book.notes ?? 0, "mallet")).toBe(true);
+  expect(hasLesson(a.book.notes, "mallet")).toBe(true);
   expect(a.book.made).toHaveLength(3);
   field.input(a, { kind: "wear", index: hook }, 2700);
   expect(a.book.outfit.weapon).toBe("mallet");
@@ -109,8 +109,9 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     expect(a.stamina).toBe(100);
     expect(a.guard.evaded).toBe(tell.end);
     expect(c.guard.life).toBe(100);
-    expect(b.guard.life).toBe(100 - quarry[beast].power);
-    if (beast !== "bell") continue;
+    expect(b.guard.life).toBe(100 - quarry[beast].attacks[0].power);
+    const next = quarry[beast].attacks[1];
+    if (!next || next.shape !== "ring" || !next.inner) continue;
     field.advance(tell.end + 210);
     const second = creature()?.tell;
     if (!second) throw Error("No second chime");
@@ -118,10 +119,35 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     expect(reaches(second, b.at)).toBeFalse();
     c.at.put(512, 600);
     field.advance(second.end);
-    expect(c.guard.life).toBe(100 - quarry.bell.power);
+    expect(c.guard.life).toBe(100 - next.power);
   }
 });
 
+test("a hunting shot sweeps from the launch point once, body and resting shadow stay put", () => {
+  for (const beast of beasts) {
+    const attack = quarry[beast].attacks[0];
+    if (attack.shape !== "shot") continue;
+    const { a, b, c, field, creature } = fixture(beast);
+    a.at.put(536, 512);
+    b.at.put(588, 512);
+    c.at.put(588, 550);
+    field.advance(1700);
+    const tell = creature()?.tell;
+    if (!tell) throw Error(beast);
+    expect(reaches(tell, a.at)).toBe(true);
+    const beat = (n: number) => field.advance(tell.impact + Math.round((attack.travel * n) / (tell.x - tell.from.x)));
+    beat(36);
+    expect(a.guard.life).toEqual(100 - attack.power);
+    expect(b.guard.life).toEqual(100);
+    beat(76);
+    expect(b.guard.life).toEqual(100 - attack.power);
+    field.advance(tell.end);
+    expect(a.guard.life).toEqual(100 - attack.power);
+    expect(b.guard.life).toEqual(100 - attack.power);
+    expect(c.guard.life).toEqual(100);
+    expect(creature()).toMatchObject(tell.from);
+  }
+});
 test("a tap rolls across a charge, the camera follows the feet and a held direction still wins", () => {
   const { a, b, c, field, creature } = fixture();
   b.at.put(a.at.x, a.at.y);

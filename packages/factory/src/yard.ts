@@ -523,7 +523,7 @@ export interface Yard {
   queue: Goal[];
   line: Goal[];
   /** A bit for each maker and specimen discussed in Guild City. Set by Leaf. */
-  makerNotes?: number;
+  makerNotes?: readonly string[];
   got: (Counts | null)[];
   /** The research gone with smog the yard was kept naming, not yet paid for (`retired.ts`): kept as it was, paid by the next command that pays the till in. */
   retired: Retired;
