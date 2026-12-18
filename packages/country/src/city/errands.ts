@@ -11,8 +11,8 @@ const SIDE = 65536;
 const key = (x: number, y: number) => y * SIDE + x;
 const address = (l: Building) => key(door(l).x, door(l).y);
 const tile = (n: number) => ({ x: (n % SIDE) * 16 + 8, y: Math.floor(n / SIDE) * 16 + 8 });
-export const neighbours = ["porter", "student", "cook", "baker", "gardener", "weaver", "painter", "potter"] as const;
-export type Neighbour = (typeof neighbours)[number];
+import { type Neighbour, neighbours } from "@sequoia-leaf/core/places.ts";
+export { neighbours, type Neighbour } from "@sequoia-leaf/core/places.ts";
 
 export interface Pause {
   id: number;
@@ -56,7 +56,7 @@ export class Errand {
   readonly id: number;
   constructor(steps: readonly Point[], seed: number, id = seed) {
     this.id = id;
-    this.who = neighbours[seed % neighbours.length] ?? "porter";
+    this.who = must(neighbours[Math.abs(seed) % neighbours.length]);
     this.steps = steps;
     this.pace = 2.45 + (seed % 11) * 0.13;
     this.offset = seed % 521;

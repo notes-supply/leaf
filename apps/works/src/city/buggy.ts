@@ -1,6 +1,7 @@
+import type { Finish } from "@sequoia-leaf/country/city/buggy.ts";
 /** The same chassis seen from every bearing. Bake the two planes either side of the
  * driver's seat separately so every skin fits without keeping per-member pictures. */
-import type { Finish } from "@sequoia-leaf/country/city/buggy.ts";
+import { patterns, type VehicleId } from "@sequoia-leaf/factory/field.ts";
 import { BARK, CREAM, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -25,7 +26,10 @@ const width = 44,
   depth = 30,
   high = 28;
 const index = (x: number, y: number, z: number) => x + 22 + (y + 15 + z * depth) * width;
-function chassis() {
+const bodies = new Map<VehicleId, Uint8Array>();
+function chassis(model: VehicleId) {
+  const cached = bodies.get(model);
+  if (cached) return cached;
   const parts = new Uint8Array(width * depth * high);
   const paint = 1,
     tyre = 2,
@@ -42,59 +46,11 @@ function chassis() {
         parts.fill(colour, i, i + w);
       }
   }
-  // Tub, strapped seat and a vented engine cover. The nose is narrower than the rear.
-  box(-15, -7, 4, 30, 15, 3, pipe);
-  box(-14, -7, 7, 10, 15, 4, paint);
-  for (let i = 0; i < 4; i++) box(-12, -5 + 3 * i, 11, 6, 1, 1, pipe);
-  box(-5, -5, 7, 10, 11, 1, seat);
-  box(-5, -5, 8, 2, 11, 7, seat);
-  box(-4, -3, 9, 2, 1, 5, pipe);
-  box(-4, 3, 9, 2, 1, 5, pipe);
-  box(5, -6, 7, 10, 13, 4, paint);
-  box(6, -1, 11, 9, 3, 1, stripe);
-  box(15, -3, 6, 1, 7, 4, tyre);
-  box(4, -5, 11, 1, 11, 2, pipe);
-  for (let y = -2; y <= 2; y += 2) box(16, y, 7, 1, 1, 3, steel);
-  for (const s of [-1, 1]) {
-    // Wide tyres, inset alloy hubs, fenders and a running board.
-    for (const hub of [-11, 11]) {
-      for (let x = -5; x <= 5; x++)
-        for (let z = -5; z <= 5; z++) {
-          const d = x * x + z * z;
-          if (d > 29) continue;
-          box(hub + x, s * 10 - 2, z + 5, 1, 5, 1, tyre);
-          if (d < 10) box(hub + x, s * 13, z + 5, 1, 1, 1, d < 3 ? steel : pipe);
-        }
-      box(hub - 5, s * 9 - 2, 11, 11, 5, 1, paint);
-      box(hub - 3, s * 9 - 2, 12, 7, 5, 1, paint);
-      box(hub - 4, s * 11, 10, 9, 1, 1, pipe);
-    }
-    box(-6, s * 7 - 1, 6, 13, 3, 3, paint);
-    box(-5, s * 8, 9, 11, 1, 1, steel);
-    box(-5, s * 9, 4, 11, 1, 1, pipe);
-    box(-2, s * 8, 7, 4, 1, 1, stripe);
-    // Roll hoop and rear braces.
-    box(-6, s * 6 - 1, 10, 2, 2, 12, pipe);
-    for (let i = 0; i < 9; i++) box(-13 + i, s * 6, 12 + i, 2, 1, 2, pipe);
-    box(-6, s * 6 - 1, 19, 2, 2, 3, steel);
-    box(15, s * 5 - 1, 8, 2, 3, 3, pipe);
-    box(16, s * 5 - 1, 9, 2, 3, 2, head);
-    box(-15, s * 5 - 1, 8, 2, 3, 2, tail);
-    box(13, s * 4, 4, 6, 2, 2, pipe);
-  }
-  box(-6, -6, 21, 2, 13, 2, pipe);
-  box(-6, -5, 22, 2, 11, 1, steel);
-  box(18, -7, 5, 2, 15, 1, steel);
-  box(-18, -7, 5, 2, 15, 1, pipe);
-  // A spare rides upright on the back.
-  for (let y = -5; y <= 5; y++)
-    for (let z = -5; z <= 5; z++) {
-      const d = y * y + z * z;
-      if (d <= 26) box(-18, y, 11 + z, 4, 1, 1, d < 9 ? (d < 2 ? steel : pipe) : tyre);
-    }
+  patterns[model].vehicle.body.shape({ box, paint, tyre, pipe, steel, seat, head, tail, stripe });
+  bodies.set(model, parts);
   return parts;
 }
-const parts = chassis();
+
 export const headings = 32;
 export const bearing = (angle: number) => (Math.round((angle * headings) / (2 * Math.PI)) + headings) % headings;
 export interface Axles {
@@ -106,7 +62,8 @@ const side = 52,
   oy = 32;
 /** Orthographic rays through the kit's pixel grid. Neighbour samples light the top and the west face.
  * A heading is drawn once, regardless of how many drivers are in view. */
-export function axles(colour: Finish, heading: number): Axles {
+export function axles(model: VehicleId, colour: Finish, heading: number): Axles {
+  const parts = chassis(model);
   const angle = (heading * 2 * Math.PI) / headings,
     c = Math.cos(angle),
     s = Math.sin(angle);
@@ -145,8 +102,8 @@ export function axles(colour: Finish, heading: number): Axles {
   return { rear: spr(rear.c, ox, oy), front: spr(front.c, ox, oy) };
 }
 
-export function sample(colour: Finish): HTMLCanvasElement {
-  const { rear, front } = axles(colour, 3);
+export function sample(colour: Finish, model: VehicleId): HTMLCanvasElement {
+  const { rear, front } = axles(model, colour, 3);
   const { g, c } = makeCanvas(48, 34);
   g.drawImage(rear.c, -2, -10);
   g.drawImage(front.c, -2, -10);

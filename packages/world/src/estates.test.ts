@@ -55,6 +55,8 @@ const off = (bytes: Uint8Array | undefined, mask: Uint8Array): Uint8Array =>
 const opened = {
   world: fileText({
     ...file,
+    // Use the capital's opening name for the byte comparison. Every other town field stays pinned.
+    towns: file.towns.map((t) => (t.id === 0 && t.name === "Guild City" ? { ...t, name: "Guild Town" } : t)),
     nodes: file.nodes.slice(0, OPENED.nodes),
     edges: file.edges.slice(0, OPENED.edges),
     sites: file.sites.slice(0, OPENED.sites),
@@ -66,6 +68,7 @@ const opened = {
 
 describe("the estates added to the live world", () => {
   it("change nothing that opened: world.json's lines, sites.png's sites, and the ground and heights off the estates and their lanes", () => {
+    expect(file.towns.find((t) => t.id === 0)?.name).toBe("Guild City");
     const now = {
       world: sha(opened.world),
       sites: sha(opened.sites),

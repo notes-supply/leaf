@@ -423,6 +423,11 @@ export function framedPoint(x: number, y: number): Pt {
   return { x: eased.x + (x - eased.x) / transform.f, y: eased.y + (y - eased.y) / transform.f };
 }
 
+/** The world lettering stays at native resolution while the picture eases. */
+export function onPicture({ x, y }: Pt): Pt {
+  return { x: eased.x + (x - eased.x) * transform.f, y: eased.y + (y - eased.y) * transform.f };
+}
+
 /** A ride is just one possible camera destination. It owns no second follow loop. */
 export function releaseRide(): void {
   if (taken.now?.there === "ride") taken.now = null;

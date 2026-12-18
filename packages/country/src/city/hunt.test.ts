@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 
-import { arms, type Beast, beasts, fighting, pieces, quarry } from "@sequoia-leaf/core/field.ts";
+import {
+  arms,
+  type Beast,
+  beasts,
+  collectPiece,
+  fighting,
+  hasLesson,
+  pieces,
+  quarry,
+  wearPiece,
+} from "@sequoia-leaf/factory/field.ts";
 
 import { reaches } from "./combat.ts";
 import { Field } from "./hunt.ts";
@@ -25,12 +35,16 @@ function fixture(beast: Beast = "burr", danger = false) {
   const a = field.join(new Walk(land, undefined, { x: 31, y: 32 }));
   const b = field.join(new Walk(land, undefined, { x: 33, y: 32 }));
   const c = field.join(new Walk(land, undefined, { x: 32, y: 34 }));
+  for (const p of [a, b, c]) {
+    for (const piece of ["mallet", "canvas", "work"] as const) collectPiece(p.book, piece);
+    p.load(p.book);
+  }
   field.advance(1000);
   const creature = () => field.view(a, []).creatures[0];
   return { a, b, c, field, creature, clearing };
 }
 
-test("a shared hunt awards each contributor once and teaches a pattern only a maker can fit", () => {
+test("a shared hunt awards each contributor once and a maker helps with research without awarding free gear", () => {
   const { a, b, c, field, creature, clearing } = fixture();
   for (const now of [1000, 1600]) {
     for (const p of [a, b]) {
@@ -50,18 +64,31 @@ test("a shared hunt awards each contributor once and teaches a pattern only a ma
   expect(c.book.samples.burr).toBe(0);
   field.advance(2200);
   const hook = pieces.indexOf("hook");
-  const make = { kind: "make", index: hook } as const;
+  function consult(at: number) {
+    for (const label of ["Show samples", "Burr shell"]) {
+      const index = a.walk.conversation?.choices.findIndex((c) => c.label === label) ?? -1;
+      a.walk.input({ kind: "reply", index: Math.max(0, index) }, at / 1000);
+    }
+  }
   field.input(a, { kind: "wear", index: hook }, 2300);
-  field.input(a, make, 2300);
+  consult(2300);
   expect(a.book.outfit.weapon).toBe("mallet");
   a.at.put(clearing.post.x, clearing.post.y);
   field.advance(2350);
-  a.walk.conversation = { who: "Ida", text: "", bench: "tailor" };
-  field.input(a, make, 2400);
+  a.walk.say({ above: { x: 0, y: 0 }, bench: "tailor" }, { who: "Ida", text: "" });
+  consult(2400);
   expect(a.book.made).not.toContain("hook");
-  a.walk.conversation = { who: "Winnie", text: "", bench: "garage" };
-  field.input(a, make, 2500);
-  field.input(a, make, 2600);
+  expect(hasLesson(a.book.notes, "canvas")).toBe(true);
+  expect(hasLesson(a.book.notes, "mallet")).toBe(false);
+  a.walk.say({ above: { x: 0, y: 0 }, bench: "garage" }, { who: "Winnie", text: "" });
+  consult(2500);
+  consult(2600);
+  expect(hasLesson(a.book.notes, "mallet")).toBe(true);
+  expect(a.book.made).toHaveLength(3);
+  field.input(a, { kind: "wear", index: hook }, 2700);
+  expect(a.book.outfit.weapon).toBe("mallet");
+  collectPiece(a.book, "hook");
+  field.input(a, { kind: "wear", index: hook }, 2800);
   expect(a.book.outfit.weapon).toBe("hook");
   expect(a.book.made).toHaveLength(4);
   expect(a.book.samples.burr).toBe(1);
@@ -88,8 +115,9 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     expect(a.stamina).toBe(100);
     expect(a.guard.evaded).toBe(tell.end);
     expect(c.guard.life).toBe(100);
-    expect(b.guard.life).toBe(100 - quarry[beast].power);
-    if (beast !== "bell") continue;
+    expect(b.guard.life).toBe(100 - quarry[beast].attacks[0].power);
+    const next = quarry[beast].attacks[1];
+    if (!next || next.shape !== "ring" || !next.inner) continue;
     field.advance(tell.end + 210);
     const second = creature()?.tell;
     if (!second) throw Error("No second chime");
@@ -97,10 +125,35 @@ test("each kind gives fair warning and hits only its marked ground, even after i
     expect(reaches(second, b.at)).toBeFalse();
     c.at.put(512, 600);
     field.advance(second.end);
-    expect(c.guard.life).toBe(100 - quarry.bell.power);
+    expect(c.guard.life).toBe(100 - next.power);
   }
 });
 
+test("a hunting shot sweeps from the launch point once, body and resting shadow stay put", () => {
+  for (const beast of beasts) {
+    const attack = quarry[beast].attacks[0];
+    if (attack.shape !== "shot") continue;
+    const { a, b, c, field, creature } = fixture(beast);
+    a.at.put(536, 512);
+    b.at.put(588, 512);
+    c.at.put(588, 550);
+    field.advance(1700);
+    const tell = creature()?.tell;
+    if (!tell) throw Error(beast);
+    expect(reaches(tell, a.at)).toBe(true);
+    const beat = (n: number) => field.advance(tell.impact + Math.round((attack.travel * n) / (tell.x - tell.from.x)));
+    beat(36);
+    expect(a.guard.life).toEqual(100 - attack.power);
+    expect(b.guard.life).toEqual(100);
+    beat(76);
+    expect(b.guard.life).toEqual(100 - attack.power);
+    field.advance(tell.end);
+    expect(a.guard.life).toEqual(100 - attack.power);
+    expect(b.guard.life).toEqual(100 - attack.power);
+    expect(c.guard.life).toEqual(100);
+    expect(creature()).toMatchObject(tell.from);
+  }
+});
 test("a tap rolls across a charge, the camera follows the feet and a held direction still wins", () => {
   const { a, b, c, field, creature } = fixture();
   b.at.put(a.at.x, a.at.y);
@@ -149,8 +202,8 @@ test("one well-timed dodge avoids two swings, but returns only its own stamina",
 
 test("the bell hammer interrupts a windup, until the next tell", () => {
   const { a, field, creature } = fixture("bell");
-  a.book.made.push("hammer");
-  a.book.outfit.weapon = "hammer";
+  collectPiece(a.book, "hammer");
+  expect(wearPiece(a.book, "hammer")).toBe(true);
   field.advance(1800);
   expect(creature()?.tell).toBeDefined();
   field.input(a, strike, 1810);

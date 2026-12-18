@@ -1,3 +1,4 @@
+import { frontOf } from "@sequoia-leaf/core/places.ts";
 import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 /** A street acquires layers. Some neighbours keep their cottages, some put steam heat under a
  * brick shell, others build out in steel and glass. The door and the stairs never move. */
@@ -13,18 +14,12 @@ import { dial, line, planter, roofOf } from "./woodwork.ts";
 
 export type Age = 0 | 1 | 2 | 3;
 export function ageOf(l: Building, stage: number): Age {
-  if (!stage || l.use === "cottage") return 0;
-  if (shop(l)) {
-    if (l.use === "bakery" || l.use === "books") return stage >= 2 ? 1 : 0;
-    if (l.use === "tailor") return stage === 3 ? 2 : 0;
-    if (l.use === "garden") return stage === 3 ? 3 : stage === 2 ? 2 : 0;
-    if (stage >= 3) return 3;
-    if (stage === 2) return 2;
-    return l.use === "inn" || l.use === "clock" ? 1 : 0;
-  }
+  const kit = frontOf(l.use);
+  if (!stage || kit.detached) return 0;
+  if (kit.ages) return kit.ages[stage] ?? 0;
   const retained = (l.ward * 11 + l.look * 5) % 9;
   if (retained === 0 && !l.stage) return 0;
-  if (stage === 1) return retained > 4 || l.use === "mill" ? 1 : 0;
+  if (stage === 1) return retained > 4 || kit.industrial ? 1 : 0;
   if (retained === 1 || retained === 2) return 1;
   if (stage === 2 || retained === 3) return 2;
   return 3;
@@ -131,14 +126,14 @@ export function laterFront(l: Building, age: Age): Sprite {
     R(g, mid - 24, h - 37, 48, 6, accent[0]);
     R(g, mid - 23, h - 36, 46, 3, age === 3 ? TEAL : accent[2]);
     R(g, mid - 22, h - 35, 44, 1, age === 3 ? HULL[4] : GOLD[0]);
-    if (l.use === "tailor") {
+    if (frontOf(l.use).canopy === "awning") {
       for (let j = 0; j < 7; j++) {
         const x = mid + 19 + j * 6;
         R(g, x, h - 38, 6, 12, j % 2 ? PAPER[1] : GREEN[1]);
         R(g, x, h - 28, 6, 3, j % 2 ? PAPER[0] : GREEN[0]);
       }
     }
-    if (l.use === "kitchen") {
+    if (frontOf(l.use).dome === "vents") {
       // The service window still faces the green. Stools fit under the counter when the shutters come down.
       const end = mid - 19;
       R(g, 8, h - 31, end - 9, 24, IRON[1]);
@@ -173,7 +168,7 @@ export function laterFront(l: Building, age: Age): Sprite {
     }
   } else {
     const width = w - 2 * edge;
-    const rise = l.use === "inn" || l.use === "garden" ? 29 : l.use === "kitchen" ? 7 : 14;
+    const rise = frontOf(l.use).dome === "orchard" ? 29 : frontOf(l.use).dome === "vents" ? 7 : 14;
     const radius = Math.min(13, Math.floor(width / 3));
     for (let j = 0; j < rise; j++) {
       const cut = Math.round(radius * (1 - Math.sqrt(1 - (1 - j / rise) ** 2)));
@@ -181,7 +176,7 @@ export function laterFront(l: Building, age: Age): Sprite {
       if (j > 2 && j < rise - 1) R(g, edge + cut + 2, top - rise + j, 2, 1, HULL[3]);
     }
     for (let i = edge + 9; i < w - edge - 8; i += 12) R(g, i, top - rise + 2, 2, rise - 2, HULL[2]);
-    if (l.use === "inn" || l.use === "garden") {
+    if (frontOf(l.use).dome === "orchard") {
       // A winter garden beneath the curved panes.
       for (let i = 0; i < 5; i++) {
         const x = mid - 29 + i * 14,
@@ -195,7 +190,7 @@ export function laterFront(l: Building, age: Age): Sprite {
         const radiusX = Math.round(Math.sqrt(1 - (1 - i / rise) ** 2) * (width / 2));
         for (const d of [-1, 1]) R(g, mid - 1 + Math.round(d * radiusX * 0.66), top - rise + i, 2, 1, HULL[3]);
       }
-    } else if (l.use === "kitchen") {
+    } else if (frontOf(l.use).dome === "vents") {
       for (const x of [edge + 7, edge + 20]) {
         R(g, x, top - 29, 9, 24, HULL[1]);
         R(g, x + 1, top - 28, 3, 22, HULL[3]);
@@ -208,13 +203,13 @@ export function laterFront(l: Building, age: Age): Sprite {
       cornice(g, w - edge - 43, top - 4, 39, age);
     }
     if (width > 38) planter(g, mid - Math.floor(width / 4), top - 6, Math.floor(width / 2));
-    if (l.use === "loft" || l.use === "tower") {
+    if (frontOf(l.use).antenna) {
       R(g, mid - 1, top - 42, 2, 34, STEEL[3]);
       line(g, mid - 10, top - 31, mid + 9, top - 31, IRON[3], 2);
       R(g, mid - 2, top - 45, 4, 4, CLAY[2]);
     }
     R(g, edge, top - 2, width, 2, GREEN[1]);
   }
-  if (l.use === "clock") dial(g, mid, top);
+  if (frontOf(l.use).dial && !frontOf(l.use).tower) dial(g, mid, top);
   return spr(c, mid + 14, h);
 }

@@ -1,4 +1,4 @@
-import { type Beast, specimens } from "@sequoia-leaf/core/field.ts";
+import { type Beast, circuit, firstBeast, grounds, specimens } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Site } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
@@ -23,19 +23,13 @@ export function enterClearing(p: Clearing, from: Point = p.post): Point {
   return { x: p.x + 35 * Math.cos(a), y: p.y + 35 * Math.sin(a) };
 }
 
-export const hints: Record<Beast, string> = {
-  burr: "When its bristles rise, dodge sideways.",
-  moth: "When the wings fold, step out of the pool of light.",
-  hart: "Watch the antlers dip. Dodge across its path.",
-  bell: "Dodge the first ring. Get close for the second.",
-};
 export function trailWords(p: Clearing): string {
   const beast = specimens[p.beast];
   return (
     (p.danger ? "Red flags. Other travellers can strike you inside. " : "") +
     beast.name +
     " country. " +
-    hints[p.beast] +
+    beast.hint +
     " Find " +
     beast.sample.toLowerCase() +
     " here."
@@ -117,7 +111,7 @@ export function ranges(streets: Streets): Clearing[] {
       }
       return true;
     };
-    const sizes = danger ? [15, 11, 9] : beast === "bell" ? [13, 10] : beast === "burr" ? [6] : [10, 8];
+    const sizes = danger ? [15, 11, 9] : specimens[beast].habitat.sizes;
     for (const r of sizes) {
       // Widen the last search instead of squeezing the fight into a garden.
       const distance = r === sizes.at(-1) ? 300 : 180;
@@ -151,20 +145,14 @@ export function ranges(streets: Streets): Clearing[] {
       }
     }
   }
-  plot("Briar Hollow", "burr", false, WEST_GATE, 45, -67);
-  plot("Lampfen", "moth", false, WEST_GATE, 44, -148);
-  plot("Red Cut", "burr", true, WEST_GATE, 156, -52);
-  plot("Stag Run", "hart", false, WEST_GATE, -200, 6);
-  plot("The Broken Bell", "bell", false, WEST_GATE, -134, -201);
-  plot("Cinder Heath", "hart", true, WEST_GATE, -236, 240);
-  const c: readonly Beast[] = ["moth", "hart", "burr", "bell"];
+  for (const g of grounds) plot(g.name, g.beast, g.danger, WEST_GATE, g.dx, g.dy);
   for (const t of streets.towns) {
     if (t.kind === "capital") continue;
     const home = { x: t.square.x + t.square.w / 2, y: t.square.y + t.square.h / 2 };
     const a = 2.4 * t.id;
     plot(
       t.name + (t.id % 3 === 0 ? " Cut" : " Wilds"),
-      c[(t.id - 1) % 4] ?? "burr",
+      circuit[(t.id - 1) % circuit.length] ?? firstBeast,
       t.id % 3 === 0,
       home,
       Math.cos(a) * 60,

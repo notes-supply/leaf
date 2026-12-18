@@ -127,9 +127,8 @@ describe("a route", () => {
     // Its carts begin three minutes after the join (`CARTS_WAIT`).
     for (let k = 0; k < F.CARTS_WAIT + 400 && seen.length < 3; k++) {
       F.step(fresh.y);
-      const out = fresh.y.holders.stock;
       const got = order.filter(
-        (n) => (out[F.holderOf(fresh.y, fresh.crate) * F.ITEM_COUNT + n] ?? 0) > 0 && !seen.includes(n),
+        (n) => F.held(fresh.y.holders, F.holderOf(fresh.y, fresh.crate), n) > 0 && !seen.includes(n),
       );
       seen.push(...got);
     }

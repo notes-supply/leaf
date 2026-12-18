@@ -4,6 +4,7 @@ import type { StreetRequest } from "@sequoia-leaf/core";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { collectPiece, unmarkedModel, wearPiece } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { dodgeCue } from "./field.ts";
@@ -30,19 +31,22 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   const first = report(server, 1, false, []);
   link.hear(first);
   expect(page.connecting).toBe(false);
-  server.conversation = {
-    who: "Ida",
-    text: "A cap?",
-    replies: [
-      [
-        "Try it",
-        () => {
-          server.visit.hat = "rust";
-          return { who: "Ida", text: "It fits." };
-        },
+  server.say(
+    { above: { x: server.body.x, y: server.body.y - 31 } },
+    {
+      who: "Ida",
+      text: "A cap?",
+      replies: [
+        [
+          "Try it",
+          () => {
+            server.visit.hat = "rust";
+            return { who: "Ida", text: "It fits." };
+          },
+        ],
       ],
-    ],
-  };
+    },
+  );
   link.hear(report(server, 1, false, []));
   page.input({ kind: "reply", index: 0 });
   expect(page.visit.hat).toBeNull();
@@ -90,7 +94,7 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
       server.input(m.input);
     },
   });
-  const car = (server.car = motor(apron("Juniper")));
+  const car = (server.car = motor(apron(unmarkedModel(), "Juniper")));
   car.driving = true;
   server.step(0);
   link.enter(page);
@@ -104,7 +108,7 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
     clock += 1000 / 15;
     hear();
   }
-  expect(page.body.x).toBeGreaterThan(apron("Juniper").x + 100);
+  expect(page.body.x).toBeGreaterThan(apron(unmarkedModel(), "Juniper").x + 100);
   page.input({ kind: "use" });
   for (let i = 0; i < 4; i++) {
     server.step(0.25);
@@ -133,9 +137,9 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
     },
   });
   expect(sent[0]?.input.kind).toBe("closet");
-  const outfit = { weapon: "mallet", coat: "canvas", boots: "work" };
-  link.hear({ closet: { outfit, hat: "pine" } });
-  expect(changes[0]).toEqual({ outfit, hat: "pine" });
+  collectPiece(server.book, "mallet");
+  link.hear({ closet: { book: structuredClone(server.book), hat: "pine" } });
+  expect(changes[0]).toEqual({ book: server.book, hat: "pine" });
   link.enter(page, 6);
   expect(sent[1]?.input).toEqual({ kind: "depart", index: 6 });
   const arrived = report(server, 2, false, []);
@@ -165,10 +169,10 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   page.input({ kind: "strike", x: 0, y: 0 });
   page.input({ kind: "steer", x: 0, y: 0 });
   expect(sent.at(-1)?.input).toEqual({ kind: "steer", x: 0, y: 0 });
-  page.input({ kind: "make", index: 1 });
+  page.input({ kind: "wear", index: 1 });
   expect(page.book.outfit.weapon).toBe("mallet");
-  server.book.outfit.weapon = "hook";
-  server.book.made.push("hook");
+  collectPiece(server.book, "hook");
+  expect(wearPiece(server.book, "hook")).toBe(true);
   const changed = report(server, 6, false, []);
   changed.book = server.book;
   changed.hat = "rust";
@@ -178,7 +182,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(page.streets.places[0]?.name).toBe("Briar Hollow");
   expect(page.field?.creatures[0]?.life).toBe(66);
   link.leave();
-  expect(changes.at(-1)).toMatchObject({ outfit: { weapon: "hook" }, hat: "rust" });
+  expect(changes.at(-1)).toMatchObject({ book: { outfit: { weapon: "hook" } }, hat: "rust" });
 });
 
 test("a hart crosses the marked ground on the same beat as Dodge, even between packets", () => {
@@ -189,7 +193,7 @@ test("a hart crosses the marked ground on the same beat as Dodge, even between p
   link.enter(page);
   const start = { x: 620, y: 600 };
   const tell = {
-    shape: "charge",
+    shape: "lane",
     from: start,
     x: 740,
     y: 600,

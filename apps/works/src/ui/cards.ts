@@ -38,6 +38,7 @@ import {
   type Fuel,
   GIVES,
   type Goal,
+  goal,
   GOALS,
   gradeSays,
   GROW_OF,
@@ -76,6 +77,7 @@ import {
   TUNNEL,
   type Unlock,
 } from "@sequoia-leaf/factory";
+import { gearName, patterns } from "@sequoia-leaf/factory/field.ts";
 import {
   type Action,
   type Block,
@@ -109,6 +111,7 @@ import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
 import { flowNode, ownPace } from "./flow.ts";
+import { facts } from "./gear-facts.ts";
 import {
   type Count,
   type Given,
@@ -154,6 +157,7 @@ export interface ItemPrint {
   readonly item: Item;
   /** Coins paid on arrival at the current tier, or null when the depot refuses the item. */
   readonly depotPay: number | null;
+  readonly studied?: boolean;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
   readonly purpose: ItemPurpose;
@@ -194,6 +198,8 @@ export interface MachinePrint {
   readonly key: string | null;
   /** What it can make, of what is open. */
   readonly recipes: readonly Item[];
+  /** Personal equipment already delivered. */
+  readonly issued?: readonly Item[];
   /** The goal that opens it, while the yard may not build it. */
   readonly lock: string | null;
   /** How many the yard has to hand, free to place. */
@@ -503,6 +509,7 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
 function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
+  const product = info?.equipment?.id;
   const sources = madeRows(p);
   if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
   const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];
@@ -513,6 +520,17 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
   return {
     ...itemFace(art, k),
     ...(sale ? {} : { glance: what }),
+    ...(product && p.studied !== undefined
+      ? {
+          actions: [
+            {
+              label: p.studied ? "Show in tree" : "Research",
+              look: "wood sm",
+              on: (b: HTMLButtonElement) => hands.panel("research", goal(gearName(product)), b),
+            },
+          ],
+        }
+      : {}),
     brief: sale ? wants(sale) : what,
     ...(p.depotPay === null
       ? {
@@ -523,8 +541,12 @@ function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): 
     stats: [
       { label: "Step", value: String(info?.step ?? 0), ref: stepRef(info?.step ?? 0) },
       ...(RECIPE[k] ? [{ label: "Recipe", value: "Show", ref: recipeRef(k) }] : []),
-      ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay), ref: machineRef(DEPOT) }]),
-      { label: "Base worth", value: exact(info?.worth ?? 0) },
+      ...(product
+        ? [{ label: "Tier", value: String(patterns[product].tier) }, ...facts(product)]
+        : [
+            ...(p.depotPay === null ? [] : [{ label: "Depot pays", value: exact(p.depotPay), ref: machineRef(DEPOT) }]),
+            { label: "Base worth", value: exact(info?.worth ?? 0) },
+          ]),
     ],
     sections: sources
       .filter((r) => r.things.length)
@@ -541,7 +563,9 @@ function recipeCard(art: Art, p: RecipePrint): Description | null {
   return {
     name: `${ITEM_INFO[p.item]?.name ?? ""} recipe`,
     icon: art.item(p.item),
-    brief: recipeSays(p.item),
+    brief: ITEM_INFO[p.item]?.equipment
+      ? "Choose this recipe for one item. The machine goes back to automatic work when it is finished."
+      : recipeSays(p.item),
     ...(r.from.length === 0 ? { tag: "Made with power alone." } : {}),
     rows: [
       {
@@ -557,7 +581,10 @@ function recipeCard(art: Art, p: RecipePrint): Description | null {
       {
         label: "Made by",
         look: "lines",
-        things: p.makers.map((m) => ({ ref: machineRef(m), note: perMinute(makes(m, 1, r)) })),
+        things: p.makers.map((m) => ({
+          ref: machineRef(m),
+          note: ITEM_INFO[p.item]?.equipment ? "Make one" : perMinute(makes(m, 1, r)),
+        })),
       },
     ],
   };
@@ -920,7 +947,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
     blocks: [
       ...spareBlocks(m),
       ...inputs(p),
-      ...(own?.blocks?.(p, hands) ?? []),
+      ...(own?.blocks?.(p, hands, art) ?? []),
       ...(flow && !together ? [{ body: flow }] : []),
       ...lines(p.numbers),
       ...wayBlocks(art, m.grade, p, hands),

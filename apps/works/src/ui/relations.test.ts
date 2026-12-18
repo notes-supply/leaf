@@ -150,6 +150,20 @@ test("the closest zoom describes a current recipe or the machine that takes its 
   expect(studyPurpose(LAND, later, cells, unlockedBy(cells, LAND)).toLowerCase()).toContain(charger.name.toLowerCase());
 });
 
+test("equipment studies describe the design instead of offering a sale", () => {
+  const { open } = create({ tier: 10, seed: 3 });
+  for (const g of ALL_GOALS) {
+    const rewards = unlockedBy(g, LAND);
+    const first = rewards[0];
+    if (first?.is !== "recipe") continue;
+    const product = ITEM_INFO[first.item]?.equipment;
+    if (product) {
+      expect(studyPurpose(LAND, open, g, rewards)).toBe(product.detail);
+      expect(itemPurpose(LAND, open, first.item).sale).toBeUndefined();
+    }
+  }
+});
+
 test("commissions link both tiers and the place that actually counts a delivery", () => {
   for (const g of ALL_GOALS) {
     const info = GOALS[g];

@@ -125,7 +125,7 @@ test("from every delivery road you can walk up to the people, signs, benches and
         ({ home }) => Math.abs(home.x - start.x) < 24 && Math.abs(home.y - start.y) < 24,
       ),
     ).toBe(true);
-    const here = [...streets.traders, ...streets.signs].filter(
+    const here = streets.actions.outdoors.filter(
       (a) => Math.abs(a.x / 16 - start.x) < 24 && Math.abs(a.y / 16 - start.y) < 24,
     );
     expect(here.filter((a) => a.action === "post")).toHaveLength(3);
@@ -142,12 +142,12 @@ test("from every delivery road you can walk up to the people, signs, benches and
       if (a.action === "sit") expect(w.seat).toMatchObject({ x: a.x, y: a.y });
       else expect(w.conversation?.text).toBeTruthy();
       if (a.action === "work") {
-        expect(w.conversation?.who).toBe(a.who);
+        expect(w.conversation?.who).toBe(a.trader?.who);
         w.input({ kind: "reply", index: 1 });
       }
       if (a.action === "work" || a.action === "road") {
         expect(w.conversation?.text).toContain(String(1000 + id));
-        expect(w.conversation?.counter).toBe(id);
+        expect(w.conversation?.choices.some((c) => c.link?.id === "orders" && c.link.index === id)).toBe(true);
       }
       w.stop();
     }

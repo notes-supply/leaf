@@ -177,17 +177,22 @@ async function buildByTouch(j: Journey, settle: Settle): Promise<void> {
   await j.input("phone", 1920, 1080);
   const tile = '(({x,y})=>win.worksYardAt(x-2,y))(win.worksPieces("Depot")[0])';
   await settle(j, "the wide yard");
-  // Bring the site down from above the first line after the change of screen.
-  const dy = Math.min(570, Math.max(-370, 460 - (await j.point(tile)).y));
-  await j.input("down", 960, 460);
-  await j.input("move", 960, 460 + Math.round(dy / 2));
-  await j.input("move", 960, 460 + dy);
-  await j.input("up", 960, 460 + dy);
+  // Drag on open ground, clear of the walker. On a tall phone the site
+  // can land below the hand when the wide tool shelf comes back.
+  const dy = Math.min(660, Math.max(-660, 460 - (await j.point(tile)).y));
+  const y = dy < 0 ? 772 : 290;
+  await j.input("down", 520, y);
+  await j.input("move", 520, y + Math.round(dy / 2));
+  await j.input("move", 520, y + dy);
+  await j.input("up", 520, y + dy);
   await settle(j, "the belt site");
   await j.press("Belt", button("Belt", "#tools button"));
   await j.until("Belt in hand", button("Belt", '#tools button[aria-pressed="true"]'));
   await settle(j, "the belt site with the tool in hand");
-  await j.tap("Aim the belt beside the Depot", await j.point(tile));
+  const aim = await j.point(tile);
+  if (!(await j.read(`document.elementFromPoint(${aim.x}, ${aim.y})?.id === "words"`)))
+    j.fail("The belt site is covered at " + JSON.stringify(aim));
+  await j.tap("Aim the belt beside the Depot", aim);
   await j.until("ready to build a belt", button("Build", "#hand button"));
   await j.picture("belt-aim");
   const belts = 'win.worksPieces("Belt").length';

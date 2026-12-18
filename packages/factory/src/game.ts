@@ -18,7 +18,7 @@ import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
 import { landFromRecord } from "./landrecord.ts";
 import { emptyYard } from "./newyard.ts";
-import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
+import { fillBoard, learnFromMakers, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
@@ -78,7 +78,7 @@ export interface Short {
   readonly landing: readonly Readonly<Record<string, unknown>>[];
 }
 
-/** A new yard: the depot in the middle, a few pieces to hand, seeded; every goal below `tier` done already, for trying later parts. */
+/** A new yard: the depot in the middle, a few pieces to hand, seeded; production below `tier` learned already, for trying later parts. */
 export function create(opts: { readonly seed?: number; readonly land?: Land; readonly tier?: number } = {}): Yard {
   const y = emptyYard(opts.land ?? LAND, opts.tier ?? 0);
   y.seed = (opts.seed ?? 1) >>> 0;
@@ -123,6 +123,7 @@ function advance(y: Yard, ctx: Ctx): Yard {
   if (y.townPickup && y.towns.orders[y.townPickup.town]?.n !== y.townPickup.n) y.townPickup = null;
   // A stale opening or a replay can neither grant a receipt twice nor spend it twice.
   y.townHelp.earned = Math.max(y.townHelp.earned, ctx.world?.townHelp ?? 0);
+  if (ctx.world?.makerNotes) learnFromMakers(y, ctx.world.makerNotes);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;

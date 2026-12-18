@@ -55,7 +55,7 @@ import { RULES } from "./kinds/list.ts";
 import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
 import { lit, outsOf } from "./sizes.ts";
-import { ITEM_COUNT, NONE, PACE, RECIPE, TIMES_MOST, timesOf } from "./tables.ts";
+import { NONE, PACE, RECIPE, TIMES_MOST, timesOf } from "./tables.ts";
 import { otherMouth } from "./tiles.ts";
 import { crossed } from "./traffic.ts";
 import {
@@ -83,7 +83,7 @@ import {
   stepTile,
   wireOf,
 } from "./wire.ts";
-import { type Factory, holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
+import { type Factory, held, holderOf, type Holders, take, type Wire, type Yard } from "./yard.ts";
 
 /**
  * Each kind's steps, by its number: in work and in handing on. A step many kinds share (a
@@ -216,7 +216,7 @@ function takeFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arr
   const { fuels } = burns;
   for (let f = 0; f < fuels.length; f++) {
     const fuel = fuels[f];
-    if (!fuel || (h.stock[r * ITEM_COUNT + fuel.fuel] ?? 0) === 0) continue;
+    if (!fuel || held(h, r, fuel.fuel) === 0) continue;
     take(h, r, fuel.fuel);
     h.fuel[r] = fuel.ticks;
     if (fuels.length > 1) h.making[r] = f === 0 ? NONE : fuel.fuel;
@@ -262,7 +262,7 @@ function addFuel(y: Yard, i: number, r: number, burns: Burns, waiting: Uint8Arra
   const { fuels } = burns;
   for (let f = 0; f < fuels.length; f++) {
     const fuel = fuels[f];
-    if (!fuel || (h.stock[r * ITEM_COUNT + fuel.fuel] ?? 0) === 0) continue;
+    if (!fuel || held(h, r, fuel.fuel) === 0) continue;
     take(h, r, fuel.fuel);
     h.fuel[r] = (h.fuel[r] ?? 0) + fuel.ticks;
     if (fuels.length > 1) h.making[r] = f === 0 ? NONE : fuel.fuel;

@@ -1,0 +1,16 @@
+export * from "./places/buildings.ts";
+export * from "./places/makers.ts";
+export * from "./places/people.ts";
+export {
+  hats,
+  hatIds,
+  isHat,
+  type Hat,
+  type Look,
+  type Visit,
+  type Speech,
+  type Fixture,
+  type Fitting,
+  type Room,
+  type Front,
+} from "./places/kind.ts";

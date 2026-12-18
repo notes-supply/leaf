@@ -16,6 +16,7 @@ import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
 import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
+import type { Product } from "./field.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
 import { PAD_ROCKETS, PLANNED, rocketOpen, ROCKETS_N, rocketsOpen } from "./launch.ts";
@@ -502,6 +503,16 @@ export const MADE_BY: readonly (readonly Recipe[])[] = ALL_KINDS.map((k) => RECI
 const MAKERS = Uint8Array.from(MADE_BY, (recipes) => (recipes.length > 0 ? 1 : 0));
 /** Whether a kind of machine is one that makes things: one some recipe is made by. */
 export const isMaker = (k: number): boolean => MAKERS[k] === 1;
+
+/** Different stacks a machine's inputs can occupy at once. A recipe
+ * must use everything in hand. Independent stores can mix freely. */
+export const INPUT_STACKS = KIND_DEFS.map((d: KindDef, k) => {
+  if (!d.rules.give) return 0;
+  if (d.burns) return d.burns.fuels.length;
+  if (isMaker(k)) return Math.max(...(MADE_BY[k] ?? []).map((r) => r.from.length));
+  if (MIX_OF[k]) return 1;
+  return GROW_OF[k]?.takes.length ?? ITEM_COUNT;
+});
 /** How many of a thing a recipe takes: 0 for a thing it does not use. */
 export function needOf(r: Recipe, n: number): number {
   for (let p = 0; p < r.from.length; p++) if (r.from[p] === n) return r.need[p] ?? 0;
@@ -529,6 +540,7 @@ export function workOf(n: Item): number {
 
 /** A node or a piece of research as the rules read it: what it wants delivered or studied, what it needs first, what it unlocks. */
 export interface GoalInfo {
+  readonly equipment?: Product | undefined;
   readonly id: string;
   readonly tier: number;
   readonly kind: "lesson" | "project" | "commission" | "research";
@@ -554,6 +566,7 @@ export const GOALS: readonly GoalInfo[] = [
   })),
   ...RESEARCH.map((r): GoalInfo => ({
     id: r.id,
+    equipment: r.equipment,
     tier: r.tier,
     kind: "research",
     title: r.name,

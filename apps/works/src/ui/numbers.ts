@@ -17,6 +17,7 @@ import {
   holderOf,
   isKind,
   type Item,
+  ITEM_INFO,
   type Kind,
   locked,
   machineRate,
@@ -29,12 +30,14 @@ import {
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
 let known: { open: Yard["open"]; yes: boolean } | null = null;
-/** Whether the yard may make a recipe that takes more than 1 of a part: from then on its cards say numbers. */
+/** Show flow rates once an automatic line can take multiple parts. One-off orders have no continuous rate. */
 export function saysNumbers(w: Yard): boolean {
   if (known?.open !== w.open)
     known = {
       open: w.open,
-      yes: RECIPES_N.some((r) => r.need.some((n) => n > 1) && locked(w.open, { make: r.out }) === null),
+      yes: RECIPES_N.some(
+        (r) => !ITEM_INFO[r.out]?.equipment && r.need.some((n) => n > 1) && locked(w.open, { make: r.out }) === null,
+      ),
     };
   return known.yes;
 }

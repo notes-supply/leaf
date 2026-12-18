@@ -1,0 +1,7 @@
+export { doors, rooms } from "./houses.ts";
+export { seats, wells } from "./green.ts";
+export { signs, hall, publicWork, letters } from "./roads.ts";
+export { traders, service, trails } from "./people.ts";
+export { sketches } from "./sketches.ts";
+export { garage, vehicles } from "./drive.ts";
+export { bells } from "./bells.ts";

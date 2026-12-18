@@ -41,6 +41,7 @@ const World = Schema.Struct({
   ),
   builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
   townHelp: Schema.optionalKey(Schema.Int),
+  makerNotes: Schema.optionalKey(Schema.Array(Schema.String)),
   orders: Schema.optionalKey(Schema.Array(Schema.NullOr(Order))),
 });
 

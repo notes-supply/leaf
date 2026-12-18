@@ -20,11 +20,15 @@ import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
 import type { Shares } from "./shares.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
+import { addStock, held, INLINE, mixedStock } from "./stock.ts";
+export { held } from "./stock.ts";
 import {
+  CRATE,
+  CRATE_MOST,
   type Goal,
   gradeOf,
   HOLDS,
-  type Item,
+  INPUT_STACKS,
   ITEM_COUNT,
   type Kind,
   LEAPFROG,
@@ -80,10 +84,11 @@ export interface Holders {
   goods: Uint8Array;
   /** Ticks a boiler will go on burning what it last took. */
   fuel: Uint8Array;
-  /** How many different things it holds, how many in all, and how many of each (`ITEM_COUNT` a row). */
+  /** How many different things it holds, how many in all, and how many of each (stock.ts). */
   kinds: Uint8Array;
   count: Uint16Array;
-  stock: Uint16Array;
+  stock: Uint32Array;
+  mixed: (Uint8Array | Uint16Array | undefined)[];
   /**
    * Its clock as a fraction of its grade's pace (`clocks.ts`), `den` 0 for none (100%), and the work
    * past the whole units it has done, in `1/den` units, carried to the next tick (for a burner, the
@@ -522,6 +527,8 @@ export interface Yard {
   hand: Goal | -1;
   queue: Goal[];
   line: Goal[];
+  /** A bit for each maker and specimen discussed in Guild City. Set by Leaf. */
+  makerNotes?: readonly string[];
   got: (Counts | null)[];
   /** The research gone with smog the yard was kept naming, not yet paid for (`retired.ts`): kept as it was, paid by the next command that pays the till in. */
   retired: Retired;
@@ -593,7 +600,8 @@ export const holders = (cap: number): Holders => ({
   fuel: new Uint8Array(cap),
   kinds: new Uint8Array(cap),
   count: new Uint16Array(cap),
-  stock: new Uint16Array(cap * ITEM_COUNT),
+  stock: new Uint32Array(cap * INLINE),
+  mixed: [],
   num: new Uint32Array(cap),
   den: new Uint32Array(cap),
   carry: new Uint32Array(cap),
@@ -741,6 +749,7 @@ export function holderRow(y: Yard, tile: number): number {
   if (h.size === h.tile.length) {
     const bigger = holders(grown(h.size));
     for (const key of [...ROW_PARTS, "stock"] as const) bigger[key].set(h[key]);
+    bigger.mixed = h.mixed;
     bigger.size = h.size;
     y.holders = h = bigger;
   }
@@ -762,7 +771,10 @@ export function holderRow(y: Yard, tile: number): number {
   h.num[r] = 0;
   h.den[r] = 0;
   h.carry[r] = 0;
-  h.stock.fill(0, r * ITEM_COUNT, (r + 1) * ITEM_COUNT);
+  h.stock.fill(0, r * INLINE, (r + 1) * INLINE);
+  const kind = y.kind[tile] ?? NONE;
+  if (kind === CRATE) h.mixed[r] = mixedStock(Math.max(CRATE_MOST, y.open.crate));
+  else if ((INPUT_STACKS[kind] ?? 0) > INLINE) h.mixed[r] = new Uint16Array(ITEM_COUNT);
   return r;
 }
 
@@ -793,9 +805,11 @@ export function dropRow(y: Yard, tile: number): void {
     const last = --h.size;
     if (r !== last) {
       for (const key of ROW_PARTS) h[key][r] = h[key][last] ?? 0;
-      h.stock.copyWithin(r * ITEM_COUNT, last * ITEM_COUNT, (last + 1) * ITEM_COUNT);
+      h.stock.copyWithin(r * INLINE, last * INLINE, (last + 1) * INLINE);
+      if (r < h.mixed.length || last < h.mixed.length) h.mixed[r] = h.mixed[last];
       y.row[h.tile[r] ?? 0] = r;
     }
+    if (last < h.mixed.length) h.mixed.length = last;
   } else {
     const t = y.tunnels;
     const last = --t.size;
@@ -808,31 +822,18 @@ export function dropRow(y: Yard, tile: number): void {
   }
 }
 
-/** Adds a thing to what a holder's row holds, and takes one away. */
-export function put(h: Holders, r: number, n: number): void {
-  const at = r * ITEM_COUNT + n;
-  const had = h.stock[at] ?? 0;
-  if (had === 0) h.kinds[r] = (h.kinds[r] ?? 0) + 1;
-  h.stock[at] = had + 1;
-  h.count[r] = (h.count[r] ?? 0) + 1;
+/** Add a delivery or restore a stack from a save. */
+export function put(h: Holders, r: number, n: number, c = 1): void {
+  addStock(h, r, n, c);
   h.idle[r] = 0;
 }
-/** Takes `c` of a thing from a holder's row, or as many as it holds. */
 export function take(h: Holders, r: number, n: number, c = 1): void {
-  const at = r * ITEM_COUNT + n;
-  const had = h.stock[at] ?? 0;
-  const gone = Math.min(had, c);
-  if (gone <= 0) return;
-  if (had === gone) h.kinds[r] = (h.kinds[r] ?? 0) - 1;
-  h.stock[at] = had - gone;
-  h.count[r] = (h.count[r] ?? gone) - gone;
+  if (c > 0) addStock(h, r, n, -c);
 }
-/** How many of a thing a holder's row holds. */
-export const held = (h: Holders, r: number, n: Item | number): number => h.stock[r * ITEM_COUNT + n] ?? 0;
 /** Whether a holder's row holds all a recipe takes. */
 export function enough(h: Holders, r: number, recipe: Recipe): boolean {
   for (let p = 0; p < recipe.from.length; p++)
-    if ((h.stock[r * ITEM_COUNT + (recipe.from[p] ?? 0)] ?? 0) < (recipe.need[p] ?? 1)) return false;
+    if (held(h, r, recipe.from[p] ?? 0) < (recipe.need[p] ?? 1)) return false;
   return true;
 }
 

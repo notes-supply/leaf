@@ -5,10 +5,12 @@
 import type { ItemName, LoadName } from "@sequoia-leaf/factory";
 import { BARK, CREAM, GOLD, GREEN, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 
+import { equipmentHues } from "./outfit.ts";
 import { CLAY } from "./pal.ts";
 
 /** Each thing's own colour on a plan: the line that carries it, and, quietly, where it lies in the ground. */
 const OWN: Readonly<Record<Exclude<ItemName, LoadName>, string>> = {
+  ...equipmentHues,
   deadfall: BARK[4],
   stone: STONE[2],
   ore: GOLD[0],

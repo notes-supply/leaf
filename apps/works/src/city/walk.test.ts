@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
+import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
@@ -162,13 +164,15 @@ test("the next street waits for a walker to step clear of the new foundations", 
 
 for (const use of STORES) {
   test("the door, each host and both directions on the stairs at " + use, () => {
-    const width = ["kitchen", "tailor", "bakery", "clock"].includes(use) ? 8 : 10;
+    const shop = PLACES[use];
+    const [, , width, height] = shop.site;
     const b = {
       ...inn,
       use,
       x: WEST_GATE.x - width / 2,
       w: width,
-      floors: ["inn", "loft", "clock"].includes(use) ? 3 : 2,
+      h: height,
+      floors: shop.rooms.length,
     };
     const walk = new Walk(new Streets([b], { site: () => 0, ground: () => 0, stands: [] }));
     const d = threshold(b),
@@ -186,7 +190,25 @@ for (const use of STORES) {
       walk.tap(person.x, person.y - 6);
       play(walk);
       expect(walk.conversation?.who).toBeTruthy();
-      walk.conversation = null;
+      walk.input({ kind: "close" });
+      const layout = plan(b, n);
+      for (const fixture of layout.fittings) {
+        if (fixture.kind !== "bells") continue;
+        walk.tap(b.x * 16 + along(layout, fixture.x + fixture.w / 2), b.y * 16 + fixture.y + fixture.h / 2);
+        play(walk);
+        const ring = (index: number) => walk.input({ kind: "reply", index });
+        expect(walk.conversation?.choices).toHaveLength(3);
+        for (const i of [1, 1, 1, 1]) ring(i);
+        expect(walk.visit.tune).toBeFalse();
+        const notes = [];
+        for (const i of [0, 1, 2, 0]) {
+          ring(i);
+          notes.push(walk.conversation?.notes?.[0]);
+        }
+        expect(notes).toEqual([0, 7, 3, 0]);
+        expect(walk.visit.tune).toBeTrue();
+        walk.input({ kind: "close" });
+      }
     }
     for (let n = b.floors - 2; n >= 0; n--) {
       walk.tap(s.x, s.y + 12);
@@ -210,9 +232,9 @@ test("a passer-by waits for you to come over, offers directions and goes on agai
   walk.hail(path, a.x, a.y);
   expect(walk.conversation).toBeNull();
   play(walk);
-  expect(walk.conversation?.place).toBe("inn");
+  expect(walk.conversation?.choices[0]?.towards).toEqual(threshold(inn));
   expect(walk.caller?.resident).toBe(path);
-  walk.follow();
+  walk.input({ kind: "reply", index: 0 });
   expect(walk.caller).toBeNull();
   pauses.release(10.1, () => false);
   expect(path.pose(10.1, pauses.by.get(path.id)).x).toBeCloseTo(a.x, 3);
@@ -245,11 +267,12 @@ test("the gate shows the shared order and the walk to the hall ends on its own s
   const walk = new Walk(net);
   walk.tap(walk.body.x - 44, walk.body.y + 9);
   play(walk);
-  expect(walk.conversation?.routes).toContain("inn");
-  const board = walk.conversation?.replies?.[1]?.[1]();
-  expect(board?.text).toContain("17");
-  expect(walk.conversation?.hall).toBe(true);
-  walk.toHall();
+  expect(walk.conversation?.choices.map((c) => c.towards)).toContainEqual(threshold(inn));
+  walk.input({ kind: "reply", index: 1 });
+  expect(walk.conversation?.text).toContain("17");
+  const index = walk.conversation?.choices.findIndex((c) => !!c.towards) ?? -1;
+  expect(index).toBeGreaterThanOrEqual(0);
+  walk.input({ kind: "reply", index });
   expect(visits).toBe(0);
   play(walk, 11);
   expect(visits).toBe(1);
@@ -266,8 +289,8 @@ test("the hanging sign can be read from the pavement, then its invitation takes 
   expect(w.conversation).toBeNull();
   play(w);
   expect(w.room).toBeNull();
-  expect(w.conversation?.place).toBe("inn");
-  w.follow();
+  expect(w.conversation?.choices[0]?.towards).toEqual(threshold(inn));
+  w.input({ kind: "reply", index: 0 });
   play(w);
   expect(w.room).toBe(inn);
 });
@@ -276,9 +299,14 @@ test("the well answers the notes learned in the clock shop", () => {
   const w = new Walk(street());
   w.tap(w.body.x + 43, w.body.y - 36);
   play(w);
-  const echo = w.conversation?.replies?.[0]?.[1];
-  expect(echo?.().place).toBe("clock");
-  const first = echo?.().text;
+  w.input({ kind: "reply", index: 0 });
+  expect(w.conversation?.notes).toHaveLength(3);
+  const first = w.conversation?.text;
   w.visit.tune = true;
-  expect(echo?.().text).not.toBe(first);
+  w.input({ kind: "close" });
+  w.input({ kind: "use" });
+  play(w);
+  w.input({ kind: "reply", index: 0 });
+  expect(w.conversation?.notes).toHaveLength(4);
+  expect(w.conversation?.text).not.toBe(first);
 });

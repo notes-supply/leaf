@@ -3,15 +3,22 @@
  * These are walking streets and buildings on public ground. Nothing here changes a cart edge or an address.
  * Coordinates in the survey below are measured from the redwood. The finished lots use country tiles.
  */
-import { type Point, type Rect, SIZE, type Town } from "./world.ts";
+import {
+  addresses,
+  frontage,
+  frontOf,
+  isStore,
+  type Store,
+  type Use,
+  uses,
+  workshop,
+} from "@sequoia-leaf/core/places.ts";
+export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
+import { type Point, type Rect, SIZE } from "./world.ts";
 
-/** Keep the old trading post's id in the survey and on every order. */
-export const cityName = (town: Town): Town => (town.kind === "capital" ? { ...town, name: "Guild City" } : town);
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
-export const STORES = ["inn", "tailor", "kitchen", "books", "clock", "garden", "loft", "bakery"] as const;
-export type Store = (typeof STORES)[number];
-export type Use = Store | "terrace" | "cottage" | "mill" | "tower" | "garage";
+
 export interface Building extends Rect {
   readonly use: Use;
   readonly ward: number;
@@ -20,8 +27,7 @@ export interface Building extends Rect {
   readonly stage: number;
 }
 export type Shop = Building & { readonly use: Store };
-export const shop = (lot: Building): lot is Shop =>
-  lot.use !== "terrace" && lot.use !== "cottage" && lot.use !== "mill" && lot.use !== "tower" && lot.use !== "garage";
+export const shop = (lot: Building): lot is Shop => isStore(lot.use);
 export const door = (lot: Rect): Point => ({ x: lot.x + lot.w / 2, y: lot.y + lot.h });
 export const WARDS = [
   { name: "West Gate", x: -51, y: -8 },
@@ -263,7 +269,6 @@ const WAYS: readonly Course[] = [
 
 const tile = (x: number, y: number) => (y + REDWOOD.y) * SIZE + x + REDWOOD.x;
 const groundKind = (b: number | undefined) => (b ?? 4) & 15;
-const uses: readonly Use[] = [...STORES, "terrace", "cottage", "mill", "tower", "garage"];
 
 /** The old market keeps its node, pitches and delivery road. The flags have worn away
  * between the stalls and around the roots. Three well-used walks cross the green. */
@@ -383,23 +388,16 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
     return true;
   }
   // The door from Town faces the inn. All three are there on a guild's very first day.
-  add(-51, -13, 10, 8, "inn", 3);
-  add(-62, -6, 8, 8, "tailor", 2);
-  add(-39, -9, 8, 8, "kitchen", 2);
-  add(-131, -44, 10, 8, "books", 2);
-  add(-118, -107, 10, 8, "garden", 2);
-  add(-229, 74, 8, 8, "bakery", 2);
-  add(63, 1, 8, 8, "clock", 3);
-  add(-224, -281, 10, 8, "loft", 3);
+  for (const s of addresses) add(...s.site, s.id, s.rooms.length);
   // Close the backs of the shops with a crooked row up the slope. The green opens out to the south.
-  add(-52, -23, 8, 5, "terrace", 3);
-  add(-61, -20, 6, 5, "terrace", 2);
-  add(-69, -13, 4, 4, "terrace", 2);
-  add(-44, -22, 6, 5, "terrace", 2);
-  add(-37, -20, 6, 5, "terrace", 3);
-  add(-32, -11, 4, 4, "terrace", 2);
-  add(-55, 1, 6, 4, "terrace", 2);
-  add(-41, 2, 6, 4, "garage", 1);
+  add(-52, -23, 8, 5, frontage.row, 3);
+  add(-61, -20, 6, 5, frontage.row, 2);
+  add(-69, -13, 4, 4, frontage.row, 2);
+  add(-44, -22, 6, 5, frontage.row, 2);
+  add(-37, -20, 6, 5, frontage.row, 3);
+  add(-32, -11, 4, 4, frontage.row, 2);
+  add(-55, 1, 6, 4, frontage.row, 2);
+  add(...workshop.site, workshop.id, 1);
   // The footpaths at the old gate split round the pear trees on their way to the trade road.
   const gate: Course[] = [
     [
@@ -524,7 +522,13 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
       const foot = y + (side === 0 ? -gap : side === 2 ? gap + h : Math.floor(h / 2));
       const ward = wardAt(cx + REDWOOD.x, foot + REDWOOD.y);
       const industrial = ward === 2 || ward === 4;
-      const use = small ? "cottage" : roll() < 0.09 ? "tower" : industrial && roll() < 0.48 ? "mill" : "terrace";
+      const use = small
+        ? frontage.small
+        : roll() < 0.09
+          ? frontage.tower
+          : industrial && roll() < 0.48
+            ? frontage.plant
+            : frontage.row;
       const later = roll();
       const u = side === 1 ? cx - w / 2 - 1 : side === 3 ? cx + w / 2 : x,
         v = side === 0 ? foot : side === 2 ? foot - h - 1 : y;
@@ -545,7 +549,7 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
           w,
           h,
           use,
-          small ? 1 : use === "tower" ? 4 : 2 + Math.floor(roll() * 2),
+          small ? 1 : frontOf(use).tower ? 4 : 2 + Math.floor(roll() * 2),
           later < 0.7 ? 0 : later < 0.82 ? 1 : later < 0.93 ? 2 : 3,
         )
       )
@@ -587,24 +591,25 @@ export function buildCity(ground: Uint8Array, sites: Uint8Array, seed = 3): Int1
         const a = x + (dx === -1 ? -w : dx === 1 ? 1 : -Math.floor(w / 2));
         const b = y + (dy === -1 ? 0 : dy === 1 ? h + 1 : Math.ceil(h / 2));
         const stage = roll() < (far ? 0.66 : 0.86) ? 0 : 1 + Math.floor(roll() * 3);
-        if (add(a + w / 2, b, w, h, wide ? "terrace" : "cottage", wide ? 2 + Math.floor(roll() * 2) : 1, stage)) break;
+        if (add(a + w / 2, b, w, h, wide ? frontage.row : frontage.small, wide ? 2 + Math.floor(roll() * 2) : 1, stage))
+          break;
       }
     }
   }
   guildGreen(ground, sites);
   // Fill the old shop row last, so rebuilding the centre never moves a door elsewhere.
   atGreen = true;
-  add(-16, -12, 4, 4, "terrace", 2);
-  add(-10, -13, 6, 4, "terrace", 2);
-  add(11, -12, 6, 4, "terrace", 2);
-  add(17, -11, 4, 4, "terrace", 2);
-  add(-15, -5, 4, 4, "terrace", 2);
-  add(19, -4, 6, 5, "terrace", 3);
-  add(-18, 13, 6, 5, "terrace", 3);
-  add(-11, 12, 6, 4, "terrace", 2);
-  add(-5, 15, 4, 4, "terrace", 2);
-  add(4, 15, 4, 4, "terrace", 2);
-  add(10, 12, 4, 4, "terrace", 2);
-  add(18, 13, 6, 5, "terrace", 3);
+  add(-16, -12, 4, 4, frontage.row, 2);
+  add(-10, -13, 6, 4, frontage.row, 2);
+  add(11, -12, 6, 4, frontage.row, 2);
+  add(17, -11, 4, 4, frontage.row, 2);
+  add(-15, -5, 4, 4, frontage.row, 2);
+  add(19, -4, 6, 5, frontage.row, 3);
+  add(-18, 13, 6, 5, frontage.row, 3);
+  add(-11, 12, 6, 4, frontage.row, 2);
+  add(-5, 15, 4, 4, frontage.row, 2);
+  add(4, 15, 4, 4, frontage.row, 2);
+  add(10, 12, 4, 4, frontage.row, 2);
+  add(18, 13, 6, 5, frontage.row, 3);
   return Int16Array.from(lots);
 }

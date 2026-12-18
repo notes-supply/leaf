@@ -13,7 +13,8 @@
 import { RELAY_KEY } from "./content/projects.ts";
 import { CHARGED } from "./launch.ts";
 import { hasProjectKey } from "./projects.ts";
-import { goal, ITEM_COUNT, kind } from "./tables.ts";
+import { addStock, held } from "./stock.ts";
+import { goal, kind } from "./tables.ts";
 import type { Wire, Yard } from "./yard.ts";
 
 const PAD = kind("launchpad");
@@ -28,37 +29,39 @@ export const toBeat = (tick: number): number => BEAT - (tick % BEAT);
 /** Whether the yard's charged cells lose a bar on its tick now: one that divides by the beat, in a yard that knows the charger. */
 export const beats = (y: Yard): boolean => y.tick % BEAT === 0 && y.open.done[CHARGING] === 1;
 
-/** 1 for a count above 0, else 0. */
-const some = (c: number): number => (c > 0 ? 1 : 0);
-
 /** A holder's row's charged cells each lose a bar, its counts kept right: those with 1 bar join its plain cells. */
 function rowBeats(y: Yard, r: number): void {
   const h = y.holders;
-  const { stock } = h;
   h.out[r] = DOWN[h.out[r] ?? 0] ?? 0;
   h.also[r] = DOWN[h.also[r] ?? 0] ?? 0;
-  const at = r * ITEM_COUNT;
-  const one = stock[at + ONE] ?? 0;
-  const two = stock[at + TWO] ?? 0;
-  const three = stock[at + THREE] ?? 0;
+  const one = held(h, r, ONE),
+    two = held(h, r, TWO),
+    three = held(h, r, THREE);
   if (one + two + three === 0) return;
-  const plain = stock[at + PLAIN] ?? 0;
-  const before = some(plain) + some(one) + some(two) + some(three);
-  stock[at + PLAIN] = plain + one;
-  stock[at + ONE] = two;
-  stock[at + TWO] = three;
-  stock[at + THREE] = 0;
-  h.kinds[r] = (h.kinds[r] ?? 0) + some(plain + one) + some(two) + some(three) - before;
+  // Remove and place in order so the row never needs another slot.
+  if (one) {
+    addStock(h, r, ONE, -one);
+    addStock(h, r, PLAIN, one);
+  }
+  if (two) {
+    addStock(h, r, TWO, -two);
+    addStock(h, r, ONE, two);
+  }
+  if (three) {
+    addStock(h, r, THREE, -three);
+    addStock(h, r, TWO, three);
+  }
 }
 
 /** Every charged cell in the yard loses a bar, on what carries, under the ground and in every holder, and every tile that waited may try again. */
-export function beat(y: Yard, wire: Wire): void {
+export function beat(y: Yard, wire: Wire, supplyRows?: ReadonlySet<number>): void {
   const { item } = y;
   for (let i = 0; i < item.length; i++) item[i] = DOWN[item[i] ?? 0] ?? 0;
   const { under } = y.tunnels;
   for (let k = 0; k < under.length; k++) under[k] = DOWN[under[k] ?? 0] ?? 0;
   const relay = hasProjectKey(y, RELAY_KEY);
   for (let r = 0; r < y.holders.size; r++) {
+    if (supplyRows?.has(r)) continue;
     if (relay && y.kind[y.holders.tile[r] ?? -1] === PAD) continue;
     rowBeats(y, r);
   }

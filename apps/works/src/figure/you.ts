@@ -1,3 +1,4 @@
+import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { SHADE } from "@sequoia-leaf/country/figure/feel.ts";
 import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
 /**
@@ -295,7 +296,11 @@ export function stepYou(dt: number): boolean {
   const y = here.you;
   if (!y) return false;
   if (y.going) y.going.step(dt);
-  else y.character.step(dt, solidOf(S.world));
+  else {
+    // Each frame gets one slice, including after leaving the public road.
+    if (y.character.going) sliceBegins();
+    y.character.step(dt, solidOf(S.world));
+  }
   y.dust?.step(dt);
   if (y.departure) {
     const { gate, finish } = y.departure;
@@ -378,7 +383,7 @@ export function drawYou(put: Put, cx: number, cy: number): void {
   const wear = wardrobe.worn;
   if (frame && wear) {
     const py = seenFrom(c.drawY - c.lift) - cy;
-    const cloth = clothing(wear.outfit, c.way, c.pose);
+    const cloth = clothing(wear.book.outfit, c.way, c.pose);
     if (cloth) put(cloth.c, x - cloth.ax - cx, py - cloth.ay, c.y + 0.01);
     if (wear.hat) {
       const cap = headwear(wear.hat);

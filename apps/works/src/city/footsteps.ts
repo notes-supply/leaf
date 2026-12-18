@@ -1,5 +1,5 @@
-import { fighting } from "@sequoia-leaf/core/field.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { fighting, patterns, type VehicleId } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { EARTH, GREEN, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { rgb } from "@sequoia-leaf/kit/pix.ts";
@@ -30,6 +30,10 @@ export class Footsteps {
   readonly #ground: GroundAt;
   #left = false;
   #last = -1;
+  #driving: VehicleId | null = null;
+  #beat = 0;
+  #bumps = 0;
+  #throttle = 0;
   constructor(ground: GroundAt) {
     this.#ground = (x, y) => ground(Math.floor(x / 16), Math.floor(y / 16));
     this.dust = new Dust((x, y) => {
@@ -38,7 +42,7 @@ export class Footsteps {
     });
   }
   step(w: Walk) {
-    if (w.map || w.connecting) return;
+    if (w.map || w.connecting || w.car?.driving) return;
     const { x, y } = w.body;
     const kind = w.room ? "wood" : footing(this.#ground(x, y));
     this.#left = !this.#left;
@@ -57,7 +61,60 @@ export class Footsteps {
       } else noise(0.094, this.#left ? 1800 : 1490, { vol: 0.021, q: 0.8, slide: 0.41 });
     });
   }
+  #wheels(w: Walk, dt: number) {
+    const c = w.car;
+    if (w.connecting || w.map || w.room) {
+      this.#driving = null;
+      return;
+    }
+    if (!c?.driving) {
+      if (this.#driving)
+        within("kit.knocks", () => {
+          noise(0.095, 880, { q: 1.9, vol: 0.043, slide: 0.48 });
+          tone(155, 0.12, { type: "triangle", slide: 0.52, vol: 0.04, at: 0.064 });
+        });
+      this.#driving = null;
+      return;
+    }
+    const { motion, engine: e } = patterns[c.model].vehicle;
+    const throttle = Math.min(1, Math.abs(c.speed) / motion.road);
+    if (c.model !== this.#driving) {
+      this.#driving = c.model;
+      this.#beat = 0.16;
+      this.#bumps = w.drive.bumps;
+      this.#throttle = throttle;
+      within("kit.knocks", () => {
+        noise(0.05, 1920, { q: 2.6, vol: 0.039 });
+        tone(e.idle * 0.8, 0.21, { type: e.wave, slide: 1.8, vol: e.gain * 0.9, at: 0.03 });
+      });
+    }
+    if (this.#bumps !== w.drive.bumps) {
+      this.#bumps = w.drive.bumps;
+      within("kit.knocks", () => {
+        noise(0.11, 420, { vol: 0.047, slide: 0.46 });
+        tone(110, 0.17, { slide: 0.43, vol: 0.062 });
+      });
+    }
+    this.#beat -= dt;
+    if (this.#beat > 0) return;
+    const rev = e.idle + (e.rev - e.idle) * throttle;
+    const before = e.idle + (e.rev - e.idle) * this.#throttle;
+    this.#beat = 0.165 - 0.09 * throttle;
+    this.#throttle = throttle;
+    // Short, overlapping notes follow acceleration and die away on their
+    // own, even when the game loses focus or someone parks between frames.
+    within("kit.steps", () => {
+      tone(before, this.#beat * 2.35, {
+        type: e.wave,
+        vol: e.gain * (0.24 + throttle * 0.56),
+        slide: rev / before,
+        attack: 0.024,
+      });
+      if (throttle > 0.15) noise(this.#beat * 1.6, 640 + throttle * 700, { q: 0.7, vol: 0.009 * throttle });
+    });
+  }
   tick(w: Walk, dt: number) {
+    this.#wheels(w, dt);
     this.dust.step(dt);
     const m = w.field?.self.motion;
     if (m?.kind !== "roll" || m.at === this.#last) return;

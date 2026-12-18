@@ -1,12 +1,24 @@
-import { arms, fighting, lining, type Outfit, quarry, type Weapon } from "@sequoia-leaf/core/field.ts";
 import { type Dir, POSE } from "@sequoia-leaf/core/poses.ts";
-import { type Creature, type Guard, type Hit, reaches, rolling, type Tell } from "@sequoia-leaf/country/city/combat.ts";
-import { CORAL, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
+import {
+  type Creature,
+  flight,
+  type Guard,
+  type Hit,
+  type Projectile,
+  reaches,
+  rolling,
+  swept,
+  type Tell,
+} from "@sequoia-leaf/country/city/combat.ts";
+import { arms, dressed, fighting, isPiece, type Outfit, quarry, type Weapon } from "@sequoia-leaf/factory/field.ts";
+import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
+import { BARK, CORAL, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import type { Sprite } from "../art/pal.ts";
+import { glint } from "../art/outfit.ts";
+import { type Sprite, STEEL } from "../art/pal.ts";
 import { specimen } from "./clearing.ts";
 import { weapon } from "./equipment.ts";
 import { animal, animalFrame } from "./fauna.ts";
@@ -15,7 +27,6 @@ import type { Surface, Window } from "./street.ts";
 export type Put = (s: Sprite, x: number, y: number, a?: number, scale?: number) => void;
 const tau = Math.PI * 2;
 const clip = (u: number) => Math.min(1, Math.max(0, u));
-const colours = { mallet: GOLD[2], hook: "#b8d884", pike: CORAL, hammer: WATER[3] } as const;
 const numbers = new Map<string, Sprite>();
 const warnings = new Map<number, { start: number; s: Sprite }>();
 const coats = new WeakMap<HTMLCanvasElement, Sprite>();
@@ -29,6 +40,86 @@ const dot = (p: Surface, v: Window, x: number, y: number, w: number, h: number, 
     a,
   );
 };
+/** Draw only the flight Leaf reported. A short tail follows the tangent.
+ * Stones arc over the ground, arrows carry feathers and powered shots
+ * carry a wake in their own material. */
+export function drawShot(round: Projectile, p: Surface, v: Window, now: number) {
+  const shot = arms[round.weapon].shot;
+  if (!shot) return;
+  const { x, y: feet, angle, born, at, end, id } = round;
+  const age = Math.max(0, now - born);
+  const clipTime = clip((now - at) / 235);
+  const faded = end ? 1 - clipTime : 1;
+  if (faded <= 0) return;
+  const {
+    trail,
+    flight: { speed, lift: height, radius },
+    impact: { burst },
+  } = shot;
+  const c = Math.cos(angle),
+    s = Math.sin(angle);
+  const hue = glint(round.weapon);
+  const lift = height
+    ? Math.sin(clip((age * speed) / 1000 / (shot.distance ?? arms[round.weapon].reach)) * Math.PI) * height
+    : 0;
+  const y = feet - 8 - lift;
+  const still = lessMotion();
+  const { small: tiny, fire: warm, shape } = trail;
+  const dotAt = (along: number, side: number, w: number, h: number, colour: string, alpha = 1) =>
+    dot(p, v, x + c * along - s * side - w / 2, y + s * along + c * side - h / 2, w, h, colour, alpha * faded);
+  if (end) {
+    if (still) {
+      dotAt(0, 0, 4, 4, hue);
+      return;
+    }
+    const r = (burst ?? (end === "hit" ? 9 : 6)) * Math.sqrt(clipTime);
+    const n = burst ? 27 : tiny ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i * tau) / n + id * 0.9;
+      const d = r * (burst ? 1 : 0.7 + 0.3 * Math.sin(i * 42));
+      dotAt(
+        Math.cos(a) * d,
+        Math.sin(a) * d + (burst ? 0 : clipTime * clipTime * 4),
+        burst ? 3 : 2,
+        2,
+        i % 3 ? hue : CREAM,
+      );
+    }
+    return;
+  }
+  dot(p, v, x - 2, feet, 4, 1, INK, 0.42);
+  if (shape === "fletching") {
+    for (let i = 0; i < 11; i++) dotAt(-i, 0, 2, 2, i === 0 ? CREAM : i < 3 ? STEEL[2] : BARK[3]);
+    for (const n of [-1, 1]) for (let i = 0; i < 3; i++) dotAt(-8 - i, i * n, 2, 1, CORAL);
+  } else if (shape === "pebble") {
+    dotAt(0, 0, 5, 5, INK);
+    dotAt(0, 0, 4, 4, STEEL[2]);
+    dotAt(0, -1, 2, 1, CREAM);
+  } else if (shape === "crescent") {
+    for (let i = -9; i <= 9; i++) {
+      dotAt(-i * i * 0.09, i * 1.6, 3, 3, hue);
+      dotAt(-i * i * 0.09 + 1, i * 1.6, 2, 2, CREAM);
+    }
+  } else {
+    const tail = Math.min((age * speed) / 1000, trail.length);
+    if (!still)
+      for (let i = 1; i < tail; i += 1.35) {
+        const size = warm ? Math.max(1, Math.round((1 - i / tail) * radius)) : 2;
+        const drift = trail.crackle ? Math.sin(i * 5 + id) * 2 : warm ? Math.sin(i * 0.54 + age / 45) * 1.3 : 0;
+        dotAt(-i, drift, size, size, i < 5 ? CREAM : hue, 1 - i / tail);
+      }
+    const width = warm ? radius : tiny ? 3 : 4;
+    dotAt(0, 0, width + 2, width + 2, hue, 0.45);
+    dotAt(0, 0, width, width, hue);
+    dotAt(0, 0, Math.ceil(width * 0.6), Math.ceil(width * 0.6), CREAM);
+    if (warm && !still)
+      for (let i = 0; i < 3; i++) {
+        const a = age / 74 + (i * tau) / 3 + id;
+        dotAt(width * Math.cos(a), width * Math.sin(a), 2, 2, i ? hue : CREAM);
+      }
+  }
+}
+
 export const beastShadow = () => {
   const { c, g } = makeCanvas(40, 14);
   ell(g, 20, 7, 19, 6, "#2115215e");
@@ -42,7 +133,7 @@ function warning(m: Creature, t: Tell): Sprite {
   const kept = warnings.get(m.id);
   if (kept?.start === t.start) return kept.s;
   const r = t.radius + 2,
-    travel = t.shape === "charge";
+    travel = swept(t);
   const x0 = travel ? Math.round(t.from.x - t.x) : 0,
     y0 = travel ? Math.round(t.from.y - t.y) : 0;
   const ax = r - Math.min(0, x0),
@@ -76,7 +167,7 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
   const alpha = (0.68 + 0.29 * u + 0.1 * Math.sin(u * 19)) * (1 - after);
   put(warning(m, t), t.x, t.y, alpha);
   if (now > t.end + 200) return;
-  if (t.shape === "charge") {
+  if (swept(t)) {
     const angle = Math.atan2(t.y - t.from.y, t.x - t.from.x);
     const dx = Math.cos(angle),
       dy = Math.sin(angle);
@@ -96,6 +187,15 @@ export function paintTell(m: Creature, p: Surface, v: Window, put: Put, now: num
     }
   }
   if (now >= t.impact && now < t.end) {
+    if (t.shape === "shot") {
+      for (let i = 8; i >= 0; i--) {
+        const at = flight(t, now - i * 13);
+        const r = i > 2 ? 2 : 4;
+        dot(p, v, at.x - r, at.y - r - 8, 2 * r, 2 * r, i < 2 ? GOLD[1] : CORAL, 1 - i / 9);
+        if (i === 0) dot(p, v, at.x - 2, at.y - 10, 4, 4, CREAM, 1);
+      }
+      return;
+    }
     // The hooves throw dirt behind them. The burst belongs where they land.
     const dx = t.x - t.from.x,
       dy = t.y - t.from.y;
@@ -208,7 +308,6 @@ function health(p: Surface, v: Window, x: number, y: number, n: number, of: numb
   dot(p, v, x - 14, y + 1, 28, 2, "#583343");
   if (n > 0) dot(p, v, x - 14, y + 1, Math.max(1, Math.round((28 * n) / of)), 2, red ? CORAL : GOLD[1]);
 }
-const heights = { hart: 46, burr: 25, moth: 36, bell: 44 };
 export function catchSample(
   m: Creature,
   put: Put,
@@ -247,8 +346,8 @@ export function catchSample(
   }
 }
 export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: number, shade: Sprite) {
-  const h = heights[m.beast];
   const rule = quarry[m.beast];
+  const h = rule.height;
   if (!m.life && m.back) {
     const age = now - (m.back - fighting.return);
     const u = clip(age / 520);
@@ -270,12 +369,12 @@ export function drawCreature(m: Creature, p: Surface, v: Window, put: Put, now: 
   const shake = charging && t && t.impact - now < 305 ? Math.round(Math.sin(now / 19)) : 0;
   const x = m.x + shake - Math.cos(m.angle) * recoil;
   const y = m.y - recoil;
-  const rushing = !!t && now >= t.impact && now < t.end;
+  const rushing = t?.shape === "lane" && now >= t.impact && now < t.end;
   const frame = rushing
     ? Math.floor(((now - t.impact) * 8) / (t.end - t.impact))
     : animalFrame(m.beast, now, m.moving, charging);
   const s = animal(m.beast, frame, Math.cos(m.angle) < 0, m.moving || rushing, charging);
-  put(shade, m.x, m.y, 1, m.beast === "bell" ? 1.1 : m.beast === "moth" ? 0.54 : 0.82);
+  put(shade, m.x, m.y, 1, rule.shadow);
   put(s, x, y);
   if (age < 120) put(flash(s), x, y, clip(1 - age / 120) * 0.82);
   if (m.dazed && now < m.dazed)
@@ -304,12 +403,25 @@ export function poseAt(dir: Dir, pose: number, gear: Outfit, guard: Guard | unde
     lift = Math.sin(u * Math.PI) * 7;
     if (u < 1) pose = u < 0.8 ? POSE.air : POSE.breath;
   } else if (t) {
-    const w = arms[gear.weapon];
+    const w = arms[dressed(gear).attack];
     const wind = clip((now - t.at) / w.wind);
     const follow = clip((now - t.at - w.wind + 52) / 190);
     const hit = now - t.at - w.wind;
     const swing = clip((hit + 78) / 156);
-    const thrust = gear.weapon === "pike";
+    if (w.shot && !w.arc) {
+      const kick = hit < 0 ? 0 : Math.sin(Math.PI * clip(hit / 142)) * (w.recoil ?? 2.5);
+      const back = lessMotion() ? 0 : kick;
+      const facingLeft = Math.cos(t.angle) < 0;
+      return {
+        dx: -Math.cos(t.angle) * back,
+        dy: -Math.sin(t.angle) * back,
+        lift: 0,
+        angle: t.angle + (facingLeft ? 1 : -1) * (-0.49 * (1 - wind) + 0.063 * back),
+        reach: 5 + wind * 2 - back * 0.4,
+        pose: hit < 100 ? POSE.breath : pose,
+      };
+    }
+    const thrust = w.thrust;
     const lunge = -2 * wind + (thrust ? 9 : 5) * Math.sin(follow * Math.PI);
     dx = Math.cos(t.angle) * lunge;
     dy = Math.sin(t.angle) * lunge;
@@ -336,13 +448,36 @@ export function hand(
   const px = x + pose.dx,
     py = y + pose.dy - pose.lift;
   if (armed && t?.kind !== "roll") {
-    put(
-      weapon(gear.weapon, pose.angle),
-      px + Math.cos(pose.angle) * pose.reach,
-      py - 7 + Math.sin(pose.angle) * pose.reach,
-    );
-    if (t) swipe(p, v, gear.weapon, x, y, t.angle, now - t.at, t.chain === 2);
-    if (t?.chain === 3 && gear.weapon === "hook") swipe(p, v, "hook", x, y + 3, t.angle, now - t.at - 55, true);
+    const id = dressed(gear).attack;
+    if (isPiece(id) || t)
+      put(weapon(id, pose.angle), px + Math.cos(pose.angle) * pose.reach, py - 7 + Math.sin(pose.angle) * pose.reach);
+    if (t) {
+      const arm = arms[id];
+      if (arm.arc) swipe(p, v, id, x, y, t.angle, now - t.at, t.chain === 2);
+      else {
+        const ms = now - t.at - arm.wind;
+        const axis = pose.angle;
+        const size = pose.reach + (arm.muzzle ?? 11);
+        const x0 = px + Math.cos(axis) * size,
+          y0 = py - 7 + Math.sin(axis) * size;
+        const ink = glint(id);
+        if (ms < 0 && arm.wind > 220) {
+          const c = clip(1 + ms / arm.wind);
+          dot(p, v, x0 - 1, y0 - 1, 2, 2, ink, c);
+          if (!lessMotion())
+            for (let i = 0; i < 4; i++) {
+              const a = (i * tau) / 4 + c * 2;
+              dot(p, v, x0 + Math.cos(a) * (1 - c) * 7, y0 + Math.sin(a) * (1 - c) * 7, 1, 1, i % 2 ? ink : CREAM, c);
+            }
+        }
+        if (ms >= 0 && ms < 85 && !lessMotion() && arm.muzzle !== 0) {
+          const k = 1 - ms / 85;
+          dot(p, v, x0 - 2, y0 - 2, 5, 5, ink, k);
+          dot(p, v, x0 - 1, y0 - 1, 3, 3, CREAM, k);
+        }
+      }
+    }
+    if (t?.chain === 3 && arms[id].third) swipe(p, v, id, x, y + 3, t.angle, now - t.at - 55, true);
   }
   if (t?.kind === "roll") {
     const u = clip((now - t.at) / fighting.roll);
@@ -370,7 +505,7 @@ export function hand(
     }
     if (own && v.k >= 0.65) put(floating("Dodge", "#96dfc5"), px, py - 27 - u * 16, shine);
   }
-  if (guard?.pvp && !own) health(p, v, px, py - 31, guard.life, lining[gear.coat].life, true);
+  if (guard?.pvp && !own) health(p, v, px, py - 31, guard.life, dressed(gear).stats.life, true);
   impact(p, v, put, now, x, y, 23, guard?.hit, true);
 }
 
@@ -389,8 +524,8 @@ function swipe(
   if (t < -85 || t > 205) return;
   const a = clip((t + 85) / 170),
     fade = clip((205 - t) / 150);
-  const shade = colours[kind];
-  if (kind === "pike") {
+  const shade = glint(kind);
+  if (w.thrust) {
     const n = w.reach * (0.25 + a * 0.75);
     for (let i = 0; i < 18; i++) {
       const d = n - i * 2;

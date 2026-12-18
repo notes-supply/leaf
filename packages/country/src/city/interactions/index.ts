@@ -1,0 +1,108 @@
+import { teachers } from "@sequoia-leaf/core/places.ts";
+import type { Point } from "@sequoia-leaf/world";
+import type { Shop } from "@sequoia-leaf/world/city";
+
+import type { Clearing } from "../range.ts";
+import type { Streets, Walk } from "../walk.ts";
+import type { Choice, Dialogue, Line, Prompt, Speaker, Trader } from "./kind.ts";
+import * as list from "./list.ts";
+
+const interactions = Object.values(list);
+export const services = new Map(
+  interactions.flatMap((i) => (i.service ? [[i.service.id, i.service.open] as const] : [])),
+);
+export function speak(speaker: Speaker, w: Walk, line: Line): Dialogue {
+  const choices: Choice[] = [];
+  for (const [label, respond] of line.replies ?? []) choices.push({ label, select: respond });
+  for (const c of line.offers ?? []) choices.push(c);
+  if (!line.focused)
+    for (const interaction of interactions) {
+      const extra = interaction.offer?.(speaker, w, line);
+      if (extra) choices.push(extra);
+    }
+  return {
+    who: line.who,
+    text: line.text,
+    above: speaker.above,
+    choices,
+    ...(speaker.bench ? { bench: speaker.bench } : {}),
+    ...(line.object ? { object: true } : {}),
+    ...(line.notes ? { notes: line.notes } : {}),
+  };
+}
+
+const cell = (pixel: number) => Math.floor(pixel / 192);
+const key = (x: number, y: number) => x + y * 65536;
+/** Index permanent places once. Per-frame work touches one block, or the
+ * current storey. A moving target never invalidates the static index. */
+export class Actions {
+  readonly mentors = new Map<number, Prompt>();
+  readonly byAddress = new Map<string, Prompt>();
+  readonly traders: Trader[] = [];
+  readonly outdoors: Prompt[] = [];
+  readonly #cells = new Map<number, Prompt[]>();
+  readonly #rooms = new Map<Shop, Prompt[][]>();
+  readonly #moving = interactions.flatMap((i) => (i.moving ? [i.moving] : []));
+  readonly #streets: Streets;
+  constructor(streets: Streets) {
+    this.#streets = streets;
+  }
+  survey(places: readonly Clearing[]) {
+    this.byAddress.clear();
+    this.mentors.clear();
+    this.traders.length = 0;
+    this.outdoors.length = 0;
+    this.#cells.clear();
+    this.#rooms.clear();
+    const streets = this.#streets;
+    const map = { streets, add: (p: Prompt) => this.#add(p) };
+    for (const i of interactions) {
+      i.prepare?.(map);
+      if (i.stand) for (const a of streets.furniture) i.stand(map, a, { x: (a.x + a.w / 2) * 16, y: (a.y + a.h) * 16 });
+      if (i.building) for (const b of streets.shops) i.building(map, b);
+      if (i.clearing) for (const p of places) i.clearing(map, p);
+    }
+  }
+  #add(p: Prompt) {
+    if (p.bench) this.mentors.set(teachers[p.bench].trail, p);
+    if (p.address) this.byAddress.set(p.address, p);
+    if (p.trader) this.traders.push(p.trader);
+    if (p.inside) {
+      const building = this.#rooms.get(p.inside) ?? [];
+      (building[p.floor ?? 0] ??= []).push(p);
+      this.#rooms.set(p.inside, building);
+      return;
+    }
+    this.outdoors.push(p);
+    const r = p.footprint ?? 112;
+    for (let y = cell(p.y - r); y <= cell(p.y + r); y++)
+      for (let x = cell(p.x - r); x <= cell(p.x + r); x++) {
+        const k = key(x, y),
+          row = this.#cells.get(k) ?? [];
+        row.push(p);
+        this.#cells.set(k, row);
+      }
+  }
+  find(w: Walk, point: Point | null): Prompt | null {
+    if (w.conversation) return null;
+    const at = point ?? w.body;
+    const row = w.room ? this.#rooms.get(w.room)?.[w.floor] : this.#cells.get(key(cell(at.x), cell(at.y)));
+    let score = Infinity,
+      best: Prompt | null = null;
+    const consider = (p: Prompt) => {
+      if (p.available && !p.available(w, point)) return;
+      const cost = point ? (p.hit(point) ? (p.priority ?? 0) : Infinity) : p.score(w);
+      if (cost < score) {
+        score = cost;
+        best = p;
+      }
+    };
+    if (!w.room)
+      for (const live of this.#moving) {
+        const p = live(w);
+        if (p) consider(p);
+      }
+    if (!w.car?.driving && row) for (const p of row) consider(p);
+    return best;
+  }
+}

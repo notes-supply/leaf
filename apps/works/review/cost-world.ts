@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 
 import { roomy } from "@sequoia-leaf/country";
 import { create, encode } from "@sequoia-leaf/factory";
+import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { ESTATE_YARD, readWorld, type Site } from "@sequoia-leaf/world";
 import { readRegion } from "@sequoia-leaf/world/regions";
 
@@ -61,6 +62,7 @@ async function own(base: string, yard: "small" | "large" | "buggy"): Promise<voi
   const world = readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text());
   if (yard === "buggy") {
     const driver = create({ tier: 8, seed: 3 });
+    supplied(driver, "buggy");
     await (await ask(base, "/test/play/works", { text: encode(driver) })).text();
     await placeHome(base, world, driver);
     return;

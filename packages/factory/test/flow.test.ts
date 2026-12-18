@@ -6,7 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { folioOf, freeResearch, idOf } from "./goals.ts";
+import { firstStudyTier, folioOf, freeResearch, idOf } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { generated, lay, must } from "./yards.ts";
 
@@ -136,7 +136,7 @@ describe("what a yard can make and needs a minute", () => {
   });
 
   test("a Study needs the folios the research first in line still wants, at a Study's pace; with nothing studied, none", () => {
-    const tier = Math.min(...F.GOALS.filter((g) => g.kind === "research").map((g) => g.tier));
+    const tier = firstStudyTier;
     const research = freeResearch(tier)[0];
     if (research === undefined) throw new Error("no research");
     const { folio } = folioOf(research);

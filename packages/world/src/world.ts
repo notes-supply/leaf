@@ -61,6 +61,8 @@ export interface Edge {
   readonly kind: EdgeKind;
   readonly pieces: readonly Piece[];
 }
+export const CAPITAL_NAME = "Guild City";
+
 export interface Town {
   readonly id: number;
   readonly name: string;

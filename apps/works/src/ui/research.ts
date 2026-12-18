@@ -81,6 +81,10 @@ const listed = (parts: readonly string[]): string =>
  */
 export function studying(): { pace: number; working: number; says: string } {
   const w = S.world;
+  const studying = w.line[0];
+  const info = studying !== undefined ? GOALS[studying] : null;
+  if (info?.equipment && info.tier < 3 && !studyStands())
+    return { pace: 0, working: 0, says: "Spare deliveries to the depot count after orders." };
   const lit = litOf(w);
   let standing = 0;
   let dark = 0;

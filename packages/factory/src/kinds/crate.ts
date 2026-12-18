@@ -1,9 +1,10 @@
+import type { KeptPiece } from "../cells.ts";
+import type { Kept } from "../pieces.ts";
 /**
  * The crate: stores items and lets them out, whatever it holds most of first. Shut, it takes items in
  * and lets none out. Told one of the sizes, it holds no more than that (`cratesize.ts`): a buffer.
  */
-import type { KeptPiece } from "../cells.ts";
-import type { Kept } from "../pieces.ts";
+import { mostHeld } from "../stock.ts";
 import type { Wire, Yard } from "../yard.ts";
 import { byteOfSize, crateHolds, sizeOfByte } from "./cratesize.ts";
 import { keep, stockOnto } from "./holder.ts";
@@ -23,16 +24,8 @@ function room(k: Kit, y: Yard, i: number): boolean {
 function pickMost(k: Kit, y: Yard, i: number, r: number, wire: Wire): void {
   const h = y.holders;
   if (h.out[r] !== k.NONE || (h.count[r] ?? 0) === 0) return;
-  let most: number = k.NONE;
-  let mostHas = 0;
-  for (let n = 0; n < k.ITEM_COUNT; n++) {
-    const has = h.stock[r * k.ITEM_COUNT + n] ?? 0;
-    if (has > mostHas) {
-      most = n;
-      mostHas = has;
-    }
-  }
-  if (most === k.NONE) return;
+  const most = mostHeld(h, r);
+  if (most === undefined) return;
   k.take(h, r, most);
   h.out[r] = most;
   k.roomBeside(y, i, wire.waiting);

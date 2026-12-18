@@ -8,10 +8,10 @@ import { POST_PAY, postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
+import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { cityName } from "@sequoia-leaf/world/city";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
@@ -122,6 +122,18 @@ async function enter(j: Journey): Promise<void> {
   else await welcome(j);
 }
 
+// The canvas exposes each painted sign as native fallback content. Use what it says
+// to decide when to press the same key a traveller sees.
+const ink = (label: string) =>
+  `[...document.querySelectorAll("#words button")].find(b => b.textContent===${JSON.stringify(label)})`;
+async function streetChoice(j: Journey, label: string) {
+  const b = ink(label);
+  await j.until(label, "!!" + b, 30000);
+  const key = await j.read(b + '.getAttribute("aria-keyshortcuts")');
+  if (typeof key !== "string" || !key) throw Error("No key shown for " + label);
+  await j.input("key", key.toLowerCase());
+}
+
 async function door(j: Journey): Promise<void> {
   await j.press("The Works");
   await j.press("Go in");
@@ -134,7 +146,7 @@ async function door(j: Journey): Promise<void> {
     20000,
   );
   j.inside = true;
-  await j.until("Guild City through the lobby door", centre(button("Enter The Nightjar", ".city-walk button")));
+  await j.until("Guild City through the lobby door", "!!" + ink("Enter The Nightjar"));
   if (!cityVisit && !huntVisit) await j.press("My yard", button("My yard", "#corner .way-home"));
 }
 
@@ -156,26 +168,27 @@ async function cityWalk(j: Journey): Promise<void> {
     `${pin}.x > ${gate.x + 40} && ${centre(button("Back", "#corner .map-out"))}`,
   );
   await j.press("Back", button("Back", "#corner .map-out"));
-  await j.until("the walker at the West Gate", centre(button("Enter The Nightjar", ".city-action")));
+  await j.until("the walker at the West Gate", "!!" + ink("Enter The Nightjar"));
   await steadyCamera(j, "through the gate");
   await j.tap("Read the signpost", await j.point("win.worksScreenAt(1962.25,1816.125)"));
-  await j.press("The Nightjar", button("The Nightjar", ".city-replies button"));
-  await j.press("Talk to Nell");
-  await j.press("What's upstairs?");
-  await j.press("Close", button("Close", ".city-talk button"));
+  await streetChoice(j, "The Nightjar");
+  await j.until("Nell sweeping behind the counter", "!!" + ink("Talk to Nell"));
+  await j.input("key", "e");
+  await streetChoice(j, "What's upstairs?");
+  await j.until("Nell tells me about the top room", 'document.querySelector("#words").textContent.includes("Bea")');
+  await j.input("key", "Escape");
   // The click goes to the stairs inside the inn in country coordinates.
   const at = (x: number, y: number) => `win.worksScreenAt(${x},${y})`;
   await j.tap("Climb to the guest rooms", await j.point(at(1968.3, 1805.5)));
-  await j.until("the guest rooms", 'document.querySelector(".city-where span")?.textContent==="Guest rooms"');
+  await j.until("the guest rooms", "!!" + ink("Downstairs"));
   await j.tap("Walk down the stairs", await j.point(at(1968.3, 1807.1)));
-  await j.until("back on the ground floor", 'document.querySelector(".city-where span")?.textContent==="Ground floor"');
+  await j.until("back on the ground floor", "!!" + ink("Upstairs"));
   await j.tap("Step out of the Nightjar", await j.point(at(1965, 1812)));
-  await j.until("back outside", centre(button("Enter The Nightjar", ".city-walk button")));
+  await j.until("back outside", "!!" + ink("Enter The Nightjar"));
   await j.tap("Read the signpost", await j.point(at(1962.25, 1816.125)));
-  for (const choice of ["West Gate Garage", "Fit the engine", "Juniper", "Drive buggy"])
-    await j.press(choice, button(choice, ".city-replies button"));
-  const park = button("Park", ".city-action");
-  await j.until("behind the wheel", centre(park));
+  for (const choice of ["West Gate Garage", "Fit the engine", "Juniper", "Drive Ridge buggy"])
+    await streetChoice(j, choice);
+  await j.until("behind the wheel", "!!" + ink("Park"));
   const bay = at(1976, 1828.625) + ".x";
   const before = Number(await j.read(bay));
   await j.input("keyDown", "w");
@@ -184,35 +197,39 @@ async function cityWalk(j: Journey): Promise<void> {
   } finally {
     await j.input("keyUp", "w");
   }
-  await j.press("Park", park);
-  await j.until("beside the parked buggy", centre(button("Drive buggy", ".city-action")));
+  await j.input("key", "e");
+  await j.until("beside the parked buggy", "!!" + ink("Drive Ridge buggy"));
   await j.press("My yard", button("My yard", "#corner .way-home"));
   await welcome(j);
 }
 
 async function firstHunt(j: Journey): Promise<void> {
-  await j.press("Field book", button("Field book", ".field-open"));
-  await j.press("Trails", button("Trails", ".fb-tabs button"));
-  await j.press("Briar Hollow", 'document.querySelector(".fb-go")');
-  const sign = button("Read the Briar Hollow sign", ".city-action");
-  await j.until("at the sign outside Briar Hollow", centre(sign), 30000);
-  await j.press("Read the sign", sign);
-  await j.press("Enter clearing", button("Enter clearing", ".city-replies button"));
-  await j.until("inside the flags", centre('document.querySelector(".field-strike")'));
-  const home = button("Visit Winnie · Briar hook", ".field-return button");
+  await j.press("Equipment", button("Equipment", "#books button"));
+  await j.press("Hunts", button("Hunts", "#panel button"));
+  await j.press(
+    "Briar Hollow",
+    '[...document.querySelectorAll("#panel button")].find(b=>b.innerText.startsWith("Briar Hollow"))',
+  );
+  await j.until("at the sign outside Briar Hollow", "!!" + ink("Read the Briar Hollow sign"), 30000);
+  await j.input("key", "e");
+  await streetChoice(j, "Enter clearing");
+  await j.until("inside the flags", "!!" + ink("Strike"));
+  const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
   await j.input("keyDown", "f");
   try {
-    await j.until("a sample for Winnie", centre(home), 15000);
+    await j.until("a sample for a maker", "!!" + home, 15000);
   } finally {
     await j.input("keyUp", "f");
   }
-  await j.press("Visit Winnie", home);
-  const bench = button("Make gear", ".city-replies button");
-  await j.until("at West Gate Garage", centre(bench), 30000);
-  await j.press("Make gear", bench);
-  await j.press("Make and equip", button("Make and equip", ".field-book button"));
-  await j.until("hook equipped", 'document.querySelector(".fb-made")?.textContent.includes("Briar hook")');
-  await j.press("Close", button("Close", ".fb-close"));
+  await j.input("key", "v");
+  await streetChoice(j, "Show samples");
+  await streetChoice(j, "Burr shell");
+  await streetChoice(j, "View sketches");
+  await j.until(
+    "the maker sent the sketches to Research",
+    'document.querySelector("#panel").innerText.includes("Sketches sent")',
+  );
+  await j.input("key", "Escape");
   await j.press("My yard", button("My yard", "#corner .way-home"));
   await welcome(j);
 }
@@ -252,8 +269,7 @@ const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const buildHere = centre(button("Build here", dock));
 const take = 'document.querySelector(".c-buttons button")';
-const survey = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
-const testWorld = { ...survey, towns: survey.towns.map(cityName) };
+const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
 const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;
@@ -2861,7 +2877,7 @@ async function buyCarts(j: Journey): Promise<void> {
 const visits = {
   hunt: (j: Journey) =>
     huntVisit
-      ? j.rows([["Follow a trail, bring back a burr and make a Briar hook", () => firstHunt(j)]])
+      ? j.rows([["Follow a trail and take a burr to a maker for Research", () => firstHunt(j)]])
       : Promise.resolve(),
   city: (j: Journey) =>
     cityVisit
@@ -3358,6 +3374,7 @@ if (import.meta.main) {
     if (cartStopVisit) cartStopLine(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     if (tunnelVisit) layTunnel(yard);
+    if (cityVisit) supplied(yard, "buggy");
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
     if (hall) await stageThanks(base);

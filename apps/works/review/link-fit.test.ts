@@ -4,6 +4,7 @@ import { ALL_GOALS, GOALS, isNode, TIERS } from "@sequoia-leaf/factory";
 
 import { researchListed } from "../src/figure/reach.ts";
 import { roadTo, routeTo, sideLink } from "../src/ui/branches.ts";
+import { linksOn } from "../src/ui/study-links.ts";
 import { elbows, paperFor } from "../src/ui/study-space.ts";
 import { linkFit } from "./link-fit.ts";
 
@@ -34,6 +35,21 @@ test("the way to every study leaves unrelated links and studies clear, even betw
             return { from, to: b.goal, side: sideLink(from, b.goal), path: elbows(paper, a, to) };
           }),
         );
+        // Also check the actual ink, including the faint local branches
+        // a selection leaves in the other gutters.
+        const drawing = linksOn(paper, tree);
+        for (const { goal } of tree.filter((s) => GOALS[s.goal]?.tier === tier)) {
+          const way = routeTo(tree, goal);
+          const shown = drawing.show(goal, way);
+          for (const l of drawing.links) if (way.has(l.to)) expect(shown.has(l)).toBe(true);
+          expect(
+            linkFit(
+              boxes,
+              [...shown].map((l) => l.path),
+              1 / 3,
+            ),
+          ).toEqual([]);
+        }
         const fixed = links.filter((l) => !l.side).map((l) => l.path);
         expect(linkFit(boxes, fixed, 1 / 3)).toEqual([]);
         const across = links.filter((l) => l.side);

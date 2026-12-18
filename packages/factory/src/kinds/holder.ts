@@ -4,6 +4,7 @@
  * to the tile ahead, and putting back, as the rules let it now, what a kept one held.
  */
 import type { KeptPiece } from "../cells.ts";
+import { INLINE } from "../stock.ts";
 import type { Wire, Yard } from "../yard.ts";
 import type { Kit } from "./kit.ts";
 
@@ -39,8 +40,11 @@ export function stockOnto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece, r
   const h = y.holders;
   h.idle[r] = 0;
   if (!o.held?.length) return;
+  // Older machines can have inputs left from more than one recipe.
+  if (o.held.length > INLINE) h.mixed[r] ??= new Uint16Array(k.ITEM_COUNT);
   const put = (n: number, amount: number): void => {
-    for (let c = Math.min(amount, k.mostHeld(y, i, n)); c > 0 && (h.count[r] ?? 0) < room; c--) k.put(h, r, n);
+    const count = Math.min(amount, k.mostHeld(y, i, n), room - (h.count[r] ?? 0));
+    if (count > 0) k.put(h, r, n, count);
   };
   // Saves list stock once per item in item order. Only an unordered or repeated row needs sorting.
   let previous = -1;

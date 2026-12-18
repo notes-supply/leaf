@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
-import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
+import { forget, learn, needsFirst, supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -655,6 +655,7 @@ const scenes: Record<string, Scene> = {
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -732,6 +733,7 @@ if (name === "--list") {
 }
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
+const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
 const hasBook =
   (fieldVisit || name === "yard-gate") && (await Bun.file(join(tree, "apps/works/src/city/fieldbook.ts")).exists());
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
@@ -744,6 +746,7 @@ const cityVisit =
   name === "city" ||
   name === "city-sign" ||
   name === "city-inn" ||
+  name === "city-trails" ||
   name === "city-map" ||
   name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
@@ -1123,11 +1126,20 @@ async function prepare(
     yard.done = [...yard.done.filter((g) => g !== hall), hall];
     yard.told = yard.done.length - 1;
   }
-  await stage(base, "works", [{ text: F.encode(yard) }]);
+  if (buggy && canvasSpeech) supplied(yard, "buggy");
+  // A revision before equipment cannot load the later studies. Both garages
+  // receive the same Tier 8 yard using the study names each one recognises.
+  let text = F.encode(yard);
+  if (buggy && !canvasSpeech) {
+    const before: typeof F = await import(join(tree, "packages/factory/src/index.ts"));
+    text = before.encode(before.create({ tier: 8, seed: 3 }));
+  }
+  await stage(base, "works", [{ text }]);
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
-  if (name === "yard-gate" && hasBook) return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
+  if (name === "yard-gate" && (hasBook || canvasSpeech))
+    return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
@@ -1251,10 +1263,49 @@ const tapElement = (target: string): Step => [
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
 ];
+const ink = (label: string) =>
+  `[...document.querySelectorAll("#words button")].find(b=>b.textContent===${JSON.stringify(label)})`;
+const useInk: Step = ["key", "e", "KeyE"];
 const streetPress = (label: string): Step[] => {
+  if (canvasSpeech) {
+    const c = ink(label === "Drive buggy" ? "Drive Ridge buggy" : label);
+    return [until(c, "No " + label), ["wait", 300], ["eval", `(${c}.click(),true)`]];
+  }
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+const gearButton = (text: string) =>
+  `[...document.querySelectorAll("#panel button")].find(b=> b.offsetWidth&&b.innerText.trim().startsWith(${JSON.stringify(text)}))`;
+function openEquipment(): Step[] {
+  const steps: Step[] = [
+    tapElement('document.querySelector("#books [data-book=equipment]")'),
+    until(gearButton("Hunts"), "Equipment stayed shut"),
+    ["wait", 300],
+  ];
+  if (name === "field-book") return steps;
+  steps.push(tapElement(gearButton("Hunts")), until(gearButton("Briar Hollow"), "No trail to Briar Hollow"));
+  if (name === "field-trails") return steps;
+  steps.push(
+    tapElement(gearButton("Briar Hollow")),
+    until('!document.querySelector("#panel:not([hidden])")', "Trail button did not set off"),
+    until(ink("Read the Briar Hollow sign"), "Did not reach Briar Hollow"),
+    useInk,
+    ...streetPress("Enter clearing"),
+    until(ink("Strike"), "Outside the flags"),
+  );
+  if (name === "field-made" || name === "field-return") {
+    const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
+    steps.push(["keyDown", "f"], until(home, "Did not win a sample"), ["keyUp", "f"]);
+    if (name === "field-return") return steps;
+    steps.push(
+      ["key", "v", "KeyV"],
+      ...streetPress("Show samples"),
+      ...streetPress("Burr shell"),
+      until(ink("View sketches"), "No sketch offered"),
+    );
+  }
+  return steps;
+}
 function readFieldBook(): Step[] {
   const open = 'document.querySelector(".field-open:not([hidden])")';
   const steps: Step[] = [
@@ -2188,7 +2239,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       ? [
           ...press("Walk out of the gate"),
           until(
-            'document.querySelector(".city-action")?.innerText === "Through my gate"',
+            canvasSpeech
+              ? ink("Through my gate")
+              : 'document.querySelector(".city-action")?.innerText === "Through my gate"',
             "Did not arrive outside the gate",
           ),
           until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
@@ -2200,7 +2253,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 340],
           ["keyDown", outward],
           until(
-            'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
+            canvasSpeech
+              ? 'document.body.matches(".on-foot")'
+              : 'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
             "Could not walk out of my yard",
           ),
           ["wait", 450],
@@ -2209,9 +2264,21 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(hasCity
       ? [
-          until('document.querySelector("body:is(.on-foot,.walking) .city-walk")', "Guild City closed"),
-          ...(i === 0 ? [until('document.querySelector(".city-action")?.offsetWidth', "No welcome at the inn")] : []),
-          ...(hasBook && i === 0 ? readFieldBook() : []),
+          until(
+            canvasSpeech
+              ? 'document.body.matches(".on-foot")'
+              : 'document.querySelector("body:is(.on-foot,.walking) .city-walk")',
+            "Guild City closed",
+          ),
+          ...(i === 0
+            ? [
+                until(
+                  canvasSpeech ? ink("Enter The Nightjar") : 'document.querySelector(".city-action")?.offsetWidth',
+                  "No welcome at the inn",
+                ),
+              ]
+            : []),
+          ...(i === 0 && fieldVisit && canvasSpeech ? openEquipment() : hasBook && i === 0 ? readFieldBook() : []),
           ...(name === "city-map" && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
@@ -2242,7 +2309,10 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ...((name === "city-sign" || cityMarket || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
-                until('document.querySelector(".city-talk")?.offsetWidth', "Sign did not open"),
+                until(
+                  canvasSpeech ? ink("The Nightjar") : 'document.querySelector(".city-talk")?.offsetWidth',
+                  "Sign did not open",
+                ),
               ]
             : []),
           ...(buggy && i === 0
@@ -2255,7 +2325,9 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                         ...streetPress("Marigold"),
                         ...streetPress("Drive buggy"),
                         until(
-                          'document.querySelector(".city-action")?.innerText.includes("Park")',
+                          canvasSpeech
+                            ? ink("Park")
+                            : 'document.querySelector(".city-action")?.innerText.includes("Park")',
                           "Did not sit in the buggy",
                         ),
                       ]
@@ -2277,28 +2349,66 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             : []),
           ...(cityMarket && i === 0
             ? [
-                tapElement('[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))'),
+                ...(canvasSpeech
+                  ? streetPress("Walk to Guild hall")
+                  : [
+                      tapElement(
+                        '[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))',
+                      ),
+                    ]),
                 until("worksScreenAt(2009.75,1817.35).x<innerWidth*0.68", "Could not walk from the inn to the market"),
                 ["tapAt", "worksScreenAt(2009.75,1817.35)"],
                 ...(hasCounters
                   ? [
                       until(
-                        'document.querySelector(".city-talk")?.innerText.includes("Sid")',
+                        canvasSpeech
+                          ? 'document.querySelector("#words")?.textContent.includes("Sid")'
+                          : 'document.querySelector(".city-talk")?.innerText.includes("Sid")',
                         "The baker did not answer",
                       ),
                     ]
                   : [["wait", 2300]]),
               ]
             : []),
-          ...(name === "city-inn" && i === 0
+          ...((name === "city-inn" || name === "city-trails") && i === 0
             ? [
-                tapElement('document.querySelector(".city-action")'),
+                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
                 until(
-                  'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
+                  canvasSpeech
+                    ? ink("Talk to Nell")
+                    : 'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
                   "Did not reach the counter",
                 ),
-                tapElement('document.querySelector(".city-action")'),
-                until('document.querySelector(".city-talk")?.offsetWidth', "Nell did not answer"),
+                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
+                until(
+                  canvasSpeech ? ink("Hunting trails") : 'document.querySelector(".city-talk")?.offsetWidth',
+                  "Nell did not answer",
+                ),
+                ...(name === "city-trails"
+                  ? [
+                      ...(canvasSpeech
+                        ? streetPress("Hunting trails")
+                        : [
+                            tapElement(
+                              '[...document.querySelectorAll(".city-talk button")].find(b=>b.innerText.includes("Hunting trails"))',
+                            ),
+                          ]),
+                      until(
+                        canvasSpeech
+                          ? gearButton("Briar Hollow")
+                          : 'document.querySelector(".fb-beasts")?.offsetHeight',
+                        "No hunting trails",
+                      ),
+                      ...(canvasSpeech
+                        ? [
+                            until(
+                              '!document.querySelector("#words button")',
+                              "A second window is still covering the world",
+                            ),
+                          ]
+                        : []),
+                    ]
+                  : []),
               ]
             : []),
           ["wait", 600],
@@ -2734,13 +2844,20 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
         ]
       : []),
     ...(measured && !checkUndo(w) ? [["eval", measured]] : []),
-    ...(hasBook && (name === "field-hunt" || name === "field-dodge")
+    ...((hasBook || canvasSpeech) && (name === "field-hunt" || name === "field-dodge")
       ? [
-          until('document.querySelector(".field-warning")?.innerText.includes("Charge")', "No charge at the clearing"),
+          until(
+            canvasSpeech
+              ? 'document.querySelector("#words").textContent.includes("Charge")'
+              : 'document.querySelector(".field-warning")?.innerText.includes("Charge")',
+            "No charge at the clearing",
+          ),
           ...(name === "field-dodge"
             ? [
                 until(
-                  '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
+                  canvasSpeech
+                    ? '!document.querySelector("#words").textContent.includes("Charge")'
+                    : '!document.querySelector(".field-warning")?.innerText.includes("Charge")',
                   "Charge never started",
                 ),
                 ["key", "q", "KeyQ"],

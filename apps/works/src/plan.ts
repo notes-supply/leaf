@@ -72,7 +72,10 @@ function mix(a: string, b: string, t: number): string {
   return `#${one(1)}${one(3)}${one(5)}`;
 }
 
-const HUES = ALL_ITEMS.map((n) => HUE[itemName(n)]);
+// The plan has seven bits for a line's colour. Goods can share a dye,
+// and a catalogue entry must never spill into the tunnel flags.
+const HUES = [...new Set(ALL_ITEMS.map((n) => HUE[itemName(n)]))];
+const LINE_HUES = Uint8Array.from(ALL_ITEMS, (n) => 8 + HUES.indexOf(HUE[itemName(n)]));
 
 /** Each kind's block, lit and in shade, by its number; nothing for the kinds drawn another way (what carries, the lamp of a pylon, the depot). */
 const LOOKS = ALL_KINDS.map((k) => pageOf(k)?.map ?? null);
@@ -134,9 +137,9 @@ const BED = mix(BARK[0], INK, 0.45);
 const WOOD = BARK[2];
 /**
  * A line's paint or, unpainted, what it carries, as the map keeps it in 7 bits (never both drawn): 0
- * for neither, a paint as itself (1 to 7), a thing as 8 more than its number.
+ * for neither, a paint as itself (1 to 7), a thing as its colour in the palette from 8 on.
  */
-export const lineField = (tint: number, load: number): number => (tint > 0 ? tint : load === NONE ? 0 : 8 + load);
+export const lineField = (tint: number, load: number): number => (tint > 0 ? tint : (LINE_HUES[load] ?? 0));
 /** The colour a line is drawn in, from its field: its paint's, else its thing's own, else wood. */
 export const lineColour = (field: number): string =>
   field === 0 ? WOOD : field < 8 ? (PAINTS[field - 1]?.lit ?? WOOD) : (HUES[field - 8] ?? WOOD);

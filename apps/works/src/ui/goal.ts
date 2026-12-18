@@ -22,7 +22,7 @@
 import { ALL_ITEMS, type Counts, type Goal, GOALS, isNode, type Item, NODES, type Unlock } from "@sequoia-leaf/factory";
 import { face, link, mentions } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
-import { coinsText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText, exact } from "@sequoia-leaf/kit/say.ts";
 
 import { fitted, pic } from "./parts.ts";
 import { giftRef, itemRef, nodeRef, tierRef, unlockRef } from "./refs.ts";
@@ -57,7 +57,7 @@ export interface Count {
   readonly worth?: boolean;
 }
 
-const progress = ({ have, of, worth }: Count) => `${worth ? "worth " : ""}${whole(Math.min(have, of))} / ${whole(of)}`;
+const progress = ({ have, of, worth }: Count) => `${worth ? "worth " : ""}${exact(Math.min(have, of))} / ${exact(of)}`;
 
 /** A thing in a list, and what is counted of it. */
 interface Line {
@@ -123,7 +123,7 @@ function list(label: string | null, lines: readonly Line[], names: boolean): Lis
     if (names) link(what, line.ref);
     const end = el("span", "gl-end");
     const count = line.count;
-    if (line.locked !== undefined) end.append(icon("lock"), el("span", "gl-n", { text: whole(line.locked) }));
+    if (line.locked !== undefined) end.append(icon("lock"), el("span", "gl-n", { text: exact(line.locked) }));
     else if (count) {
       const fill = el("i");
       const bar = el("div", "k-bar", {}, fill);
@@ -316,16 +316,16 @@ export const goals = (label: string, these: readonly Goal[]): Listed | null =>
  * that folds (`folds.ts`) has its fold after the side, the two together, so that where the head is
  * narrow they go under the name together.
  */
-export function head(g: Goal, side: Node | null = null, fold: Node | null = null): HTMLElement {
+export function head(g: Goal, side: Node | null = null, fold: Node | null = null, ref = nodeRef(g)): HTMLElement {
   const info = GOALS[g];
   const what = el(
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
+    el("span", "gh-pic k-slot", {}, pictureOf(ref, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: info?.title ?? "" }),
   );
-  link(what, nodeRef(g));
+  link(what, ref);
   const end = fold === null ? side : el("span", "gh-side", {}, side, fold);
   return el("div", "gh", { "data-goal": info?.id ?? "" }, what, end);
 }

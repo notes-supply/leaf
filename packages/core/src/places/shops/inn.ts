@@ -1,0 +1,116 @@
+import { resident, store } from "../kind.ts";
+
+export const inn = store("inn", {
+  order: 0,
+  address: 0,
+  name: "The Nightjar",
+  site: [-51, -13, 10, 8],
+  front: {
+    roof: "plum",
+    wing: "right",
+    dormer: true,
+    flue: 0.14,
+    crates: true,
+    tree: true,
+    dome: "orchard",
+    ages: [0, 1, 2, 3],
+  },
+  sign: {
+    offset: 43,
+    words: "Rooms by the night. Ask Nell at the desk. Please take muddy boots off before climbing the stairs.",
+    emblem: [
+      ".............",
+      "......ww.....",
+      "..o..wwwk....",
+      "..oo.wwwwwy..",
+      "..yyooww.....",
+      "...oyyyw.....",
+      "...oyyw......",
+      ".oooyw.......",
+      "..o.kk.......",
+      "...yyyyyy....",
+    ],
+  },
+
+  guide: { trail: -6, service: "Rest" },
+  services: ["rest", "trails"],
+  rooms: [
+    {
+      title: "The Nightjar",
+      person: resident(
+        "Nell",
+        { style: "long", top: "#88403d", detail: "apron", trim: "#e6cf9c", hair: "#6f3826" },
+        ({ say, again, stage }) => {
+          return say(again ? "Back at last. Did you find your way?" : "Come in. Mind the wet paint on the banister.", [
+            [
+              "What's upstairs?",
+              () =>
+                say(
+                  "Rooms on the first flight. Another flight up and you'll find Bea in the rafters. She's listening for a bell.",
+                ),
+            ],
+            ["Rest by the fire", () => ({ ...say("Put those boots up. I'll mind the door."), rest: true })],
+            ["Where can I eat?", () => say("Turn right outside. Five Seats has room for six if Pip likes you.")],
+            [
+              "What's being built?",
+              () =>
+                say(
+                  [
+                    "We're bringing the road out to the wood. Each order the yards fill brings another load of stone.",
+                    "The wood road is in. They're raising the frames up on the common now.",
+                    "We've got houses up on the common. More roofs going up near the kilns.",
+                    "Every street we planned has roofs now. I've still got paint left.",
+                  ][stage] ?? "Take a look up the hill.",
+                ),
+            ],
+          ]);
+        },
+      ),
+      furniture: [
+        ["desk", 29, 60, 67, 16],
+        ["stool", 12, 88, 23, 17],
+      ],
+      backdrop: ["hearth"],
+      table: "keys",
+      wash: "#54202683",
+    },
+    {
+      title: "Guest rooms",
+      person: resident(
+        "Otto",
+        { style: "cap", top: "#455778", detail: "apron", trim: "#b67648", hair: "#6f3826" },
+        "I mend the stairs. Nell says that third board still squeaks. I left it that way. You can hear breakfast coming.",
+      ),
+      furniture: [
+        ["bed", 12, 42, 45, 43],
+        ["pot", 14, 95, 16, 12],
+      ],
+      backdrop: ["drapes"],
+      rug: [-15, 66, 36, 85],
+      sun: true,
+      wash: "#54202683",
+    },
+    {
+      title: "Belfry room",
+      person: resident("Bea", { style: "long", top: "#6e4a77", detail: "scarf", trim: "#f5b95e" }, ({ visit, say }) => {
+        return say(
+          visit.tune
+            ? "There's the fourth note! I can hear it all the way up here."
+            : "The east clock used to sing four notes. Now it only sings three.",
+          [
+            [
+              "Where's the clock?",
+              () => say("Past the redwood. Stay on the road until you see the blue roof with the gold hands."),
+            ],
+            ["Sing it for me", () => say("Low, high, low ... and then it comes home.")],
+          ],
+        );
+      }),
+      furniture: [["organ", 13, 52, 47, 19]],
+      backdrop: ["stars"],
+      rug: [-27, 81, 48, 99],
+      sun: true,
+      wash: "#54202683",
+    },
+  ],
+});

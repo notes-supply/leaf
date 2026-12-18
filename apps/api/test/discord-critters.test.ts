@@ -190,18 +190,18 @@ describe("/walk", () => {
     await take(command("walk", { place: "guild-lanes", length: 60 }));
     expect(last()).toMatchObject({ type: 4 });
     expect(alone()).toBe(true);
-    expect(said()).toContain("Your party set off for the lanes of Guild Town");
+    expect(said()).toContain("Your party set off for the lanes of Guild City");
     expect(said()).toContain("Carrying 3 sap.");
     expect(said()).toContain(mine("wh"));
 
     clock.now = T0 + 35 * MINUTE;
     await take(command("walk"));
-    expect(said()).toContain("Your party is walking in the lanes of Guild Town");
+    expect(said()).toContain("Your party is walking in the lanes of Guild City");
     expect(said()).toMatch(/Met \d+ \w+/);
 
     await take(press(mine("wh"), { alone: true }));
     expect(last()).toMatchObject({ type: 7 });
-    expect(said()).toContain("Your party is home from the lanes of Guild Town");
+    expect(said()).toContain("Your party is home from the lanes of Guild City");
     expect(said()).toContain("You called it home.");
     expect(said()).toContain(mine("wa:guild-lanes:60"));
   });
@@ -231,7 +231,7 @@ describe("/walk", () => {
     await take(command("walk", { place: "guild-lanes", length: 15 }));
     clock.now = T0 + 20 * MINUTE;
     await take(command("walk"));
-    expect(said()).toContain("Your party is home from the lanes of Guild Town");
+    expect(said()).toContain("Your party is home from the lanes of Guild City");
     expect(said()).toContain("The walk is over.");
   });
 });

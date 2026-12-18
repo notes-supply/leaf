@@ -1,7 +1,9 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { teacherAt, workshop } from "@sequoia-leaf/core/places.ts";
 import { BAY, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
 import { type Streets, threshold, trailTo, type Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { BARK, CORAL, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
@@ -53,8 +55,9 @@ function wheel(g: Ctx) {
 /** The map leaves room for homes and towns before it names individual doors. */
 export function landmarks(streets: Streets, car: Walk["car"], scale: number): Label[] {
   const list: Label[] = [];
-  if (car && !car.driving) list.push(stop("My buggy", car, { kind: "track", index: trailTo.car }, wheel));
-  if (scale < 0.6 || scale >= 10.24) return list;
+  if (scale >= 10.24) return list;
+  if (car && !car.driving) list.push(stop(patterns[car.model].name, car, { kind: "track", index: trailTo.car }, wheel));
+  if (scale < 0.6) return list;
   for (const p of streets.places) {
     list.push(
       stop(p.name + (p.danger ? " · PvP" : ""), p.post, { kind: "track", index: p.id }, (g) =>
@@ -70,10 +73,11 @@ export function landmarks(streets: Streets, car: Walk["car"], scale: number): La
       const label = stop(PLACES[shop.use].name, door, { kind: "tap", x: door.x, y: door.y - 8 }, (g) =>
         g.drawImage(emblem(shop.use), 1, 1),
       );
-      if (shop.use === "inn") list.unshift(label);
+      if (PLACES[shop.use].address === 0) list.unshift(label);
       else list.push(label);
     }
-    list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo.garage }, wheel));
+    const host = teacherAt(workshop.id);
+    if (host) list.splice(1, 0, stop(garage, BAY, { kind: "track", index: trailTo[host] }, wheel));
   }
   return list;
 }

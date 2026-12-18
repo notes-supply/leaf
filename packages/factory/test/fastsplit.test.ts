@@ -101,7 +101,7 @@ function run(l: Layout): { ways: number[]; others: number[] } {
     must(y, { do: "crate", x: C + u, y: C + v, open: false });
     sinks.push(holder(u, v));
   });
-  const count = (n: F.Item, r: number): number => y.holders.stock[r * F.ITEMS.length + n] ?? 0;
+  const count = (n: F.Item, r: number): number => F.held(y.holders, r, n);
   const step = (ticks: number): void => {
     for (let t = 0; t < ticks; t++) {
       for (const [r, n] of feeders) while ((y.holders.count[r] ?? 0) < 40) F.put(y.holders, r, n);

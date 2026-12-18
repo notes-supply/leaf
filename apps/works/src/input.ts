@@ -168,6 +168,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   tier: () => togglePanel("tier"),
   research: () => togglePanel("research"),
   depot: () => toggleView("needs"),
+  equipment: () => togglePanel("equipment"),
   back: (e) => escape(e, false),
 };
 
@@ -213,7 +214,13 @@ const takes = (id: WorksAction): boolean =>
   (!S.visiting || LOOKS.has(id)) &&
   (building() ||
     BARE.has(id) ||
-    (!!city.walk && (id === "orders" || id === "board" || id === "tier" || id === "research")));
+    (!!city.walk &&
+      (id === "equipment" ||
+        id === "depot" ||
+        id === "orders" ||
+        id === "board" ||
+        id === "tier" ||
+        id === "research")));
 
 interface Down {
   id: number;
@@ -332,6 +339,7 @@ export function fingerTap(tx: number, ty: number): void {
  * not its pointer's (over already) is nothing.
  */
 function lift(e: PointerEvent): void {
+  if (city.controls?.up(e)) return;
   const d = downs.get(e.pointerId);
   downs.delete(e.pointerId);
   d?.hold.close();
@@ -374,6 +382,11 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
   inputBy(finger);
+  if (city.controls?.down(e)) {
+    canvas.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    return;
+  }
   mouse = finger ? null : { x: e.clientX, y: e.clientY };
   const t = tileAt(e.clientX, e.clientY);
   const d: Down = {

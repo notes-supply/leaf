@@ -35,6 +35,7 @@ import { yardAt } from "./outposts.ts";
 import { waysOn } from "./pieces.ts";
 import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
+import { stackAt } from "./stock.ts";
 import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST, STUDY } from "./tables.ts";
 import { sendingTo } from "./towns.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
@@ -311,6 +312,10 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
   for (const g of y.queue) mix(goalWord(g));
   mix(-1);
   for (const g of y.line) mix(goalWord(g));
+  if (y.makerNotes?.length) {
+    mix(-1 - y.makerNotes.length);
+    for (const note of y.makerNotes) mixText(mix, note);
+  }
   mix(-1);
   y.got.forEach((got, g) => {
     if (got === null) return;
@@ -554,8 +559,9 @@ function mixHolder(hs: Yard["holders"], r: number, mix: (n: number) => void): vo
   mixExtras(hs, r, mix);
   mix(heldWord(hs, r));
   mix(hs.work[r] ?? 0);
-  for (let n = 0; n < ITEM_COUNT; n++) {
-    const c = hs.stock[r * ITEM_COUNT + n] ?? 0;
-    if (c > 0) mix(n | (c << 8));
+  let word = 0;
+  for (let i = 0; i < (hs.kinds[r] ?? 0); i++) {
+    word = stackAt(hs, r, i, word);
+    mix(word);
   }
 }

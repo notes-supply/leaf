@@ -1,3 +1,4 @@
+import { must } from "@sequoia-leaf/core";
 import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -10,6 +11,8 @@ import {
   frameZoom,
   furthestStep,
   holdView,
+  inset,
+  onPicture,
   restAt,
   restsShown,
   zoomSteps,
@@ -68,14 +71,12 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     const listen = foley(walk);
     let room = walk.room;
     let talking = walk.conversation;
+    if (talking) holdView(true);
     let heardChime = false;
     let seated = false;
-    let driving = false,
-      bumps = 0,
-      lastImpact = 0;
+
     document.body.classList.add("on-foot");
-    const words = document.querySelector<HTMLCanvasElement>("#words");
-    if (words) words.getContext("2d")?.clearRect(0, 0, words.width, words.height);
+    const words = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
     refreshHud();
     cameraHooks.remeasure();
     const street = () => relative(walk.focus(S.view.w, S.view.h));
@@ -83,7 +84,13 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     let streetZoom = landing ? zoomSteps() : fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
     if (!landing) frameAt(streetZoom, street());
     const indoor = (b: { w: number; h: number }) =>
-      fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
+      fit(
+        Math.min(
+          (innerWidth - inset.left - inset.right - 12) / (b.w + 0.5),
+          (innerHeight - inset.top - inset.bottom - 34) / (b.h + 2),
+          64,
+        ),
+      );
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
@@ -105,12 +112,9 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       const p = toYard(x, y);
       return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
     };
-    const actions = (city.controls = controls(visit, document.body, walk, {
-      byGate: (range) => atGate(range)?.name,
+    city.controls = controls(visit, words, walk, {
+      byGate: atGate,
       throughGate,
-      pause: () => {
-        if (!walk.conversation && !walk.seat) walk.input({ kind: "stop" });
-      },
       tap: (u, v) => {
         const { x, y } = world(u, v);
         holdView(false);
@@ -121,19 +125,15 @@ export function cityDoor(life: Scope, fromTown: boolean) {
         const gate = approach(walk.streets, yard);
         if (gate) walk.input({ kind: "tap", x: gate.x, y: gate.y });
       },
-      project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
-      model: (gear, pose) => city.paint?.mannequin(walk, gear, pose),
-      portrait: (who) => city.paint?.portrait(walk, who),
+      project: (p) => onPicture(toPage(p.x - place.x * 16, p.y - place.y * 16)),
       hint: (u, v) => {
         const { x, y } = world(u, v);
         const yard = sign(x, y);
         return yard
-          ? atGate()?.site === yard.id
-            ? "Through my gate"
-            : "Walk to " + yard.name
-          : (city.paint?.hint(walk, x, y) ?? "");
+          ? { label: atGate()?.site === yard.id ? "Through my gate" : "Walk to " + yard.name, at: { x, y: y - 26 } }
+          : (city.paint?.hint(walk, x, y) ?? null);
       },
-    }));
+    });
     city.end = () => visit.close();
     city.tick = (dt) => {
       if (S.inInterior) return;
@@ -141,35 +141,15 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       if (!walk.connecting) walk.step(dt);
       feet?.tick(walk, dt);
       listen();
-      if (driving !== !!walk.car?.driving) {
-        driving = !!walk.car?.driving;
-        if (!walk.connecting) {
-          sfx.knock();
-          if (driving && heard("kit.knocks")) {
-            tone(74, 0.2, { type: "triangle", vol: 0.085, slide: 1.75 });
-            tone(122, 0.32, { type: "triangle", vol: 0.065, slide: 0.58, at: 0.15 });
-          }
-        }
-      }
-      lastImpact -= dt;
-      if (bumps !== walk.drive.bumps) {
-        bumps = walk.drive.bumps;
-        if (lastImpact <= 0) {
-          sfx.knock();
-          lastImpact = 0.35;
-        }
-      }
+
       if (seated !== !!walk.seat) {
         seated = !!walk.seat;
         if (seated) sfx.rustle();
       }
       if (talking !== walk.conversation) {
         talking = walk.conversation;
-        if (talking?.echo) {
-          if (talking.replies) sfx.bell();
-          else if (heard("kit.notes"))
-            for (const [i, n] of (walk.visit.tune ? [0, 7, 3, 0] : [0, 7, 3]).entries())
-              tone(note(n), 0.88, { vol: 0.045, type: "sine", at: i * 0.4 });
+        if (talking?.notes && heard("kit.notes")) {
+          for (const [i, n] of talking.notes.entries()) tone(note(n), 0.88, { vol: 0.045, type: "sine", at: i * 0.4 });
         } else if (talking?.object) sfx.paper();
         else if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
       }
@@ -191,7 +171,6 @@ export function cityDoor(life: Scope, fromTown: boolean) {
         } else if (restAt(streetZoom).scale < 10) frameAt(streetZoom, street());
         else frameZoom(streetZoom, 0.27);
       }
-      actions.refresh();
     };
     city.tick(0);
     visit.hold(() => {

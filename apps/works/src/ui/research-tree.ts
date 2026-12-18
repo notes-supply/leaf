@@ -1,6 +1,21 @@
+import { teacherName } from "@sequoia-leaf/core/places.ts";
+import {
+  ALL_GOALS,
+  type Goal,
+  GOALS,
+  isNode,
+  item,
+  ITEM_INFO,
+  LINE,
+  makerCredit,
+  ready,
+  STUDY,
+  studyRefusal,
+  tierName,
+} from "@sequoia-leaf/factory";
 /** Choose a study without starting it. Only the Study button changes the line.
  * Moving around the tree never reconstructs the list of all the yard's studies. */
-import { ALL_GOALS, type Goal, GOALS, isNode, LINE, ready, STUDY, studyRefusal, tierName } from "@sequoia-leaf/factory";
+import { gearName, learnedFrom, makers, patterns, specimens } from "@sequoia-leaf/factory/field.ts";
 import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, when } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -23,7 +38,7 @@ import {
 } from "./goal.ts";
 import { inOrbit, projectLabel } from "./orbit.ts";
 import { button, iconButton } from "./parts.ts";
-import { machineRef, tierRef } from "./refs.ts";
+import { itemRef, machineRef, tierRef } from "./refs.ts";
 import { listedGoal } from "./relations.ts";
 import { given, gives, lockOf, needsOf, researchOf, researchWorth } from "./standing.ts";
 import { studyMap, titleOf } from "./study-map.ts";
@@ -74,13 +89,14 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
   const rewards = gives(g);
   const also = ALL_GOALS.filter((other) => listedGoal(open, other) && GOALS[other]?.needs.includes(g));
   const links = some(
-    unlocks(g, rewards),
+    info.equipment && rewards.length === 1 ? null : unlocks(g, rewards),
     needs(waiting, { given }),
-    !waiting.length ? goals("Needs", info.needs) : null,
+    !waiting.length && !info.equipment ? goals("Needs", info.needs) : null,
     goals("Leads to", also),
   );
+  const materials = wantsIn(info.want);
   const cost = some(
-    wants(wantsIn(info.want), () => (done ? info.want : (S.world.got[g] ?? null)), locked),
+    wants(materials, () => (done ? info.want : (S.world.got[g] ?? null)), locked),
     isNode(g) || done ? null : wantsWorth(machineRef(STUDY), researchWorth(g).of, () => researchWorth(g).have, locked),
   );
   reading.replaceChildren();
@@ -107,12 +123,36 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
       ),
     );
   }
-  reading.append(...links.map((l) => l.node));
+  if (!info.equipment) reading.append(...links.map((l) => l.node));
   if (cost.length) reading.append(price);
-  if (facts) reading.append(facts);
+  if (info.equipment) {
+    const { detail, bench, sample, tier } = patterns[info.equipment];
+    const benefit = learnedFrom(S.home.makerNotes, info.equipment);
+    const credit = makerCredit(S.home, g);
+    const part = materials[0] && ITEM_INFO[materials[0][0]];
+    const count = part && (credit === 1 ? part.name.toLowerCase() : part.many);
+    const about = el("div", "k-col k-tight");
+    if (!done && benefit && credit && count)
+      about.append(
+        el("div", "k-read k-leafy", {
+          text: teacherName(benefit) + "’s sketch covers the first " + credit + " " + count + ".",
+        }),
+      );
+    if (tier < 3 && !done)
+      about.append(el("div", "k-read", { text: "Your depot counts spare deliveries after orders." }));
+    about.append(el("div", "k-read", { text: detail }));
+    if (!done && !benefit)
+      about.append(
+        el("div", "k-read k-dim", {
+          text: "Show a " + specimens[sample].sample.toLowerCase() + " to " + makers[bench] + " for a head start.",
+        }),
+      );
+    reading.append(about, ...links.map((l) => l.node));
+  } else if (facts) reading.append(facts);
   if (first) reading.append(el("div", "study-pace k-read k-dim"));
   host.dataset.research = info.id;
-  host.replaceChildren(head(g, studyAction(g, actions)), reading);
+  const product = info.equipment && itemRef(item(gearName(info.equipment)));
+  host.replaceChildren(head(g, studyAction(g, actions), null, product), reading);
   return [...cost, ...links];
 }
 
@@ -251,8 +291,12 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
 
   function preferred(t: number): Goal | undefined {
     const here = all.filter((g) => tierOf(g) === t);
+    // The lessons have their own tier stop. An optional drawing can never
+    // displace the lesson the player came back to see.
+    const lesson = ALL_GOALS.findLast((g) => tierOf(g) === t && GOALS[g]?.kind === "lesson");
     return (
       S.world.line.find((g) => here.includes(g)) ??
+      lesson ??
       here.find((g) => ready(S.world.open, g)) ??
       here.find((g) => S.world.open.done[g] !== 1) ??
       here[0] ??

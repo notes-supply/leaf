@@ -1,0 +1,11 @@
+{
+  "id": "works-yard-equipment",
+  "at": "2026-12-18T13:14Z",
+  "title": "Works yard equipment can be researched, built and taken on hunts",
+  "lines": [
+    "All eleven tiers now have equipment. Research a drawing, then make one piece per order at a bench or workshop.",
+    "Take a yard product out on a hunt and bring a drawing back to Research. Hits are checked against your actual gear and keys.",
+    "The field book overlay is gone. Manage gear from the Works dock. Your books, samples, ranks and vehicles carry over."
+  ],
+  "post": "now"
+}

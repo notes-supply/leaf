@@ -1,6 +1,15 @@
-import { arms, type Beast, fighting, type Weapon } from "@sequoia-leaf/core/field.ts";
 import { apart, type Guard, type Notice } from "@sequoia-leaf/country/city/combat.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import {
+  arms,
+  type Beast,
+  beasts,
+  dressed,
+  fighting,
+  isWeapon,
+  quarry,
+  type Weapon,
+} from "@sequoia-leaf/factory/field.ts";
 import { noise, note, tone, within } from "@sequoia-leaf/kit/sound.ts";
 
 type Cue =
@@ -18,6 +27,13 @@ type Cue =
   | `warn-${Beast}`
   | `rush-${Beast}`;
 
+import type { Sound } from "@sequoia-leaf/core/craft.ts";
+const voices = new Map<Cue, Sound>();
+const creatureCue = (cue: Cue): cue is `warn-${Beast}` | `rush-${Beast}` => voices.has(cue);
+for (const id of beasts) {
+  voices.set(`warn-${id}`, quarry[id].warn);
+  voices.set(`rush-${id}`, quarry[id].rush);
+}
 /** Strike at the end of the wind-up. The rising pitch belongs to the weapon,
  * the knock belongs to a hit. Misses and interrupted swings never make a knock. */
 export function sound(cue: Cue, volume: number) {
@@ -29,6 +45,11 @@ export function sound(cue: Cue, volume: number) {
     tone(note(n), dur, { type: "sine", vol: level * volume, at });
     tone(note(n) * 2.02, dur * 0.52, { type: "sine", vol: level * 0.23 * volume, at });
   };
+  if (isWeapon(cue) || creatureCue(cue)) {
+    const voice = isWeapon(cue) ? arms[cue].voice : voices.get(cue);
+    if (voice) within(voice.bus, () => voice.play({ tap, brush, chime }));
+    return;
+  }
   switch (cue) {
     case "roll":
       return within("kit.steps", () => {
@@ -48,27 +69,6 @@ export function sound(cue: Cue, volume: number) {
         brush(1210, 0.145, 0.13, 2.5, 0.052);
         tap(1480, 0.16, 0.047, 0.06, 0.38);
       });
-    case "mallet":
-      return within("kit.knocks", () => {
-        brush(480, 0.18, 0.18, 2.4);
-        tap(132, 0.13, 0.048, 0, 0.7);
-      });
-    case "hook":
-      return within("kit.knocks", () => {
-        brush(3450, 0.11, 0.14, 0.27);
-        tap(970, 0.096, 0.029, 0, 0.47);
-      });
-    case "pike":
-      return within("kit.knocks", () => {
-        brush(820, 0.16, 0.12, 3.8);
-        tap(541, 0.19, 0.042, 0.037, 1.56);
-      });
-    case "hammer":
-      return within("kit.knocks", () => {
-        brush(430, 0.28, 0.21, 0.33);
-        tap(119, 0.28, 0.11, 0, 0.46);
-        chime(-18, 0.35, 0.052, 0.1);
-      });
     case "hit":
       return within("kit.knocks", () => {
         tap(291, 0.089, 0.092, 0, 0.28);
@@ -86,52 +86,7 @@ export function sound(cue: Cue, volume: number) {
         brush(1100, 0.38, 0.16, 0.16);
         brush(2500, 0.16, 0.06, 0.36, 0.19);
       });
-    case "warn-burr":
-      return within("kit.leaves", () => {
-        for (let i = 0; i < 3; i++) {
-          brush(1900 + i * 560, 0.11, 0.105, 0.5, i * 0.11);
-          tap(160 + i * 28, 0.125, 0.043, i * 0.11, 0.8);
-        }
-      });
-    case "warn-hart":
-      return within("kit.knocks", () => {
-        tap(257, 0.24, 0.086, 0, 1.5);
-        tap(382, 0.22, 0.059, 0.16, 0.81);
-        for (const at of [0.14, 0.27]) {
-          brush(750, 0.1, 0.09, 0.38, at);
-          tap(137, 0.1, 0.063, at, 0.53);
-        }
-      });
-    case "warn-moth":
-      return within("kit.notes", () => {
-        for (const [i, n] of [2, 5, 9, 14].entries()) {
-          chime(n, 0.26, 0.043, 0.142 * i);
-          brush(2300, 0.17, 0.052, 1.7, 0.142 * i);
-        }
-      });
-    case "warn-bell":
-      return within("kit.notes", () => {
-        chime(-14, 0.85, 0.132);
-        chime(-7, 0.59, 0.056, 0.09);
-      });
-    case "rush-burr":
-    case "rush-hart":
-      return within("kit.steps", () => {
-        brush(1130, 0.31, 0.16, 0.18);
-        tap(cue === "rush-burr" ? 156 : 102, 0.25, 0.085, 0, 0.42);
-      });
-    case "rush-moth":
-      return within("kit.sparkles", () => {
-        brush(3100, 0.31, 0.108, 0.16);
-        tap(1350, 0.23, 0.036, 0, 0.19);
-      });
-    case "rush-bell":
-      return within("kit.notes", () => {
-        chime(-19, 0.89, 0.147);
-        chime(-7, 0.74, 0.075);
-        brush(500, 0.39, 0.09, 0.35);
-      });
-    case "make":
+    case "lesson":
       return within("kit.knocks", () => {
         for (const at of [0, 0.16]) {
           tap(219, 0.094, 0.1, at, 0.36);
@@ -182,14 +137,16 @@ export function foley(w: Walk, play = sound) {
   };
   const person = (g: Guard, arm: Weapon, own: boolean, level: number) => {
     const m = g.motion;
-    if (m?.kind === "swing")
-      once(
-        "hand" + g.tag,
-        m.at + Math.max(0, arms[arm].wind - 112),
-        arm === "hook" && m.chain === 3 ? "third" : arm,
-        level,
-      );
-    else if (m) once("roll" + g.tag, m.at, "roll", level);
+    if (m?.kind === "swing") {
+      const shot = arms[arm].shot;
+      if (!shot || (shot.every && m.chain !== shot.every))
+        once(
+          "hand" + g.tag,
+          m.at + Math.max(0, arms[arm].wind - 112),
+          arms[arm].third && m.chain === 3 ? "third" : arm,
+          level,
+        );
+    } else if (m) once("roll" + g.tag, m.at, "roll", level);
     if (g.hit) once("impact" + g.tag, g.hit.at, own ? "hurt" : "hit", level);
     if (g.evaded !== undefined) once("evade" + g.tag, g.evaded, "evade", level);
   };
@@ -211,11 +168,17 @@ export function foley(w: Walk, play = sound) {
       once("ready", start - (q?.kind === "spar" ? fighting.ready : fighting.grace), "ready");
       once("go", start, "go");
     }
-    person(f.self, w.book.outfit.weapon, true, 1);
+    person(f.self, dressed(w.book.outfit).attack, true, 1);
+    // One report for each release. Pellets and paired stars share one
+    // muzzle, while a repeater sends three actual releases.
+    for (const s of f.shots ?? []) {
+      const gain = 1 - apart(s, w.body) / 265;
+      once("shot" + s.weapon + s.born, s.born, s.weapon, gain);
+    }
     for (const v of w.others) {
       const g = v.gear;
       if (g && (g.guard.hit || g.guard.motion || g.guard.evaded))
-        person(g.guard, g.outfit.weapon, false, 0.58 * (1 - apart(v, w.body) / 238));
+        person(g.guard, dressed(g.outfit).attack, false, 0.58 * (1 - apart(v, w.body) / 238));
     }
     for (const m of f.creatures) {
       const gain = Math.min(1, (320 - apart(m, w.body)) / 180);

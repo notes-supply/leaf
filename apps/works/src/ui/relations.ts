@@ -3,6 +3,7 @@
  * and an ingredient names every recipe it goes into. The names and pictures are always the
  * entries' own. A tier the player has not reached has a number, never a list of its contents.
  */
+
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -612,6 +613,17 @@ function productUse(land: Land, open: Open, n: Item): ItemPurpose {
 }
 
 export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {
+  const product = ITEM_INFO[n]?.equipment;
+  if (product) {
+    const machine = RECIPE[n]?.by;
+    const bench = machine === undefined ? undefined : machineMention(machine);
+    const depot = machineMention(DEPOT);
+    return {
+      what: "Choose one on a " + (bench?.name ?? "machine") + " and send it to the " + depot.name + ".",
+      next: product.detail + ("vehicle" in product ? "" : " Wear it from Equipment."),
+      mentions: bench ? [bench, depot] : [depot],
+    };
+  }
   const load = loadHolds(n);
   if (load) {
     const piece = machineMention(UNPACKER);
@@ -666,7 +678,8 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
   if (!info) return "";
   if (info.kind === "commission") return opensTier(info.tier);
   const [first, more] = rewards;
-  if (first?.is === "recipe") return productUse(land, open, first.item).what;
+  if (first?.is === "recipe")
+    return ITEM_INFO[first.item]?.equipment?.detail ?? productUse(land, open, first.item).what;
   if (first?.is === "grade" && more && !carries(first.kind))
     return (
       "Speeds up " +

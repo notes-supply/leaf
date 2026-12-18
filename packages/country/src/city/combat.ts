@@ -1,4 +1,4 @@
-import { type Beast, fighting, type Outfit } from "@sequoia-leaf/core/field.ts";
+import { type Beast, fighting, type Outfit, type Shape, type Weapon } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 /** Public combat animation. No inventories or conversations travel with it. */
@@ -25,7 +25,7 @@ export interface Guard {
   pvp?: number;
 }
 export interface Notice {
-  kind: "find" | "rank" | "make" | "rest" | "win" | "lose" | "note";
+  kind: "find" | "rank" | "lesson" | "rest" | "win" | "lose" | "note";
   text: string;
   at: number;
 }
@@ -35,9 +35,9 @@ export interface Challenge {
   at: number;
 }
 /** For a charge the danger is the swept width along a segment. For a pool the
- * centre stays where the prey was when it began to glow. The bell rings twice. */
+ * centre stays where the prey was when it began to glow. */
 export interface Tell extends Point {
-  shape: "charge" | "pool" | "ring";
+  shape: Shape;
   from: Point;
   radius: number;
   inner: number;
@@ -58,7 +58,20 @@ export interface Creature {
   dazed?: number;
   back?: number;
 }
+/** A point on a flight, stamped by the country clock. Stopped rounds
+ * persist for a few frames so a close hit is visible even between packets. */
+export interface Projectile {
+  id: number;
+  weapon: Weapon;
+  x: number;
+  y: number;
+  angle: number;
+  born: number;
+  at: number;
+  end?: "hit" | "wall" | "spent";
+}
 export interface FieldState {
+  shots?: Projectile[];
   self: Guard;
   stamina: number;
   step: number;
@@ -79,8 +92,15 @@ export const towards = (p: Point, angle: number, n: number) => ({
   y: p.y + Math.sin(angle) * n,
 });
 export const position = (p: Point) => ({ x: p.x, y: p.y });
+export function swept(t: Tell) {
+  return t.shape === "lane" || t.shape === "shot";
+}
+export function flight(t: Tell, now: number) {
+  const part = t.end > t.impact ? Math.max(0, Math.min(1, (now - t.impact) / (t.end - t.impact))) : 1;
+  return { x: t.from.x + (t.x - t.from.x) * part, y: t.from.y + (t.y - t.from.y) * part };
+}
 export function reaches(t: Tell, p: Point): boolean {
-  if (t.shape !== "charge") {
+  if (!swept(t)) {
     const d = apart(t, p);
     return d <= t.radius && d >= t.inner;
   }

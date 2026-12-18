@@ -21,7 +21,6 @@ import {
   CARRIES,
   isItem,
   type Item,
-  ITEM_COUNT,
   LEAPFROG,
   NONE,
   RECIPE,
@@ -55,16 +54,8 @@ function tick(
     y.open = QUIET;
     step(y);
     y.open = EVERYTHING;
-    const kept = feeds.map(
-      (f) => [h.stock.slice(f.row * ITEM_COUNT, (f.row + 1) * ITEM_COUNT), h.out[f.row], h.kinds[f.row]] as const,
-    );
-    beat(y, wireOf(y));
-    feeds.forEach((f, k) => {
-      const [stock, out, kinds] = kept[k] ?? [];
-      if (stock) h.stock.set(stock, f.row * ITEM_COUNT);
-      h.out[f.row] = out ?? NONE;
-      h.kinds[f.row] = kinds ?? 0;
-    });
+    // The test supplies at the boundary have no travel time of their own.
+    beat(y, wireOf(y), l.supplyRows);
   }
   for (const f of feeds) {
     f.things.forEach((n, j) => {

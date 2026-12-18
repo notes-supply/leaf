@@ -1,3 +1,52 @@
+/* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
+@media (min-width: 660px) {
+  body.on-map #corner > .map-out:not(.indoor) {
+    width: calc(33 * var(--u));
+    padding-inline: 0;
+  }
+  #corner > .way-home {
+    order: 1;
+  }
+}
+/* The return shortcut sits over the book column on phones. Leave all
+   eight thumb positions and the bottom edge of map cards in reach. */
+@media (max-width: 2040px) {
+  #corner > button.way-home {
+    width: calc(var(--u) * 20);
+    padding-inline: 0;
+  }
+  #corner > button.way-home > .words {
+    display: none;
+  }
+}
+@media (max-width: 659px) and (min-height: 501px) {
+  #corner .way-home {
+    position: fixed;
+    right: var(--edge);
+    top: max(var(--top), calc(var(--at) - var(--u) * 23));
+  }
+  body:is(.in-hq, .hq-pending) #corner .way-home {
+    display: none;
+  }
+}
+body:is(.in-hq, .hq-pending) #corner .way-home {
+  visibility: hidden;
+  pointer-events: none;
+}
+body.visiting #corner .way-home,
+body:not(.on-foot) #corner .way-home.choosing,
+body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
+  display: none;
+}
+body.on-foot .c-root.city-counter {
+  z-index: 14;
+  background: #1b112236;
+  pointer-events: auto;
+}
+body.on-foot .city-counter > :not(.c-dock) {
+  display: none;
+}
+
 /* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
 /*
  * Over the yard's own interface (its highest, the coach, is 11 and comes first in the page), so a card picked in the
@@ -13,8 +62,8 @@
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall, .city-walk),
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall, .city-walk) * {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall),
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -42,8 +91,8 @@ body.on-map #corner > * * {
   pointer-events: auto !important;
 }
 /* While a place is picked, the picker's Back is the way back: the corner's Yard keeps its place, unseen and unpressed. */
-body.c-picking #corner > .map-out,
-body.c-picking #corner > .map-out * {
+body.c-picking #corner > :is(.map-out, .way-home),
+body.c-picking #corner > :is(.map-out, .way-home) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -272,8 +321,8 @@ body.on-map.c-picking #power * {
   body.on-map.carded:not(.c-picking) .c-status {
     display: none;
   }
-  /* The picker puts the purse and power away. Leave the map the whole space
-     between the instruction and the card, even on a short phone. */
+  /* On a phone the instructions can take the purse's slot. On desktop
+     keep Back below power so a second press can't open its card. */
   body.c-picking .c-status {
     top: calc(var(--top) + var(--u) * 4);
     left: calc(var(--u) * 4);

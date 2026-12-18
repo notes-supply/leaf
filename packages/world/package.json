@@ -18,6 +18,9 @@
     "grow": "bun tools/grow.ts",
     "test": "bun test"
   },
+  "dependencies": {
+    "@sequoia-leaf/core": "workspace:*"
+  },
   "devDependencies": {
     "@types/bun": "1.4.5"
   }

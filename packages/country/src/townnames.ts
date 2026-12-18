@@ -3,7 +3,7 @@
  * lies, one word, unique in the country, and the same for good. What it is is its kind in the plan
  * (`Town.kind`), which already says its water and its ground: a harbour by the sea, a crossing where a
  * river runs by, the foot of the hills, a wood's edge, or open country. Where it lies is its way from
- * the capital, which may go before a place ("Westhaven"). The capital is Guild Town, always.
+ * the capital, which may go before a place ("Westhaven"). The capital is Guild City, always.
  *
  * Which words a town tries first is its own (its number, salted with `TOWN_NAMES_VERSION`, so a new
  * version is new names), and the towns take their names in turn, the nearest the capital first, a
@@ -12,12 +12,11 @@
  */
 import { hashU } from "@sequoia-leaf/core/plane.ts";
 import type { Town, TownKind } from "@sequoia-leaf/land";
+import { CAPITAL_NAME } from "@sequoia-leaf/world";
+export { CAPITAL_NAME };
 
 /** The version every name is made under: a new one renames every town but the capital. */
 export const TOWN_NAMES_VERSION = 1;
-
-/** The capital's name, whatever the version. */
-export const CAPITAL_NAME = "Guild Town";
 
 /** The words a kind of town's names are made of: what goes before, and the place it ends in. */
 const WORDS: Readonly<
@@ -77,7 +76,7 @@ function namesFor(t: Town, capital: Town): string[] {
 
 /**
  * The names of a country's towns by number, each unique among them: the capital (the metropolis) is
- * Guild Town, and the rest named nearest it first. The same towns give the same names, on Leaf and on
+ * Guild City, and the rest named nearest it first. The same towns give the same names, on Leaf and on
  * every page.
  */
 export function townNames(towns: readonly Town[]): Map<number, string> {

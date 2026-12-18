@@ -5,20 +5,8 @@ import { sortedWay } from "../kinds/sorter.ts";
  * `arrival.ts` and `catchup.ts` take with these. Zero-allocation.
  */
 import { toward } from "../land.ts";
-import {
-  ACROSS,
-  BELT,
-  CARRIES,
-  CARRY,
-  CRATE,
-  HOLDS,
-  ITEM_COUNT,
-  NONE,
-  SORTER,
-  SPAN_MOST,
-  SPANS,
-  SPLITTER,
-} from "../tables.ts";
+import { mostHeld } from "../stock.ts";
+import { ACROSS, BELT, CARRIES, CARRY, CRATE, HOLDS, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
 import {
@@ -119,20 +107,6 @@ function takeLineSlot(
   return false;
 }
 
-function mostHeldIn(y: Yard, r: number): number {
-  const stock = y.holders.stock;
-  let best: number = NONE;
-  let bestCount = 0;
-  for (let item = 0; item < ITEM_COUNT; item++) {
-    const has = stock[r * ITEM_COUNT + item] ?? 0;
-    if (has > bestCount) {
-      best = item;
-      bestCount = has;
-    }
-  }
-  return best;
-}
-
 function pullFromHolder(
   y: Yard,
   src: number,
@@ -149,7 +123,7 @@ function pullFromHolder(
   if (h.open[r] === 0) return false;
   const out = h.out[r] ?? NONE;
   const fromStock = out === NONE && k === CRATE && (h.count[r] ?? 0) > 0;
-  const n = fromStock ? mostHeldIn(y, r) : out;
+  const n = fromStock ? (mostHeld(y.holders, r) ?? NONE) : out;
   if (n === NONE || !del.accepts(y, dst, n, side, wire)) return false;
   if (fromStock) take(h, r, n);
   else if ((h.more[r] ?? 0) > 0) h.more[r] = (h.more[r] ?? 1) - 1;

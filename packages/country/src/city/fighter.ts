@@ -1,22 +1,21 @@
 import type { StreetInput } from "@sequoia-leaf/core";
+import { blocked } from "@sequoia-leaf/factory";
 import {
   arms,
   type Beast,
+  collectPiece,
+  dressed,
   type FieldBook,
   fighting as f,
   hitPower,
-  lining,
-  makePiece,
   patterns,
+  type Piece,
   pieces,
   rankOf,
   ranks,
   specimens,
-  startingGear,
-  stride,
   wearPiece,
-} from "@sequoia-leaf/core/field.ts";
-import { blocked } from "@sequoia-leaf/factory";
+} from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 import { facing } from "./buggy.ts";
@@ -36,7 +35,9 @@ const angleOf = (w: Walk) => [Math.PI / 2, Math.PI, 0, -Math.PI / 2][w.body.way]
 export class Fighter {
   readonly walk: Walk;
   readonly guard: Guard;
-  book: FieldBook = startingGear();
+  get book(): FieldBook {
+    return this.walk.book;
+  }
   revision = 0;
   online = true;
   place: Clearing | undefined;
@@ -56,16 +57,17 @@ export class Fighter {
   #quiet = 0;
   constructor(walk: Walk, tag: number) {
     this.walk = walk;
-    this.guard = { tag, life: 100 };
+    walk.fighter = this;
+    this.guard = { tag, life: this.coat.life };
   }
   get at() {
     return this.walk.body;
   }
   get coat() {
-    return lining[this.book.outfit.coat];
+    return dressed(this.book.outfit).stats;
   }
   get weapon() {
-    return arms[this.book.outfit.weapon];
+    return arms[dressed(this.book.outfit).attack];
   }
   get onFoot() {
     return this.online && !this.walk.room && !this.walk.seat && !this.walk.car?.driving;
@@ -90,7 +92,7 @@ export class Fighter {
     this.notice = { kind, text, at };
   }
   load(book: FieldBook) {
-    this.book = book;
+    this.walk.book = book;
     this.guard.life = this.coat.life;
   }
   earn(beast: Beast, now: number) {
@@ -105,23 +107,27 @@ export class Fighter {
       now,
     );
   }
-  dress(job: "wear" | "make", index: number, now: number) {
-    const piece = pieces[index],
-      w = this.walk;
-    if (!piece || w.car?.driving || this.place || this.duelling || this.strike > now || this.step > now) return;
-    const bench = w.conversation?.bench;
-    if (job === "make" && (!bench || !makePiece(this.book, piece, bench))) return;
-    if (Object.values(this.book.outfit).includes(piece)) return;
+  canDress(now: number) {
+    return !(this.walk.car?.driving || this.place || this.duelling || this.strike > now || this.step > now);
+  }
+  receive(goods: readonly Piece[], now: number) {
+    for (const piece of goods) {
+      const life = this.coat.life;
+      if (!collectPiece(this.book, piece, this.canDress(now))) continue;
+      this.guard.life = (this.coat.life * this.guard.life) / life;
+      this.revision++;
+    }
+  }
+  dress(index: number, now: number) {
+    if (!this.canDress(now)) return;
+    const piece = pieces[index];
+    if (!piece || Object.values(this.book.outfit).includes(piece)) return;
     const life = this.coat.life;
     if (!wearPiece(this.book, piece)) return;
     this.guard.life = (this.coat.life * this.guard.life) / life;
     this.#chain = 0;
     this.revision++;
-    this.tell(
-      job === "make" ? "make" : "note",
-      patterns[piece].name + (job === "make" ? " made and equipped" : " equipped"),
-      now,
-    );
+    this.tell("note", patterns[piece].name + " equipped", now);
   }
   rest(now: number) {
     this.guard.life = this.coat.life;
@@ -232,7 +238,7 @@ export class Fighter {
       this.#swing = { kind: "swing", at: now, angle, chain: this.#last + f.chain < now ? 1 : (this.#chain % 3) + 1 };
       this.guard.motion = this.#swing;
     } else if (input.kind === "dodge") {
-      const roll = stride[this.book.outfit.boots];
+      const roll = dressed(this.book.outfit).stats;
       if (now < this.step || this.stamina < roll.cost) return;
       let distance = 0;
       for (let d = 3; d <= roll.distance; d += 3) {
@@ -268,13 +274,20 @@ export class Fighter {
       weapon = this.weapon;
     if (!a || now < a.at + weapon.wind) return;
     this.#swing = null;
+    // The trigger is committed only after the wind-up. A roll or a change
+    // of ground before release cancels both a cut and a shot.
+    if (weapon.shot && (!weapon.shot.every || a.chain === weapon.shot.every)) {
+      this.#chain = a.chain;
+      this.#last = now;
+      return { shot: weapon.shot, motion: a };
+    }
     const arcs = (p: Point) =>
       apart(this.at, p) <= weapon.reach &&
       (apart(this.at, p) < 6 || Math.cos(aim(this.at, p) - a.angle) >= Math.cos(weapon.arc)) &&
       !blocked(this.walk.solid, this.at.x, this.at.y, p.x, p.y);
     let landed = false;
     if (this.place && quarry && arcs(quarry)) {
-      wound(hitPower(this.book, a.chain, false), this.book.outfit.weapon === "hammer");
+      wound(hitPower(this.book, a.chain, false), !!weapon.stagger);
       landed = true;
     }
     for (const other of targets) {
@@ -283,20 +296,25 @@ export class Fighter {
     }
     this.#chain = landed ? a.chain : 0;
     this.#last = now;
+    return undefined;
   }
-  hurt(power: number, now: number, attacker?: Fighter, hits?: (p: Point) => boolean): boolean {
+  evade(now: number, hits?: (p: Point) => boolean) {
     const g = this.guard;
-    if (!this.place && !this.duelling) return false;
     if (g.motion?.kind === "roll" && now - g.motion.at < f.roll) {
       // Refund the step if a blow actually crosses the spot we left.
       // Several blows on the same beat still pay for only one dodge.
       if (this.#takeoff && hits?.(this.#takeoff)) {
         this.#takeoff = undefined;
-        this.stamina = Math.min(100, this.stamina + stride[this.book.outfit.boots].cost);
+        this.stamina = Math.min(100, this.stamina + dressed(this.book.outfit).stats.cost);
         g.evaded = now;
       }
-      return false;
+      return true;
     }
+    return false;
+  }
+  hurt(power: number, now: number, attacker?: Fighter, hits?: (p: Point) => boolean): boolean {
+    const g = this.guard;
+    if ((!this.place && !this.duelling) || this.evade(now, hits)) return false;
     if (hits && !hits(this.at)) return false;
     this.#ready = now + f.respite;
     g.hit = { at: now, loss: Math.min(Math.ceil(g.life), power) };

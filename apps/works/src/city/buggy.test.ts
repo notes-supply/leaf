@@ -2,10 +2,11 @@ import { expect, test } from "bun:test";
 
 import { Drive, fits, motor, type Track, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import type { Shop } from "@sequoia-leaf/world/city";
 
 const road: Track = { tyre: () => true, surface: () => 2 };
-const start = () => motor({ x: 0, y: 0, angle: 0, paint: "Juniper" });
+const start = () => motor({ model: unmarkedModel(), x: 0, y: 0, angle: 0, paint: "Juniper" });
 
 test("steering, braking and reversing cover the same ground at 30, 60 and 144 frames a second", () => {
   function run(hz: number) {
@@ -61,8 +62,8 @@ test("cross a one-tile bridge, stop at a private plot and get back in without st
   const play = () => {
     for (let i = 0; i < 120; i++) w.step(1 / 60);
   };
-  expect(fits(bridge, car.x, car.y, 0)).toBe(true);
-  expect(fits(bridge, car.x, car.y, Math.PI / 2)).toBe(false);
+  expect(fits(bridge, car.model, car.x, car.y, 0)).toBe(true);
+  expect(fits(bridge, car.model, car.x, car.y, Math.PI / 2)).toBe(false);
   w.input({ kind: "wheel", x: 0, y: -1 });
   play();
   expect(car.x).toBeGreaterThan(119 * 16);
@@ -89,12 +90,18 @@ test("a buggy cannot use a doorway and a new stage leaves room for the front whe
   });
   const w = new Walk(street),
     door = threshold(inn);
-  const car = (w.car = motor({ x: door.x, y: door.y + 100, angle: -Math.PI / 2, paint: "Cherry" }));
+  const car = (w.car = motor({
+    model: unmarkedModel(),
+    x: door.x,
+    y: door.y + 100,
+    angle: -Math.PI / 2,
+    paint: "Cherry",
+  }));
   car.driving = true;
   w.input({ kind: "tap", x: door.x, y: door.y - 30 });
   for (let i = 0; i < 100; i++) w.step(1 / 60);
   expect(w.room).toBeNull();
   expect(car.y - door.y).toBeGreaterThanOrEqual(9);
   expect(car.speed).toBe(0);
-  expect(street.growingUnder({ x: 120 * 16 - 7, y: door.y - 10 }, 3, tyreRadius)).toBe(true);
+  expect(street.growingUnder({ x: 120 * 16 - 7, y: door.y - 10 }, 3, tyreRadius(car.model))).toBe(true);
 });

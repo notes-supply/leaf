@@ -275,7 +275,7 @@ const playCritters = Effect.gen(function* () {
   yield* step("/walk, by a player who has not started", command(ANNA, "walk"));
   yield* step("Take Tump", press(ANNA, "st:tump", { alone: true }));
   yield* step(
-    "/walk place: the lanes of Guild Town length: 1 hour",
+    "/walk place: the lanes of Guild City length: 1 hour",
     command(ANNA, "walk", { place: "guild-lanes", length: 60 }),
   );
   clock.now += 40 * 60_000;

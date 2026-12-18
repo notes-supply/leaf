@@ -1,3 +1,4 @@
+import { floorAt, type Room } from "@sequoia-leaf/core/places.ts";
 import { type Plan, plan } from "@sequoia-leaf/country/city/plan.ts";
 /** A room is painted from the same footprint the walker tests. Coordinates start at the back wall. */
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY, STONE } from "@sequoia-leaf/kit/palette.ts";
@@ -84,16 +85,16 @@ function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp): void {
   }
   R(g, x - 13, 74, 26, 1, WOOD[5]);
 }
-function rear(g: Ctx, b: Shop, floor: number, p: Plan) {
+function rear(g: Ctx, room: Room, floor: number, p: Plan) {
   const end = p.w - 44;
   const mid = Math.floor(end / 2) + 4;
   const window = (x: number, w: number) => windowPane(g, x, -2, w, 27, false);
   const beam = (x: number) => bar(g, x, -9, 5, 46);
   beam(end - 2);
   beam(10);
-  switch (b.use) {
-    case "inn":
-      if (floor === 0) {
+  for (const detail of room.backdrop)
+    switch (detail) {
+      case "hearth":
         fire(g, mid, 36);
         for (let i = 0; i < 3; i++) {
           const y = i * 10;
@@ -105,7 +106,8 @@ function rear(g: Ctx, b: Shop, floor: number, p: Plan) {
           }
         }
         window(end - 26, 20);
-      } else if (floor === 1) {
+        break;
+      case "drapes":
         window(25, 27);
         for (const x of [18, 50]) {
           R(g, x, -5, 9, 38, CLAY[0]);
@@ -113,70 +115,70 @@ function rear(g: Ctx, b: Shop, floor: number, p: Plan) {
           R(g, x - 1, 17, 11, 3, GOLD[0]);
         }
         window(end - 38, 29);
-      } else {
+        break;
+      case "stars":
         window(27, end - 48);
         R(g, 29, 0, end - 52, 16, "#1d224085");
         for (let i = 0; i < 7; i++) R(g, 32 + i * 8, ((i * 7) % 12) + 1, 1, 1, CREAM);
         line(g, 9, 25, mid, -10, WOOD[2], 4);
         line(g, end - 6, 25, mid, -10, WOOD[2], 4);
-      }
-      break;
-    case "tailor":
-      for (let i = 0; i < 6; i++) {
-        const c = [CLAY[1], GREEN[2], PAPER[0], SKY[4], STEEL[2], GOLD[0]][i] ?? INK;
-        const x = 18 + i * 9;
-        R(g, x, -3, 8, 33 - (i % 3) * 3, INK);
-        R(g, x + 1, -2, 6, 31 - (i % 3) * 3, c);
-        R(g, x + 2, 0, 1, 19, PAPER[1]);
-        R(g, x + 1, 14, 6, 4, WOOD[3]);
-      }
-      bar(g, 15, -5, end - 19, 4);
-      if (floor) window(21, 24);
-      break;
-    case "kitchen":
-    case "bakery":
-      if (!floor) {
+        break;
+      case "bolts":
+        for (let i = 0; i < 6; i++) {
+          const c = [CLAY[1], GREEN[2], PAPER[0], SKY[4], STEEL[2], GOLD[0]][i] ?? INK;
+          const x = 18 + i * 9;
+          R(g, x, -3, 8, 33 - (i % 3) * 3, INK);
+          R(g, x + 1, -2, 6, 31 - (i % 3) * 3, c);
+          R(g, x + 2, 0, 1, 19, PAPER[1]);
+          R(g, x + 1, 14, 6, 4, WOOD[3]);
+        }
+        bar(g, 15, -5, end - 19, 4);
+        if (floor) window(21, 24);
+        break;
+      case "pans":
+      case "loaves":
         fire(g, mid + 11, 36);
         bar(g, 12, 12, 29, 4);
         for (let i = 0; i < 3; i++) {
-          if (b.use === "bakery") loaf(g, 24, 10 + i * 10);
+          if (detail === "loaves") loaf(g, 24, 10 + i * 10);
           else {
             R(g, 16 + i * 9, 0, 2, 13, IRON[2]);
             ell(g, 17 + i * 9, 14 + (i % 2) * 4, 5, 6, IRON[1]);
             ell(g, 16 + i * 9, 13 + (i % 2) * 4, 3, 4, IRON[3]);
           }
         }
-      } else {
+        break;
+      case "flowers":
+      case "lintel":
         window(19, end - 28);
-        if (b.use === "kitchen") planter(g, 19, 28, 35);
+        if (detail === "flowers") planter(g, 19, 28, 35);
         else bar(g, 14, 26, end - 15, 5);
-      }
-      break;
-    case "books":
-      bookshelf(g, 14, -3, end - 14);
-      if (floor) {
-        window(mid - 22, 44);
-        R(g, mid - 23, 24, 49, 3, GOLD[0]);
-      }
-      break;
-    case "garden":
-      for (let i = 0; i < 3; i++) window(16 + i * 32, 28);
-      if (!floor) planter(g, 17, 28, end - 24);
-      else for (let j = 0; j < 4; j++) planter(g, 16 + j * 23, 27, 18);
-      break;
-    case "clock":
-      for (const x of [21, end - 9]) {
-        R(g, x, 0, 2, 25, GOLD[0]);
-        ell(g, x + 1, 24, 4, 5, GOLD[1]);
-      }
-      if (floor === 2) window(mid - 17, 34);
-      else dial(g, mid, 14);
-      break;
-    case "loft":
-      window(17, end - 27);
-      for (let i = 0; i < 3; i++) pigeon(g, 25 + i * 28, 26);
-      break;
-  }
+        break;
+      case "shelves":
+        bookshelf(g, 14, -3, end - 14);
+        if (floor) {
+          window(mid - 22, 44);
+          R(g, mid - 23, 24, 49, 3, GOLD[0]);
+        }
+        break;
+      case "panes":
+        for (let i = 0; i < 3; i++) window(16 + i * 32, 28);
+        if (!floor) planter(g, 17, 28, end - 24);
+        else for (let j = 0; j < 4; j++) planter(g, 16 + j * 23, 27, 18);
+        break;
+      case "weights":
+        for (const x of [21, end - 9]) {
+          R(g, x, 0, 2, 25, GOLD[0]);
+          ell(g, x + 1, 24, 4, 5, GOLD[1]);
+        }
+        if (floor === 2) window(mid - 17, 34);
+        else dial(g, mid, 14);
+        break;
+      case "birds":
+        window(17, end - 27);
+        for (let i = 0; i < 3; i++) pigeon(g, 25 + i * 28, 26);
+        break;
+    }
   lamp(g, end - 5, 10);
   lamp(g, 12, 11);
 }
@@ -194,10 +196,11 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
   R(g, -3, -5, w + 6, h + 9, "#1b0c209e");
   R(g, -2, -13, w + 4, h + 16, INK);
   boards(g, 3, -11, w - 6, h + 10, 7);
-  const stone = (!floor && (b.use === "kitchen" || b.use === "bakery")) || b.use === "clock" || b.use === "garden";
+  const spec = floorAt(b.use, floor);
+  const stone = spec.finish;
   if (stone) {
     const rand = rng(b.look + 10 * floor);
-    const col = b.use === "garden" ? GREEN : b.use === "clock" ? STEEL : STONE;
+    const col = stone === "patina" ? GREEN : stone === "steel" ? STEEL : STONE;
     R(g, 6, 32, w - 12, h - 32, col[0]);
     for (let y = 34; y < h - 5; y += 8)
       for (let i = 7; i < w - 9;) {
@@ -211,7 +214,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
       }
     R(g, 6, 33, w - 12, h - 33, "#311b2a57");
   }
-  R(g, 5, -11, w - 10, 46, b.use === "inn" ? "#54202683" : r[0] + "b0");
+  R(g, 5, -11, w - 10, 46, spec.wash ?? r[0] + "b0");
   R(g, 5, 34, w - 10, 11, "#220d2852");
   R(g, 5, 40, 9, h - 42, "#220d2835");
   for (const x of [1, w - 7]) {
@@ -220,13 +223,13 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
     for (let i = 24; i < h; i += 38) bar(g, x - 2, i, 10, 7);
   }
   bar(g, 5, 34, w - 10, 6);
-  rear(g, b, floor, p);
+  rear(g, spec, floor, p);
   bar(g, 0, -13, w, 7);
-  if (floor === 0 && !stone) runner(g, mid - 19, 84, 38, h - 99, r);
-  if (b.use === "inn" && floor === 1) runner(g, mid - 15, 66, 36, h - 85, r);
-  if (b.use === "inn" && floor === 2) runner(g, mid - 27, 81, 48, h - 99, r);
-  if (b.use === "books" && floor === 1) runner(g, mid - 8, 63, 34, h - 80, r);
-  if (b.use === "garden" || b.use === "loft" || (b.use === "inn" && floor)) {
+  if (spec.rug) {
+    const [dx, y, width, margin] = spec.rug;
+    runner(g, mid + dx, y, width, h - margin, r);
+  } else if (!floor && !stone) runner(g, mid - 19, 84, 38, h - 99, r);
+  if (spec.sun) {
     // Reflected sky falls across the floor in the shape of the panes.
     for (let j = 0; j < 68; j++) {
       const offset = 14 + Math.floor(j * 0.52);
@@ -237,7 +240,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
       }
     }
   }
-  for (const item of p.fittings) fitting(g, b, item, supper);
+  for (const item of p.fittings) fitting(g, spec, item, supper, r);
   stair(g, p, floor + 1 < b.floors, floor > 0, r);
   if (age > 0) {
     // Retrofit the stair and mullions, keeping the useful old furniture and the view.

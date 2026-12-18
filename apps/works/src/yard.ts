@@ -289,6 +289,15 @@ export function watchingYard(): void {
   if (link.is === "inStep") rejoining.askAt = -Infinity;
   else giveWay();
 }
+/** A maker's receipt is a yard change. Use the same non-blocking read as
+ * a live welcome, so it leaves the counter and any reply under way alone. */
+function fromStreet(state: unknown) {
+  if (isRecord(state) && typeof state.sketches === "number") {
+    if (link.is === "inStep" && !S.visiting && state.sketches > (S.home.makerNotes?.length ?? 0)) watchingYard();
+    return;
+  }
+  streetLink.hear(state);
+}
 /** After opening, compare incoming land to the active yard before replacing the rules' copy. */
 const drawn = { open: false };
 
@@ -383,7 +392,7 @@ export async function openYard(
     if (opened.trouble === "no_yard" && opts.room && !S.visiting) {
       const joined = joinVisit("works", player, {
         welcome: () => streetLink.welcome(),
-        street: (state) => streetLink.hear(state),
+        street: fromStreet,
         status: (s) => streetLink.status(s),
       });
       streetLink.attach(joined);
@@ -436,7 +445,7 @@ function listen(of: string): void {
       enter({ do: "welcome" });
       watchingYard();
     },
-    street: (state) => streetLink.hear(state),
+    street: fromStreet,
     joined: onLiveJoined,
     left: onLiveLeft,
     did: hearDid,

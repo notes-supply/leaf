@@ -45,9 +45,9 @@ import { waysOn } from "./pieces.ts";
 import { sharesAt } from "./shares.ts";
 import { OWN } from "./sizes.ts";
 import { type Steps, together } from "./steps.ts";
+import { stackAt } from "./stock.ts";
 import {
   ACROSS,
-  ALL_ITEMS,
   BOX,
   CARRIES,
   FIXED,
@@ -64,7 +64,7 @@ import {
 } from "./tables.ts";
 import { unpackWays } from "./tiles.ts";
 import { KIT } from "./wire.ts";
-import { held, holderOf, type Holders, tunnelOf, type Yard } from "./yard.ts";
+import { holderOf, type Holders, tunnelOf, type Yard } from "./yard.ts";
 
 /** Progress values in `0..ACROSS` not divisible by 3 (16 values), packed with bit 7 set in `pv`. */
 const NON3: readonly number[] = [1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 23];
@@ -167,10 +167,10 @@ function heldBy(p: Building, h: Holders, r: number): void {
   const kinds = h.kinds[r] ?? 0;
   if (kinds > 0) {
     const pairs: [number, number][] = [];
-    for (const n of ALL_ITEMS) {
-      const count = held(h, r, n);
-      if (count > 0) pairs.push([n, count]);
-      if (pairs.length === kinds) break;
+    let word = 0;
+    for (let i = 0; i < kinds; i++) {
+      word = stackAt(h, r, i, word);
+      pairs.push([word & 255, word >>> 8]);
     }
     p.held = pairs;
   }

@@ -25,7 +25,7 @@ function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
     for (const p of parents) add(p);
   };
   for (const g of studies) if (GOALS[g]?.tier === tier) add(g);
-  const early = !found.size;
+  const early = ![...found.keys()].some((g) => GOALS[g]?.kind === "research" && !GOALS[g]?.equipment);
   for (const g of studies) {
     for (const p of GOALS[g]?.needs ?? []) if (isNode(p) && GOALS[p]?.tier === tier) add(p);
   }
@@ -33,7 +33,7 @@ function familyOf(tier: number, studies: readonly Goal[]): Map<Goal, Goal[]> {
   for (const g of ALL_GOALS) {
     const info = GOALS[g];
     if (info?.tier !== tier || !isNode(g)) continue;
-    if (early || info.kind === "commission") add(g);
+    if (early || info.kind !== "project") add(g);
     if (info.kind === "lesson") {
       if (lesson !== undefined) found.get(g)?.push(lesson);
       lesson = g;
@@ -93,7 +93,9 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
             gate,
           );
     const here = [...family.keys()].filter((g) => GOALS[g]?.tier === t);
-    const last = here.findLast((g) => GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson");
+    const last = ALL_GOALS.findLast(
+      (g) => GOALS[g]?.tier === t && (GOALS[g]?.kind === "commission" || GOALS[g]?.kind === "lesson"),
+    );
     const local = (g: Goal) => (family.get(g) ?? []).filter((p) => GOALS[p]?.tier === t);
     const depth = (g: Goal): number => Math.max(0, ...local(g).map((p) => 1 + depth(p)));
     const width = Math.max(2, 1 + Math.max(...here.map(depth)));
@@ -108,10 +110,35 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
     gate = last;
   }
   // Lay out a chain of upgrades on the same side of each tier.
-  const onward = new Set(road.flatMap((s) => s.steps.flatMap((b) => b.parents.filter((p) => sideLink(p, b.goal)))));
+  const onward = new Set(
+    road.flatMap((s) =>
+      s.steps.filter((b) => !GOALS[b.goal]?.equipment).flatMap((b) => b.parents.filter((p) => acrossTier(p, b.goal))),
+    ),
+  );
   const earlier = new Map<Goal, number>();
   return road.map((stage) => {
-    const rows = lanes(stage, earlier, onward);
+    // A terminal drawing can have several independent supply lines.
+    // Put it on the edge nearest its parents, outside any through route.
+    const leaves = stage.steps.filter(
+      (s) => GOALS[s.goal]?.equipment && !stage.steps.some((o) => o.parents.includes(s.goal)),
+    );
+    const trunk = stage.steps.filter((s) => !leaves.includes(s));
+    const rows = lanes({ ...stage, steps: trunk }, earlier, onward);
+    for (const s of leaves) {
+      const col = stage.steps
+        .filter(
+          (o) =>
+            o.column <= s.column &&
+            (o.column === s.column || stage.steps.some((n) => n.column > s.column && n.parents.includes(o.goal))) &&
+            rows.has(o.goal),
+        )
+        .map((o) => rows.get(o.goal) ?? 0);
+      const parents = s.parents.map((g) => rows.get(g) ?? earlier.get(g) ?? 0);
+      const mean = parents.reduce((a, b) => a + b, 0) / Math.max(parents.length, 1);
+      const lo = Math.min(0, ...col),
+        hi = Math.max(0, ...col);
+      rows.set(s.goal, mean < 0 || (!mean && hi >= -lo) ? lo - 1 : hi + 1);
+    }
     const steps = stage.steps.map((s) => {
       const row = rows.get(s.goal) ?? 0;
       earlier.set(s.goal, row);
@@ -121,11 +148,13 @@ export function roadTo(tier: number, studies: readonly Goal[]): Stage[] {
   });
 }
 
-/** Only draw links between side branches in different tiers while following one. */
+/** Every tier entrance stays on the page. Other branches share the
+ * gutters with the path being inspected, which has first claim on them. */
 export function sideLink(from: Goal, to: Goal): boolean {
-  const p = GOALS[from];
-  return p?.tier !== GOALS[to]?.tier && p?.kind !== "commission" && p?.kind !== "lesson";
+  const parent = GOALS[from]?.kind;
+  return !!GOALS[to]?.equipment || (parent !== "lesson" && parent !== "commission");
 }
+const acrossTier = (from: Goal, to: Goal) => GOALS[from]?.tier !== GOALS[to]?.tier && sideLink(from, to);
 
 /** Give each fork its own rows up to the join. A long link still owns a
  * row while it runs past intervening columns. Keep the centre clear for
@@ -161,7 +190,7 @@ function lanes({ steps, width }: Stage, earlier: ReadonlyMap<Goal, number>, onwa
     split(b, group);
     const first = Math.min(...group.map((s) => s.column));
     const stop = Math.max(...group.map((s) => end.get(s) ?? s.column));
-    const back = group.flatMap((s) => s.parents.filter((p) => sideLink(p, s.goal)))[0];
+    const back = group.flatMap((s) => s.parents.filter((p) => acrossTier(p, s.goal)))[0];
     const side = back === undefined ? undefined : earlier.get(back);
     const edge = side !== undefined ? 2 : Number(group.some((s) => onward.has(s.goal)));
     groups.push({ group, first, stop, side, edge, size: span(group), trunk: span(group.filter(required)) });

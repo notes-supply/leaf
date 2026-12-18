@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 
 import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { collectPiece, wearPiece } from "@sequoia-leaf/factory/field.ts";
 
 import { foley } from "./field-sound.ts";
 
 test("a missed swing, a moth and its hit are heard once on their own frames, even between packets", () => {
   const w = new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
+  collectPiece(w.book, "mallet");
   let time = 1000;
   w.clock = () => time / 1000;
   const events: string[] = [];
@@ -61,8 +63,42 @@ test("a missed swing, a moth and its hit are heard once on their own frames, eve
   expect(events.slice(4)).toEqual(["roll", "rank", "warn-moth"]);
   w.field.self.evaded = 4750;
   advance(4750);
-  w.book.outfit.weapon = "hook";
+  collectPiece(w.book, "hook");
+  expect(wearPiece(w.book, "hook")).toBe(true);
   w.field.self.motion = { kind: "swing", at: 4960, angle: 0, chain: 3 };
   advance(4990);
   expect(events.slice(7)).toEqual(["evade", "third"]);
+});
+test("a dry wind-up is quiet and a volley sounds once per release", () => {
+  const w = new Walk(new Streets([], { ground: () => 0, site: () => 0, stands: [] }));
+  collectPiece(w.book, "blunderbuss");
+  let now = 1000;
+  w.clock = () => now / 1000;
+  const cues: string[] = [];
+  const frame = foley(w, (c) => cues.push(c));
+  w.field = {
+    self: { life: 100, tag: 1, motion: { kind: "swing", at: 800, angle: 0, chain: 1 } },
+    stamina: 85,
+    step: 0,
+    strike: 0,
+    creatures: [],
+  };
+  frame();
+  expect(cues).toEqual([]);
+  const trace = { weapon: "blunderbuss", x: w.body.x, y: w.body.y, at: 1040, born: 1040, angle: 0 } as const;
+  w.field.shots = [
+    { ...trace, id: 1 },
+    { ...trace, id: 2 },
+  ];
+  now = 1090;
+  frame();
+  frame();
+  expect(cues).toEqual(["blunderbuss"]);
+  for (let i = 0; i < 3; i++) {
+    now += 86;
+    w.field.shots.push({ ...trace, id: 3 + i, weapon: "prism", at: now, born: now });
+    frame();
+    frame();
+  }
+  expect(cues.slice(1)).toEqual(["prism", "prism", "prism"]);
 });

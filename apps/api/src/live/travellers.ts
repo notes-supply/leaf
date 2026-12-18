@@ -1,35 +1,57 @@
 import type { PlayerId } from "@sequoia-leaf/core";
-import { isBook } from "@sequoia-leaf/core/field.ts";
+import { isHat } from "@sequoia-leaf/core/places.ts";
 import { FINISHES } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
+import {
+  collectPiece,
+  type FieldBook,
+  gearName,
+  isVehicle,
+  type Piece,
+  pieces,
+  type Product,
+  products,
+  readBook,
+  startingGear,
+  wearPiece,
+} from "@sequoia-leaf/factory/field.ts";
 import { Cause, Effect, Queue, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
+const model = Schema.declare(isVehicle);
 const Journal = Schema.Struct({
-  book: Schema.declare(isBook),
-  hat: Schema.NullOr(Schema.Literals(["rust", "pine", "straw"])),
+  book: Schema.Unknown,
+  hat: Schema.NullOr(Schema.declare(isHat)),
   met: Schema.Array(Schema.String),
   supper: Schema.Boolean,
   tune: Schema.Boolean,
-  parking: Schema.NullOr(Schema.Struct({ x: Schema.Finite, y: Schema.Finite, angle: Schema.Finite })),
+  keys: Schema.optional(Schema.Array(Schema.Struct({ model, paint: Schema.Literals(FINISHES) }))),
+  parking: Schema.NullOr(
+    Schema.Struct({ model: Schema.optional(model), x: Schema.Finite, y: Schema.Finite, angle: Schema.Finite }),
+  ),
 });
-const Profile = Schema.Struct({
+export const TravellerProfile = Schema.Struct({
   journal: Schema.NullOr(Schema.fromJsonString(Journal)),
   paint: Schema.NullOr(Schema.Literals(FINISHES)),
 });
-type Saved = typeof Profile.Type;
-type Entry = Saved & { sites: readonly number[] };
-type Job = { player: PlayerId } & ({ open: (entry: Entry | null) => void } | { journal: string });
+type Saved = typeof TravellerProfile.Type;
+type Entry = Saved & { journal: typeof Journal.Type & { book: FieldBook }; sites: readonly number[] };
+type Job = { player: PlayerId } & (
+  | { open: (entry: Entry | null) => void; wear?: Piece | undefined }
+  | { journal: string; saved?: () => void }
+  | { inventory: (delivered: Product[] | null) => void }
+);
 
 export function remember(p: Fighter): string {
-  const { visit, car } = p.walk;
+  const { visit, car, keys } = p.walk;
   return JSON.stringify({
     book: p.book,
     hat: visit.hat,
     met: [...visit.met],
     supper: visit.supper,
     tune: visit.tune,
-    parking: car ? { x: car.x, y: car.y, angle: car.angle } : null,
+    ...(keys.length ? { keys } : {}),
+    parking: car ? { model: car.model, x: car.x, y: car.y, angle: car.angle } : null,
   } satisfies typeof Journal.Type);
 }
 
@@ -40,10 +62,20 @@ export const travellers = Effect.gen(function* () {
   const queue = yield* Queue.unbounded<Job>();
   const load = SqlSchema.findAll({
     Request: Schema.String,
-    Result: Profile,
+    Result: TravellerProfile,
     execute: (player) => sql`SELECT
       (SELECT journal FROM works_travellers WHERE player_id=${player}) AS journal,
       (SELECT paint FROM works_buggies WHERE player_id=${player}) AS paint`,
+  });
+  // Only Leaf's committed arrivals count. A recipe alone, a preview, a
+  // blueprint or a belt item in flight cannot add anything to a wardrobe.
+  const delivered = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: Schema.Struct({ good: Schema.String }),
+    execute: (player) => sql`SELECT d.key AS good
+      FROM play_state p, json_each(p.state, '$.depot') d
+      WHERE p.game='works' AND p.player_id=${player} AND d.key GLOB 'field*' AND d.value>0
+      AND EXISTS(SELECT 1 FROM json_each(p.state,'$.done') g WHERE g.value=d.key)`,
   });
   const gates = SqlSchema.findAll({
     Request: Schema.String,
@@ -63,18 +95,53 @@ export const travellers = Effect.gen(function* () {
         unsaved.set(player, pending);
         yield* save(player, pending).pipe(Effect.retry({ times: 2 }));
         unsaved.delete(player);
+        if ("journal" in job) job.saved?.();
+      }
+      if ("inventory" in job) {
+        const goods = yield* delivered(player);
+        job.inventory(products.filter((id) => goods.some((g) => g.good === gearName(id))));
+        return;
       }
       if ("open" in job) {
         const [profile] = yield* load(player);
+        if (!profile) {
+          job.open(null);
+          return;
+        }
+        const saved = profile.journal ?? {
+          book: startingGear(),
+          hat: null,
+          met: [],
+          supper: false,
+          tune: false,
+          parking: null,
+        };
+        const book = readBook(saved.book);
+        if (!book) {
+          job.open(null);
+          return;
+        }
+        const journal = { ...saved, book };
+        const goods = yield* delivered(player);
+        let changed = false;
+        for (const row of goods) {
+          const piece = pieces.find((p) => gearName(p) === row.good);
+          if (piece && collectPiece(book, piece)) changed = true;
+        }
+        // Select under the same queue as walking in and leaving. A rapid
+        // change to a second slot must include the first choice on disk.
+        if (job.wear && !Object.values(book.outfit).includes(job.wear) && wearPiece(book, job.wear)) changed = true;
+        if (changed) yield* save(player, JSON.stringify(journal)).pipe(Effect.retry({ times: 2 }));
         const sites = yield* gates(player);
-        job.open(profile ? { ...profile, sites: sites.map((g) => g.site) } : null);
+        job.open({ ...profile, journal, sites: sites.map((g) => g.site) });
       }
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.gen(function* () {
           if (Cause.hasInterruptsOnly(cause)) return yield* Effect.interrupt;
-          yield* Effect.logWarning("Could not read or write a Works field book");
+          yield* Effect.logWarning("Could not update a Works traveller");
           if ("open" in job) job.open(null);
+          if ("inventory" in job) job.inventory(null);
         }),
       ),
     );

@@ -465,7 +465,10 @@ export function labelsOf(
   if (home) out.push(yoursLabel(home, scale, "home"));
   // Your outposts, as your home is: signed at every step of the map, in your words.
   const yours = outposts.flatMap((id) => siteOf(w, id) ?? []);
-  out.push(...yours.map((s) => yoursLabel(s, scale, "outpost")));
+  for (const s of yours) {
+    const sign = yoursLabel(s, scale, "outpost");
+    out.push(yours.length > 1 && scale < PLATES_FROM ? { ...sign, text: s.name, scale: "compact" } : sign);
+  }
   const pick = picked !== null && "site" in picked ? siteOf(w, picked.site) : undefined;
   if (pick !== undefined && pick !== home && !yours.includes(pick)) out.push(named(pick));
   if (scale < PLATES_FROM) return out;
@@ -504,8 +507,7 @@ function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
       // With the town card open, there may only be room just under the flag.
       ...(what === "home" ? [{ x: mx, y: my, way: "down" as const }] : []),
     ],
-    ...(what === "home" ? { small: "Home" } : {}),
-    // Your home and outposts are placed though every spot is taken: a town's name beside would otherwise drop them.
+    small: what === "home" ? "Home" : s.name,
     keep: true,
   };
 }
@@ -536,14 +538,6 @@ export interface LabelSize {
 /** Pixels kept clear between one label and every other, so that none stack. */
 export const LABEL_GAP = 4;
 
-/**
- * The Map's labels placed on a screen `w` by `h`, in `labels`' order. A label stands only where its foot is on the
- * screen, and whole: its board slides inward along its post's top, and down the post where the screen's top would
- * cut it. One that would come within `LABEL_GAP` of a label placed before it, or of what `clear` keeps clear, tries
- * its `otherwise` spots (one to `keep` on posts up to two boards taller too), then each with its `small` board, and is
- * dropped where none is free, but one to `keep`, which stands at its first spot on the screen. A site's name needs room for the widest of its kind here.
- * `widest`, where given, is the widest name of each kind among more labels than these (those off the screen left out).
- */
 export function placeLabels(
   labels: readonly Label[],
   screen: {
@@ -583,17 +577,43 @@ export function placeLabels(
   const free = ({ board, post }: { board: Box; post: Box | null }): boolean =>
     (!screen.walker || apart(board, screen.walker)) &&
     [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
+  function nearby([left, top, w, h]: Box) {
+    if (w > screen.w || h > screen.h) return;
+    const xs = [left],
+      ys = [top];
+    const room = screen.walker ? [...taken, screen.walker] : taken;
+    for (const [x, y, a, b] of room) {
+      xs.push(Math.floor(x - w - LABEL_GAP), Math.ceil(x + a + LABEL_GAP));
+      ys.push(Math.floor(y - h - LABEL_GAP), Math.ceil(y + b + LABEL_GAP));
+    }
+    let distance = Infinity,
+      best: Box | undefined;
+    for (const x of xs) {
+      const dx = (x - left) ** 2;
+      if (x < 0 || x + w > screen.w || dx >= distance) continue;
+      for (const y of ys) {
+        const d = dx + (y - top) ** 2;
+        if (d >= distance || y < 0 || y + h > screen.h) continue;
+        const board: Box = [x, y, w, h];
+        if (room.every((obstacle) => apart(board, obstacle))) {
+          best = board;
+          distance = d;
+        }
+      }
+    }
+    return best && { board: best, post: null };
+  }
   for (const l of labels) {
     if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
     let look = l;
     let stands = standsOf(l);
     let at = stands.find(free);
-    if (!at && l.small !== undefined) {
+    if (!at && l.small !== undefined && (l.scale !== "compact" || l.small !== l.text)) {
       look = typeof l.small === "string" ? { ...l, text: l.small, scale: "compact" } : { ...l, sign: l.small };
       stands = standsOf(look);
       at = stands.find(free);
     }
-    if (!at && l.keep) at = stands[0];
+    if (!at && l.keep && stands[0]) at = nearby(stands[0].board);
     if (!at) continue;
     // A post ends at its destination. When you stand there, leave your feet clear for a tap.
     if (at.post && screen.walker && !apart(at.post, screen.walker)) at.post = null;

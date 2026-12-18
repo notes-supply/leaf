@@ -1,3 +1,4 @@
+import { frontOf } from "@sequoia-leaf/core/places.ts";
 import { signOffset } from "@sequoia-leaf/country/city/green.ts";
 /** The same plank, stone foot, lantern, roof and ink rim as the houses round Guild Green. */
 import { BARK, CREAM, GOLD, INK, PAPER, STONE } from "@sequoia-leaf/kit/palette.ts";
@@ -45,20 +46,21 @@ function door(g: Ctx, mid: number, h: number, trade: boolean): void {
   }
 }
 export function front(l: Building): Sprite {
-  if (l.use === "cottage") return house(l.look % 6);
+  const spec = frontOf(l.use);
+  if (spec.detached) return house(l.look % 6);
   const c = roofOf(l),
     trade = shop(l),
     w = l.w * 16;
-  const h = trade ? 130 : l.use === "tower" ? 125 : l.floors === 2 ? 78 : 95;
+  const h = trade ? 130 : spec.tower ? 125 : l.floors === 2 ? 78 : 95;
   const { c: art, g } = makeCanvas(w + 24, h + 5);
   g.translate(12, 0);
   const mid = w / 2;
-  const masonry = l.use === "books" || l.use === "clock" || l.use === "tower";
+  const masonry = spec.masonry;
   const lift = trade ? (l.floors === 3 ? 74 : 58) : l.floors * 18 + 5;
   const y = h - lift;
-  const annex = l.use === "inn" || l.use === "bakery" || l.use === "mill";
+  const annex = spec.wing === "right";
   const end = annex ? w - Math.round(w * 0.23) : w;
-  const start = l.use === "tailor" || l.use === "loft" ? 22 : 0;
+  const start = spec.wing === "left" ? 22 : 0;
   // A rear wing and a lower bakehouse give each building its own outline against the trees.
   if (start || annex) {
     const from = start ? 0 : end - 4;
@@ -91,15 +93,15 @@ export function front(l: Building): Sprite {
   const height = trade ? 39 : 25;
   roof(g, start, y - height, end - start, height, c, l.look);
   stack(g, start + Math.floor((end - start) * 0.18), y - height - 9, l.look);
-  if (l.use === "inn" || l.use === "loft") {
+  if (spec.dormer) {
     const x = mid + 5;
     planks(g, x - 12, y - 23, 24, 22, 28);
     roof(g, x - 15, y - 37, 30, 15, c, 24);
     pane(g, x - 7, y - 18, 14, 12, true);
-  } else if (l.use === "clock" || l.use === "tower") dial(g, mid, y - 9);
+  } else if (spec.dial) dial(g, mid, y - 9);
   if (trade) {
-    if (l.use === "kitchen" || l.use === "tailor") {
-      const x = l.use === "kitchen" ? 6 : mid + 23;
+    if (spec.canopy) {
+      const x = spec.canopy === "counter" ? 6 : mid + 23;
       for (let j = 0; j < 6; j++) {
         R(g, x + 6 * j, h - 38, 6, 9, j % 2 ? PAPER[1] : c[2]);
         R(g, x + 6 * j, h - 30, 6, 3, j % 2 ? PAPER[0] : c[1]);
