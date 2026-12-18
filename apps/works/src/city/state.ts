@@ -9,7 +9,6 @@ interface Capital {
   walk: Walk | null;
   start: (gate?: number) => void;
   controls: ReturnType<typeof controls> | null;
-  home: () => void;
   homeZoom: number;
   enterGate: (site: number) => void;
   end: () => void;
@@ -24,7 +23,6 @@ export const city: Capital = {
   walk: null,
   start: idle,
   controls: null,
-  home: idle,
   homeZoom: 0,
   enterGate: idle,
   end: idle,

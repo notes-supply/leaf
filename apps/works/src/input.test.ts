@@ -5,7 +5,6 @@
  */
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { WALKS } from "@sequoia-leaf/country/figure/feel.ts";
 import { at, BELT, build, check, CRATE, create, DEPOT, NONE, TUNNEL, type Yard } from "@sequoia-leaf/factory";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
@@ -377,11 +376,10 @@ const drag = (canvas: EventTarget, id: number, p: { x: number; y: number }, by: 
   return { lift: () => finger("pointerup", p.x + by.x, p.y + by.y) };
 };
 
-/** You in a yard alone, by today's walk or the new one, at the depot's door; the view with you. */
-async function standing(byNewWalk: boolean): Promise<{ canvas: EventTarget; door: { x: number; y: number } }> {
+/** You in a yard, at the depot's door; the view with you. */
+async function standing(): Promise<{ canvas: EventTarget; door: { x: number; y: number } }> {
   await openedEmptyHanded();
   S.finger = true;
-  WALKS.yards = byNewWalk;
   const [x, y] = S.world.land.depot;
   const door = { x: x * 16 + 8, y: y * 16 + 40 };
   placeYou(door);
@@ -440,20 +438,11 @@ function flick(far: number, ms: number): Touch[] {
 
 describe("a finger drawn over the ground with nothing in hand", () => {
   afterEach(() => {
-    WALKS.yards = false;
     leave();
   });
 
-  test("by today's walk in a yard alone it moves the view, as it always has, and you stay where you are", async () => {
-    const { canvas, door } = await standing(false);
-    const cam = { ...S.cam };
-    drag(canvas, 5, toPage(door.x, door.y), { x: 40, y: 0 }, 30).lift();
-    expect(S.cam.x).toBeLessThan(cam.x - 5);
-    expect(you()?.x).toBe(door.x);
-  });
-
-  test("by the new walk it walks you the way it is drawn while it is down, and you stop once it lifts", async () => {
-    const { canvas, door } = await standing(true);
+  test("it walks you the way it is drawn while it is down, and you stop once it lifts", async () => {
+    const { canvas, door } = await standing();
     const held = drag(canvas, 5, toPage(door.x, door.y), { x: 40, y: 0 }, 60);
     const gone = (you()?.x ?? 0) - door.x;
     expect(gone).toBeGreaterThan(100);
@@ -466,7 +455,7 @@ describe("a finger drawn over the ground with nothing in hand", () => {
   });
 
   test("by the new walk, two fingers still move the view, and steer nothing", async () => {
-    const { canvas, door } = await standing(true);
+    const { canvas, door } = await standing();
     const p = toPage(door.x, door.y);
     const cam = { ...S.cam };
     const one = drag(canvas, 5, p, { x: 0, y: 0 });
@@ -497,7 +486,7 @@ describe("a finger drawn over the ground with nothing in hand", () => {
   // A tap where it lifted would walk you 12, 20 or 40 pixels (a screen pixel each here); a flick, a step or two.
   for (const far of [12, 20, 40])
     test(`a quick flick of ${far} pixels from rest walks you a step or two that way, as a key let go as soon; never to where it lifted`, async () => {
-      const { canvas, door } = await standing(true);
+      const { canvas, door } = await standing();
       byHand(canvas, toPage(door.x, door.y), flick(far, 60), 60);
       const gone = (you()?.x ?? 0) - door.x;
       if (process.env.DBG) console.log("flick", far, gone);
@@ -507,7 +496,7 @@ describe("a finger drawn over the ground with nothing in hand", () => {
     });
 
   test("a thumb resting on the ground and creeping two pixels a second never starts a walk", async () => {
-    const { canvas, door } = await standing(true);
+    const { canvas, door } = await standing();
     // Eight seconds, a move every tenth: sixteen pixels in all, past a tap's length many times over.
     const creep = Array.from({ length: 80 }, (_, k) => ({ x: (k + 1) * 0.2, y: 0, t: (k + 1) * 100 }));
     byHand(canvas, toPage(door.x, door.y), creep, 8000);

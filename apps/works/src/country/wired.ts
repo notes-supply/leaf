@@ -70,7 +70,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, insideGate, leavingGate, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -357,7 +357,7 @@ function yardSite(w: World, claims = on.claims): Site | undefined {
   return S.site === null ? runningHome(w, claims) : w.sites.find((s) => s.id === S.site);
 }
 
-function setOut(site?: number) {
+function setOut(site: number) {
   if (
     city.walk ||
     !city.streets ||
@@ -373,12 +373,39 @@ function setOut(site?: number) {
   setTool(null);
   closeCards();
   pickCard(null);
-  const gate = on.world && yardSite(on.world);
-  if (!gate) return;
-  city.start(site ?? gate.id);
-  if (site === undefined) walkThere({ kind: "track", index: trailTo.city });
-  else if (mapShown()) backToMe();
+  city.start(site);
   draw();
+}
+
+/** One journey, including the stretch from wherever you stand to your own gate. */
+function leaveByGate(next?: StreetInput) {
+  const site = on.world && yardSite(on.world);
+  if (!site || !city.streets || S.visiting || S.inInterior || activeYard.leaving || firstHome.on || homeless.on) return;
+  setTool(null);
+  closeCards();
+  pickCard(null);
+  draw();
+  const here = youAt();
+  if (!here) return;
+  if (mapShown())
+    takeTo(
+      beforeMap,
+      () => youAt() ?? here,
+      () => holdView(true),
+    );
+  else holdView(false);
+  const blocked = () => feed("I can’t get to the gate. Leave a path to the road.");
+  if (
+    !walkOut((reached) => {
+      if (!reached) return blocked();
+      setOut(site.id);
+      if (next && city.walk) {
+        if (city.walk.connecting) nextStep = next;
+        else city.walk.input(next);
+      }
+    })
+  )
+    blocked();
 }
 
 /** A gate belongs to the player only when Leaf included it in the current walk. */
@@ -652,12 +679,8 @@ function walkToNode(w: World, node: number) {
 
 let nextStep: StreetInput | null = null;
 export function walkThere(input: StreetInput) {
-  if (!city.walk && on.world) {
-    const site = yardSite(on.world);
-    if (site) setOut(site.id);
-  }
   const walk = city.walk;
-  if (!walk) return;
+  if (!walk) return leaveByGate(input);
   if (walk.car?.driving || walk.floor) {
     feed(walk.floor ? "Go downstairs to head out." : "Park the buggy to set off on foot.");
     return;
@@ -722,7 +745,7 @@ export function toMap(): void {
   }
   leaveMarket();
   if (!mapShown()) beforeMap = zoomSteps();
-  if (city.walk) halt();
+  halt();
   closePanel();
   setTool(null);
   takeTo(furthestStep(), () => ({ x: worldBox.x + worldBox.w / 2, y: worldBox.y + worldBox.h / 2 }));
@@ -821,7 +844,7 @@ export function countryPress(pageX: number, pageY: number): boolean {
   if (!mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
     const yard = yardSite(w);
     if (yard && Math.hypot(at.x - yard.gate.x - 0.5, at.y - yard.gate.y - 0.5) < 2) {
-      setOut(yard.id);
+      leaveByGate();
       return true;
     }
   }
@@ -842,6 +865,10 @@ export function countryPress(pageX: number, pageY: number): boolean {
   }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at) : null;
+  if (!site && town === null && !mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
+    leaveByGate({ kind: "tap", x: at.x * TILE, y: at.y * TILE });
+    return true;
+  }
   pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
   draw();
   if (town !== null) on.ui?.clearSign(pageX, pageY);
@@ -1095,7 +1122,6 @@ export async function openWorldUi(
   if (!worldOpen()) return;
   on.world = w;
   city.enterGate = (site) => void enterGate(site);
-  city.home = toYard;
   on.alone = alone;
   on.toHall = () => {
     if (on.thanks && hallOpens())
@@ -1308,7 +1334,6 @@ export async function openWorldUi(
     const text = city.walk ? s.name : signOf(s, on.claims, yourOutposts());
     return { text, held: claim !== undefined, founder: claim?.founder === true };
   };
-  joined.clear = () => on.ui?.clear() ?? [];
   const root = el("div", "c-root");
   document.body.append(root);
   const life = scope();
@@ -1330,6 +1355,17 @@ export async function openWorldUi(
     $("corner").prepend(map);
     [mapButton.now, mapButton.words] = [map, words];
   }
+  // #corner is display:contents in the phone column. Keep signs clear of the actual buttons.
+  const rail = Array.from(document.querySelectorAll<HTMLElement>("#corner > *, #purse, #power"));
+  joined.clear = () => {
+    const rects = on.ui?.clear() ?? [];
+    if (mapShown())
+      for (const e of rail) {
+        const r = e.getBoundingClientRect();
+        if (r.width) rects.push(r);
+      }
+    return rects;
+  };
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);
   // A home the yard stood on is asked with the box it left with (`world_stood`), as the move asks it.
@@ -1502,7 +1538,10 @@ export async function openWorldUi(
     },
     land: (site) => sited.land(site),
     hall: on.toHall,
-    walk: setOut,
+    walk: (target) => {
+      if (target === undefined) leaveByGate();
+      else walkToNode(w, target);
+    },
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),

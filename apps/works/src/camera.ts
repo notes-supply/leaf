@@ -12,7 +12,7 @@ import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { city } from "./city/state.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
-import { byNewWalk, seenOf, you, youAt } from "./figure/you.ts";
+import { seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
 import { activeYard } from "./outposts/active.ts";
 import { resolution } from "./resolution.ts";
@@ -470,7 +470,7 @@ function stepAbout(by: number, about: Pt, withYou: boolean): boolean {
   S.cam.y = wy - about.y * k1;
   goal = null;
   bound(true);
-  if (withYou) follow.rebase(middleAt(), byNewWalk());
+  if (withYou) follow.rebase(middleAt(), true);
   return S.view.z !== before;
 }
 
@@ -658,7 +658,7 @@ export function rememberView(): () => void {
     S.cam.y = y - S.view.h / 2;
     goal = null;
     bound(true);
-    if (withYou) follow.rebase(middleAt(), byNewWalk());
+    if (withYou) follow.rebase(middleAt(), true);
     else follow.letGo();
   };
 }

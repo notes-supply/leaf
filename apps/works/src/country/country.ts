@@ -63,7 +63,7 @@ export interface CountryOut {
   land(site: number): HTMLCanvasElement | string;
   /** Enter the town hall. */
   hall(): void;
-  walk(site?: number): void;
+  walk(node?: number): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
   readonly plots: (town: Town) => number;

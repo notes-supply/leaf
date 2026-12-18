@@ -1,4 +1,3 @@
-import { WALKS } from "@sequoia-leaf/country/figure/feel.ts";
 /**
  * The movement lab in a yard alone (`lab.ts`): the page's own entry with this file in place of
  * `src/main.ts`, built as `bench.ts` and `motion.ts` are, on the aisle yard (`aisle.ts`: a row of
@@ -12,8 +11,7 @@ import { WALKS } from "@sequoia-leaf/country/figure/feel.ts";
  *     window.lab.next(1 / 60)       // a frame stepped and drawn: the scene's seconds, or -1 at its end
  *     window.lab.scenes             // their names
  *
- * Places in this rig's scenes are the yard's pixels. With `?walk=new` the yard walks by the new model
- * (`WALKS.yards`), as it will once the owner turns it on; without, as a yard alone walks today.
+ * Places in this rig's scenes are the yard's pixels.
  */
 import { fromLeaf } from "@sequoia-leaf/kit/purse.ts";
 import { FOOT_X, FOOT_Y } from "@sequoia-leaf/kit/skin.ts";
@@ -28,7 +26,6 @@ import { eyeX, eyeY, S } from "../src/state.ts";
 import { aisle, row, start } from "./aisle.ts";
 import { frameTimes, play, type Pt, type Rate, type Rig, type Scene } from "./lab.ts";
 
-WALKS.yards = new URLSearchParams(location.search).get("walk") === "new";
 S.world = aisle();
 S.alone = true;
 fromLeaf({ coins: 1_000_000_000, leaf: 0, version: 0 });

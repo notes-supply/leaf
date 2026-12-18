@@ -832,7 +832,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     buttons: [
       ...goButton(c, site.node, "Go"),
       ...buildHome,
-      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: site.id }, tone: "plain" } as const] : []),
+      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: true }, tone: "plain" } as const] : []),
       ...offer,
     ],
   };
@@ -955,9 +955,7 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
-      ...(town.kind === "capital" && c.walk
-        ? [{ label: "Explore", does: { walk: true }, tone: "plain" } as const]
-        : []),
+      ...(c.walk ? [{ label: "Walk there", does: { walk: town.node }, tone: "plain" } as const] : []),
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),

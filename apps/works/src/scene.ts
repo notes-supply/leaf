@@ -788,8 +788,9 @@ export function drawYard(art: Art, now: Moment): boolean {
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
     }
-    inFrame(() => drawCountryNames(g, at));
+    // Traffic passes behind the signs. The board a finger will hit must be readable.
     inFrame(() => drawCountryTop(g, at));
+    inFrame(() => drawCountryNames(g, at));
     lap("map top");
     if (!duskLaid) on.dusk.release();
   }

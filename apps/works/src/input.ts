@@ -34,7 +34,7 @@ import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
-import { byNewWalk, halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
+import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
@@ -396,14 +396,9 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   else mouseDown(e, d, t);
 }
 
-/**
- * Whether one finger drawn over the ground steers you rather than moving the view: with nothing in
- * hand and the interface up, by the new walk, at a near step, or up in the trap at the rungs it is
- * driven at (the Site rung and nearer). Further out a drag looks about the map, at the Town and Country
- * rungs in the trap too (`atMap`), and with a tool in hand, in a visit or with today's walk it moves the view.
- */
+/** A finger steers close in. On the map or with a tool it pans. */
 const steering = (): boolean =>
-  byNewWalk() && S.hand.is === "idle" && !isBare() && !S.visiting && (S.view.z >= 1 || pressingNow() === "riding");
+  !!you() && S.hand.is === "idle" && !isBare() && !S.visiting && !mapShown() && (S.view.z >= 1 || !!city.walk);
 
 /**
  * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as
@@ -426,7 +421,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering() || (city.walk && !mapShown() && !isBare())) {
+  if (steering()) {
     d.steer = new Finger(d.x, d.y, when);
     presses.n++;
   }
@@ -696,7 +691,7 @@ export function stepInput(dt: number): void {
     }
     city.tick(dt);
     if (city.walk) track(dt);
-  } else if (you()) {
+  } else if (you() && !mapShown()) {
     steerYou(dx, dy, presses.n);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
