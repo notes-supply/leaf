@@ -1,20 +1,18 @@
 import { fighting, type Outfit, specimens } from "@sequoia-leaf/core/field.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
-import { BAY, facing, garage, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
+import { facing, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
-import { type Hat, hostName, passer, PLACES } from "@sequoia-leaf/country/city/neighbours.ts";
+import { type Hat, hostName, passer } from "@sequoia-leaf/country/city/neighbours.ts";
 import { enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { CREAM, GOLD, GREEN, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
-import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import type { Point } from "@sequoia-leaf/world";
-import { type Building, REDWOOD, shop, type Store, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, REDWOOD, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { bench, crates, lamp, sign, well } from "../art/country/sprites.ts";
 import { lantern } from "../art/machines.ts";
@@ -25,13 +23,12 @@ import { SKINS } from "../figure/skins.ts";
 import { beastShadow, catchSample, drawCreature, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
-import { litter, marker, trackMark, trailSign } from "./clearing.ts";
+import { litter, marker, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { Footsteps } from "./footsteps.ts";
 import { front } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
-import { emblem } from "./signs.ts";
 import { bed, flagstones, verge } from "./verge.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
 
@@ -156,8 +153,6 @@ export class CityPaint {
   readonly #nearest = Array.from({ length: 4 }, () => new WeakMap<Building, Sprite>());
   readonly #distant = new WeakMap<Building, Sprite>();
   readonly #people: { resident: Errand; x: number; y: number }[] = [];
-  readonly #labels: { target: Point; title: string; label: Sprite; x: number; y: number; rx: number; ry: number }[] =
-    [];
   #onScreen: readonly Building[] = [];
   #bounds = { left: 0, top: 0, right: 0, bottom: 0 };
   readonly #mine: () => Body | null;
@@ -246,8 +241,6 @@ export class CityPaint {
     if (walk.conversation) return null;
     if (walk.car?.driving) return walk.hit(x, y);
     if (!walk.room) {
-      const tag = this.#labels.find((a) => Math.abs(x - a.x) < a.rx && Math.abs(y - a.y) < a.ry);
-      if (tag) return { action: "pin" as const, target: tag.target, label: "Walk to " + tag.title };
       if (!walk.map) {
         const m = walk.field?.creatures.find((m) => m.life && Math.abs(m.x - x) < 23 && Math.abs(m.y - 14 - y) < 24);
         if (m)
@@ -293,7 +286,6 @@ export class CityPaint {
       const d = Math.hypot(dx, dy) || 1;
       return walk.input({ kind: "strike", x: dx / d, y: dy / d });
     }
-    if (target.action === "pin") return walk.input({ kind: "tap", x: target.target.x, y: target.target.y });
     if (target.action === "enter") {
       const door = threshold(target.lot);
       return walk.input({ kind: "tap", x: door.x, y: door.y - 8 });
@@ -627,7 +619,6 @@ export class CityPaint {
       object("sign", sign, a + board[0], b + board[1]);
     }
     this.#people.length = 0;
-    this.#labels.length = 0;
     if (street && !light) {
       const time = walk?.clock?.() ?? t;
       for (const trader of this.#streets.traders) {
@@ -773,169 +764,6 @@ export class CityPaint {
       const xHere = walk.seat?.x ?? body.drawX;
       const yHere = walk.seat?.y ?? body.drawY - body.lift;
       const above = dot ? 0 : (walk.car?.driving ? 32 : FOOT_Y) * win.k + 8 * pixel;
-      const px = (xHere - win.left) * win.k;
-      const py = (yHere - win.top) * win.k;
-      const radius = Math.max(9 * pixel, walk.car?.driving && !dot ? 24 * win.k : 0);
-      const size = walk.map ? (win.w >= 1080 && dpi <= 1 ? 2 : Math.max(1, Math.round(dpi))) : 1;
-      const pins: { use: Store | "garage" | "buggy"; at: Point }[] = this.#streets.shops.map((l) => ({
-        use: l.use,
-        at: threshold(l),
-      }));
-      if (walk.map) pins.push({ use: "garage", at: BAY });
-      if (walk.car && !walk.car.driving) pins.unshift({ use: "buggy", at: walk.car });
-      for (const l of pins) {
-        const d = l.at;
-        const x = (d.x - win.left) * win.k,
-          y = (d.y - win.top) * win.k;
-        if (x < -65 || y < 0 || x > win.w + 65 || y > win.h + 40) continue;
-        if (win.k < 0.04 && !walk.map) continue;
-        const title = l.use === "garage" ? garage : l.use === "buggy" ? "My buggy" : PLACES[l.use].name;
-        const label = this.#keep("name/" + size + "/" + l.use, () => {
-          const w = widthOf(makeCanvas(1, 1).g, title) + 27;
-          const { c, g } = makeCanvas(w * size, 20 * size);
-          g.scale(size, size);
-          g.imageSmoothingEnabled = false;
-          R(g, 2, 0, w - 4, 20, INK);
-          R(g, 0, 2, w, 16, INK);
-          R(g, 2, 2, w - 4, 16, "#392738");
-          R(g, 2, 1, w - 4, 1, "#a17758");
-          R(g, 1, 2, 1, 16, "#805445");
-          R(g, 1, 18, w - 3, 1, "#533542");
-          if (l.use === "buggy" || l.use === "garage") {
-            ell(g, 10, 10, 6, 6, INK);
-            ell(g, 10, 10, 4, 4, GOLD[1]);
-            ell(g, 10, 10, 2, 2, INK);
-          } else g.drawImage(emblem(l.use), 4, 5);
-          write(g, title, 21, 5, { colour: CREAM });
-          return { c, ax: (w * size) / 2, ay: 10 * size };
-        });
-        const rx = label.ax + 4 * dpi,
-          ry = Math.max(label.ay + 4, walk.map ? 16 * dpi : 0);
-        // At map scale the three shops at the fork are only a few pixels apart.
-        // Leave their signboards attached to the right doors even on a narrow phone.
-        const side =
-          l.use === "books" || l.use === "tailor" || l.use === "bakery"
-            ? -1
-            : l.use === "clock" || l.use === "kitchen" || l.use === "garden"
-              ? 1
-              : 0;
-        const candidates = walk.map
-          ? [
-              [side * (rx + 12), side ? 0 : -ry - 10],
-              [0, -ry - 10],
-              [0, ry + 10],
-              [-rx - 16, 0],
-              [rx + 16, 0],
-            ]
-          : [[0, -Math.max(36 * win.k, FOOT_Y * win.k + 16 * pixel) - ry]];
-        if (walk.map) {
-          const first = side || (x > win.w / 2 ? -1 : 1);
-          // Fan the boards out another column when a phone puts the whole high street under one sign.
-          for (let row = 0; row < 6; row++)
-            for (const offset of [first, -first, first * 2, -first * 2]) {
-              for (const dy of row ? [-1, 1] : [0])
-                candidates.push([offset * (rx + 14 * dpi), dy * (ry * 2 * row + 2)]);
-            }
-        }
-        for (const [dx = 0, dy = 0] of candidates) {
-          const lx = Math.round(Math.max(rx, Math.min(win.w - rx, x + dx)));
-          let ly = Math.round(y + dy);
-          // Keep the marker and body clear of the board's tappable margin. On the street, lift
-          // the board as we approach from behind. On the map, try the next position instead.
-          const top = py - above - 8 * pixel;
-          if (Math.abs(lx - px) < rx + radius && ly + ry > top && ly - ry < py + radius) {
-            if (walk.map) continue;
-            ly = Math.floor(top - ry);
-          }
-          const cx = lx / win.k + win.left,
-            cy = ly / win.k + win.top;
-          if (lx < rx - 1 || ly < ry || lx + rx > win.w + 1 || ly + ry > win.h) continue;
-          if (walk.map && ((ly < 70 * dpi && lx - rx < 176 * dpi) || (ly < 210 * dpi && lx + rx > win.w - 124 * dpi)))
-            continue;
-          if (
-            this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
-          )
-            continue;
-          if (walk.map) {
-            const tx = Math.round(x),
-              ty = Math.round(y);
-            p.rect(Math.min(tx, lx), ty, Math.abs(tx - lx) + 1, 1, GOLD[1]);
-            p.rect(lx, Math.min(ty, ly), 1, Math.abs(ty - ly) + 1, GOLD[1]);
-            p.rect(tx - 2, ty - 2, 5, 5, INK);
-            p.rect(tx - 1, ty - 1, 3, 3, GOLD[1]);
-          }
-          this.#labels.push({
-            target: { x: d.x, y: d.y - (l.use === "buggy" ? 0 : 8) },
-            title,
-            label,
-            x: cx,
-            y: cy,
-            rx: rx / win.k,
-            ry: ry / win.k,
-          });
-          break;
-        }
-      }
-      if (walk.map) {
-        const sites = [
-          ...walk.gates.map((g) => ({ target: g, title: g.name, red: false, animal: null })),
-          ...this.#streets.places.map((q) => ({
-            target: q.post,
-            title: q.name + (q.danger ? " · PvP" : ""),
-            red: q.danger,
-            animal: q.beast,
-          })),
-        ];
-        for (const site of sites) {
-          const { target, title, red, animal } = site;
-          const x = Math.round((target.x - win.left) * win.k),
-            y = Math.round((target.y - win.top) * win.k);
-          if (x < 0 || x > win.w || y < 0 || y > win.h) continue;
-          const tint = red ? SKY[5] : animal ? GOLD[2] : "#93cfd0";
-          p.rect(x - 3 * pixel, y - 3 * pixel, 7 * pixel, 7 * pixel, INK);
-          p.rect(x - 2 * pixel, y - 2 * pixel, 5 * pixel, 5 * pixel, tint);
-          const label = this.#keep("trail/" + size + title, () => {
-            const w = widthOf(makeCanvas(1, 1).g, title) + 26;
-            const { c, g } = makeCanvas(w * size, 18 * size);
-            g.scale(size, size);
-            R(g, 1, 0, w - 2, 18, INK);
-            R(g, 0, 1, w, 16, INK);
-            R(g, 2, 2, w - 4, 14, red ? "#562738" : "#2d3233");
-            R(g, 2, 1, w - 4, 1, tint);
-            if (animal) trackMark(g, animal, 10, 9, tint);
-            else {
-              R(g, 6, 6, 9, 7, tint);
-              R(g, 8, 4, 5, 3, tint);
-              R(g, 9, 9, 3, 4, INK);
-            }
-            write(g, title, 19, 4, { colour: CREAM });
-            return { c, ax: c.width / 2, ay: c.height / 2 };
-          });
-          const rx = label.ax + 3 * pixel,
-            ry = Math.max(14 * pixel, label.ay + 3 * pixel);
-          for (const side of [-1, 1]) {
-            const ly = y + side * (ry + 6 * pixel);
-            if (
-              x < rx ||
-              x + rx > win.w ||
-              ly < ry + 62 * dpi ||
-              ly + ry > win.h - 12 * dpi ||
-              (ly < 236 * dpi && x + rx > win.w - 124 * dpi)
-            )
-              continue;
-            if (Math.abs(x - px) < rx + radius && Math.abs(ly - py) < ry + radius) continue;
-            const cx = win.left + x / win.k,
-              cy = win.top + ly / win.k;
-            if (
-              this.#labels.some((a) => Math.abs(a.x - cx) < a.rx + rx / win.k && Math.abs(a.y - cy) < a.ry + ry / win.k)
-            )
-              continue;
-            this.#labels.push({ target, title, label, x: cx, y: cy, rx: rx / win.k, ry: ry / win.k });
-            break;
-          }
-        }
-      }
-      for (const a of this.#labels) put(a.label, a.x, a.y, 1, 1 / win.k);
       if (dot) {
         const pin = this.#keep("pin", () =>
           icon((g) => {

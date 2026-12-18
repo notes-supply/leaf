@@ -151,8 +151,7 @@ export const named: {
 const holds = (b: Box | null, x: number, y: number): boolean =>
   b !== null && x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3];
 
-// On foot we aim in world pixels, including during a zoom. The builder's
-// labels live in screen coordinates and stay out of the walking view.
+// Close to a gate, the same sign can be approached on foot in world pixels.
 export function walkingSign(x: number, y: number): Site | undefined {
   return named.roadside.findLast((post) => holds(post.box, x, y))?.site;
 }
@@ -187,24 +186,38 @@ export const countryFor = (o: {
 
 export { linkTerrain } from "./view/country.ts";
 
-/** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
+/** Fetch the terrain while the yard art is being drawn. Leave the painter
+ * alone until the first frame, when its camera and controls are in place. */
+export function fetchCountry(waiting: () => boolean) {
+  return loadPart(import("./country-data.ts"), "the map", waiting)
+    .then((part) => part?.countryData())
+    .then(
+      (country) => ({ country }),
+      (error: unknown) => ({ error }),
+    );
+}
 export function askCountry(
   p: Painter,
   held: Scope,
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
-  waiting: () => boolean,
+  fetching: ReturnType<typeof fetchCountry>,
 ): void {
   warmTerrain(p);
-  shown.asked = (): void =>
-    void openCountry(p, held, waiting).then((world) => (world ? opened(world) : failed(null)), failed);
+  shown.asked = () => {
+    void fetching
+      .then(async (result) => {
+        if ("error" in result) throw result.error;
+        if (!result.country) return failed(null);
+        const world = await openCountry(p, held, result.country);
+        return opened(world);
+      })
+      .catch(failed);
+  };
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope, waiting: () => boolean): Promise<Grown | null> {
-  const part = await loadPart(import("./country-data.ts"), "the map", waiting);
-  if (!part) return null;
-  const country = await part.countryData();
+async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
   const { world } = country;
   await makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
@@ -286,14 +299,20 @@ export function drawCountryTop(p: Painter, corner: Pt): void {
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (city.walk) return;
+  if (city.walk?.reveal && !city.walk.map) {
+    named.placed = [];
+    named.roadside.length = 0;
+    return;
+  }
   const v = shown.view;
   if (v === null || !v.ready() || !joined.behind()) return;
   // Close in they stand among the yard's things (`standSignposts`).
-  if (framing.k < 1)
+  if (framing.k < 1) {
+    named.roadside.length = 0;
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
+  }
   names(p, corner);
 }
 
@@ -364,7 +383,6 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
         site,
         box: [at.x * TILE - s.ax * k, at.y * TILE - s.ay * k, s.c.width * k, s.c.height * k],
       });
-      continue;
     }
     // Where it stands, for a press on it (`signUnder`).
     const [fx, fy] = [((at.x - place.x) * TILE - corner.x) * fk, ((at.y - place.y) * TILE - corner.y) * fk];
@@ -470,7 +488,14 @@ function names(p: Painter, corner: Pt): void {
     x: Math.round(((x - place.x) * TILE - corner.x) * framing.k),
     y: Math.round(((y - place.y) * TILE - corner.y) * framing.k),
   });
-  const screen = { w: W, h: H, clear, pxPerTile: TILE * framing.k };
+  const feet = city.walk?.body;
+  const screen = {
+    w: W,
+    h: H,
+    clear,
+    pxPerTile: TILE * framing.k,
+    ...(feet ? { walker: walkerBounds(toScreen(feet.drawX / TILE, feet.drawY / TILE), k, framing.k) } : {}),
+  };
   joined.under(p, toScreen, k);
   // The labels whose foot may be on the screen, in their order, each one's size worked out once for the list.
   const index = labelIndex(joined.labels(world), k, sizeOf);
@@ -487,4 +512,11 @@ function names(p: Painter, corner: Pt): void {
   named.placed = placed;
   // Where the canvas lies on the page, for a press on a name or a signpost (`signUnder`).
   if (placed.length || named.posts.length) Object.assign(named, page ?? measure());
+}
+
+/** Room for the body, or its pin below street scale, including its tap target. */
+export function walkerBounds(foot: Pt, sign: number, scale: number): Box {
+  const x = Math.max(8 * sign, 10 * scale);
+  const y = Math.max(8 * sign, 26 * scale);
+  return [foot.x - x, foot.y - y, 2 * x, y + 6 * sign];
 }

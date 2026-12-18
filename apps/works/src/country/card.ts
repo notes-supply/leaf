@@ -1,5 +1,5 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, type StreetInput, whole } from "@sequoia-leaf/core";
 import { nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
@@ -157,6 +157,7 @@ export interface Country {
   readonly hall?: boolean;
   readonly walk?: boolean;
   readonly onFoot?: boolean;
+  readonly travelling?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -370,6 +371,8 @@ export interface Label {
   readonly y: number;
   /** What it names (none for a mark that names nothing to press). */
   readonly of?: Named;
+  /** A point on a walk, shared by the street sign and the map. */
+  readonly walk?: StreetInput;
   /**
    * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
    * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
@@ -516,6 +519,8 @@ export interface Placed {
   readonly post: Box | null;
   /** What it names (`Label.of`). */
   readonly of?: Named;
+  /** A point on a walk, shared by the street sign and the map. */
+  readonly walk?: StreetInput;
   /** Its own board, where it has one (`Label.sign`). */
   readonly sign?: HTMLCanvasElement;
 }
@@ -541,7 +546,13 @@ export const LABEL_GAP = 4;
  */
 export function placeLabels(
   labels: readonly Label[],
-  screen: { readonly w: number; readonly h: number; readonly clear: readonly Box[]; readonly pxPerTile: number },
+  screen: {
+    readonly w: number;
+    readonly h: number;
+    readonly clear: readonly Box[];
+    readonly pxPerTile: number;
+    readonly walker?: Box;
+  },
   sizeOf: (l: Label) => LabelSize,
   toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
   widestGiven?: { readonly held: number; readonly free: number },
@@ -570,6 +581,7 @@ export function placeLabels(
     );
   };
   const free = ({ board, post }: { board: Box; post: Box | null }): boolean =>
+    (!screen.walker || apart(board, screen.walker)) &&
     [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
   for (const l of labels) {
     if (l.room && !hasRoom(widest[l.room.among], l.room.tiles, screen.pxPerTile)) continue;
@@ -583,12 +595,15 @@ export function placeLabels(
     }
     if (!at && l.keep) at = stands[0];
     if (!at) continue;
+    // A post ends at its destination. When you stand there, leave your feet clear for a tap.
+    if (at.post && screen.walker && !apart(at.post, screen.walker)) at.post = null;
     taken.push(at.board, ...(at.post ? [at.post] : []));
     out.push({
       text: look.text,
       ...at,
       ...(look.sign ? { sign: look.sign } : {}),
       ...(l.of ? { of: l.of } : {}),
+      ...(l.walk ? { walk: l.walk } : {}),
     });
   }
   return out;
@@ -670,10 +685,10 @@ function rideLine(c: Country, node: number): string {
 /** Go: greyed where the trap stands or rides to already, so that the buttons after it keep their places. */
 const goButton = (c: Country, node: number, label: string): Button[] => [
   {
-    label,
+    label: c.travelling ? "Walk there" : label,
     does: { go: node },
     tone: "go",
-    ...(rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node) ? { off: true } : {}),
+    ...(!c.travelling && (rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node)) ? { off: true } : {}),
   },
 ];
 
@@ -826,7 +841,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     buttons: [
       ...goButton(c, site.node, "Go"),
       ...buildHome,
-      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: site.id }, tone: "plain" } as const] : []),
+      ...(mine && c.walk ? [{ label: "Walk out of the gate", does: { walk: true }, tone: "plain" } as const] : []),
       ...offer,
     ],
   };
@@ -949,8 +964,8 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
-      ...(town.kind === "capital" && c.walk
-        ? [{ label: "Explore", does: { walk: true }, tone: "plain" } as const]
+      ...(c.walk && !(c.picked && "town" in c.picked && c.picked.viaPost)
+        ? [{ label: "Walk there", does: { walk: town.node }, tone: "plain" } as const]
         : []),
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]

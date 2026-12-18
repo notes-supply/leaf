@@ -1,0 +1,11 @@
+{
+  "id": "guild-city-works-controls",
+  "at": "2026-12-18T08:50Z",
+  "title": "Guild City uses the Works camera and map",
+  "lines": [
+    "Walking out of your yard to Guild City now uses the same camera, controls and toolbar as the rest of the Works. Drag the country map to find a gate.",
+    "Tap a sign or a town on the map and you walk there. The map also has buttons for zoom, Guild City, Home and Key.",
+    "If the country is slow to load, you stay in your yard."
+  ],
+  "post": "now"
+}

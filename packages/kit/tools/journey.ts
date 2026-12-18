@@ -213,11 +213,18 @@ export class Journey {
 
   async until(what: string, expression: string, ms = 6000): Promise<void> {
     const until = Date.now() + ms;
+    let captured = false;
     // Sample on the game's own frames, checking for browser faults between samples.
     const sample = `Promise.resolve(${expression}).then(value =>
       Boolean(value) || new Promise(ok => win.requestAnimationFrame(() => ok(false))))`;
     while (!(await this.read(sample, Math.max(1, until - Date.now()), `waiting for ${what}`))) {
       if (this.timed && Date.now() >= until) throw Error(`${this.title}: expected ${what}`);
+      // A slow synthetic visit can reach the outer watchdog without a
+      // thrown error. Keep one view of a stalled control before that happens.
+      if (startup && !this.timed && !captured && Date.now() >= until + 3000) {
+        captured = true;
+        await this.run(["shot", "waiting"]).catch(() => undefined);
+      }
     }
   }
 
@@ -326,6 +333,7 @@ export class Journey {
         this.check();
       } catch (error) {
         console.error(`${this.progress()} for ${Date.now() - this.since}ms`);
+        if (startup) await this.run(["shot", "failed"]).catch(() => undefined);
         throw error;
       }
     }

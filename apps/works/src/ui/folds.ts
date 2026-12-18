@@ -21,7 +21,7 @@ import { head } from "./goal.ts";
 import { iconButton } from "./parts.ts";
 
 /** The lists that fold, and the card in the corner (`track`), and whether each is open at first. */
-const LISTS = { done: false, known: false, projects: true, track: true } as const;
+const LISTS = { done: false, known: false, projects: true, track: true, travel: false } as const;
 type List = keyof typeof LISTS;
 /** What folds: one of the lists, or a goal's card. */
 export type Fold = List | Goal;
@@ -77,6 +77,7 @@ interface Also {
   readonly styled?: readonly HTMLElement[];
   /** Whether it is open until the player chooses, where that is not as `opened` has it: asked each time it is drawn. */
   readonly first?: () => boolean;
+  readonly choice?: () => Fold;
 }
 
 /**
@@ -90,7 +91,7 @@ function fold(
   f: Fold,
   parts: readonly HTMLElement[],
   name?: (open: boolean) => string,
-  { shut = [], styled = [], first }: Also = {},
+  { shut = [], styled = [], first, choice = () => f }: Also = {},
 ): { press: () => void; again: () => void } {
   // Lists and cards have ids of their own kinds, so a goal called "done" is never the list's.
   const key = typeof f === "number" ? `goal-${idOf(f)}` : `list-${f}`;
@@ -102,13 +103,13 @@ function fold(
     b.setAttribute("aria-expanded", String(open));
     if (name) b.setAttribute("aria-label", name(open));
   };
-  const again = (): void => set(opened(f, first?.()));
+  const again = (): void => set(opened(choice(), first?.()));
   again();
   return {
     press: () => {
       const open = b.getAttribute("aria-expanded") !== "true";
       set(open);
-      keepFold(f, open);
+      keepFold(choice(), open);
       sfx.tap();
     },
     again,
@@ -172,6 +173,7 @@ export function foldedCard(
   card: HTMLElement,
   under: HTMLElement,
   first: () => boolean,
+  travelling: () => boolean = () => false,
 ): { button: HTMLElement; tile: HTMLElement; named: () => void; again: () => void } {
   const name = (open: boolean): string => `${open ? "Hide" : "Show"} ${title()}`;
   const flip = (from: HTMLElement, to: () => HTMLElement): void => {
@@ -181,7 +183,12 @@ export function foldedCard(
   };
   const b = iconButton("wood sm fold", icon("fold"), name(first()), () => flip(b, () => tile));
   const tile = iconButton("wood pip", el("span"), title(), () => flip(tile, () => b));
-  const { press, again } = fold(b, "track", [card], name, { shut: [tile], styled: [under], first });
+  const { press, again } = fold(b, "track", [card], name, {
+    shut: [tile],
+    styled: [under],
+    first: () => !travelling() && first(),
+    choice: () => (travelling() ? "travel" : "track"),
+  });
   tile.setAttribute("aria-expanded", "false");
   tile.setAttribute("aria-controls", card.id);
   return {

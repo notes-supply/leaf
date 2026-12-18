@@ -372,7 +372,6 @@ export class Walk {
   /** Keep a room steady while there is space to show it. When deliberately zoomed closer,
    * follow only as far as the nearest wall, so the walker is never lost behind a cut edge. */
   focus(w: number, h: number): Point {
-    if (this.map) return this.streets.centre;
     const { drawX: x, drawY: y } = this.body;
     if (this.car?.driving) {
       const look = this.car.speed * 0.24;
