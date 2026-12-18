@@ -416,12 +416,12 @@ function bookButtons(gear: HTMLElement): () => void {
     if (!S.visiting || id === "board") host.append(b);
     return b;
   };
+  // The leftmost book can be put away indoors without moving Orders or Research.
+  const equipment = make("equipment", "equipment", () => "Equipment", "equipment");
   const ordersBtn = make("orders", "orders", () => "Orders", "orders");
   const board = make("board", "board", () => "Top yards", "board");
   const tierBtn = make("tier", "projects", tierName, "tier");
   const researchBtn = make("research", "research", () => "Research", "research");
-  const equipment = make("equipment", "equipment", () => "Equipment", "equipment");
-  if (!S.visiting) $("corner").prepend(equipment);
   const depotBtn = make("depot", "depot", () => "The depot", "depot");
   // The same sheet once the yard owns a second plot, with its map and its list of trouble: the yard's button.
   const yardBtn = iconButton("wood pip bad", yardIcon("map"), "The yard", () => {
