@@ -65,20 +65,20 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 /** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
 export class Streets {
   readonly pauses = new Pauses();
-  readonly trails: Trails | null;
+  trails: Trails | null = null;
   places: readonly Clearing[] = [];
   mark(places: readonly Clearing[]): void {
     this.places = places;
     this.actions.survey(places);
   }
   readonly residents = new Map<number, { home: Rect & Pick<Building, "town" | "stage">; resident: Errand }>();
-  readonly lots: readonly Building[];
+  lots: readonly Building[];
   readonly shops: readonly Shop[];
   readonly centre: Point;
   readonly size: Point;
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
-  readonly #land: Land;
+  #land: Land;
   readonly occupied = new Set<Point>();
   #claimed: ReadonlySet<number> | null = null;
   #fences = 0;
@@ -105,7 +105,7 @@ export class Streets {
   order?: CityOrder;
   hall: (() => void) | null = null;
   stage = 0;
-  readonly districts: readonly (number | undefined)[];
+  districts: readonly (number | undefined)[] = [undefined];
   #outlying: readonly number[] = [];
   get outlying() {
     return this.#outlying;
@@ -123,23 +123,40 @@ export class Streets {
   readonly #paving = new Map<number, number>();
   constructor(lots: readonly Building[], land: Land) {
     this.#land = land;
-    const districts = this.towns.filter((t) => t.district);
-    this.districts = [undefined, ...districts.map((t) => t.id)];
-    for (const town of districts) paveTown(town, (x, y, code) => this.#paving.set(x + y * 65536, code));
-    this.lots = lots.concat(districts.flatMap(townLots)).sort((a, b) => a.y + a.h - b.y - b.h);
+    this.lots = lots;
     this.shops = lots.filter(shop);
-    this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,
       bottom = top;
+    for (const l of lots) {
+      left = Math.min(left, l.x);
+      top = Math.min(top, l.y);
+      right = Math.max(right, l.x + l.w);
+      bottom = Math.max(bottom, l.y + l.h);
+    }
+
+    this.centre = feet((left + right) / 2, (top + bottom) / 2);
+    this.size = { x: right - left, y: bottom - top };
+    this.#join(0);
+    this.actions.survey([]);
+  }
+  connect(world: World, stands: readonly Stand[]) {
+    const first = this.towns.length;
+    this.#land = { ...this.#land, world, towns: world.towns, stands };
+    this.#join(first);
+    this.#fences++;
+    return first;
+  }
+  #join(first: number) {
+    const land = this.#land;
+    const districts = this.towns.slice(first).filter((t) => t.district);
+    this.districts = [...this.districts, ...districts.map((t) => t.id)];
+    for (const town of districts) paveTown(town, (x, y, code) => this.#paving.set(x + y * 65536, code));
+    this.lots = this.lots.concat(districts.flatMap(townLots)).toSorted((a, b) => a.y + a.h - b.y - b.h);
+    this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
+    this.#blocks.clear();
     for (const l of this.lots) {
-      if (l.town === undefined) {
-        left = Math.min(left, l.x);
-        top = Math.min(top, l.y);
-        right = Math.max(right, l.x + l.w);
-        bottom = Math.max(bottom, l.y + l.h);
-      }
       for (const k of new Set([
         block(l.x, l.y),
         block(l.x + l.w, l.y),
@@ -151,9 +168,8 @@ export class Streets {
         this.#blocks.set(k, entries);
       }
     }
-    this.centre = feet((left + right) / 2, (top + bottom) / 2);
-    this.size = { x: right - left, y: bottom - top };
 
+    this.#stands.clear();
     for (const a of land.stands) {
       // A walker can pass under a crown or through low ferns.
       if (a.kind === "grove") {
@@ -165,7 +181,6 @@ export class Streets {
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);
     }
-    this.actions.survey([]);
   }
   site(id: number) {
     return this.#land.world?.sites[id];

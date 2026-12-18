@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { playerId } from "@sequoia-leaf/core";
+import type { Streets } from "@sequoia-leaf/country/city/walk.ts";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
 import { townLots } from "@sequoia-leaf/world/city";
@@ -12,6 +13,7 @@ import { Effect, Schema } from "effect";
 
 import { WorldRegionsShown } from "../src/api/schemas.ts";
 import type { Settings } from "../src/config.ts";
+import { sharedStreet, survey } from "../src/live/street.ts";
 import { estateBox, RESERVE, WorldGrowth } from "../src/world/growth.ts";
 import { outpostLand } from "../src/world/land.ts";
 import { WorldRegions } from "../src/world/regions.ts";
@@ -44,6 +46,13 @@ function leafWith(config: Partial<Settings>) {
 // The first Leaf: growth off, so the test decides when it looks; every home but 35 held, short of the reserve.
 const first = leafWith({ worldGrow: false });
 let grew = 0;
+let extension: {
+  streets: Streets;
+  fresh: Streets;
+  known: Streets["residents"];
+  before: number;
+  centre: Streets["centre"];
+};
 beforeAll(async () => {
   const sites = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now()?.world.sites ?? [])));
   const homes = sites.filter((s) => s.kind === "home");
@@ -54,7 +63,24 @@ beforeAll(async () => {
       (s) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (${s.id}, ${`p-${s.id}`}, ${T0})`,
     ).pipe(Effect.as([])),
   );
-  grew = await first.leaf.run(WorldGrowth.use((g) => g.look));
+  grew = await first.leaf.run(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const city = yield* sharedStreet;
+        if (!city) throw Error("No streets in the open country");
+        const streets = city.streets;
+        const before = streets.towns.length,
+          centre = streets.centre;
+        const known = new Map(streets.residents);
+        const n = yield* WorldGrowth.use((g) => g.look);
+        const regions = yield* WorldRegions;
+        const fresh = survey(regions);
+        if (!fresh) throw Error("No joined country");
+        extension = { streets, fresh, known, before, centre };
+        return n;
+      }),
+    ),
+  );
 }, 180_000);
 afterAll(async () => {
   await first.app.dispose();
@@ -63,6 +89,31 @@ afterAll(async () => {
 });
 
 describe("the world as it grows", () => {
+  it("opens the new town to an ongoing walk and builds from that town’s orders when the land is clear", () => {
+    const { streets, fresh, known, before, centre } = extension;
+    expect(streets.towns.length).toBeGreaterThan(before);
+    expect(streets.centre).toEqual(centre);
+    expect(streets.lots).toEqual(fresh.lots);
+    expect(streets.places).toEqual(fresh.places);
+    expect(streets.residents.size).toBeGreaterThan(known.size);
+    for (const entry of known.values()) expect(streets.residents.get(entry.resident.id)).toBe(entry);
+    for (const { resident, home } of streets.residents.values()) {
+      if (home.town === undefined) continue;
+      expect(fresh.residents.get(resident.id)?.resident.steps).toEqual(resident.steps);
+      for (const p of resident.steps) expect(streets.lane(Math.floor(p.x / 16), Math.floor(p.y / 16))).toBe(true);
+    }
+    const build = streets.lots.find((l) => l.town !== undefined && l.stage > 0);
+    if (!build || build.town === undefined) throw Error("No neighbours due to move in");
+    streets.filled(36);
+    expect(streets.at(build.x, build.y)).toBeUndefined();
+    const at = { x: build.x * 16 + 8, y: build.y * 16 + 8 };
+    expect(streets.growingUnder(at, 36, 0, build.town)).toBe(true);
+    streets.filled(36, at, build.town);
+    expect(streets.at(build.x, build.y)).toBeUndefined();
+    streets.filled(36, undefined, build.town);
+    expect(streets.at(build.x, build.y)).toBe(build);
+    expect(streets.outlying.filter(Boolean)).toHaveLength(1);
+  });
   it("keeps estates as wide as the widest yard and as deep as the deepest, never sized by area", () => {
     // By area the deep yard (56 by 68) would win and the long one's 88 would go short.
     expect(

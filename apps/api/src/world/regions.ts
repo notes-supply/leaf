@@ -12,7 +12,7 @@ import { layTown } from "@sequoia-leaf/world/city";
 import { marketStreet } from "@sequoia-leaf/world/market";
 import { readGrey } from "@sequoia-leaf/world/png";
 import { firstRegion, type Grown, joinRegions, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
-import { Context, Effect, Layer, Metric, Schema } from "effect";
+import { Context, Effect, Layer, Metric, Schema, type Scope } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
@@ -86,6 +86,7 @@ export class WorldRegions extends Context.Service<
   {
     /** The world grown so far, while it is open; null while shut. */
     readonly now: () => Country | null;
+    readonly onGrowth: (tell: (world: Grown) => void) => Effect.Effect<void, never, Scope.Scope>;
     /** Drawing and footing share the already decoded ground. Treat these arrays as immutable. */
     readonly terrain: (region: number) => WorldGround | undefined;
     /** A site of the world, while it is open. */
@@ -163,7 +164,18 @@ export class WorldRegions extends Context.Service<
         streets.set(town, n);
         return n;
       };
+      const listeners = new Set<(world: Grown) => void>();
       return WorldRegions.of({
+        onGrowth: (tell) =>
+          Effect.acquireRelease(
+            Effect.sync(() => {
+              listeners.add(tell);
+            }),
+            () =>
+              Effect.sync(() => {
+                listeners.delete(tell);
+              }),
+          ),
         marketPlots,
         terrain: (n) => {
           const region = country?.regions[n];
@@ -188,6 +200,7 @@ export class WorldRegions extends Context.Service<
                       ${files.ground}, ${files.sites}, ${files.height}, ${now})
             `.pipe(sql.withTransaction, Effect.orDie);
             country = next;
+            for (const tell of listeners) tell(next.world);
             yield* Metric.update(worldRegions, next.regions.length);
             return region;
           }),

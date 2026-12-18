@@ -85,8 +85,8 @@ export function openLand(streets: Streets, at: Point): boolean {
 
 /** A survey seeks existing clearings, leaving every site, cart lane and stand alone.
  * The sign is on the approach from town, outside the reach of the creatures. */
-export function ranges(streets: Streets): Clearing[] {
-  const out: Clearing[] = [];
+export function ranges(streets: Streets, first = 0): Clearing[] {
+  const out: Clearing[] = first ? [...streets.places] : [];
   function plot(name: string, beast: Beast, danger: boolean, home: Point, dx: number, dy: number) {
     const ox = Math.round(home.x + dx),
       oy = Math.round(home.y + dy);
@@ -145,8 +145,8 @@ export function ranges(streets: Streets): Clearing[] {
       }
     }
   }
-  for (const g of grounds) plot(g.name, g.beast, g.danger, WEST_GATE, g.dx, g.dy);
-  for (const t of streets.towns) {
+  if (!first) for (const g of grounds) plot(g.name, g.beast, g.danger, WEST_GATE, g.dx, g.dy);
+  for (const t of streets.towns.slice(first)) {
     if (t.kind === "capital") continue;
     const home = { x: t.square.x + t.square.w / 2, y: t.square.y + t.square.h / 2 };
     const a = 2.4 * t.id;

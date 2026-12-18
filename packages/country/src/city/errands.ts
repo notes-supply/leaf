@@ -212,13 +212,14 @@ function errand(
 }
 
 /** Homes, shops and working stops all send people out on the same street clock. */
-export function* errands(streets: Streets): Generator<void> {
+export function* errands(streets: Streets, first = 0): Generator<void> {
   const doors = new Map(streets.lots.map((l) => [address(l), l]));
   const lane = (x: number, y: number) => streets.lane(x, y);
   const shops = streets.shops.map(stepAt);
   const part = company();
   const visits = new Map<number, Set<number>>();
   for (const home of streets.lots) {
+    if (first && (home.town ?? -1) < first) continue;
     const seed = (home.x * 47 + home.y * 71 + home.look * 89) >>> 0;
     const d = stepAt(home);
     const highStreet = shops.some((p) => Math.abs(p.x - d.x) < 15 && Math.abs(p.y - d.y) < 13);
@@ -249,7 +250,7 @@ export function* errands(streets: Streets): Generator<void> {
       streets.residents.set(resident.id, { home, resident });
     }
   }
-  for (const town of streets.towns) {
+  for (const town of streets.towns.slice(first)) {
     const q = town.square;
     const furniture = streets.furniture.filter(
       (s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h >= q.y - 1 && s.y < q.y + q.h,

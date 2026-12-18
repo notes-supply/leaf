@@ -325,7 +325,9 @@ const middleOf = ({ square: q }: Town): Point => ({ x: q.x + Math.floor(q.w / 2)
 export function townLots(town: Town): Building[] {
   if (!town.district) return [];
   const { x, y } = middleOf(town);
-  return unpackCity(town.district.lots).map((l) => ({ ...l, x: x + l.x, y: y + l.y, town: town.id }));
+  const lots = unpackCity(town.district.lots);
+  for (const l of lots) Object.assign(l, { x: x + l.x, y: y + l.y, town: town.id });
+  return lots;
 }
 
 export function paveTown(town: Town, put: (x: number, y: number, ground: number) => void): void {

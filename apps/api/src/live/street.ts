@@ -13,7 +13,7 @@ import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
-import { SIZE } from "@sequoia-leaf/world";
+import { SIZE, type World } from "@sequoia-leaf/world";
 import { buildCity, cityStage, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
@@ -128,6 +128,14 @@ export class Street {
     this.#field = new Field(streets.places);
     this.streets = streets;
     this.refresh = refresh;
+  }
+  connect(world: World) {
+    const first = this.streets.connect(world, townStands(world));
+    for (const _ of errands(this.streets, first)) {
+    }
+    this.streets.mark(ranges(this.streets, first));
+    this.#field.extend(this.streets.places);
+    for (const trip of this.#here.values()) trip.last = "";
   }
   get size(): number {
     return this.#here.size;
@@ -465,5 +473,7 @@ export const sharedStreet = Effect.gen(function* () {
     if (capitalOrder) streets.order = capitalOrder;
   });
   yield* refresh;
-  return new Street(streets, refresh, yield* travellers);
+  const city = new Street(streets, refresh, yield* travellers);
+  yield* regions.onGrowth((world) => city.connect(world));
+  return city;
 });
