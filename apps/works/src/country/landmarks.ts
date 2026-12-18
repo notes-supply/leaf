@@ -55,8 +55,9 @@ function wheel(g: Ctx) {
 /** The map leaves room for homes and towns before it names individual doors. */
 export function landmarks(streets: Streets, car: Walk["car"], scale: number): Label[] {
   const list: Label[] = [];
+  if (scale >= 10.24) return list;
   if (car && !car.driving) list.push(stop(patterns[car.model].name, car, { kind: "track", index: trailTo.car }, wheel));
-  if (scale < 0.6 || scale >= 10.24) return list;
+  if (scale < 0.6) return list;
   for (const p of streets.places) {
     list.push(
       stop(p.name + (p.danger ? " · PvP" : ""), p.post, { kind: "track", index: p.id }, (g) =>

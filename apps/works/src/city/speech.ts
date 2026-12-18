@@ -2,6 +2,7 @@ import { clamp } from "@sequoia-leaf/core";
 import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
 import type { Dialogue } from "@sequoia-leaf/country/city/interactions/kind.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { bubble, bubbleSize, wrap } from "@sequoia-leaf/kit/signs.ts";
@@ -71,7 +72,18 @@ export function speech(w: Walk) {
 
     const across = Math.min(f.width, 326 * px);
     const rows = f.rows([...answers, close], across);
-    const first = Math.max(at.y + Math.round(31 * S.view.z), feet.y) + 7 * px;
+    let first = Math.max(at.y + Math.round(31 * S.view.z), feet.y) + 7 * px;
+    if (!w.room && w.car && !w.car.driving) {
+      const car = f.project(w.car);
+      const [rx, ry] = patterns[w.car.model].vehicle.body.shadow;
+      const under = car.y + Math.round(ry * S.view.z) + 7 * px;
+      if (
+        Math.abs(car.x - feet.x) < across / 2 + rx * S.view.z &&
+        car.y - Math.round(rx * S.view.z) < first + rows.length * step &&
+        under + Math.min(2, rows.length) * step <= f.bottom
+      )
+        first = Math.max(first, under);
+    }
     const room = Math.max(2, Math.floor((f.bottom - first + 4 * px) / step));
     let draw = rows;
     if (rows.length > room) {

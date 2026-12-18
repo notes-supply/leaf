@@ -35,6 +35,7 @@ import {
 import { link } from "@sequoia-leaf/kit/card.ts";
 import { el, keepingFocus, lessMotion, pic } from "@sequoia-leaf/kit/dom.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
+import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import type { Art } from "../art/index.ts";
 import { wardrobe } from "../city/attire.ts";
@@ -110,13 +111,17 @@ export function equipment(
   function known(id: Product) {
     return S.home.open.done[goal(gearName(id))] === 1;
   }
-  function research(id: Product) {
+  function research(id: Product, compact = false) {
     const d = goal(gearName(id));
-    const b = button(
-      "wood sm",
-      [yardIcon("research"), known(id) ? "Known" : S.home.line.includes(d) ? "In Research" : "Research"],
-      (from) => go(d, from),
+    const status = known(id) ? "Known" : S.home.line.includes(d) ? "In Research" : "Research";
+    const b = button("wood sm", compact ? [yardIcon("research")] : [yardIcon("research"), status], (from) =>
+      go(d, from),
     );
+    if (compact) {
+      const title = status + " · " + patterns[id].name;
+      b.setAttribute("aria-label", title);
+      tip(b, title);
+    }
     if (!researchOpen() || patterns[id].tier > S.home.open.tier) {
       b.disabled = true;
       b.textContent = patterns[id].tier > S.home.open.tier ? "Tier " + patterns[id].tier : "Finish Ingots";
@@ -271,7 +276,8 @@ export function equipment(
   }
   function places() {
     if (walk?.car) body.append(travel(patterns[walk.car.model].name, { kind: "track", index: trailTo.car }, "Parked"));
-    for (const g of walk?.gates ?? []) body.append(travel(g.name, { kind: "gate", index: g.site }, "Yard gate"));
+    if (walk?.gates.length)
+      body.append(label("Your gates"), line(...walk.gates.map((g) => travel(g.name, { kind: "gate", index: g.site }))));
     body.append(label("Guild City"), travel("West Gate", { kind: "track", index: trailTo.city }));
     for (const bench of benches)
       body.append(
@@ -320,11 +326,13 @@ export function equipment(
         section(
           line(pic(specimen(b).c), name(specimens[b].sample + " × " + book.samples[b]), action),
           learned
-            ? hint("Each design starts a quarter of the way through Research.")
+            ? hint("Open a drawing to see how much the sketch counts for.")
             : book.samples[b]
               ? hint("Show this to " + teacherName(bench) + " at the counter.")
               : null,
-          ...designs.map((p) => line(pic(art.item(item(gearName(p)))), goods(p), research(p))),
+          ...designs.map((p) =>
+            line(pic(art.item(item(gearName(p)))), el("span", "k-grow", {}, goods(p)), research(p, true)),
+          ),
         ),
       );
     }

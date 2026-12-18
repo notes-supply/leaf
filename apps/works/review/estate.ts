@@ -105,13 +105,14 @@ export function estate(): F.Yard {
   keep(3);
   for (let z = 1; z < h - 1; z++)
     for (let x = 1; x < w - 1; x++) {
+      if (x === 1 && z === Math.floor(h * 0.6)) keep(4);
       if (!free(x, z) || x % 8 === 0 || z % 5 === 0 || y.kind[F.at(y, x, z)] !== F.NONE) continue;
       const kind = (x + z) % 6 === 1 ? F.kind("pylon") : banks[(x * 17 + z * 13) % 4];
       if (kind !== undefined) F.build(y, kind, x, z, 0, Infinity);
     }
-  keep(4);
+  keep(5);
   const size = estateSize(y);
-  if (size.occupied < 8070 || size.pieces < 5900 || size.carriers < 4833 || size.bytes < 273934)
+  if (size.occupied < 9802 || size.pieces < 7198 || size.carriers < 5133 || size.bytes < 313198)
     throw Error("Below the large-yard sample " + JSON.stringify(size));
   return y;
 }

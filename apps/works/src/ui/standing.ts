@@ -159,8 +159,8 @@ export function givenTo(g: Goal): Given {
 
 /** Folios and other goods both pay towards the same worth, held in tenths. */
 export const researchWorth = (g: Goal): Count => ({
-  have: Math.floor(givenWorth(S.world.got[g]) / 10),
-  of: Math.floor((ASK[g] ?? 0) / 10),
+  have: givenWorth(S.world.got[g]) / 10,
+  of: (ASK[g] ?? 0) / 10,
 });
 
 /** How much of what a goal wants it has been given, of how much, over everything it wants. */

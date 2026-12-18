@@ -10,6 +10,7 @@ import { go, seconds } from "@sequoia-leaf/world/ride";
 import {
   type Asked,
   type Board,
+  type Box,
   cardOf,
   type Claims,
   coinsGiven,
@@ -790,15 +791,24 @@ describe("placing the Map's labels", () => {
     expect(place(held, sited("Oak End", 60, 100, "free")).map((l) => l.text)).toEqual(["Oak End"]);
   });
 
-  test("a town's mark a dock may send to is never dropped: with no spot free it stands at its first on the screen", () => {
-    const marks: Label[] = [
-      { text: "Saltby", x: 200, y: 100, keep: true },
-      { text: "Windhill", x: 205, y: 100, keep: true },
-    ];
-    expect(place(...marks).map((l) => [l.text, l.board])).toEqual([
-      ["Saltby", [170, 78, 60, 12]],
-      ["Windhill", [165, 78, 80, 12]],
-    ]);
+  test("crowded dock and outpost signs stay readable and individually pressable beside the walker", () => {
+    const targets = ["Saltby", "Windhill", "Home", "High Meadow", "Green Field", "Fair Acre", "Wren Meadow"];
+    const marks = targets.map((text, i) => ({ text, x: 200 + i, y: 100, keep: true, of: { site: i } }));
+    const walker = [186, 98, 36, 24] as const;
+    const bars = [
+      [0, 0, 400, 22],
+      [300, 30, 100, 45],
+    ] as const;
+    const placed = placeLabels(marks, { ...SCREEN, walker, clear: bars }, lettered, asPixels);
+    expect(placed.map((m) => m.text)).toEqual(targets);
+    const obstacles: Box[] = [walker, ...bars];
+    for (const { board, post } of placed) {
+      const [x, y, w, h] = board;
+      expect(x >= 0 && x + w <= SCREEN.w && y >= 0 && y + h <= SCREEN.h).toBeTrue();
+      for (const [a, b, c, d] of obstacles) expect(x + w <= a || a + c <= x || y + h <= b || b + d <= y).toBeTrue();
+      obstacles.push(board);
+      if (post) obstacles.push(post);
+    }
     expect(place({ text: "Saltby", x: -1, y: 100, keep: true })).toEqual([]);
   });
 
