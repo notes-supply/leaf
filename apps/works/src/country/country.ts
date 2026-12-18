@@ -513,7 +513,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does).map(button) : []),
+        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does || "walk" in b.does).map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -543,9 +543,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
             ),
           ),
       ...(card.town ? townRows(card.town, travel, market, reading, out) : []),
-      // A post box sits under the heading when the delivery closes. Keep
-      // walking with the travel details, clear of the seal's last press.
-      ...(card.town?.post ? card.buttons.filter((b) => "walk" in b.does).map(button) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
       card.given === undefined

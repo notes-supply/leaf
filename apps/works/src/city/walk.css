@@ -98,7 +98,8 @@ body.on-map .city-walk,
 .city-walk:has(.field-hands:not([hidden])) .city-where {
   max-width: min(calc(var(--u) * 114), calc(100% - 194px));
 }
-@media (max-width: 1100px) {
+/* The full title shares a row with power and both balances only on wide screens. */
+@media (max-width: 2040px) {
   #corner .way-home {
     width: calc(var(--u) * 20);
     padding-inline: 0;

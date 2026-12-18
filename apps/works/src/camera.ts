@@ -38,13 +38,22 @@ import {
 /** The view going with the member's figure. */
 const follow = new Follow();
 /** The middle of what the interface left clear at the last frame (whole pixels from the view's corner), the view's size then, the figure it went with, and where that was drawn. */
-const edges: { at: Pt | null; w: number; h: number; z: number; figure: object | null; drawn: Pt | null } = {
+const edges: {
+  at: Pt | null;
+  w: number;
+  h: number;
+  z: number;
+  figure: object | null;
+  drawn: Pt | null;
+  building: boolean;
+} = {
   at: null,
   w: 0,
   h: 0,
   z: 0,
   figure: null,
   drawn: null,
+  building: false,
 };
 
 /** How much of the screen the interface covers at each edge, in CSS pixels. */
@@ -550,6 +559,11 @@ export function inView(x: number, y: number, pad = 24): boolean {
 export function track(dt: number): void {
   const figure = you();
   if (!figure) return;
+  // Taking out a tool can change the height of both bars. A stationary
+  // builder must keep the tile they just picked under the same finger.
+  const building = !city.walk && S.hand.is !== "idle";
+  if (building && !edges.building && !figure.moving) follow.letGo();
+  edges.building = building;
 
   // The interface's edges moved the middle of what it leaves clear: the yard stays where it is on the
   // screen, so nothing moves under a finger between two taps.

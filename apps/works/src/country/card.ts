@@ -964,7 +964,9 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
-      ...(c.walk ? [{ label: "Walk there", does: { walk: town.node }, tone: "plain" } as const] : []),
+      ...(c.walk && !(c.picked && "town" in c.picked && c.picked.viaPost)
+        ? [{ label: "Walk there", does: { walk: town.node }, tone: "plain" } as const]
+        : []),
       ...(town.kind === "capital" && c.hall === true
         ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
         : []),

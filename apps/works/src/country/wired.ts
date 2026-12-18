@@ -1438,7 +1438,7 @@ export async function openWorldUi(
       walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: (q.y + q.h - 2) * 16 });
       return;
     }
-    pickCard({ town: town.id });
+    pickCard({ town: town.id, viaPost: true });
     draw();
     if ("at" in on.trap && on.trap.at === town.node) {
       cameraHooks.remeasure();
