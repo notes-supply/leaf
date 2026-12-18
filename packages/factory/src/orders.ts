@@ -1,3 +1,5 @@
+import { hasLesson } from "@sequoia-leaf/core/field.ts";
+
 /**
  * Goals and orders. The depot pays a hundredth of a thing's worth for everything it takes in
  * (`ARRIVAL`); goals and orders are where the rest is. Each thing taken in goes toward the node in
@@ -128,7 +130,17 @@ export function deliver(y: Yard, thing: number, n: number): void {
   // Spare goods only, after the yard's own work. The order number prevents a new collection on rollover.
   if (left > 0 && y.townPickup) {
     const { town, n: orderNumber } = y.townPickup;
-    if (y.towns.orders[town]?.n === orderNumber) supply(y, town, thing, left);
+    if (y.towns.orders[town]?.n === orderNumber) left -= supply(y, town, thing, left);
+  }
+  // Depot designs use the same research queue as Studies. Never redirect a
+  // planned delivery or let a high-value spare skip the requested material.
+  while (left > 0 && y.line.length) {
+    const next = y.line[0];
+    const info = next === undefined ? undefined : GOALS[next];
+    if (next === undefined || !info?.equipment || info.tier >= 3 || !info.want[thing]) break;
+    const used = giveResearch(y, next, thing, left);
+    if (!used) break;
+    left -= used;
   }
 }
 
@@ -253,9 +265,36 @@ function finish(y: Yard, g: Goal): void {
  * again at what it holds. The work a Study had done was for the research first before, and is dropped.
  * Research is the player's, so every Study of every yard of theirs does (`lookAgain`).
  */
-function begin(y: Yard): void {
+export function makerCredit(y: Yard, g: Goal): number {
+  const info = GOALS[g];
+  if (!info?.equipment || !hasLesson(y.makerNotes ?? 0, info.equipment)) return 0;
+  // A note gets the first quarter on paper. Fill to this point once. Removing
+  // and re-queuing the plan cannot compound the discount.
+  const part = info.want.find((n) => n > 0) ?? 0;
+  return Math.floor(part / 4);
+}
+export function learnFromMakers(y: Yard, notes: number) {
+  const before = y.makerNotes ?? 0;
+  if ((notes | before) === before) return;
+  y.makerNotes = notes | before;
+  startDrawing(y);
+}
+function startDrawing(y: Yard) {
   const g = y.line[0];
-  if (g !== undefined) y.got[g] ??= counts();
+  if (g === undefined) return;
+  const got = (y.got[g] ??= counts());
+  if (!y.makerNotes) return;
+  const credit = makerCredit(y, g);
+  const wants = GOALS[g]?.want;
+  if (!credit || !wants) return;
+  const i = wants.findIndex((n) => n > 0);
+  const each = RESEARCH_WORTH[i] ?? 0;
+  if (!each) return;
+  const remaining = Math.floor((credit * each - givenWorth(got)) / each);
+  if (remaining > 0) got[i] = (got[i] ?? 0) + remaining;
+}
+function begin(y: Yard): void {
+  startDrawing(y);
   const home = y.home ?? y;
   lookAgain(home);
   for (let k = 0; k < home.outposts.length; k++) lookAgain(home.outposts[k] ?? home);

@@ -1,11 +1,14 @@
 /**
- * Research: from tier 3 on, unlocks are studied. A piece of research costs folios, which Studies
+ * Designs start at the depot. From tier 3 on, research costs folios, which Studies
  * take in; it can be studied once its tier is open and what it needs is known or done.
  */
+import type { Product } from "@sequoia-leaf/core/field.ts";
+
 import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
 import type { Unlocks } from "./nodes.ts";
+import { GEAR_RESEARCH } from "./outfit.ts";
 import { REACTOR_RESEARCH } from "./reactor.ts";
 import { SMELTING_RESEARCH } from "./smelting.ts";
 import { TIER_7_RESEARCH } from "./tier7.ts";
@@ -20,7 +23,8 @@ export interface ResearchInfo {
   readonly id: string;
   readonly tier: number;
   readonly name: string;
-  /** What it costs, in folios. */
+  readonly equipment?: Product;
+  /** What it costs, in folios or early depot goods. */
   readonly cost: Wants;
   /** Research known, or nodes done, first. */
   readonly needs?: readonly string[];
@@ -428,4 +432,5 @@ export const RESEARCH: readonly ResearchInfo[] = [
   },
   // The reactor (`reactor.ts`), last for the same reason.
   ...REACTOR_RESEARCH,
+  ...GEAR_RESEARCH,
 ];

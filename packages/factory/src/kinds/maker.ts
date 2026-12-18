@@ -82,7 +82,8 @@ export function takesUpTo(k: Kit, y: Yard, i: number, n: number, wire: Wire): nu
     if (!allows(k, wire, kind, only)) return 0;
     const rec = k.RECIPE[only];
     if (!rec) return 0;
-    return k.BUFFER * needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
+    const amount = needWith(k, y.holders, r, rec, n);
+    return k.ITEM_INFO[only]?.equipment ? amount : k.BUFFER * amount * k.timesOf(kind, rec);
   }
   const recipes = wire.recipes[kind] ?? NO_RECIPES;
   let least = 0;
@@ -105,7 +106,8 @@ export function room(k: Kit, y: Yard, i: number, n: number, _side: number, wire:
     if (!allows(k, wire, kind, only)) return false;
     const rec = k.RECIPE[only];
     if (!rec) return false;
-    return have < k.BUFFER * needWith(k, y.holders, r, rec, n) * k.timesOf(kind, rec);
+    const amount = needWith(k, y.holders, r, rec, n);
+    return have < (k.ITEM_INFO[only]?.equipment ? amount : k.BUFFER * amount * k.timesOf(kind, rec));
   }
   return have < takesUpTo(k, y, i, n, wire);
 }
@@ -187,6 +189,11 @@ export function finish(k: Kit, y: Yard, i: number, r: number, rec: Recipe, wire:
   if (h.out[r] === k.NONE) h.out[r] = rec.out;
   else h.more[r] = (h.more[r] ?? 0) + 1;
   h.also[r] = rec.also;
+  if (k.ITEM_INFO[rec.out]?.equipment) {
+    // An order is for one individual. Leave no looping order on the machine.
+    y.set[i] = k.NONE;
+    h.work[r] = 0;
+  }
   h.making[r] = k.NONE;
   k.roomBeside(y, i, wire.waiting);
 }
@@ -204,7 +211,7 @@ export function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolea
   const set = y.set[i] ?? k.NONE;
   // Holding finished things, it makes only more of them, to wait behind them; told on its card to
   // make something else, it starts nothing until they have left, so they do.
-  if (held !== k.NONE && set !== k.NONE && set !== held) return false;
+  if (held !== k.NONE && (k.ITEM_INFO[held]?.equipment || (set !== k.NONE && set !== held))) return false;
   const only = held !== k.NONE ? held : set;
   const found = choose(k, h, r, wire, y.kind[i] ?? k.NONE, only);
   if (found === k.NONE) {
@@ -395,6 +402,15 @@ function tell(k: Kit, y: Yard, i: number, out: Item | null): string | null {
   if (lock !== null) return lock;
   const h = y.holders;
   const r = k.holderOf(y, i);
+  if (out !== null && k.ITEM_INFO[out]?.equipment) {
+    const rec = k.RECIPE[out];
+    if (
+      !rec ||
+      !onlyFor(k, y, r, rec) ||
+      rec.from.some((n) => k.held(h, r, n) > k.holdsMost(y.kind[i] ?? k.NONE, [rec], n))
+    )
+      return "Clear the other ingredients before starting this order";
+  }
   y.set[i] = out ?? k.NONE;
   h.making[r] = k.NONE;
   h.work[r] = 0;

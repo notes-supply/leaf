@@ -608,6 +608,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
     line: y.line.map(goalId),
+    ...(y.makerNotes ? { makerNotes: y.makerNotes } : {}),
     got: {
       ...Object.fromEntries(y.got.flatMap((got, g) => (got && isGoal(g) ? [[goalId(g), tally(got)]] : []))),
       ...y.retired.got,
@@ -1043,6 +1044,7 @@ function* vouchSteps(
     board: [],
     depot: untally(raw.depot, Number.MAX_SAFE_INTEGER),
   });
+  if (raw.makerNotes) y.makerNotes = whole(raw.makerNotes, 4095) ?? 0;
   y.boardBack = boardBackOf(raw.boardBack);
 
   // Goals in the order they were done, each that today's tables have; and the launches, whose track

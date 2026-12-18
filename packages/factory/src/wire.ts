@@ -786,7 +786,9 @@ export function* wireSteps(y: Yard): Steps<Wire> {
     work: every.work,
     burners: every.burners,
     paced: pacedOf(y, every, { plain, cold, clocked, fired, gives }),
-    recipes,
+    // An automatic maker must keep choosing its old recipes when equipment
+    // unlocks, even when two recipes share the same inputs.
+    recipes: recipes.map((rs) => rs.filter((r) => !ITEM_INFO[r.out]?.equipment)),
     allowsRecipe: allowedRecipes(recipes, ITEM_COUNT),
     steady,
     demand,

@@ -49,11 +49,13 @@ describe("the tables", () => {
     expect(new Set(all).size).toBe(all.length);
   });
 
-  test("tier 0 is lessons; each tier from 1 has one commission; projects in tiers 1, 2 and 4, research from tier 3", () => {
+  test("tier 0 is lessons; each tier from 1 has one commission; projects in tiers 1, 2 and 4, Studies from tier 3", () => {
     expect([0, 1, 2, 3, 4].map((t) => by(t, "commission"))).toEqual([0, 1, 1, 1, 1]);
     expect(F.GOALS.filter((g) => g.kind === "lesson").every((g) => g.tier === 0)).toBe(true);
     expect([1, 2, 3, 4].map((t) => by(t, "project") > 0)).toEqual([true, true, false, true]);
-    expect(F.GOALS.filter((g) => g.kind === "research").every((g) => g.tier >= 3)).toBe(true);
+    expect(F.GOALS.filter((g) => g.kind === "research").every((g) => g.tier >= 3 || g.equipment !== undefined)).toBe(
+      true,
+    );
   });
 
   test("no node wants anything before the yard can have unlocked the means to make it", () => {
@@ -66,12 +68,12 @@ describe("the tables", () => {
     expect(short).toEqual([]);
   });
 
-  test("every folio cost can be paid with folios the yard can make by that tier", () => {
+  test("the yard can make each research payment, in spare goods through tier 2 and folios thereafter", () => {
     const short = F.ALL_GOALS.filter((g) => !F.isNode(g)).flatMap((g) => {
       const can = makeableFor(g);
-      return F.ALL_ITEMS.filter((n) => (F.GOALS[g]?.want[n] ?? 0) > 0 && !(F.isFolio(n) && can.includes(n))).map(
-        (n) => `${F.GOALS[g]?.id}: ${F.itemName(n)}`,
-      );
+      return F.ALL_ITEMS.filter(
+        (n) => (F.GOALS[g]?.want[n] ?? 0) > 0 && !(F.isFolio(n) === (F.GOALS[g]?.tier ?? 0) >= 3 && can.includes(n)),
+      ).map((n) => `${F.GOALS[g]?.id}: ${F.itemName(n)}`);
     });
     expect(short).toEqual([]);
   });

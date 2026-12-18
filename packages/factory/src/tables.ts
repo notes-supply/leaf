@@ -529,6 +529,7 @@ export function workOf(n: Item): number {
 
 /** A node or a piece of research as the rules read it: what it wants delivered or studied, what it needs first, what it unlocks. */
 export interface GoalInfo {
+  readonly equipment?: import("@sequoia-leaf/core/field.ts").Product;
   readonly id: string;
   readonly tier: number;
   readonly kind: "lesson" | "project" | "commission" | "research";
@@ -554,6 +555,7 @@ export const GOALS: readonly GoalInfo[] = [
   })),
   ...RESEARCH.map((r): GoalInfo => ({
     id: r.id,
+    ...(r.equipment ? { equipment: r.equipment } : {}),
     tier: r.tier,
     kind: "research",
     title: r.name,

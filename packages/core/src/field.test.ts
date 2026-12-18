@@ -1,28 +1,32 @@
 import { expect, test } from "bun:test";
 
 import {
-  beasts,
-  canMake,
+  collectPiece,
+  hasLesson,
   hitPower,
   isBook,
-  makePiece,
   patterns,
   pieces,
   rankOf,
+  showSample,
   startingGear,
   wearPiece,
 } from "./field.ts";
 
-test("the first shell teaches a new weapon at the garage and stays in the book", () => {
+test("a garage lesson needs a sample, keeps it and never grants free equipment", () => {
   const b = startingGear();
   expect(wearPiece(b, "hook")).toBe(false);
-  expect(makePiece(b, "hook", "garage")).toBe(false);
+  expect(showSample(b, "garage", "burr")).toBe(false);
   b.samples.burr++;
   expect(rankOf(b)).toBe(1);
-  expect(makePiece(b, "hook", "clock")).toBe(false);
-  expect(makePiece(b, "hook", "garage")).toBe(true);
+  expect(showSample(b, "garage", "burr")).toBe(true);
+  expect(showSample(b, "garage", "burr")).toBe(false);
+  expect(hasLesson(b.notes ?? 0, "mallet")).toBe(true);
+  expect(hasLesson(b.notes ?? 0, "sling")).toBe(false);
   expect(b.samples.burr).toBe(1);
-  expect(makePiece(b, "hook", "garage")).toBe(false);
+  expect(b.made).toEqual([]);
+  expect(collectPiece(b, "hook")).toBe(true);
+  expect(collectPiece(b, "hook")).toBe(false);
   expect(wearPiece(b, "hook")).toBe(true);
   expect(hitPower(b, 3, false)).toBeGreaterThan(hitPower(b, 1, false));
   const fair = hitPower(b, 1, true);
@@ -33,12 +37,12 @@ test("the first shell teaches a new weapon at the garage and stays in the book",
 test("each workshop pattern has a path from a fresh book to a wearable piece", () => {
   for (const p of pieces) {
     const b = startingGear();
-    const { bench } = patterns[p];
-    if (bench) {
-      expect(canMake(b, p)).toBe(false);
-      for (const kind of beasts) b.samples[kind] = 4;
-      expect(makePiece(b, p, bench)).toBe(true);
-    }
+    const { bench, sample } = patterns[p];
+    b.samples[sample] = 1;
+    expect(showSample(b, bench, sample)).toBe(true);
+    expect(hasLesson(b.notes ?? 0, p)).toBe(true);
+    expect(wearPiece(b, p)).toBe(false);
+    expect(collectPiece(b, p)).toBe(true);
     expect(wearPiece(b, p)).toBe(true);
     expect(isBook(JSON.parse(JSON.stringify(b)))).toBe(true);
   }
