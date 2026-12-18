@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test";
 
+import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
+import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, stairs, Streets, threshold, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
@@ -162,13 +164,15 @@ test("the next street waits for a walker to step clear of the new foundations", 
 
 for (const use of STORES) {
   test("the door, each host and both directions on the stairs at " + use, () => {
-    const width = ["kitchen", "tailor", "bakery", "clock"].includes(use) ? 8 : 10;
+    const shop = PLACES[use];
+    const [, , width, height] = shop.site;
     const b = {
       ...inn,
       use,
       x: WEST_GATE.x - width / 2,
       w: width,
-      floors: ["inn", "loft", "clock"].includes(use) ? 3 : 2,
+      h: height,
+      floors: shop.rooms.length,
     };
     const walk = new Walk(new Streets([b], { site: () => 0, ground: () => 0, stands: [] }));
     const d = threshold(b),
@@ -186,7 +190,25 @@ for (const use of STORES) {
       walk.tap(person.x, person.y - 6);
       play(walk);
       expect(walk.conversation?.who).toBeTruthy();
-      walk.conversation = null;
+      walk.input({ kind: "close" });
+      const layout = plan(b, n);
+      for (const fixture of layout.fittings) {
+        if (fixture.kind !== "bells") continue;
+        walk.tap(b.x * 16 + along(layout, fixture.x + fixture.w / 2), b.y * 16 + fixture.y + fixture.h / 2);
+        play(walk);
+        const ring = (index: number) => walk.input({ kind: "reply", index });
+        expect(walk.conversation?.choices).toHaveLength(3);
+        for (const i of [1, 1, 1, 1]) ring(i);
+        expect(walk.visit.tune).toBeFalse();
+        const notes = [];
+        for (const i of [0, 1, 2, 0]) {
+          ring(i);
+          notes.push(walk.conversation?.notes?.[0]);
+        }
+        expect(notes).toEqual([0, 7, 3, 0]);
+        expect(walk.visit.tune).toBeTrue();
+        walk.input({ kind: "close" });
+      }
     }
     for (let n = b.floors - 2; n >= 0; n--) {
       walk.tap(s.x, s.y + 12);

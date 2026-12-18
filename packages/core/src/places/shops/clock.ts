@@ -37,11 +37,11 @@ export const clock = store("clock", {
                 : "There's one last hammer to hang.",
             [
               [
-                "Give me the rope",
-                () => {
-                  visit.tune = true;
-                  return say("Low, high, low ... home. Tell Bea she can open her window.");
-                },
+                "Can I try?",
+                () =>
+                  say(
+                    "Two flights up. Start on the long rope, give the short one a tug and finish with red then long.",
+                  ),
               ],
               ["Where's Bea?", () => say("The Nightjar, west of the redwood. All the way up.")],
             ],
@@ -69,10 +69,12 @@ export const clock = store("clock", {
     },
     {
       title: "Bell chamber",
-      person: resident(
-        "Sol",
-        { style: "short", top: "#3c6063", detail: "belt" },
-        "I pull the ropes. Kit does the counting. We get a whole city for an audience.",
+      person: resident("Sol", { style: "short", top: "#3c6063", detail: "belt" }, ({ say, visit }) =>
+        say(
+          visit.tune
+            ? "Hear that? The old well is singing it back to us."
+            : "Take a rope. I'll count. Long, short, red, long. Mind the knot!",
+        ),
       ),
       furniture: [["bells", 11, 49, 32, 28]],
       finish: "steel",
