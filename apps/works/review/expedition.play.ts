@@ -69,6 +69,18 @@ export async function play(view: Screen, input: InputDevice) {
     if (phone && !(await view.read(centre(button(title))))) await press("More");
     await press(title);
   }
+  const ink = (text: string) =>
+    `[...document.querySelectorAll('#words button')].find(e=>e.textContent.includes(${JSON.stringify(text)}))`;
+  async function choose(label: string, x: number, y: number) {
+    await view.until(label, ink(label), 12500);
+    await pause(415);
+    if (phone) return tap(label, x, y);
+    const key = await view.read("(" + ink(label) + ")?.getAttribute('aria-keyshortcuts')");
+    if (typeof key !== "string" && label !== "See you") throw Error("No keyboard shortcut on " + label);
+    say(label, key);
+    await input(["key", typeof key === "string" ? key.toLowerCase() : "Escape"]);
+    await pause(470);
+  }
   try {
     say(phone ? "Phone" : "Desktop");
     await view.until("the letter", 'document.querySelector("#arrival .letter")?.getAnimations().length===0');
@@ -136,28 +148,69 @@ export async function play(view: Screen, input: InputDevice) {
       106000,
     );
     await look("trail-sign");
-    if (!phone) {
-      await input(["key", "e"]);
-      await look("clearing");
-      const key = await view.read(
-        `[...document.querySelectorAll('#words button')].find(e=>e.textContent.includes("Enter clearing"))?.getAttribute("aria-keyshortcuts")`,
-      );
-      if (typeof key !== "string") throw Error("No entry on this sign");
-      await input(["key", key.toLowerCase()]);
-      await view.until(
-        "Fire the Twin bore",
-        `[...document.querySelectorAll('#words button')].some(b=>b.textContent.includes("Fire"))`,
-        6000,
-      );
-      await input(["keyDown", "f"]);
-      try {
-        await look("hunt", 990);
-        await view.until("a maker", `document.querySelector('#words [aria-keyshortcuts="V"]')`, 13500);
-      } finally {
-        await input(["keyUp", "f"]);
-      }
-      await look("trophy");
+    if (phone) await tap("Read the sign", 172, 433);
+    else await input(["key", "e"]);
+    await look("clearing");
+    await choose("Enter clearing", 91, 452);
+    await view.until("Fire the Twin bore", ink("Fire"), 6000);
+    await input(phone ? ["down", 287, 634] : ["keyDown", "f"]);
+    try {
+      await look("hunt", 990);
+      await view.until("a maker", ink("Visit Ida"), 13500);
+    } finally {
+      await input(phone ? ["up", 287, 634] : ["keyUp", "f"]);
     }
+    await look("trophy", 880);
+    await choose("Visit Ida", 95, 534);
+    await look("back-to-city", 7200);
+    await view.until("At Thimble", ink("Show samples"), 41000);
+    await look("Ida", 800);
+    await choose("Show samples", 183, 496);
+    await look("samples");
+    await choose("Burr shell", 91, 453);
+    await look("sketch");
+    await choose("View sketches", 91, 453);
+    await look("sketches");
+    const studyCoat = button("Research · Canvas coat", "#panel button");
+    await press("Research Canvas coat", studyCoat);
+    if (phone) await press("Study details", 'document.querySelector(".study-more")');
+    await look("credit", 1140);
+    await press("Study", study);
+    await view.until("Ida's contribution", `document.querySelector(".study-price")?.innerText.includes("1 / 4")`, 6000);
+    await look("coat", 910);
+    await press("Close");
+    await choose("See you", 194, 454);
+    if (phone) await tap("Leave the shop", 172, 535);
+    else {
+      await input(["keyDown", "s"]);
+      await pause(940);
+      await input(["keyUp", "s"]);
+    }
+    await look("Thimble", 1360);
+    await book("Equipment");
+    await press("Places");
+    await look("places");
+    const garage = button("Visit Winnie", "#panel button");
+    await rollTo(garage);
+    await press("Visit Winnie", garage);
+    await view.until("The garage", ink("Fit the engine"), 26000);
+    await look("garage", 640);
+    await choose("Fit the engine", 91, 450);
+    await look("paints");
+    await choose("Marigold", 84, 451);
+    await look("keys");
+    await choose("Drive Ridge buggy", 91, 525);
+    await view.until("At the wheel", ink("Park"), 6000);
+    await look("wheel", 1100);
+    if (phone) await drag(191, 485, 295, 514);
+    else {
+      await input(["keyDown", "w"]);
+      await pause(550);
+      await input(["keyUp", "w"]);
+    }
+    await look("road-test", 850);
+    await press("Map");
+    await look("map-home", 1800);
   } catch (error) {
     await input(["shot", "ui-stop"]);
     throw error;
@@ -210,6 +263,45 @@ if (import.meta.main) {
       },
     });
     process.exitCode = await exited;
+    if (process.exitCode === 0 && film === "film") {
+      const file = join(dir, "expedition.mp4");
+      const convert = Bun.spawn(
+        [
+          "ffmpeg",
+          "-v",
+          "error",
+          "-nostdin",
+          "-f",
+          "concat",
+          "-safe",
+          "0",
+          "-i",
+          "frames.txt",
+          "-an",
+          "-filter_threads",
+          "1",
+          "-vf",
+          "fps=30",
+          "-c:v",
+          "libx264",
+          "-preset",
+          "veryfast",
+          "-threads",
+          "4",
+          "-crf",
+          "15",
+          "-pix_fmt",
+          "yuv420p",
+          "-movflags",
+          "+faststart",
+          "-y",
+          file,
+        ],
+        { cwd: join(dir, "film"), stderr: "inherit" },
+      );
+      if ((await convert.exited) !== 0) throw Error("No film");
+      console.log(file);
+    }
   } finally {
     await stop();
   }

@@ -1,7 +1,8 @@
 /* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
 @media (min-width: 660px) {
-  #corner > .map-out:not(.indoor) {
-    min-width: calc(40 * var(--u));
+  body.on-map #corner > .map-out:not(.indoor) {
+    width: calc(33 * var(--u));
+    padding-inline: 0;
   }
   #corner > .way-home {
     order: 1;
