@@ -11,7 +11,7 @@ const Street = Schema.Struct({
       y: Schema.Finite,
     }),
     Schema.Struct({
-      kind: Schema.Literals(["reply", "route", "hail", "make", "wear", "track", "challenge", "depart", "gate"]),
+      kind: Schema.Literals(["reply", "route", "hail", "lesson", "wear", "track", "challenge", "depart", "gate"]),
       index: Schema.Int,
     }),
   ]),

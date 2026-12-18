@@ -17,7 +17,7 @@ import type { KeptOrder } from "./keptboard.ts";
 import { LAND, type Land } from "./land.ts";
 import { landFromRecord } from "./landrecord.ts";
 import { emptyYard } from "./newyard.ts";
-import { fillBoard, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
+import { fillBoard, learnFromMakers, ORDER_TOLD, ORDER_WAITS } from "./orders.ts";
 import { yardAt } from "./outposts.ts";
 import { shortOf, writeCommand } from "./page.ts";
 import { capstonesMade, postcard } from "./postcard.ts";
@@ -122,6 +122,7 @@ function advance(y: Yard, ctx: Ctx): Yard {
   if (y.townPickup && y.towns.orders[y.townPickup.town]?.n !== y.townPickup.n) y.townPickup = null;
   // A stale opening or a replay can neither grant a receipt twice nor spend it twice.
   y.townHelp.earned = Math.max(y.townHelp.earned, ctx.world?.townHelp ?? 0);
+  if (ctx.world?.makerNotes) learnFromMakers(y, ctx.world.makerNotes);
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;

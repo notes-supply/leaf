@@ -25,7 +25,7 @@ export interface Guard {
   pvp?: number;
 }
 export interface Notice {
-  kind: "find" | "rank" | "make" | "rest" | "win" | "lose" | "note";
+  kind: "find" | "rank" | "lesson" | "rest" | "win" | "lose" | "note";
   text: string;
   at: number;
 }

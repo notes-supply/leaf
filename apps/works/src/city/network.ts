@@ -251,6 +251,12 @@ export class StreetLink {
     this.#send(this.#gate === undefined ? { kind: "begin" } : { kind: "depart", index: this.#gate });
     this.#since = this.#seq;
   }
+  refreshGear(): void {
+    if (!this.#walk && this.#room?.state().at === "in") this.#send({ kind: "closet" });
+  }
+  equip(index: number): boolean {
+    return this.#request({ kind: "wear", index });
+  }
   #send(input: StreetInput): void {
     this.#room?.send({ t: "street", seq: ++this.#seq, input });
   }
@@ -261,7 +267,7 @@ export class StreetLink {
       input.kind === "dodge" ||
       input.kind === "challenge" ||
       input.kind === "wear" ||
-      input.kind === "make"
+      input.kind === "lesson"
     ) {
       this.#send(input);
       return true;
@@ -313,8 +319,8 @@ export class StreetLink {
   hear(value: unknown): void {
     const w = this.#walk;
     if (!w) {
-      if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isOutfit(value.closet.outfit))
-        this.#wear?.({ hat: value.closet.hat, outfit: value.closet.outfit });
+      if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isBook(value.closet.book))
+        this.#wear?.({ hat: value.closet.hat, book: value.closet.book });
       return;
     }
     if (!state(value) || value.seq < this.#since) return;
@@ -322,7 +328,7 @@ export class StreetLink {
     if (s.places) w.streets.mark(s.places);
     if (s.gates) w.gates = s.gates;
     if (s.book) w.book = s.book;
-    if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, outfit: w.book.outfit });
+    if (s.book || s.hat !== w.visit.hat) this.#wear?.({ hat: s.hat, book: w.book });
     if (s.field) {
       const animals = s.field.creatures;
       for (const id of this.#beasts.keys()) if (!animals.some((m) => m.id === id)) this.#beasts.delete(id);

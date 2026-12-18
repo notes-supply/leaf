@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import type { StreetRequest } from "@sequoia-leaf/core";
+import { collectPiece } from "@sequoia-leaf/core/field.ts";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -133,9 +134,9 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
     },
   });
   expect(sent[0]?.input.kind).toBe("closet");
-  const outfit = { weapon: "mallet", coat: "canvas", boots: "work" };
-  link.hear({ closet: { outfit, hat: "pine" } });
-  expect(changes[0]).toEqual({ outfit, hat: "pine" });
+  collectPiece(server.book, "mallet");
+  link.hear({ closet: { book: structuredClone(server.book), hat: "pine" } });
+  expect(changes[0]).toEqual({ book: server.book, hat: "pine" });
   link.enter(page, 6);
   expect(sent[1]?.input).toEqual({ kind: "depart", index: 6 });
   const arrived = report(server, 2, false, []);
@@ -165,7 +166,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   page.input({ kind: "strike", x: 0, y: 0 });
   page.input({ kind: "steer", x: 0, y: 0 });
   expect(sent.at(-1)?.input).toEqual({ kind: "steer", x: 0, y: 0 });
-  page.input({ kind: "make", index: 1 });
+  page.input({ kind: "wear", index: 1 });
   expect(page.book.outfit.weapon).toBe("mallet");
   server.book.outfit.weapon = "hook";
   server.book.made.push("hook");
@@ -178,7 +179,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(page.streets.places[0]?.name).toBe("Briar Hollow");
   expect(page.field?.creatures[0]?.life).toBe(66);
   link.leave();
-  expect(changes.at(-1)).toMatchObject({ outfit: { weapon: "hook" }, hat: "rust" });
+  expect(changes.at(-1)).toMatchObject({ book: { outfit: { weapon: "hook" } }, hat: "rust" });
 });
 
 test("a hart crosses the marked ground on the same beat as Dodge, even between packets", () => {

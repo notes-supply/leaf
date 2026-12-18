@@ -2,15 +2,16 @@ import type { StreetInput } from "@sequoia-leaf/core";
 import {
   arms,
   type Beast,
+  beasts,
   type FieldBook,
   fighting as f,
   hitPower,
   lining,
-  makePiece,
   patterns,
   pieces,
   rankOf,
   ranks,
+  showSample,
   specimens,
   startingGear,
   stride,
@@ -56,7 +57,7 @@ export class Fighter {
   #quiet = 0;
   constructor(walk: Walk, tag: number) {
     this.walk = walk;
-    this.guard = { tag, life: 100 };
+    this.guard = { tag, life: this.coat.life };
   }
   get at() {
     return this.walk.body;
@@ -105,23 +106,25 @@ export class Fighter {
       now,
     );
   }
-  dress(job: "wear" | "make", index: number, now: number) {
-    const piece = pieces[index],
-      w = this.walk;
-    if (!piece || w.car?.driving || this.place || this.duelling || this.strike > now || this.step > now) return;
-    const bench = w.conversation?.bench;
-    if (job === "make" && (!bench || !makePiece(this.book, piece, bench))) return;
-    if (Object.values(this.book.outfit).includes(piece)) return;
+  dress(job: "wear" | "lesson", index: number, now: number) {
+    const w = this.walk;
+    if (w.car?.driving || this.place || this.duelling || this.strike > now || this.step > now) return;
+    if (job === "lesson") {
+      const bench = w.conversation?.bench;
+      const specimen = beasts[index];
+      if (!bench || !specimen || !showSample(this.book, bench, specimen)) return;
+      this.revision++;
+      this.tell("lesson", specimens[specimen].sample + " · Sketches sent to Research", now);
+      return;
+    }
+    const piece = pieces[index];
+    if (!piece || Object.values(this.book.outfit).includes(piece)) return;
     const life = this.coat.life;
     if (!wearPiece(this.book, piece)) return;
     this.guard.life = (this.coat.life * this.guard.life) / life;
     this.#chain = 0;
     this.revision++;
-    this.tell(
-      job === "make" ? "make" : "note",
-      patterns[piece].name + (job === "make" ? " made and equipped" : " equipped"),
-      now,
-    );
+    this.tell("note", patterns[piece].name + " equipped", now);
   }
   rest(now: number) {
     this.guard.life = this.coat.life;

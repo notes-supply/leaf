@@ -10,7 +10,7 @@ interface Request {
   reply: (answer: Answer) => void;
 }
 
-/** One key per owner. The study and project are already in Works saves, including older ones.
+/** Existing keys stay valid. Making a new one requires the delivered chassis.
  * Only a conversation at the garage reads the completed projects. No query runs on a driving tick. */
 export const garageBook = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -18,7 +18,8 @@ export const garageBook = Effect.gen(function* () {
   const check = ({ player, job }: Request) =>
     Effect.gen(function* () {
       const earned = sql`SELECT 1 FROM play_state WHERE game='works' AND player_id=${player} AND json_valid(state)
-      AND EXISTS (SELECT 1 FROM json_each(state,'$.done') WHERE value='ridgepath')`;
+      AND json_extract(state,'$.depot.fieldbuggy')>0
+      AND EXISTS (SELECT 1 FROM json_each(state,'$.done') WHERE value='fieldbuggy')`;
       if (finish(job)) {
         const now = yield* Clock.currentTimeMillis;
         yield* sql`INSERT INTO works_buggies (player_id,paint,built_at)

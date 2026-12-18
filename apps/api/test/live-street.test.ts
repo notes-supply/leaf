@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
-import { pieces } from "@sequoia-leaf/core/field.ts";
+import { beasts, pieces } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
-import { create, FACTORY } from "@sequoia-leaf/factory";
+import { create, deliver, FACTORY, item } from "@sequoia-leaf/factory";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 
@@ -33,13 +33,31 @@ const fight = Schema.decodeUnknownSync(
   }),
 );
 
-async function pair() {
+async function pair(dressed = false) {
   const { fetcher } = fakeBackend({
     first: () => Response.json(sessionOf(first, "Pine")),
     second: () => Response.json(sessionOf(second, "Juniper")),
   });
   const leaf = testLeaf({ now: Date.UTC(2026, 10, 5) }, fetcher, { worldOpen: true }, { testClock: true });
   const server = await leaf.serve();
+  if (dressed) {
+    // This is the journal written before research and production arrived.
+    const journal = JSON.stringify({
+      book: {
+        made: ["mallet", "canvas", "work"],
+        outfit: { weapon: "mallet", coat: "canvas", boots: "work" },
+        samples: { burr: 0, moth: 0, hart: 0, bell: 0 },
+      },
+      hat: null,
+      met: [],
+      supper: false,
+      tune: false,
+      parking: null,
+    });
+    await leaf.query(
+      (sql) => sql`INSERT INTO works_travellers(player_id,journal) VALUES (${first},${journal}),(${second},${journal})`,
+    );
+  }
   const open = async (cookie: string) => {
     const client = await LiveClient.open(server.origin, { origin: "https://leaf.seqwawa.com", cookie });
     await client.welcome();
@@ -134,10 +152,12 @@ test("two Works links meet on the street and on the same inn floor, with private
   }
 }, 20000);
 
-test("a completed ridge, one personal buggy and another member seeing it move and park", async () => {
+test("a finished chassis, one personal buggy and another member seeing it move and park", async () => {
   const { one, two, leaf, pass, press, close } = await pair();
-  const home = FACTORY.encode(create({ tier: 8, seed: 5 }));
-  const waiting = FACTORY.encode(create({ tier: 7, seed: 6 }));
+  const factory = create({ tier: 8, seed: 5 });
+  const waiting = FACTORY.encode(factory);
+  deliver(factory, item("fieldbuggy"), 1);
+  const home = FACTORY.encode(factory);
   const workshop = { kind: "tap", x: BAY.x, y: BAY.y - 20 } as const;
   const say = { kind: "reply", index: 0 } as const;
   const wheel = { kind: "wheel", x: 0, y: -1 } as const;
@@ -199,8 +219,8 @@ test("a completed ridge, one personal buggy and another member seeing it move an
     await close();
   }
 }, 20000);
-test("two travellers leave by the same road, hunt together, fit a hook at West Gate and keep their own books", async () => {
-  const { one, two, press, pass, leaf, close } = await pair();
+test("two travellers leave by the same road, hunt together, get a lesson and wear a delivered hook and keep their own books", async () => {
+  const { one, two, press, pass, leaf, close } = await pair(true);
   const users = [one, two];
   const hook = pieces.indexOf("hook");
   try {
@@ -221,7 +241,7 @@ test("two travellers leave by the same road, hunt together, fit a hook at West G
     const post = feetOf(hollow.post);
     for (const user of users) {
       press(user, { kind: "wear", index: hook });
-      press(user, { kind: "make", index: hook });
+      press(user, { kind: "lesson", index: beasts.indexOf("burr") });
       press(user, { kind: "track", index: 0 });
     }
     await pass(15500);
@@ -244,13 +264,25 @@ test("two travellers leave by the same road, hunt together, fit a hook at West G
     press(one, { kind: "track", index: trailTo.garage });
     await pass(17600);
     expect(last(one)).toMatchObject({ line: { bench: "garage" } });
-    press(one, { kind: "make", index: hook });
+    press(one, { kind: "lesson", index: beasts.indexOf("burr") });
     await pass(300);
-    expect(last(one)).toMatchObject({ field: { notice: { kind: "make" } } });
+    expect(last(one)).toMatchObject({ field: { notice: { kind: "lesson" } } });
+    const factory = create({ tier: 2, seed: 7 });
+    deliver(factory, item("fieldhook"), 1);
+    const home = FACTORY.encode(factory);
+    await leaf.query(
+      (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at) VALUES (${first},'works',1,${home},0)`,
+    );
     for (const user of users) {
       press(user, { kind: "end" });
-      press(user, { kind: "begin" });
+      press(user, { kind: "wear", index: hook });
     }
+    await pass(300);
+    expect(last(one)).toMatchObject({
+      closet: { book: { outfit: { weapon: "hook" }, samples: { burr: 1 }, notes: expect.any(Number) } },
+    });
+    expect(last(two)).toMatchObject({ closet: { book: { outfit: { weapon: "mallet" }, samples: { burr: 1 } } } });
+    for (const user of users) press(user, { kind: "begin" });
     await pass(370);
     expect(last(one)).toMatchObject({ x, y, others: [{ player: second, gear: { outfit: { weapon: "mallet" } } }] });
     expect(last(two)).toMatchObject({ x, y, others: [{ player: first, gear: { outfit: { weapon: "hook" } } }] });
@@ -290,7 +322,7 @@ test("only the holder can set out from a yard gate, with a working road back to 
 }, 20000);
 
 test("the same two visitors can decline a duel, spar on open ground and put their weapons away", async () => {
-  const { one, two, press, pass, close } = await pair();
+  const { one, two, press, pass, close } = await pair(true);
   const blow = { kind: "strike", x: 0, y: 0 } as const;
   const end = { kind: "challenge", index: 0 } as const;
   try {
@@ -336,7 +368,7 @@ test("the same two visitors can decline a duel, spar on open ground and put thei
 }, 20000);
 
 test("red flags give both arrivals time to turn back and protect the path home", async () => {
-  const { one, two, press, pass, close } = await pair();
+  const { one, two, press, pass, close } = await pair(true);
   const blow = { kind: "strike", x: 0, y: 0 } as const;
   try {
     await one.join(visitRoom("works", first));

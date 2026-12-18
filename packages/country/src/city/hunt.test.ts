@@ -1,6 +1,15 @@
 import { expect, test } from "bun:test";
 
-import { arms, type Beast, beasts, fighting, pieces, quarry } from "@sequoia-leaf/core/field.ts";
+import {
+  arms,
+  type Beast,
+  beasts,
+  collectPiece,
+  fighting,
+  hasLesson,
+  pieces,
+  quarry,
+} from "@sequoia-leaf/core/field.ts";
 
 import { reaches } from "./combat.ts";
 import { Field } from "./hunt.ts";
@@ -25,12 +34,16 @@ function fixture(beast: Beast = "burr", danger = false) {
   const a = field.join(new Walk(land, undefined, { x: 31, y: 32 }));
   const b = field.join(new Walk(land, undefined, { x: 33, y: 32 }));
   const c = field.join(new Walk(land, undefined, { x: 32, y: 34 }));
+  for (const p of [a, b, c]) {
+    for (const piece of ["mallet", "canvas", "work"] as const) collectPiece(p.book, piece);
+    p.load(p.book);
+  }
   field.advance(1000);
   const creature = () => field.view(a, []).creatures[0];
   return { a, b, c, field, creature, clearing };
 }
 
-test("a shared hunt awards each contributor once and teaches a pattern only a maker can fit", () => {
+test("a shared hunt awards each contributor once and a maker helps with research without awarding free gear", () => {
   const { a, b, c, field, creature, clearing } = fixture();
   for (const now of [1000, 1600]) {
     for (const p of [a, b]) {
@@ -50,18 +63,26 @@ test("a shared hunt awards each contributor once and teaches a pattern only a ma
   expect(c.book.samples.burr).toBe(0);
   field.advance(2200);
   const hook = pieces.indexOf("hook");
-  const make = { kind: "make", index: hook } as const;
+  const lesson = { kind: "lesson", index: beasts.indexOf("burr") } as const;
   field.input(a, { kind: "wear", index: hook }, 2300);
-  field.input(a, make, 2300);
+  field.input(a, lesson, 2300);
   expect(a.book.outfit.weapon).toBe("mallet");
   a.at.put(clearing.post.x, clearing.post.y);
   field.advance(2350);
   a.walk.conversation = { who: "Ida", text: "", bench: "tailor" };
-  field.input(a, make, 2400);
+  field.input(a, lesson, 2400);
   expect(a.book.made).not.toContain("hook");
+  expect(hasLesson(a.book.notes ?? 0, "canvas")).toBe(true);
+  expect(hasLesson(a.book.notes ?? 0, "mallet")).toBe(false);
   a.walk.conversation = { who: "Winnie", text: "", bench: "garage" };
-  field.input(a, make, 2500);
-  field.input(a, make, 2600);
+  field.input(a, lesson, 2500);
+  field.input(a, lesson, 2600);
+  expect(hasLesson(a.book.notes ?? 0, "mallet")).toBe(true);
+  expect(a.book.made).toHaveLength(3);
+  field.input(a, { kind: "wear", index: hook }, 2700);
+  expect(a.book.outfit.weapon).toBe("mallet");
+  collectPiece(a.book, "hook");
+  field.input(a, { kind: "wear", index: hook }, 2800);
   expect(a.book.outfit.weapon).toBe("hook");
   expect(a.book.made).toHaveLength(4);
   expect(a.book.samples.burr).toBe(1);

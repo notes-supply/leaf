@@ -16,7 +16,7 @@ const instructions =
   "Use W to go, S to brake or reverse, and A and D to steer. Or drag towards the road. Park to get out.";
 const locked = () =>
   says(
-    "See the burrs on that hook? Bring me a shell and I’ll fit one for you. For a buggy, finish Sleepers for the ridge in Tier 7.",
+    "I can show you what a bell heart does under the bonnet. Study the Ridge buggy in Tier 7 and send one to your depot. I’ll have the paint ready.",
   );
 const ready = (paint: Finish) => ({
   ...says("There’s your " + paint + " buggy. The keys are in it.", [["How do I drive?", () => says(instructions)]]),
@@ -24,7 +24,7 @@ const ready = (paint: Finish) => ({
 });
 
 function ask(w: Walk, job: "plans" | Finish): Line {
-  const wait = says(job === "plans" ? "Let me find the ridge plans." : "One last turn of the wrench…");
+  const wait = says(job === "plans" ? "Let me check the delivery book." : "One last turn of the wrench…");
   if (!w.workshop) return locked();
   w.workshop(job, (answer) => {
     if (finish(answer) && !w.car) w.car = motor(apron(answer));
@@ -41,7 +41,7 @@ function ask(w: Walk, job: "plans" | Finish): Line {
 }
 
 function kit(w: Walk): Line {
-  return says("The ridge crew left you a chassis and a crate of parts. Want to build your buggy?", [
+  return says("Your chassis made it here in one piece. Shall we fire it up?", [
     [
       "Fit the engine",
       () => ({

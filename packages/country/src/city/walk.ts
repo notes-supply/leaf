@@ -522,7 +522,7 @@ export class Walk {
     if (
       input.kind === "strike" ||
       input.kind === "dodge" ||
-      input.kind === "make" ||
+      input.kind === "lesson" ||
       input.kind === "wear" ||
       input.kind === "challenge" ||
       input.kind === "depart" ||

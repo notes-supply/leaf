@@ -2,7 +2,17 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import type { StreetInput } from "@sequoia-leaf/core";
-import { type Beast, type Bench, type Piece, pieces, rankOf, ranks } from "@sequoia-leaf/core/field.ts";
+import {
+  type Beast,
+  beasts,
+  type Bench,
+  collectPiece,
+  hasLesson,
+  patterns,
+  products,
+  rankOf,
+  ranks,
+} from "@sequoia-leaf/core/field.ts";
 import { type Point, readWorld, SIZE } from "@sequoia-leaf/world";
 import { buildCity, unpackCity } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
@@ -89,11 +99,13 @@ test("walk both ways between the city and every gate and sign without crossing t
   }
 }, 15000);
 
-test("a lone walker can earn every pattern and wear the Warden mantle without crossing red flags", () => {
+test("a lone walker can hunt and get every maker’s lesson without crossing red flags", () => {
   const s = survey(),
     walk = new Walk(s),
     field = new Field(s.places),
     p = field.join(walk);
+  for (const piece of ["mallet", "canvas", "work"] as const) collectPiece(p.book, piece);
+  p.load(p.book);
   let frame = 0;
   const time = () => Math.round((frame * 1000) / 30);
   function press(key: StreetInput) {
@@ -111,14 +123,18 @@ test("a lone walker can earn every pattern and wear the Warden mantle without cr
     do tick();
     while (p.at.going);
   }
-  function visit(maker: Bench, ...want: Piece[]) {
+  function visit(maker: Bench) {
     follow({ kind: "track", index: trailTo[maker] });
     if (walk.room) follow({ kind: "use" });
     expect(walk.conversation?.bench).toBe(maker);
-    for (const piece of want) {
-      press({ kind: "make", index: pieces.indexOf(piece) });
+    for (const specimen of beasts) {
+      if (!p.book.samples[specimen]) continue;
+      press({ kind: "lesson", index: beasts.indexOf(specimen) });
       tick();
-      expect(p.book.made).toContain(piece);
+      for (const product of products) {
+        const { bench, sample } = patterns[product];
+        if (bench === maker && specimen === sample) expect(hasLesson(p.book.notes ?? 0, product)).toBe(true);
+      }
     }
   }
   function hunt(beast: Beast) {
@@ -145,21 +161,22 @@ test("a lone walker can earn every pattern and wear the Warden mantle without cr
     for (let i = 0; i < 24; i++) tick();
   }
   hunt("burr");
-  visit("garage", "hook");
+  visit("garage");
   hunt("burr");
   hunt("moth");
   hunt("moth");
-  visit("tailor", "shell", "silk", "reed");
-  visit("clock", "pike");
+  visit("tailor");
+  visit("clock");
   hunt("hart");
   hunt("hart");
-  visit("clock", "spring");
+  visit("clock");
   hunt("bell");
-  visit("garage", "spur", "hammer");
+  visit("garage");
   hunt("bell");
   hunt("burr");
-  visit("tailor", "mantle");
+  visit("tailor");
+  visit("clock");
   expect(rankOf(p.book)).toBe(ranks.length - 1);
-  expect(p.book.made).toHaveLength(pieces.length);
-  expect(p.book.outfit.coat).toBe("mantle");
+  expect(p.book.made).toHaveLength(3);
+  for (const product of products) expect(hasLesson(p.book.notes ?? 0, product)).toBe(true);
 }, 15000);

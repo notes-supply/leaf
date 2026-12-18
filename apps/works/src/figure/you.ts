@@ -344,7 +344,7 @@ export function drawYou(put: Put, cx: number, cy: number): void {
   const wear = wardrobe.worn;
   if (frame && wear) {
     const py = seenFrom(c.drawY - c.lift) - cy;
-    const cloth = clothing(wear.outfit, c.way, c.pose);
+    const cloth = clothing(wear.book.outfit, c.way, c.pose);
     if (cloth) put(cloth.c, x - cloth.ax - cx, py - cloth.ay, c.y + 0.01);
     if (wear.hat) {
       const cap = headwear(wear.hat);

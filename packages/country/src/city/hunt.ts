@@ -221,7 +221,7 @@ export class Field {
       else if (rival) player.challenge(rival, now);
       return true;
     }
-    if (input.kind === "make" || input.kind === "wear") {
+    if (input.kind === "lesson" || input.kind === "wear") {
       player.dress(input.kind, input.index, now);
       return true;
     }

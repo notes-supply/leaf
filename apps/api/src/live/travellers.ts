@@ -1,5 +1,13 @@
 import type { PlayerId } from "@sequoia-leaf/core";
-import { isBook } from "@sequoia-leaf/core/field.ts";
+import {
+  collectPiece,
+  gearName,
+  isBook,
+  type Piece,
+  pieces,
+  startingGear,
+  wearPiece,
+} from "@sequoia-leaf/core/field.ts";
 import { FINISHES } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Fighter } from "@sequoia-leaf/country/city/fighter.ts";
 import { Cause, Effect, Queue, Schema } from "effect";
@@ -19,7 +27,9 @@ const Profile = Schema.Struct({
 });
 type Saved = typeof Profile.Type;
 type Entry = Saved & { sites: readonly number[] };
-type Job = { player: PlayerId } & ({ open: (entry: Entry | null) => void } | { journal: string });
+type Job = { player: PlayerId } & (
+  { open: (entry: Entry | null) => void; wear?: Piece | undefined } | { journal: string }
+);
 
 export function remember(p: Fighter): string {
   const { visit, car } = p.walk;
@@ -45,6 +55,16 @@ export const travellers = Effect.gen(function* () {
       (SELECT journal FROM works_travellers WHERE player_id=${player}) AS journal,
       (SELECT paint FROM works_buggies WHERE player_id=${player}) AS paint`,
   });
+  // Only Leaf's committed arrivals count. A recipe alone, a preview, a
+  // blueprint or a belt item in flight cannot add anything to a wardrobe.
+  const delivered = SqlSchema.findAll({
+    Request: Schema.String,
+    Result: Schema.Struct({ good: Schema.String }),
+    execute: (player) => sql`SELECT d.key AS good
+      FROM play_state p, json_each(p.state, '$.depot') d
+      WHERE p.game='works' AND p.player_id=${player} AND d.key GLOB 'field*' AND d.value>0
+      AND EXISTS(SELECT 1 FROM json_each(p.state,'$.done') g WHERE g.value=d.key)`,
+  });
   const gates = SqlSchema.findAll({
     Request: Schema.String,
     Result: Schema.Struct({ site: Schema.Int }),
@@ -66,14 +86,37 @@ export const travellers = Effect.gen(function* () {
       }
       if ("open" in job) {
         const [profile] = yield* load(player);
+        if (!profile) {
+          job.open(null);
+          return;
+        }
+        const journal = profile.journal ?? {
+          book: startingGear(),
+          hat: null,
+          met: [],
+          supper: false,
+          tune: false,
+          parking: null,
+        };
+        const goods = yield* delivered(player);
+        const book = journal.book;
+        let changed = false;
+        for (const row of goods) {
+          const piece = pieces.find((p) => gearName(p) === row.good);
+          if (piece && collectPiece(book, piece)) changed = true;
+        }
+        // Select under the same queue as walking in and leaving. A rapid
+        // change to a second slot must include the first choice on disk.
+        if (job.wear && !Object.values(book.outfit).includes(job.wear) && wearPiece(book, job.wear)) changed = true;
+        if (changed) yield* save(player, JSON.stringify(journal)).pipe(Effect.retry({ times: 2 }));
         const sites = yield* gates(player);
-        job.open(profile ? { ...profile, sites: sites.map((g) => g.site) } : null);
+        job.open({ ...profile, journal, sites: sites.map((g) => g.site) });
       }
     }).pipe(
       Effect.catchCause((cause) =>
         Effect.gen(function* () {
           if (Cause.hasInterruptsOnly(cause)) return yield* Effect.interrupt;
-          yield* Effect.logWarning("Could not read or write a Works field book");
+          yield* Effect.logWarning("Could not update a Works traveller");
           if ("open" in job) job.open(null);
         }),
       ),

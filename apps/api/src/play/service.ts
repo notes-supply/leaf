@@ -13,7 +13,7 @@ import {
 } from "@sequoia-leaf/core";
 import { Cause, Clock, Context, Data, Deferred, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
 import { SecureRandom } from "effect/crypto";
-import { SqlClient } from "effect/sql";
+import { SqlClient, SqlSchema } from "effect/sql";
 
 import { Allowances } from "../allowance.ts";
 import { AppConfig } from "../config.ts";
@@ -268,20 +268,28 @@ export class Play extends Context.Service<
       const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
       const claims = yield* WorldClaims;
       // What a game is given as it is played; a state made only where its home is taken is told its home's roads to the towns too.
+      const lessons = SqlSchema.findAll({
+        Request: Schema.String,
+        Result: Schema.Struct({ notes: Schema.Int }),
+        execute: (player) => sql`SELECT coalesce(json_extract(journal,'$.book.notes'),0) AS notes
+          FROM works_travellers WHERE player_id=${player}`,
+      });
       const worldFor = (player: PlayerId, at: number, trading = true) =>
         Effect.gen(function* () {
           const world = yield* claims.towns(player);
           if (!world) return null;
+          const makerNotes = (yield* lessons(player).pipe(Effect.orDie))[0]?.notes ?? 0;
           if (!trading) {
             const townHelp = yield* towns.earned(player);
-            return world.between || townHelp
-              ? { names: [], ways: [], ...(world.between ? { between: world.between } : {}), townHelp }
+            return world.between || townHelp || makerNotes
+              ? { names: [], ways: [], ...(world.between ? { between: world.between } : {}), townHelp, makerNotes }
               : null;
           }
           return {
             ...world,
             orders: yield* towns.told(at, player),
             townHelp: yield* towns.earned(player),
+            makerNotes,
             builds: towns.builds(),
           };
         });

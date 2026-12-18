@@ -1,6 +1,6 @@
 /** A single walk per signed-in player. The existing Works link keeps hearing the yard while away. */
 import { CLOSE, NEAREST, type StreetInput, type StreetRequest, visitRoom } from "@sequoia-leaf/core";
-import { startingGear } from "@sequoia-leaf/core/field.ts";
+import { pieces, startingGear } from "@sequoia-leaf/core/field.ts";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, fits, type Motor, motor, type Parking, tyreRadius } from "@sequoia-leaf/country/city/buggy.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
@@ -126,7 +126,7 @@ export class Street {
         if (this.#here.get(p) !== t) return;
         if (!entry) {
           this.leave(p);
-          p.pipe?.close(CLOSE.restart, "field book unavailable");
+          p.pipe?.close(CLOSE.restart, "equipment unavailable");
           return;
         }
         const { journal, paint, sites } = entry;
@@ -176,17 +176,18 @@ export class Street {
     if (place.at !== "room" || place.room.kindName !== visitRoom("works", p.identity.playerId)) return;
     const { input, seq } = m;
     const old = this.#here.get(p);
-    if (input.kind === "closet") {
+    if (input.kind === "closet" || (!old && input.kind === "wear")) {
       if (!old)
         this.#travel({
           player: p.identity.playerId,
+          wear: input.kind === "wear" ? pieces[input.index] : undefined,
           open: (entry) => {
             if (!entry || this.#here.has(p) || p.place !== place) return;
             p.send(
               JSON.stringify({
                 t: "street",
                 state: {
-                  closet: { outfit: (entry.journal?.book ?? startingGear()).outfit, hat: entry.journal?.hat ?? null },
+                  closet: { book: entry.journal?.book ?? startingGear(), hat: entry.journal?.hat ?? null },
                 },
               }),
             );
