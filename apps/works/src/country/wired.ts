@@ -54,6 +54,7 @@ import {
   zoomSteps,
 } from "../camera.ts";
 import { city } from "../city/capital.ts";
+import { streetLink } from "../city/network.ts";
 import {
   countryBaked,
   countryMarksMoved,
@@ -1183,7 +1184,7 @@ export async function openWorldUi(
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
     const picks = picking() ? pickInputs() : [];
-    const car = city.walk?.car;
+    const car = city.walk ? city.walk.car : streetLink.parked;
     const streets = city.streets;
     const outposts = yourOutposts();
     // A market card already names the town.
@@ -1202,6 +1203,7 @@ export async function openWorldUi(
         scale >= 0.6,
         scale >= 1.5,
         scale >= 10.24,
+        car?.model,
         car?.driving,
         car?.driving ? 0 : car?.x,
         car?.driving ? 0 : car?.y,
@@ -1370,7 +1372,7 @@ export async function openWorldUi(
   });
   joined.sign = (s) => {
     const claim = on.claims.claims.find((c) => c.site === s.id);
-    const text = city.walk ? s.name : signOf(s, on.claims, yourOutposts());
+    const text = signOf(s, on.claims, yourOutposts());
     return { text, held: claim !== undefined, founder: claim?.founder === true };
   };
   const root = el("div", "c-root");

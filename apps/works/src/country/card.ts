@@ -680,21 +680,18 @@ function claimOn(claims: Claims, site: number): Claim | undefined {
   return index.get(site);
 }
 
-/** A site's plate: its name, and whose it is where somebody else holds it. */
 export function plateOf(site: { readonly id: number; readonly name: string }, claims: Claims): string {
   const held = claimOn(claims, site.id);
-  return held === undefined || held.site === claims.mine ? site.name : `${site.name}: ${held.name ?? "a member"}`;
+  return held === undefined || held.site === claims.mine ? site.name : `${site.name} · Yard`;
 }
 
-/** What a site's signpost at its gate says: its name, and whose it is where it is held, your own too; an outpost of yours (`outposts`), that it is yours. */
 export function signOf(
   site: { readonly id: number; readonly name: string },
   claims: Claims,
   outposts: readonly number[] = [],
 ): string {
   if (outposts.includes(site.id)) return `${site.name}: your outpost`;
-  const held = claims.claims.find((c) => c.site === site.id);
-  return held === undefined ? site.name : `${site.name}: ${held.name ?? "a member"}`;
+  return plateOf(site, claims);
 }
 
 function distance(c: Country, node: number) {

@@ -517,15 +517,15 @@ test("the map marks every site somebody else holds, and the member's home, or ev
   expect(marks.filter((m) => m.site === takenSite.id)).toEqual([{ site: takenSite.id, is: "held" }]);
 });
 
-test("a site's plate names its holder, but for the member's own home and a free site", () => {
-  expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
+test("a site's plate marks an occupied yard without putting a member’s name on the map", () => {
+  expect(plateOf(takenSite, HOME)).toBe(`${takenSite.name} · Yard`);
   expect(plateOf(homeSite, HOME)).toBe(homeSite.name);
   expect(plateOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
-test("a site's signpost names its holder, the member's own home too, and a free site alone", () => {
-  expect(signOf(takenSite, HOME)).toBe(`${takenSite.name}: Bob`);
-  expect(signOf(homeSite, HOME)).toBe(`${homeSite.name}: Me`);
+test("a site's signpost keeps its place name on both sides of the gate", () => {
+  expect(signOf(takenSite, HOME)).toBe(`${takenSite.name} · Yard`);
+  expect(signOf(homeSite, HOME)).toBe(homeSite.name);
   expect(signOf(freeSite, HOME)).toBe(freeSite.name);
 });
 
@@ -708,9 +708,9 @@ describe("the Map's labels, best first", () => {
     expect(texts(0.25, { site: freeSite.id }).at(-1)).toBe(freeSite.name);
   });
 
-  test("from the plates' step: held sites, with whose, then free ones, each carrying its kind's room", () => {
+  test("from the plates' step: held sites, then free ones, each carrying its kind's room", () => {
     const all = labelsOf(world, HOME, null, 4, false);
-    const held = all.findIndex((l) => l.text === `${takenSite.name}: Bob`);
+    const held = all.findIndex((l) => l.text === `${takenSite.name} · Yard`);
     const free = all.findIndex((l) => l.text === freeSite.name);
     expect(held).toBeGreaterThan(towns.length);
     expect(free).toBeGreaterThan(held);

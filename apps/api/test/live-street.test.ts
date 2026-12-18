@@ -270,7 +270,9 @@ test("a finished chassis, one personal buggy and another member seeing it move a
     await pass(800);
     expect(last(one)).toMatchObject({ car: { driving: true } });
     press(one, { kind: "end" });
+    press(one, { kind: "closet" });
     await pass(100);
+    expect(last(one)).toMatchObject({ closet: { car: { ...parked, paint: "Cherry", driving: false, speed: 0 } } });
     press(one, { kind: "begin" });
     await pass(300);
     expect(last(one)).toMatchObject({ car: { ...parked, paint: "Cherry", driving: false }, x, y });

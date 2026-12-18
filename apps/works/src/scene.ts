@@ -65,12 +65,13 @@ import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
-import { cityLights } from "./city/capital.ts";
+import { city, cityLights } from "./city/capital.ts";
 import {
   countryShown,
   drawCountry,
   drawCountryNames,
   drawCountryTop,
+  drawStreets,
   gateDrawn,
   standSignposts,
   yardOnCountry,
@@ -752,6 +753,7 @@ export function drawYard(art: Art, now: Moment): boolean {
           : null;
       lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
+      inFrame(() => drawStreets(g, at));
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
       // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
@@ -787,7 +789,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
-    }
+    } else inFrame(() => drawStreets(g, at));
     // Traffic passes behind the signs. The board a finger will hit must be readable.
     inFrame(() => drawCountryTop(g, at));
     inFrame(() => drawCountryNames(g, at));
@@ -854,6 +856,7 @@ function floorLayer(
     1,
     f.w,
   );
+  drawStreets(g, view);
   drawCountryNames(g, view);
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
@@ -1035,7 +1038,7 @@ function listYard(f: Frame, trunks: () => void): void {
   if (gateDrawn(L)) stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile: your own yard's alone, as a
   // neighbour's land is not for you to buy.
-  if (stillNow.of === null)
+  if (stillNow.of === null && !city.walk)
     for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
   // Undergrowth over land that is not the yard's, falling away where a plot has just been bought (the running yard's alone).

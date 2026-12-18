@@ -1,6 +1,6 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
 import { isBench, isHat } from "@sequoia-leaf/core/places.ts";
-import { finish } from "@sequoia-leaf/country/city/buggy.ts";
+import { finish, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
 import type { Hat } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -134,6 +134,8 @@ function said(v: unknown): v is Spoken {
   );
 }
 const wheels = (v: unknown) => isRecord(v) && isVehicle(v.model) && finish(v.paint) && number(v.angle);
+const car = (v: unknown): v is Motor =>
+  isRecord(v) && point(v) && wheels(v) && number(v.speed) && number(v.turn) && typeof v.driving === "boolean";
 function visitor(v: unknown): v is Visitor {
   return (
     isRecord(v) &&
@@ -162,13 +164,7 @@ export function state(v: unknown): v is StreetState {
     typeof v.stopped === "boolean" &&
     (v.goal === null || point(v.goal)) &&
     (v.seat === null || point(v.seat)) &&
-    (v.car === undefined ||
-      (isRecord(v.car) &&
-        point(v.car) &&
-        wheels(v.car) &&
-        number(v.car.speed) &&
-        number(v.car.turn) &&
-        typeof v.car.driving === "boolean")) &&
+    (v.car === undefined || car(v.car)) &&
     (v.movingAt === undefined || number(v.movingAt)) &&
     (v.parked === undefined ||
       (Array.isArray(v.parked) && v.parked.length <= NEAREST && v.parked.every((c) => point(c) && wheels(c)))) &&
@@ -210,6 +206,7 @@ function animate<T extends Point>(f: Moving<T>, dt: number) {
 /** One live Works connection. Only directional input is coalesced, never a release, a tap or an answer. */
 export class StreetLink {
   places: readonly Clearing[] = [];
+  parked: Motor | null = null;
   #room: Connection | null = null;
   #walk: Walk | null = null;
   #seq = 0;
@@ -229,7 +226,10 @@ export class StreetLink {
 
   attach(room: Connection | null): void {
     this.#room = room;
-    if (!room) this.#wear?.(null);
+    if (!room) {
+      this.#wear?.(null);
+      this.parked = null;
+    }
     if (room?.state().at === "in") this.welcome();
   }
   enter(walk: Walk, site?: number): void {
@@ -244,6 +244,7 @@ export class StreetLink {
     const w = this.#walk;
     if (!w) return;
     this.#send({ kind: "end" });
+    if (this.parked?.driving) this.parked = motor(this.parked);
     this.#walk = null;
     this.#reset(w);
   }
@@ -346,13 +347,16 @@ export class StreetLink {
         this.places = value.places;
         city.streets?.mark(this.places);
       }
-      if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isBook(value.closet.book))
+      if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isBook(value.closet.book)) {
+        this.parked = car(value.closet.car) ? motor(value.closet.car) : null;
         this.#wear?.({ hat: value.closet.hat, book: value.closet.book });
+      }
 
       return;
     }
     if (!state(value) || value.seq < this.#since) return;
     const s = value;
+    this.parked = s.car ?? null;
     if (s.places) w.streets.mark(s.places);
     if (s.gates) w.gates = s.gates;
     if (s.book) w.book = s.book;
