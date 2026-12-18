@@ -1,4 +1,4 @@
-import { type Beast, fighting, type Outfit } from "@sequoia-leaf/core/field.ts";
+import { type Beast, fighting, type Outfit, type Weapon } from "@sequoia-leaf/core/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
 /** Public combat animation. No inventories or conversations travel with it. */
@@ -58,7 +58,20 @@ export interface Creature {
   dazed?: number;
   back?: number;
 }
+/** A point on a flight, stamped by the country clock. Stopped rounds
+ * persist for a few frames so a close hit is visible even between packets. */
+export interface Projectile {
+  id: number;
+  weapon: Weapon;
+  x: number;
+  y: number;
+  angle: number;
+  born: number;
+  at: number;
+  end?: "hit" | "wall" | "spent";
+}
 export interface FieldState {
+  shots?: Projectile[];
   self: Guard;
   stamina: number;
   step: number;

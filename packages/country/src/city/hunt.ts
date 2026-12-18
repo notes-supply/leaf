@@ -2,6 +2,7 @@ import type { StreetInput } from "@sequoia-leaf/core";
 import { fighting as f, quarry, stride } from "@sequoia-leaf/core/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 
+import { Ballistics } from "./ballistics.ts";
 import { aim, apart, type Creature, type FieldState, position, reaches, type Tell, towards } from "./combat.ts";
 import { Fighter } from "./fighter.ts";
 import { type Clearing, edge } from "./range.ts";
@@ -157,6 +158,7 @@ function sidestep(player: Fighter, place: Clearing, t: Tell) {
 /** Street runs one of these per shared country, after moving the walkers. */
 export class Field {
   readonly #hunts: Hunt[];
+  readonly #flight = new Ballistics();
   readonly #members = new Map<number, Fighter>();
   readonly #approach = new Map<Fighter, Creature>();
   #serial = 0;
@@ -172,6 +174,7 @@ export class Field {
   leave(p: Fighter) {
     p.finish(this.#time);
     this.#members.delete(p.guard.tag);
+    this.#flight.leave(p);
     this.#approach.delete(p);
     for (const h of this.#hunts) h.forget(p);
   }
@@ -247,8 +250,12 @@ export class Field {
     for (const p of players) {
       if (p.guard.motion?.kind !== "swing") continue;
       const h = p.place && this.#hunts[p.place.id];
-      p.swing(now, players, h?.body.life ? h.body : undefined, (power, stun) => h?.wound(p, power, stun, now));
+      const release = p.swing(now, players, h?.body.life ? h.body : undefined, (power, stun) =>
+        h?.wound(p, power, stun, now),
+      );
+      if (release) this.#flight.release(p, h, release.shot, release.motion);
     }
+    this.#flight.advance(now, players);
     for (const h of this.#hunts) h.tick(players, dt, now);
   }
   view(p: Fighter, nearby: readonly number[]): FieldState {
@@ -266,7 +273,9 @@ export class Field {
         }
       }
     }
+    const shots = p.walk.room ? [] : this.#flight.visible(p.at, this.#time);
     return {
+      ...(shots.length ? { shots } : {}),
       self: { ...p.guard, life: Math.ceil(p.guard.life) },
       stamina: Math.floor(p.stamina),
       step: p.step,

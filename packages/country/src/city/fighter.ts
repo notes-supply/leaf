@@ -271,6 +271,13 @@ export class Fighter {
       weapon = this.weapon;
     if (!a || now < a.at + weapon.wind) return;
     this.#swing = null;
+    // The trigger is committed only after the wind-up. A roll or a change
+    // of ground before release cancels both a cut and a shot.
+    if (weapon.shot && (!weapon.shot.every || a.chain === weapon.shot.every)) {
+      this.#chain = a.chain;
+      this.#last = now;
+      return { shot: weapon.shot, motion: a };
+    }
     const arcs = (p: Point) =>
       apart(this.at, p) <= weapon.reach &&
       (apart(this.at, p) < 6 || Math.cos(aim(this.at, p) - a.angle) >= Math.cos(weapon.arc)) &&
@@ -286,10 +293,10 @@ export class Fighter {
     }
     this.#chain = landed ? a.chain : 0;
     this.#last = now;
+    return undefined;
   }
-  hurt(power: number, now: number, attacker?: Fighter, hits?: (p: Point) => boolean): boolean {
+  evade(now: number, hits?: (p: Point) => boolean) {
     const g = this.guard;
-    if (!this.place && !this.duelling) return false;
     if (g.motion?.kind === "roll" && now - g.motion.at < f.roll) {
       // Refund the step if a blow actually crosses the spot we left.
       // Several blows on the same beat still pay for only one dodge.
@@ -298,8 +305,13 @@ export class Fighter {
         this.stamina = Math.min(100, this.stamina + stride[this.book.outfit.boots].cost);
         g.evaded = now;
       }
-      return false;
+      return true;
     }
+    return false;
+  }
+  hurt(power: number, now: number, attacker?: Fighter, hits?: (p: Point) => boolean): boolean {
+    const g = this.guard;
+    if ((!this.place && !this.duelling) || this.evade(now, hits)) return false;
     if (hits && !hits(this.at)) return false;
     this.#ready = now + f.respite;
     g.hit = { at: now, loss: Math.min(Math.ceil(g.life), power) };

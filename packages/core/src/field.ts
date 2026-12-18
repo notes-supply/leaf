@@ -265,6 +265,8 @@ export interface Shot {
   readonly burst?: number;
   readonly turn?: number;
   readonly every?: number;
+  /** A wave released by a melee weapon travels further than its blade. */
+  readonly distance?: number;
 }
 export interface Arm {
   readonly power: number;
@@ -387,7 +389,7 @@ export const arms: Record<Weapon, Arm> = {
     wind: 138,
     recover: 313,
     cost: 16,
-    shot: { style: "wave", speed: 284, radius: 10, every: 3, hits: 3 },
+    shot: { style: "wave", speed: 284, radius: 10, every: 3, distance: 187, hits: 3 },
   },
 };
 export const lining = {

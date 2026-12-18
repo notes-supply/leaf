@@ -1,5 +1,5 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
-import { beasts, isBook, isOutfit } from "@sequoia-leaf/core/field.ts";
+import { beasts, isBook, isOutfit, isWeapon } from "@sequoia-leaf/core/field.ts";
 import { finish } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature } from "@sequoia-leaf/country/city/combat.ts";
 import { type Hat, HATS, type Line } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -70,6 +70,19 @@ function field(v: unknown) {
     !number(v.step) ||
     !number(v.strike) ||
     !maybe(v.place) ||
+    (v.shots !== undefined &&
+      (!Array.isArray(v.shots) ||
+        !v.shots.every(
+          (s) =>
+            isRecord(s) &&
+            number(s.id) &&
+            point(s) &&
+            isWeapon(s.weapon) &&
+            number(s.angle) &&
+            number(s.born) &&
+            number(s.at) &&
+            (s.end === undefined || s.end === "hit" || s.end === "wall" || s.end === "spent"),
+        ))) ||
     !Array.isArray(v.creatures) ||
     !v.creatures.every(creature)
   )
@@ -86,7 +99,7 @@ function field(v: unknown) {
         number(n.at) &&
         typeof n.text === "string" &&
         typeof n.kind === "string" &&
-        ["rank", "find", "make", "rest", "win", "lose", "note"].includes(n.kind)))
+        ["rank", "find", "lesson", "rest", "win", "lose", "note"].includes(n.kind)))
   );
 }
 function said(v: unknown): v is Spoken {
