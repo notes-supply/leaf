@@ -106,17 +106,17 @@ bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
 int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
 bool meadow(uint b) { return ((b & 15u) == 0u && b != ${VERGE}u) || (b & 15u) == 8u; }
 bool grows(vec2 p) { return meadow(byteAt(ivec2(floor(p / 16.0)))); }
-int wild( uint b, float r, float k, float n, vec2 f) {
+int wild(uint b, float r, float k, float n, vec2 f) {
   vec2 q = f/16.0;
   bool wet = (b&15u) == 8u || (b>>6) >= 2u;
   float bank = vnoise(q.x*.16 + q.y*.052, q.y*.31, 732);
-  float thick = smoothstep(.44,.81,bank);
-  if (r > .035 + thick*.54 + (wet ? .13 : 0.0)) return -1;
+  float thick = smoothstep(.39,.84,bank);
+  if (r > .021 + thick*.61 + (wet ? .11 : 0.0)) return -1;
   float soil = vnoise(q.x*.057, q.y*.087, 739);
   int i;
   if (wet && k < .60) i = pick(${a.lists.rushes[0]}, ${a.lists.rushes[1]}, n);
-  else if (k < .40 || thick < .43) i = pick(${a.lists.tufts[0]}, ${a.lists.tufts[1]}, n);
-  else if (k < .58 && thick > .61) i = pick(${a.lists.under[0]}, ${a.lists.under[1]}, n);
+  else if (k < .32 || thick < .41) i = pick(${a.lists.tufts[0]}, ${a.lists.tufts[1]}, n);
+  else if (k < .63 && thick > .60) i = pick(${a.lists.under[0]}, ${a.lists.under[1]}, n);
   else if (((b>>4)&3u) == 1u || soil < .34) i = pick(${a.lists.heather[0]}, ${a.lists.heather[1]}, n);
   else if (soil < .68) i = pick(${a.lists.yarrow[0]}, ${a.lists.yarrow[1]}, n);
   else i = pick(${a.lists.poppies[0]}, ${a.lists.poppies[1]}, n);
