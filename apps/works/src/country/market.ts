@@ -12,7 +12,6 @@ export type MarketAt = number | "kites" | null;
 export interface MarketView {
   readonly at: MarketAt;
   readonly flight: KitePage | null;
-  readonly plots: number;
   readonly stamp: number | null;
   readonly towns: readonly Town[];
   readonly sent: readonly number[];

@@ -571,9 +571,6 @@ function replay(
     now: () => ({ world, regions: [] }),
     onGrowth: () => Effect.void,
     terrain: () => undefined,
-    marketPlots: () => {
-      throw new Error("No market in a yard replay");
-    },
     site: (id) => {
       const site = world.sites.find((s) => s.id === id);
       return site && { site, region: 0, place: 0 };

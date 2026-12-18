@@ -68,7 +68,6 @@ import {
   named,
   placedUnder,
   signUnder,
-  streetOf,
 } from "../country-behind.ts";
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
@@ -1566,7 +1565,6 @@ export async function openWorldUi(
     go: (node) => rideToNode(w, node),
     post: (run) => void sendPost(run),
     market: (at) => showShop(w, at),
-    plots: (town) => streetOf(w, town).length,
     follow,
     claim,
     giveUp: () => change({ method: "DELETE" }),

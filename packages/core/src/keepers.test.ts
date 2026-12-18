@@ -13,7 +13,7 @@ test("the eight keepers in Saltby take different work and only the finished piec
     [1, 2, 3, 2, 0, 1],
     [2, 1, 0], // cream, berry, mint
   ];
-  expect(shopsAt(2187, 8)).toBe(jobs.length);
+  expect(shopsAt(2187)).toBe(jobs.length);
   for (const [shop, moves] of jobs.entries()) {
     const sign = { town: 1, shop };
     expect(keeperJob(sign, moves.slice(0, -1))?.solved).toBe(false);
