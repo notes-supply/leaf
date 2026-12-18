@@ -313,7 +313,7 @@ function sheetsRead(): {
       : S.world.inside && dock.height
         ? dock.top
         : window.innerHeight;
-  const besideFloor = S.world.inside && column.bottom > roof && column.left > window.innerWidth * 0.6;
+  const besideFloor = (S.world.inside || !!city.walk) && column.bottom > roof && column.left > window.innerWidth * 0.6;
   // On the map, its status line across the top and a card picked on it (`country/country.ts`): docked across the foot
   // on a narrow screen, beside the map on a wide one. The world rests in what they leave free (`camera.ts`).
   const [status, picked] = [".c-status", ".c-dock"].map((q) => {
@@ -708,7 +708,13 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
   initCard(art);
   await aTurn(held);
   initHud(startSettings(scope(), refreshAll).gear(), art);
-  S.finger = matchMedia("(pointer: coarse)").matches;
+  const coarse = matchMedia("(pointer: coarse)");
+  S.finger = coarse.matches;
+  held.on(coarse, "change", () => {
+    S.finger = coarse.matches;
+    refreshHud();
+    refreshDock();
+  });
   initDock(art, held);
   initCat();
   refreshHud();

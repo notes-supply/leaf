@@ -41,13 +41,13 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
     if (hidden()) return false;
     if (w.conversation) {
       if (repeat) return true;
-      if (Number(k) > 0) talk.choose(Number(k) - 1);
+      if (targets.press(k)) return true;
       else if (k === "escape" || k === " " || k === "enter" || k === "e") talk.close();
       else return false;
       return true;
     }
     if (repeat) return false;
-    if (field.press(k)) return true;
+    if (field.press(k) || targets.press(k)) return true;
     if (k === "enter" || k === "e") {
       use();
       return true;

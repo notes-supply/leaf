@@ -78,6 +78,7 @@ export function fieldControls(w: Walk) {
       if (piece && maker) {
         after.push({
           label: "Visit " + teacherName(maker),
+          key: "V",
           icon: equipmentIcon(piece),
           press: () => city.route({ kind: "track", index: trailTo[maker] }),
         });

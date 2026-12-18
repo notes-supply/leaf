@@ -11,6 +11,8 @@ import {
   frameZoom,
   furthestStep,
   holdView,
+  inset,
+  onPicture,
   restAt,
   restsShown,
   zoomSteps,
@@ -69,6 +71,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     const listen = foley(walk);
     let room = walk.room;
     let talking = walk.conversation;
+    if (talking) holdView(true);
     let heardChime = false;
     let seated = false;
 
@@ -81,7 +84,13 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     let streetZoom = landing ? zoomSteps() : fit(Math.max(16, Math.min(innerWidth / 26, innerHeight / 17, 36)));
     if (!landing) frameAt(streetZoom, street());
     const indoor = (b: { w: number; h: number }) =>
-      fit(Math.min((innerWidth - 44) / (b.w + 1), (innerHeight - 126) / (b.h + 2), 64));
+      fit(
+        Math.min(
+          (innerWidth - inset.left - inset.right - 12) / (b.w + 0.5),
+          (innerHeight - inset.top - inset.bottom - 34) / (b.h + 2),
+          64,
+        ),
+      );
     visit.on(window, "resize", () => {
       if (walk.room) frameAt(indoor(walk.room), street());
     });
@@ -116,7 +125,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
         const gate = approach(walk.streets, yard);
         if (gate) walk.input({ kind: "tap", x: gate.x, y: gate.y });
       },
-      project: (p) => toPage(p.x - place.x * 16, p.y - place.y * 16),
+      project: (p) => onPicture(toPage(p.x - place.x * 16, p.y - place.y * 16)),
       hint: (u, v) => {
         const { x, y } = world(u, v);
         const yard = sign(x, y);

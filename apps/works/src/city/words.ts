@@ -51,6 +51,12 @@ export class Targets {
     const p = { x: x * S.view.dpr, y: y * S.view.dpr };
     return this.hits.find((b) => covers(b, p))?.action;
   }
+  press(key: string) {
+    const target = this.hits.find(({ action }) => action.key?.toLowerCase() === key);
+    if (!target || target.action.hold) return false;
+    target.action.press();
+    return true;
+  }
   down(e: PointerEvent) {
     const a = this.at(e.clientX, e.clientY);
     if (!a || e.button !== 0) return false;

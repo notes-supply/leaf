@@ -313,16 +313,29 @@ export class Walk {
       const { dx, dy } = rolling(motion, this.clock() * 1000);
       return { x: x + dx, y: street + dy };
     }
-    if (!b) return { x, y: street };
+    // A speaker's words need space above their head. Leave room below both
+    // pairs of feet for the traveller's replies, including at a tall sign.
+    const chat = this.conversation;
+    const frame = (point: Point) => {
+      if (!chat) return point;
+      const top = chat.above.y;
+      const lower = Math.max(y, top + 29);
+      const above = top + h * 0.23;
+      return {
+        x: clamp(point.x, chat.above.x - w * 0.27, chat.above.x + w * 0.27),
+        y: Math.min(above, Math.max(lower - h * 0.045, point.y)),
+      };
+    };
+    if (!b) return frame({ x, y: street });
     const t = this.open * this.open * (3 - 2 * this.open);
     const mid = (b.x + b.w / 2) * T,
       centre = (b.y + b.h / 2) * T - 5;
     const dx = Math.max(0, (b.w * T + 24 - w) / 2),
       dy = Math.max(0, (b.h * T + 40 - h) / 2);
-    return {
+    return frame({
       x: x + (clamp(x, mid - dx, mid + dx) - x) * t,
       y: street + (clamp(y - 11, centre - dy, centre + dy) - street) * t,
-    };
+    });
   }
   get destination(): string {
     const goal = this.body.goingTo;

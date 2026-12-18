@@ -3904,7 +3904,7 @@
         display: flex;
         gap: var(--k-row-gap);
       }
-      #corner > .home-out {
+      #corner > :is(.home-out, .way-home) {
         padding-inline: var(--k-row-gap) var(--k-group-gap);
       }
       /* Map, beside Back to town: a word, as the map's Yard is, on every screen. */
@@ -3913,11 +3913,11 @@
       }
       /* Under a wide window the home's button is its picture alone (its tip says the words), so the way back to town and the gear stay on the screen. */
       @media (max-width: 1100px) {
-        #corner > .home-out {
+        #corner > :is(.home-out, .way-home) {
           width: calc(var(--u) * 20);
           padding-inline: 0;
         }
-        #corner > .home-out > .words {
+        #corner > :is(.home-out, .way-home) > .words {
           display: none;
         }
         /* With the home's button or Map beside it, Back to town is its doorway alone too (its tip says the words): the gear stays on the screen. */
@@ -3938,11 +3938,11 @@
           width: auto;
           max-height: 50dvh;
         }
-        #corner > .home-out {
+        #corner > :is(.home-out, .way-home) {
           width: calc(var(--u) * 20);
           padding-inline: 0;
         }
-        #corner > .home-out > .words {
+        #corner > :is(.home-out, .way-home) > .words {
           display: none;
         }
       }

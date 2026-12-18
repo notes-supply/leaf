@@ -64,10 +64,10 @@ export function speech(w: Walk) {
     bubble(g, lines, x, y, px, at.x);
     f.caption(next.who, nameCentre, y - 12 * px, GOLD[2]);
 
-    const across = Math.min(f.width, 246 * px);
+    const across = Math.min(f.width, 326 * px);
     const rows = f.rows([...answers, close], across);
     const first = Math.max(at.y + Math.round(31 * S.view.z), feet.y) + 7 * px;
-    const room = Math.max(2, Math.floor((f.bottom - first) / step));
+    const room = Math.max(2, Math.floor((f.bottom - first + 4 * px) / step));
     let draw = rows;
     if (rows.length > room) {
       const n = room - 1;
@@ -76,6 +76,7 @@ export function speech(w: Walk) {
       page %= pages;
       const more: Action = {
         label: "More " + (page + 1) + "/" + pages,
+        key: "N",
         press: () => {
           page = (page + 1) % pages;
           sfx.tap();
@@ -87,5 +88,5 @@ export function speech(w: Walk) {
     const mid = clamp(Math.round((feet.x + at.x) / 2), f.left, f.right);
     for (const [i, row] of draw.entries()) f.row(row, mid, top + step * (i + 0.5));
   }
-  return { draw, choose: (index: number) => answers[index]?.press(), close: close.press };
+  return { draw, close: close.press };
 }
