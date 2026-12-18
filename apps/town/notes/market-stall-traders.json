@@ -1,0 +1,10 @@
+{
+  "id": "market-stall-traders",
+  "at": "2026-12-18T23:25Z",
+  "title": "Market stalls have traders you can talk to, and post boxes clear the roofs",
+  "lines": [
+    "Tap a stall to talk to the person behind it. Ask about their goods or what the town needs, then open its usual counter.",
+    "Each trader has their own clothes, wares and lantern. Post boxes no longer end up on rooftops."
+  ],
+  "post": "now"
+}
