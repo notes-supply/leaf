@@ -6,9 +6,9 @@
  * Wool is a rag rug, woven in bands, bound where it stops and fringed at its
  * two ends. */
 import type { Flooring, Mosaic, Tile } from "@sequoia-leaf/core/interiors.ts";
-import { BARK, EARTH, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, EARTH, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, hash, makeCanvas, pick, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { CLAY, IRON } from "../art/pal.ts";
@@ -159,30 +159,12 @@ function boards(g: Ctx, kind: keyof typeof woods, seed: number) {
   }
 }
 
-/** Bands of torn cloth, each a few rows deep, flecked with the strip woven in beside it. */
-const RAGS = [SKY[0], WATER[0], SKY[1], CLAY[0], SKY[2], GREEN[0], BARK[2], IRON[1]] as const;
-const FLECKS = [WATER[0], SKY[2], CLAY[0], GREEN[0], IRON[2]] as const;
-export function ragAt(v: number) {
-  const band = Math.floor(v / 5);
-  const lead = hash(band, 0, 41);
-  // Mostly the deep night colours; the warm strips are the few the weaver had to hand.
-  const main = lead < 0.4 ? RAGS[1] : lead < 0.75 ? RAGS[0] : lead < 0.9 ? RAGS[2] : RAGS[7];
-  const fleck = pick(FLECKS, hash(band, 1, 41));
-  const thin = hash(band, 2, 41) > 0.9 ? (hash(band, 3, 41) > 0.5 ? RAGS[3] : RAGS[6]) : null;
-  return { main, fleck, thin };
-}
-
+/** Felted wool in one deep ground, the odd paler fibre in it and nothing more: the border does the work. */
 function wool(g: Ctx) {
-  for (let y = 0; y < repeat; y++) {
-    const { main, fleck, thin } = ragAt(y);
-    const colour = thin && y % 5 === 2 ? thin : main;
-    R(g, 0, y, repeat, 1, colour);
-    // Each pass of the weft shows as short stitches, offset row to row.
-    for (let x = (y * 3) % 4; x < repeat; x += 4) {
-      if (hash(x, y, 43) < 0.08) R(g, x, y, 2, 1, fleck);
-      else if (hash(x, y, 44) < 0.25) R(g, x, y, 1, 1, colour === main ? INK + "22" : main);
-    }
-  }
+  R(g, 0, 0, repeat, repeat, WATER[0]);
+  for (let y = 0; y < repeat; y++)
+    for (let x = 0; x < repeat; x++)
+      if (hash(x, y, 43) < 0.025) R(g, x, y, 1, 1, hash(y, x, 44) > 0.5 ? SKY[1] : IRON[1]);
 }
 
 function surface(key: Flooring) {
@@ -207,25 +189,15 @@ export function material(g: Ctx, key: Flooring, x: number, y: number, u: number,
   g.drawImage(picture, wrap(u * TILE), wrap(v * TILE), TILE, TILE, x, y, TILE, TILE);
 }
 
-/** Where painted wool stops it is bound in a darker strip, as a fitted carpet is. */
+/** Where wool stops it is bound in a dark tape, with one plain border woven a little way in. */
 function binding(g: Ctx, x: number, y: number, sides: { n: boolean; s: boolean; w: boolean; e: boolean }) {
-  const edge = BARK[0],
-    tape = CLAY[0];
-  if (sides.w) {
-    R(g, x, y, 2, TILE, edge);
-    R(g, x + 1, y, 1, TILE, tape);
-  }
-  if (sides.e) {
-    R(g, x + TILE - 2, y, 2, TILE, edge);
-    R(g, x + TILE - 2, y, 1, TILE, tape);
-  }
-  for (const [open, at] of [
-    [sides.n, y],
-    [sides.s, y + TILE - 2],
-  ] as const) {
-    if (!open) continue;
-    R(g, x, at, TILE, 2, edge);
-    R(g, x, at + (at === y ? 1 : 0), TILE, 1, tape);
+  // Outward from the edge: tape, a margin of the ground, then the border stripe.
+  const rows = [BARK[0], CLAY[0], CLAY[0], WATER[0], WATER[0], CLAY[1]] as const;
+  for (const [k, colour] of rows.entries()) {
+    if (sides.w) R(g, x + k, y, 1, TILE, colour);
+    if (sides.e) R(g, x + TILE - 1 - k, y, 1, TILE, colour);
+    if (sides.n) R(g, x, y + k, TILE, 1, colour);
+    if (sides.s) R(g, x, y + TILE - 1 - k, TILE, 1, colour);
   }
 }
 
