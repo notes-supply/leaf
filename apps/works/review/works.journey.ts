@@ -3267,7 +3267,7 @@ if (import.meta.main) {
       };
     }`,
     );
-    const output = pictures ?? site;
+    const output = pictures ?? process.env.LEAF_JOURNEY_EVIDENCE ?? site;
     const screen = framesVisit ? frameScreen(engine) : null;
     const size = screen?.size ?? viewport;
     const args =

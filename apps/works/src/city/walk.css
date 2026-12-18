@@ -1,4 +1,9 @@
 /* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
+@media (min-width: 660px) {
+  #corner > .way-home {
+    order: 1;
+  }
+}
 body:is(.in-hq, .hq-pending) #corner .way-home {
   visibility: hidden;
   pointer-events: none;
@@ -107,7 +112,10 @@ body.on-map .city-walk,
   #corner .way-home {
     position: fixed;
     right: var(--edge);
-    top: var(--top);
+    top: max(var(--top), calc(var(--at) - var(--u) * 23));
+  }
+  body:is(.in-hq, .hq-pending) #corner .way-home {
+    display: none;
   }
 }
 @media (max-width: 760px) {
