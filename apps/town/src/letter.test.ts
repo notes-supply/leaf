@@ -45,11 +45,14 @@ describe("the arrival letter", () => {
     ]);
   });
 
-  test("later the same UTC day there is a letter only if the member's news paid Leaf", () => {
+  test("a same-day visit brings a letter for a payout or a new accolade", () => {
     expect(compose(arrivalOf(back(2 * 60_000)), [], []).show).toBe(false);
     const paid = compose(arrivalOf(back(5 * HOUR)), [raids], []);
     expect(paid.show).toBe(true);
     expect(paid.lines[0]).toEqual(raids);
+    expect(compose(arrivalOf(back(HOUR)), [{ art: "banner", text: "Your yard makes every good." }], []).show).toBe(
+      true,
+    );
   });
 
   test("the UTC day's first visit is welcomed, saying how long the member was gone", () => {

@@ -1,4 +1,4 @@
-import type { PlayerId } from "@sequoia-leaf/core";
+import type { AccoladeId, PlayerId } from "@sequoia-leaf/core";
 import { Context, Effect, Layer, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -37,6 +37,7 @@ export type PlayerEvent =
         earned_at: string;
       };
     }
+  | { readonly type: "accolade_earned"; readonly data: { id: AccoladeId } }
   | { readonly type: "company_invited"; readonly data: { company: number; founder: PlayerId } }
   | { readonly type: "company_joined"; readonly data: { company: number; player: PlayerId } }
   | { readonly type: "camp_liked"; readonly data: { by: { id: string; username: string } } }

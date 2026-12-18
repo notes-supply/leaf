@@ -3,6 +3,20 @@ import type { GameId } from "./games.ts";
 /** An accolade names an award kept for good. Its id is the award's, even when it gives no title. */
 export const ACCOLADES = [
   { id: "founder", name: "Founder", title: "Founder", earned: "Had a yard before the country opened.", game: "works" },
+  {
+    id: "makes-everything",
+    name: "Makes Everything",
+    title: "Maker of Everything",
+    earned: "Made every good at once in one yard.",
+    game: "works",
+  },
+  {
+    id: "all-on-one-plot",
+    name: "All on One Plot",
+    title: "One-Plot Maker",
+    earned: "Made every good at once on one plot.",
+    game: "works",
+  },
 ] as const satisfies readonly {
   id: string;
   name: string;

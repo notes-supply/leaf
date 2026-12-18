@@ -75,7 +75,7 @@ README of its own.
 11. A rules version hashes the raw text of every module a game's rules run, comments included: a
     change to one moves the version, and every open page of that game reloads at the deploy.
 
-## Company events
+## Player events
 
 While the world is open, `/v1/game/world/companies` lists a player's companies and invitations.
 An invitation opens the headquarters only once the player accepts. Each room edit names the
@@ -83,6 +83,7 @@ revision the player saw, so an older floor cannot replace a colleague's work.
 
 | Event             | Recipient       | Data                 |
 | ----------------- | --------------- | -------------------- |
+| `accolade_earned` | Award holder    | `id`                 |
 | `company_invited` | Invited player  | `company`, `founder` |
 | `company_joined`  | Company founder | `company`, `player`  |
 
