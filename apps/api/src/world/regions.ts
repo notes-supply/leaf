@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import type { Site } from "@sequoia-leaf/world";
+import { layTown } from "@sequoia-leaf/world/city";
 import { marketStreet } from "@sequoia-leaf/world/market";
 import { readGrey } from "@sequoia-leaf/world/png";
 import { firstRegion, type Grown, joinRegions, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
@@ -59,7 +60,15 @@ const dataFile = (f: string): Uint8Array =>
   readFileSync(fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`)));
 const tagOf = (r: RegionFiles): string =>
   `"${new Bun.CryptoHasher("sha256").update(r.text).update(r.ground).update(r.sites).update(r.height).digest("hex").slice(0, 32)}"`;
-const held = (files: RegionFiles, file: RegionFile): Region => ({ ...files, file, etag: tagOf(files) });
+const held = (files: RegionFiles, source: RegionFile): Region => {
+  if (!source.region || !source.towns.length) return { ...files, file: source, etag: tagOf(files) };
+  const ground = readGrey(files.ground).bytes;
+  const sites = readGrey(files.sites).bytes;
+  const towns = source.towns.map((town) => ({ ...town, district: layTown(town, source, ground, sites) }));
+  const file = { ...source, towns };
+  const page = { ...files, text: JSON.stringify(file) };
+  return { ...page, file, etag: tagOf(page) };
+};
 
 /** The world as the regions make it, with each site's region and place. */
 function countryOf(regions: readonly Region[]): Country & { readonly sited: ReadonlyMap<number, Sited> } {

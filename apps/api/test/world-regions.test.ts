@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { playerId } from "@sequoia-leaf/core";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
+import { townLots } from "@sequoia-leaf/world/city";
 import { readRegion } from "@sequoia-leaf/world/regions";
 import { go } from "@sequoia-leaf/world/ride";
 import { Effect, Schema } from "effect";
@@ -95,7 +96,11 @@ describe("the world as it grows", () => {
       (sql) => sql`SELECT region, file FROM world_regions ORDER BY region`,
     );
     expect(rows.map((r) => r.region)).toEqual(Array.from({ length: grew }, (_, k) => k + 1));
-    for (const r of rows) expect(readRegion(r.file).region).toBe(r.region);
+    for (const r of rows) {
+      const raw = readRegion(r.file);
+      expect(raw.region).toBe(r.region);
+      expect(raw.towns.every((t) => !t.district)).toBe(true);
+    }
     // A region is never changed or removed: the database refuses, and it stays as it was.
     const was = await first.leaf.query<{ made_at: number }>(
       (sql) => sql`SELECT made_at FROM world_regions WHERE region = 1`,
@@ -118,7 +123,11 @@ describe("the world as it grows", () => {
     expect(file.status).toBe(200);
     expect(file.headers.get("etag")).toBe(one.etag);
     expect(file.headers.get("cache-control")).toContain("immutable");
-    expect(readRegion(await file.text()).cell).toEqual(one.cell);
+    const grownFile = readRegion(await file.text());
+    expect(grownFile.cell).toEqual(one.cell);
+    expect(grownFile.towns.flatMap(townLots).length).toBeGreaterThan(10);
+    const fetched = await first.send("GET", "/v1/game/world/regions/1/world.json");
+    expect(readRegion(await fetched.text()).towns).toEqual(grownFile.towns);
     const ground = await first.send("GET", "/v1/game/world/regions/1/ground.png");
     expect(ground.headers.get("content-type")).toBe("image/png");
     expect(new Uint8Array(await ground.arrayBuffer()).subarray(1, 4)).toEqual(new TextEncoder().encode("PNG"));

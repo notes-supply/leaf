@@ -53,7 +53,7 @@ const holds = (a: Rect, p: Point): boolean => p.x >= a.x && p.y >= a.y && p.x < 
  * first. `groundAt` reads the ground byte at a world tile (ground.png's, or a grown region's), undefined off the world.
  */
 export function marketStreet(
-  world: World,
+  world: Pick<World, "towns" | "sites" | "stands" | "features">,
   town: number,
   groundAt: (x: number, y: number) => number | undefined,
   size: MarketSize = MARKET_PLOT,

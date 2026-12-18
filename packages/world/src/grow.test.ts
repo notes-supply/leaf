@@ -6,6 +6,7 @@ import { readGrey } from "../tools/png.ts";
 import { door, layTown, paveTown, townLots } from "./city.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
+import { marketStreet } from "./market.ts";
 import { cellsOf, endOf, firstRegion, joinRegions, REGION } from "./regions.ts";
 import { along, edgeLength, ESTATE_YARD, GREAT, groundOf, HEIGHT_STEP, reach, readWorld } from "./world.ts";
 
@@ -62,7 +63,16 @@ describe("the world grown past the first region", () => {
           if (sites[at] || [4, 7, 8, 10].includes((ground[at] ?? 4) & 15))
             throw Error("Path crosses a site, water or cliff");
         }
+        const existing = marketStreet(file, town.id - file.from.towns, (x, y) => ground[address(x, y)]);
+        const held = [
+          ...file.stands,
+          ...existing,
+          ...existing.flatMap((p) => p.path.map((t) => ({ ...t, w: 1, h: 1 }))),
+        ];
         for (const lot of lots) {
+          expect(
+            held.some((h) => lot.x < h.x + h.w && h.x < lot.x + lot.w && lot.y < h.y + h.h && h.y < lot.y + lot.h),
+          ).toBe(false);
           expect(lot.town).toBe(town.id);
           const step = door(lot);
           expect(paths.has(address(Math.floor(step.x), step.y))).toBe(true);

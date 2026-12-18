@@ -14,6 +14,7 @@ import {
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
+import { marketStreet } from "./market.ts";
 import type { RegionFile } from "./regions.ts";
 import { type District, type Point, type Rect, SIZE, type Town, TOWN_KINDS } from "./world.ts";
 
@@ -343,7 +344,7 @@ export function paveTown(town: Town, put: (x: number, y: number, ground: number)
 
 export function layTown(
   town: Town,
-  file: Pick<RegionFile, "at" | "size">,
+  file: RegionFile,
   ground: Uint8Array,
   sites: Uint8Array,
   seed = town.id * 179,
@@ -360,6 +361,25 @@ export function layTown(
     const start = j * ACROSS + Math.max(-x0, 0);
     land.set(ground.subarray(a, b), start);
     plots.set(sites.subarray(a, b), start);
+  }
+  function protect(rect: Rect) {
+    const l = AROUND + rect.x - c.x,
+      t = AROUND + rect.y - c.y;
+    if (l >= ACROSS || t >= ACROSS || l + rect.w <= 0 || t + rect.h <= 0) return;
+    for (let j = Math.max(0, Math.floor(t)); j < Math.min(ACROSS, t + rect.h); j++) {
+      plots.fill(1, j * ACROSS + Math.max(0, Math.floor(l)), j * ACROSS + Math.min(ACROSS, Math.ceil(l + rect.w)));
+    }
+  }
+  for (const stand of file.stands) protect(stand);
+  for (const feature of file.features) if (feature.kind === "pond") protect(feature);
+  const plotsForTrade = marketStreet(
+    file,
+    town.id - file.from.towns,
+    (x, y) => ground[(y - file.at[1]) * file.size + x - file.at[0]],
+  );
+  for (const plot of plotsForTrade) {
+    protect(plot);
+    for (const tile of plot.path) protect({ ...tile, w: 1, h: 1 });
   }
   const lots = plan(land, plots, seed, town);
   const paths: number[] = [];
