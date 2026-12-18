@@ -227,7 +227,22 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!lens || !current) return;
     const next = current.zoom * factor;
     if (factor < 1 && next <= lens.fit) return fit();
-    apply(look(lens, next, paperAt(current, from), to), false, immediate);
+    const moved = look(lens, next, paperAt(current, from), to);
+    // Keep an inspected step whole when the pinch opens it into a card
+    // beside the tier rail. Panning and pinches elsewhere still follow the hand.
+    if (paper.vertical && factor > 1 && picked !== null) {
+      const centre = paper.places.get(picked);
+      if (centre) {
+        const { x, y } = screenAt(current, centre);
+        if (Math.abs(x - from.x) <= current.pitch.width / 2 && Math.abs(y - from.y) <= current.pitch.height / 2) {
+          const margin = Math.min(readingWidth / 2 + 3, moved.pitch.width / 2, lens.window.width / 2);
+          const aimed = screenAt(moved, centre).x;
+          const placed = Math.max(margin, Math.min(lens.window.width - margin, aimed));
+          return apply({ ...moved, x: moved.x + placed - aimed }, false, immediate);
+        }
+      }
+    }
+    apply(moved, false, immediate);
   }
   function zoom(factor: number) {
     if (!current || !lens) return;

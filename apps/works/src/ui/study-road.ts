@@ -5,7 +5,8 @@ import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import { type Branch, sideLink, type Stage } from "./branches.ts";
+import type { Branch, Stage } from "./branches.ts";
+import { linksOn } from "./study-links.ts";
 import { elbows, type Paper, type Point } from "./study-space.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -63,34 +64,26 @@ export function connections(paper: Paper, tree: readonly Branch[]) {
   graph.setAttribute("viewBox", `0 0 ${paper.width} ${paper.height}`);
   graph.setAttribute("preserveAspectRatio", "none");
   graph.setAttribute("aria-hidden", "true");
-  const links: { from: Goal; to: Goal; path: SVGPathElement }[] = [];
+  const { links, show } = linksOn(paper, tree);
   const ink = (points: Point[]): SVGPathElement => {
     const path = document.createElementNS(SVG, "path");
     path.setAttribute("d", "M" + points.map((p) => p.x + " " + p.y).join(" L"));
     graph.append(path);
     return path;
   };
-  for (const step of tree) {
-    const b = paper.places.get(step.goal);
-    if (!b) continue;
-    for (const from of step.parents) {
-      const a = paper.places.get(from);
-      if (!a) continue;
-      const path = ink(elbows(paper, a, b));
-      // Cross-tier side requirements surface only while following that path.
-      if (sideLink(from, step.goal)) path.classList.add("distant");
-      links.push({ from, to: step.goal, path });
-    }
-  }
+  const strokes = links.map((link) => ({ link, path: ink(link.path) }));
   if (paper.lock) {
     const gate = tree.findLast((s) => ["commission", "lesson"].includes(GOALS[s.goal]?.kind ?? ""));
     const point = gate && paper.places.get(gate.goal);
     if (point) ink(elbows(paper, point, paper.lock)).classList.add("closed");
   }
   function mark(selected: Goal, way: ReadonlySet<Goal>): void {
-    for (const { path, from, to } of links) {
+    const drawn = show(selected, way);
+    for (const { path, link } of strokes) {
+      const { from, to } = link;
+      path.classList.toggle("distant", !drawn.has(link));
       const toward = way.has(to);
-      const next = from === selected;
+      const next = from === selected && drawn.has(link);
       path.classList.toggle("toward", toward);
       path.classList.toggle("next", next);
       if (toward || next) graph.append(path);
