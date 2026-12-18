@@ -526,7 +526,9 @@ async function prepareRead(view: View): Promise<void> {
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
     const yard = await inSteps(
-      readForPlay(view.yard, lands, S.site),
+      readForPlay(view.yard, lands, S.site, () =>
+        drawn.open && !follow && link.is === "inStep" && shown <= view.clock + LEAD ? Math.min(view.clock, shown) : 0,
+      ),
       reading,
       (from, to) => {
         spent.window?.between("yard read", from, to);

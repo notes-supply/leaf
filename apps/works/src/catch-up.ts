@@ -13,7 +13,12 @@ import { layoutSteps, preparePlotLane } from "./layout.ts";
 
 /** The first tick needs the plumbing of the home and every outpost. The page
  * draws the yard in view, but filled orders always arrive at the home gate. */
-export function* readForPlay(text: string, lands: Lands, site: number | null = null): Generator<void, Yard | null> {
+export function* readForPlay(
+  text: string,
+  lands: Lands,
+  site: number | null = null,
+  resume?: () => number,
+): Generator<void, Yard | null> {
   const home = yield* decodeSteps(text, lands);
   if (home) {
     for (const y of yardsOf(home)) if (!y.wire) yield* wireSteps(y);
@@ -21,6 +26,11 @@ export function* readForPlay(text: string, lands: Lands, site: number | null = n
     yield* layoutSteps(home);
     if (active !== home) yield* layoutSteps(active);
     yield* preparePlotLane(active);
+    const until = resume?.() ?? home.tick;
+    while (home.tick < Math.min(until, stillAt(home))) {
+      stepTo(home, home.tick + 1);
+      yield;
+    }
   }
   return home;
 }
