@@ -1,6 +1,5 @@
 import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { el } from "@sequoia-leaf/kit/dom.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 
@@ -42,28 +41,13 @@ const fit = (want: number, minimum = 16) => {
   );
 };
 
-/** The frame still opens on time on a slow connection. Home always works, even while the country loads. */
+/** Town uncovers the first picture of the street, or the yard if the map couldn't open. */
 export function cityDoor(life: Scope, fromTown: boolean, choosing: boolean, leave: () => void) {
   const home = choosing ? "Choose a yard" : "My yard";
-  let waiting: HTMLElement | null = null;
+  city.waiting = fromTown;
   const cancel = () => {
-    waiting?.remove();
-    waiting = null;
     city.waiting = false;
-    document.body.classList.remove("city-arrival");
   };
-  if (fromTown) {
-    city.waiting = true;
-    document.body.classList.add("city-arrival");
-    waiting = el(
-      "div",
-      "city-walk city-wait",
-      {},
-      el("div", "", {}, "Guild City"),
-      el("button", "city-home", { text: home, onclick: cancel }),
-    );
-    document.body.append(waiting);
-  }
   life.hold(cancel);
   function open(returnHome?: () => void, gate?: number, held?: ReadonlySet<string>) {
     if (!city.streets || city.walk || S.world.inside) return;

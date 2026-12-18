@@ -55,7 +55,7 @@ import {
 } from "./camera.ts";
 import { city } from "./city/capital.ts";
 import { cityDoor } from "./city/visit.ts";
-import { askCountry, countryFor, linkTerrain } from "./country-behind.ts";
+import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
 import { enterHall } from "./country/town-hall.ts";
 import { firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
@@ -650,7 +650,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // or a deck opens without a yard floor.
   const yard = !S.world.inside && !deckAt(S.site) && !firstHome.on && !homeless.on;
   floorOn(stage.on.p, yard ? S.world.land : undefined);
-  if (country.on) linkTerrain(stage.on.p);
+  const terrain = country.on ? fetchCountry(waitingForLeaf) : null;
+  if (terrain) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
     if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
@@ -671,7 +672,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
     firstHome.on || homeless.on,
     toTown,
   );
-  if (country.on)
+  if (terrain)
     askCountry(
       stage.on.p,
       held,
@@ -690,7 +691,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         country.on = false;
         camera(picture.canvas);
       },
-      waitingForLeaf,
+      terrain,
     );
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
@@ -945,6 +946,7 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
+  let approaching: number | undefined;
   /** A frame, as often as the kit paces them (`pace.ts`): each the screen shows while the member is at the page, a few a second while not. Behind the chooser, which covers it all (`home/chooser.ts`), nothing is drawn. */
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
@@ -959,8 +961,18 @@ async function boot(): Promise<Page | null> {
     // feed placed again with it, so a note said on the map is not left behind the tools once the view steps back in.
     measureRung();
     lap("measure");
-    // The town opens its door on the yard's first picture.
     if (told || !pictured) return;
+    if (city.waiting || (city.walk && !countryShown())) {
+      if (approaching === undefined) {
+        approaching = now;
+        tell({ town: "arriving" });
+      }
+      if (now - approaching < 7000) return;
+      // The street never drew. Leave the playable yard in the doorway and
+      // don't move the player out of it when a late reply finally arrives.
+      city.waiting = false;
+      city.end();
+    }
     told = true;
     picture.canvas.style.visibility = "";
     opening.firstFrame = performance.now();

@@ -187,24 +187,38 @@ export const countryFor = (o: {
 
 export { linkTerrain } from "./view/country.ts";
 
-/** The country asked for: it opens at the yard's first frame (`drawCountry`), then `opened`, or `failed` with why. */
+/** Fetch the terrain while the yard art is being drawn. Leave the painter
+ * alone until the first frame, when its camera and controls are in place. */
+export function fetchCountry(waiting: () => boolean) {
+  return loadPart(import("./country-data.ts"), "the map", waiting)
+    .then((part) => part?.countryData())
+    .then(
+      (country) => ({ country }),
+      (error: unknown) => ({ error }),
+    );
+}
 export function askCountry(
   p: Painter,
   held: Scope,
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
-  waiting: () => boolean,
+  fetching: ReturnType<typeof fetchCountry>,
 ): void {
   warmTerrain(p);
-  shown.asked = (): void =>
-    void openCountry(p, held, waiting).then((world) => (world ? opened(world) : failed(null)), failed);
+  shown.asked = () => {
+    void fetching
+      .then(async (result) => {
+        if ("error" in result) throw result.error;
+        if (!result.country) return failed(null);
+        const world = await openCountry(p, held, result.country);
+        await opened(world);
+      })
+      .catch(failed);
+  };
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope, waiting: () => boolean): Promise<Grown | null> {
-  const part = await loadPart(import("./country-data.ts"), "the map", waiting);
-  if (!part) return null;
-  const country = await part.countryData();
+async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
   const { world } = country;
   await makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;

@@ -41,7 +41,7 @@ function shutDoor(root: HTMLElement): void {
   window.focus();
 }
 
-function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" }>, asks: Asks): void {
+function heardInside(msg: Exclude<ToTown, { town: "ready" | "leave" | "arriving" }>, asks: Asks): void {
   if (msg.town === "purse") fromLeaf(msg.purse);
   else if (msg.town === "open") void openOutside(msg.url);
   else asks.news(msg.text, msg.tone ?? "gold");
@@ -59,6 +59,7 @@ export function goIn(game: Game, asks: Asks): Visit {
 
   let state: ReturnType<Visit["state"]> = "knocking";
   let ready = false;
+  let arriving = false;
   let hopeless = false;
   let spot: Pt | null = null;
   let waited = 0;
@@ -135,7 +136,15 @@ export function goIn(game: Game, asks: Asks): Visit {
     toGame(frame, { town: "purse", purse: word });
   });
   const stop = fromGame(frame, (msg) => {
-    if (msg.town === "ready") {
+    if (msg.town === "arriving") {
+      // The factory has painted, but we are about to step onto its street.
+      // Keep the door over Town until the destination itself has a picture.
+      if (arriving || state !== "knocking" || ready) return;
+      arriving = true;
+      window.clearTimeout(waited);
+      sign.textContent = "Guild City…";
+      waited = window.setTimeout(shut, READY_WAIT * 2);
+    } else if (msg.town === "ready") {
       ready = true;
       purse.ready();
       open();

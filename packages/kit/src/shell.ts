@@ -5,6 +5,7 @@ import { withLaunch } from "./launch.ts";
 export type ToTown =
   | { readonly town: "leave"; readonly camp?: string }
   | { readonly town: "news"; readonly text: string; readonly tone?: "gold" | "leaf" | "coral" | "rose" }
+  | { readonly town: "arriving" }
   | { readonly town: "ready" }
   | { readonly town: "purse"; readonly purse: Balances }
   | { readonly town: "open"; readonly url: string };
@@ -76,6 +77,7 @@ export function readToTown(d: Record<string, unknown>): ToTown | null {
     if (typeof d.camp === "string") return { town: "leave", camp: d.camp };
     return { town: "leave" };
   }
+  if (d.town === "arriving") return { town: "arriving" };
   if (d.town === "ready") return { town: "ready" };
   if (d.town === "open") return typeof d.url === "string" ? { town: "open", url: d.url } : null;
   if (d.town === "purse") {
