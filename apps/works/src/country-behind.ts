@@ -9,7 +9,7 @@ import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import type { Pt } from "@sequoia-leaf/kit/util.ts";
+import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
 import { type MarketPlot, marketStreet } from "@sequoia-leaf/world/market";
 import type { Grown } from "@sequoia-leaf/world/regions";
@@ -342,6 +342,34 @@ export function signpostAt(s: Site, half: number): Pt {
   if (s.faces === "s") return { x: x + 1.2 + half, y: y + 1 };
   if (s.faces === "n") return { x: x + 1.2 + half, y: y - 0.2 };
   return { x: s.faces === "w" ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
+}
+
+export function entranceView(
+  site: Site,
+  home: { w: number; h: number },
+  sign: { width: number; height: number },
+  room: { w: number; h: number },
+  tile: number,
+  dpr: number,
+): Pt {
+  const { yard, gate } = site;
+  const words = Math.max(1, Math.round(dpr * 1.5));
+  const z = (tile * dpr) / TILE;
+  const by = (z < 1 ? words / z : signSize(words, z)) / TILE;
+  const half = Math.floor(sign.width / 2) * by;
+  const post = signpostAt(site, half);
+  function frame(g: number, start: number, wide: number, need: number, low: number, high: number, span: number) {
+    const side = Math.min(wide, need) / 2;
+    const centre = clamp(g, start + side, start + wide - side);
+    const from = Math.min(g - 1.5, low);
+    const to = Math.max(g + 1.5, high);
+    const space = (span / 2 - 6) / tile;
+    return to - from > 2 * space ? (from + to) / 2 : clamp(centre, to - space, from + space);
+  }
+  return {
+    x: frame(gate.x, yard.x, yard.w, home.w, post.x - half, post.x + sign.width * by - half, room.w),
+    y: frame(gate.y, yard.y, yard.h, home.h, post.y - sign.height * by, post.y, room.h),
+  };
 }
 
 const pictures: { arch: Sprite | null; post: Sprite | null } = { arch: null, post: null };

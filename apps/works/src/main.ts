@@ -805,7 +805,7 @@ async function boot(): Promise<Page | null> {
         S.panel !== null ||
         S.visiting !== null ||
         isBare() ||
-        document.body.matches(".at-post, .on-map, :has(> .k-info.sheet .k-info-back)"),
+        document.body.matches(".carded, .on-map, :has(> .k-info.sheet .k-info-back)"),
       finger: S.finger,
       looking: { picked: S.picked, hand: builds(S.tool) ? S.tool : null, bench: S.benchHint },
     });
