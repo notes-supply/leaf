@@ -11,12 +11,13 @@ import {
   type Room,
   type Tile,
 } from "@sequoia-leaf/core/interiors.ts";
-import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
+import { IRON } from "../art/pal.ts";
 import { corners, SIDE, TOP } from "../interiors/floor.ts";
 import { clue, passage, pixels } from "./doors.ts";
 import { cast, centre, paint } from "./furniture.ts";
@@ -41,6 +42,48 @@ export function repairMarker(g: Ctx, p: Tile, t: number) {
   R(g, x - 1, y + 5, 3, 2, GOLD[1]);
   R(g, x, y - 3, 1, 4, INK);
   R(g, x, y + 2, 1, 1, INK);
+}
+
+/** The storey's own fabric round its rooms: dark coursed stone, laid in courses
+ * of a few heights with stones of any length, as the depot's foot is laid. */
+const MASON = { w: 272, h: 178 } as const;
+const masonry: { tile: HTMLCanvasElement | null } = { tile: null };
+const patterns = new WeakMap<Ctx, CanvasPattern>();
+function stonePattern(g: Ctx) {
+  let fill = patterns.get(g);
+  if (!fill) {
+    fill = g.createPattern(stonework(), "repeat") ?? undefined;
+    if (fill) patterns.set(g, fill);
+  }
+  return fill ?? INK;
+}
+function stonework() {
+  if (masonry.tile) return masonry.tile;
+  const { w, h } = MASON;
+  const { c, g } = makeCanvas(w, h);
+  R(g, 0, 0, w, h, INK);
+  // Course heights that add up to the tile, so the wall carries on past its edge.
+  const courses = [7, 6, 8, 6, 7, 5, 8, 7, 6, 7, 8, 6, 5, 7, 6, 8, 7, 6, 7, 6, 8, 7, 6, 6, 5, 7, 6];
+  let y = 0;
+  for (const [r, tall] of courses.entries()) {
+    if (y >= h) break;
+    const high = Math.min(tall, h - y);
+    let x = Math.floor(hash(r, 0, 91) * 20);
+    while (x < w + 20) {
+      const long = 9 + Math.floor(hash(x, r, 92) ** 1.3 * 18);
+      const v = hash(r, x, 93);
+      const face = v > 0.86 ? IRON[2] : v > 0.38 ? IRON[1] : IRON[0];
+      for (const a of [x, x - w]) {
+        R(g, a + 1, y + 1, long - 1, high - 1, face);
+        if (v > 0.55) R(g, a + 1, y + 1, long - 2, 1, v > 0.86 ? IRON[3] : IRON[2]);
+        if (v < 0.12) R(g, a + 3, y + high - 2, Math.min(5, long - 4), 1, SKY[0]);
+      }
+      x += long;
+    }
+    y += high;
+  }
+  masonry.tile = c;
+  return c;
 }
 
 export interface Actor {
@@ -175,7 +218,8 @@ export function scene(storey: Storey, seed: number, board?: ReturnType<typeof dr
   return {
     draw(g: Ctx, view: Rect, t: number, actors: readonly Actor[]) {
       g.setTransform(1, 0, 0, 1, -view.x, -view.y);
-      R(g, view.x, view.y, view.w, view.h, "#120e1c");
+      g.fillStyle = stonePattern(g);
+      g.fillRect(view.x, view.y, view.w, view.h);
       g.drawImage(floor, left, top);
       for (const { x, y } of streams) {
         for (let i = 0; i < 3; i++) R(g, x, y + ((Math.floor(t * 15) + i * 4) % 10), 1, 2, "#b6f9ee");

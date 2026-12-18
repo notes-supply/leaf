@@ -11,7 +11,7 @@ import {
   stairs,
   wallLength,
 } from "@sequoia-leaf/core/interiors.ts";
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, INK, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 
@@ -24,77 +24,76 @@ const brass = "#edab57";
 
 export const pixels = (r: Rect): Rect => ({ x: r.x * TILE, y: r.y * TILE, w: r.w * TILE, h: r.h * TILE });
 
+/** The cut end of a wall at a doorway: the post, its peg, and its shadow on the floor. */
 function cap(g: Ctx, x: number, y: number) {
-  R(g, x - 4, y - 5, 9, 13, INK);
-  R(g, x - 3, y - 4, 7, 10, "#6b3235");
-  R(g, x - 3, y, 7, 1, bronze);
-  R(g, x - 3, y - 4, 7, 3, brass);
-  R(g, x - 2, y - 4, 3, 2, GOLD[2]);
-  R(g, x - 2, y + 2, 2, 2, "#b35b38");
+  R(g, x - 4, y - 4, 9, 10, INK);
+  R(g, x - 3, y - 3, 7, 8, BARK[1]);
+  R(g, x - 3, y - 3, 7, 1, BARK[3]);
+  R(g, x - 3, y - 2, 1, 6, BARK[2]);
+  R(g, x + 1, y, 1, 1, BARK[0]);
 }
 
-/** A continuous sill with thin brass splines let into the grain. */
+/** Boards carried through the wall in the way you walk, a threshold across them worn
+ * hollow where most feet cross, and the cut posts at either side. */
 function arch(g: Ctx, w: number, h: number, side: boolean) {
   const lip = side ? 5 : 0;
-  R(g, -lip, 0, w + lip * 2, h, "#633038");
-  for (let y = 0; y < h; y += 8) {
-    R(g, -lip, y, w + lip * 2, 7, y % 16 ? "#965039" : "#a2593c");
-    R(g, -lip, y, w + lip * 2, 1, "#d9834a");
-    R(g, 1, y + 3, Math.floor(w * 0.63), 1, "#74313386");
-  }
+  R(g, -lip, 0, w + lip * 2, h, BARK[0]);
   if (side) {
-    for (const x of [-4, w + 2]) {
-      R(g, x, 0, 2, h, "#733333");
-      R(g, x + 1, 0, 1, h, brass);
+    for (let y = 0; y < h; y += 8) {
+      R(g, -lip, y, w + lip * 2, 7, (y / 8) % 3 === 1 ? BARK[3] : BARK[2]);
+      R(g, -lip, y, w + lip * 2, 1, (y / 8) % 3 === 1 ? BARK[4] : BARK[3]);
+      R(g, -lip + 3 + ((y * 7) % 5), y + 3, 6, 1, BARK[1]);
     }
-    for (const y of [0, h - 2]) {
-      R(g, -lip, y, w + 2 * lip, 2, "#27122b6e");
-      cap(g, w / 2, y === 0 ? -5 : h);
-    }
+    const sill = Math.floor(w / 2) - 2;
+    R(g, sill - 1, 0, 6, h, INK);
+    R(g, sill, 0, 4, h, BARK[3]);
+    R(g, sill, 0, 1, h, BARK[4]);
+    R(g, sill + 1, Math.floor(h * 0.38), 2, Math.floor(h * 0.3), BARK[4]);
+    for (const y of [0, h - 3]) R(g, -lip, y, w + 2 * lip, 3, SKY[0] + "66");
+    cap(g, sill + 2, -4);
+    cap(g, sill + 2, h - 2);
   } else {
+    for (let x = 0; x < w; x += 8) {
+      R(g, x, 0, 7, h, (x / 8) % 3 === 2 ? BARK[3] : BARK[2]);
+      R(g, x, 0, 1, h, (x / 8) % 3 === 2 ? BARK[4] : BARK[3]);
+    }
+    const sill = Math.floor(h / 2) - 2;
+    R(g, 0, sill - 1, w, 6, INK);
+    R(g, 0, sill, w, 4, BARK[3]);
+    R(g, 0, sill, w, 1, BARK[4]);
+    R(g, Math.floor(w * 0.36), sill + 1, Math.floor(w * 0.3), 2, BARK[4]);
     for (const x of [-5, w]) {
       R(g, x, 0, 6, h, INK);
-      R(g, x + 1, 1, 4, h - 1, "#893736");
-      R(g, x + 1, 1, 1, h - 1, bronze);
-      cap(g, x + 2, 2);
-      cap(g, x + 2, h - 4);
-      R(g, x + (x < 0 ? 5 : -5), 0, 6, h, "#24142d65");
+      R(g, x + 1, 0, 4, h, BARK[1]);
+      R(g, x + 1, 0, 1, h, BARK[2]);
+      cap(g, x + 2, sill + 1);
     }
-    const edge = Math.min(Math.floor(w / 4), 11);
-    R(g, edge, 0, w - 2 * edge, h, "#753044");
-    for (const x of [edge, w - edge - 2]) {
-      R(g, x, 0, 2, h, "#d6834c");
-      for (let y = 0; y < h; y += 4) R(g, x, y, 1, 2, "#fff9aa99");
-    }
-    for (let i = 0; i < 5; i++) {
-      R(g, 0, i, w, 1, "#1b102222");
-      R(g, 0, h - i, w, 1, "#1b102222");
-    }
+    for (const x of [0, w - 3]) R(g, x, 0, 3, h, SKY[0] + "66");
   }
 }
 
+/** A flight of steps in its well: the boards darken as they go down, worn pale on one side. */
 function flight(g: Ctx, up: boolean) {
-  R(g, -3, -5, 38, 38, "#1b102569");
+  R(g, -3, -5, 38, 38, SKY[0] + "88");
   R(g, 0, -1, 32, 33, INK);
   for (let j = 0; j < 7; j++) {
     const i = up ? j : 6 - j;
     const y = 2 + j * 4;
-    R(g, 3, y, 26, 3, up ? "#a1583d" : "#814538");
-    R(g, 4, y, 24, 1, up ? "#ffbb62" : "#e69253");
-    R(g, 9, y, 14, 3, "#a43d3c");
-    for (const a of [9, 22]) R(g, a, y, 1, 3, brass);
-    R(g, 2, y, 28, 4, `rgba(20,12,35,${0.11 * i})`);
+    R(g, 3, y, 26, 3, i < 3 ? BARK[2] : BARK[1]);
+    R(g, 3, y, 26, 1, i < 3 ? BARK[4] : BARK[3]);
+    R(g, 7 + (j % 2), y + 1, 9, 1, i < 3 ? BARK[3] : BARK[2]);
+    R(g, 2, y, 28, 4, SKY[0] + ["00", "14", "28", "3c", "50", "64", "78"][i]);
   }
   for (const x of [1, 30]) {
     R(g, x - 1, -3, 3, 34, INK);
-    R(g, x, -3, 1, 34, brass);
-    cap(g, x, up ? 0 : 26);
-    R(g, x - 1, up ? 26 : -2, 3, 3, brass);
+    R(g, x, -3, 1, 34, BARK[2]);
   }
+  cap(g, 1, up ? 1 : 26);
+  R(g, 29, up ? 26 : -2, 3, 3, BARK[3]);
   const y = up ? 7 : 22;
-  glow(g, 16, y, 15, "#ffb63182");
-  for (let i = 0; i <= 4; i++) R(g, 16 - i, y + (up ? i : -i), 2 * i + 1, 1, CREAM);
-  R(g, 15, up ? 12 : 15, 3, 4, CREAM);
+  glow(g, 16, y, 15, GOLD[1] + "60");
+  for (let i = 0; i <= 4; i++) R(g, 16 - i, y + (up ? i : -i), 2 * i + 1, 1, CREAM + "cc");
+  R(g, 15, up ? 12 : 15, 3, 4, CREAM + "cc");
 }
 
 /** A sneaking book, a boarded hatch, or a shutter. The copper latch picks

@@ -2,7 +2,7 @@
  * (a tail, a fish, a curl of steam) need painting again as time passes. */
 import { type Decor, type Fitting, FITTINGS, footprint } from "@sequoia-leaf/core/interiors.ts";
 import { CAT_BLINK, CAT_SIT, CAT_SLEEP, catColours } from "@sequoia-leaf/kit/cat.ts";
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, INK, PAPER, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, ell, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
@@ -15,7 +15,7 @@ import { bookcase, carpet, chair, couch, desk, trolley } from "./wood.ts";
 
 function lampstand(g: Ctx, on: boolean) {
   ell(g, 0, -2, 7, 3, INK);
-  ell(g, 0, -3, 5, 2, "#b35b33");
+  ell(g, 0, -3, 5, 2, BARK[2]);
   R(g, -1, -19, 3, 17, INK);
   R(g, 0, -18, 1, 16, GOLD[1]);
   R(g, -2, -25, 4, 5, INK);
@@ -25,10 +25,10 @@ function lampstand(g: Ctx, on: boolean) {
   for (let i = 0; i < 9; i++) {
     const w = 4 + (i >> 1);
     R(g, -w, -22 + i, w * 2, 2, INK);
-    R(g, -w + 1, -22 + i, w * 2 - 2, 1, on ? "#ee8a38" : "#824139");
-    R(g, -w + 2, -22 + i, w - 1, 1, on ? "#ffd866" : "#9d573c");
+    R(g, -w + 1, -22 + i, w * 2 - 2, 1, on ? GOLD[0] : BARK[2]);
+    R(g, -w + 2, -22 + i, w - 1, 1, on ? GOLD[2] : BARK[3]);
   }
-  R(g, -7, -15, 14, 1, on ? CREAM : GOLD[0]);
+  R(g, -7, -15, 14, 1, on ? CREAM : BARK[3]);
 }
 
 function globe(g: Ctx) {
@@ -134,14 +134,15 @@ function draw(g: Ctx, kind: Decor, side: boolean, on: boolean, w: number, h: num
       const x = side ? 0 : -5,
         y = side ? -32 : -20;
       R(g, x - 8, y - 7, 16, 13, INK);
-      R(g, x - 7, y - 6, 14, 10, "#ad764b");
-      R(g, x - 6, y - 5, 12, 8, "#193045");
-      R(g, x - 5, y - 4, 10, 6, "#337071");
-      R(g, x - 4, y - 3, 6, 1, "#b5ffe0");
-      R(g, x - 4, y - 1, 4, 1, "#7dd9ae");
+      R(g, x - 7, y - 6, 14, 10, BARK[2]);
+      R(g, x - 7, y - 6, 14, 1, BARK[3]);
+      R(g, x - 6, y - 5, 12, 8, WATER[0]);
+      R(g, x - 5, y - 4, 10, 6, WATER[1]);
+      R(g, x - 4, y - 3, 6, 1, WATER[3]);
+      R(g, x - 4, y - 1, 4, 1, WATER[2]);
       R(g, x - 6, y + 5, 12, 2, INK);
-      R(g, x - 6, y + 7, 12, 4, "#693543");
-      for (let i = 0; i < 5; i++) R(g, x - 5 + i * 2, y + 7, 1, 2, "#f1bc72");
+      R(g, x - 6, y + 7, 12, 4, BARK[1]);
+      for (let i = 0; i < 5; i++) R(g, x - 5 + i * 2 + (i > 2 ? 1 : 0), y + 7, 1, 2, PAPER[1]);
       return;
     }
     case "desk":
@@ -200,7 +201,7 @@ const cats: Partial<Record<"sleeping" | "sitting" | "blink", HTMLCanvasElement>>
 
 function motion(g: Ctx, kind: Decor, side: boolean, on: boolean, t: number) {
   moving(g, kind, side, on, t);
-  if (kind === "terminal" && t % 1.2 < 0.7) R(g, side ? 1 : -4, side ? -33 : -21, 2, 1, "#d4ffe5");
+  if (kind === "terminal" && t % 1.2 < 0.7) R(g, side ? 1 : -4, side ? -33 : -21, 2, 1, WATER[3]);
   if (kind === "cat") {
     const sleeping = (cats.sleeping ??= cat(CAT_SLEEP));
     const sitting = (cats.sitting ??= cat(CAT_SIT));
@@ -260,7 +261,7 @@ export function cast(g: Ctx, piece: Fitting, x: number, y: number) {
   const { w, h } = footprint(piece);
   const lamp = (piece.kind === "lamp" || piece.kind === "lantern" || piece.kind === "stove") && piece.on;
   const aquarium = (piece.kind === "aquarium" || piece.kind === "flasks" || piece.kind === "orrery") && piece.on;
-  if (lamp || aquarium) glow(g, x, y - h * 6, lamp ? 41 : 27, lamp ? "#ffb432ac" : "#4af5d986");
+  if (lamp || aquarium) glow(g, x, y - h * 6, lamp ? 44 : 27, lamp ? GOLD[1] + "88" : "#4af5d986");
   ell(g, x + 1, y - 4, w * 7, h * 4, "#1a102351");
   ell(g, x, y - 3, w * 6, 3, "#22122a68");
 }

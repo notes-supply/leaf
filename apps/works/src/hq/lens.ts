@@ -67,7 +67,9 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
     focus = r;
     // Leave enough of the neighbouring wings visible to read the openings.
     const near = Math.min(4, sw / (Math.max(22, r.w + 9) * TILE), sh / (Math.max(18, r.h + 8) * TILE));
-    setZoom(view !== "room" ? whole(r) : Math.max(1, Math.floor(near * 4) / 4));
+    // Whole screen pixels to an art pixel, as in the yard. Only a floor too big for the screen goes below one.
+    const all = whole(r);
+    setZoom(view !== "room" ? (all >= 1 ? Math.floor(all) : all) : Math.max(1, Math.floor(near)));
     aimX = x = (r.x + r.w / 2) * TILE;
     aimY = y = (r.y + r.h / 2 - 1.9) * TILE;
     position();
@@ -166,7 +168,7 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
         return true;
       } else {
         mode = "free";
-        setZoom(Math.min(6, Math.max(whole(world) * 1.5, Math.min(sw / 240, sh / 176), 1.5)));
+        setZoom(Math.min(6, Math.max(2, Math.ceil(Math.max(whole(world) * 1.5, Math.min(sw / 240, sh / 176))))));
         aimX = x = near?.x ?? x;
         aimY = y = near?.y ?? y;
         position();
@@ -174,7 +176,9 @@ export function lens(life: Scope, stage: HTMLElement, c: HTMLCanvasElement, box:
       return false;
     },
     zoomBy(n: number, anchor?: Pt) {
-      const z = clamp(zoom * Math.pow(1.3, n), Math.min(1, whole(world)), 6);
+      const low = Math.min(1, whole(world));
+      const step = n > 0 ? Math.floor(zoom) + n : Math.ceil(zoom) + n;
+      const z = clamp(step >= 1 ? step : low, low, 6);
       if (anchor) {
         x += (anchor.x - x) * (1 - zoom / z);
         y += (anchor.y - y) * (1 - zoom / z);

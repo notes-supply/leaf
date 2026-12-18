@@ -1,34 +1,74 @@
 /** Wood, velvet and woven carpet. Each piece faces across the room or along it. */
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import type { Ctx } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash } from "@sequoia-leaf/kit/util.ts";
 
+import { CLAY, IRON } from "../art/pal.ts";
 import { shelf } from "./loft.ts";
 
-const walnut = "#632f30",
-  oak = "#a65335",
-  rim = "#df8741";
+const walnut = BARK[1],
+  oak = BARK[2],
+  rim = BARK[3];
 
+/** Torn cloth, one strip at a time: a rug in the warm strips, a runner in the cool ones. */
+const WARM = [CLAY[0], BARK[2], CLAY[1], SKY[1], PAPER[0], BARK[1]] as const;
+const COOL = [WATER[0], SKY[1], WATER[1], GREEN[0], PAPER[0], IRON[2]] as const;
+
+/** A rag rug: bands of irregular width across its length, bound along the sides,
+ * fringed at the ends, and one corner kicked over to show the hessian backing. */
 export function carpet(g: Ctx, w: number, h: number, long: boolean) {
-  for (const a of [-w / 2, w / 2 - 2]) for (let y = -h + 4; y < -2; y += 3) R(g, a, y, 2, 2, "#f9b760");
-  for (const [a, col] of [
-    INK,
-    GOLD[0],
-    long ? "#1b6065" : "#a3373d",
-    long ? "#183645" : "#672039",
-    GOLD[1],
-    long ? "#358a89" : "#c5503e",
-  ].entries()) {
-    R(g, -w / 2 + 2 + a, -h + 1 + a, w - 4 - 2 * a, h - 2 - 2 * a, col);
+  const strips = long ? COOL : WARM;
+  const across = w >= h;
+  const length = across ? w : h;
+  const x0 = -w / 2,
+    y0 = -h;
+  R(g, x0 + 1, y0 + 1, w - 2, h - 2, INK);
+  let band = 0,
+    at = 3;
+  while (at < length - 3) {
+    const deep = 2 + Math.floor(hash(band, 1, 51) ** 1.5 * 7);
+    const pickOne = hash(band, 2, 51);
+    const colour =
+      (pickOne < 0.45
+        ? strips[0]
+        : pickOne < 0.7
+          ? strips[1]
+          : pickOne < 0.82
+            ? strips[2]
+            : pickOne < 0.92
+              ? strips[3]
+              : strips[4]) ?? INK;
+    const fleck = strips[Math.floor(hash(band, 3, 51) * strips.length)] ?? INK;
+    for (let k = 0; k < deep && at + k < length - 3; k++) {
+      const u = at + k;
+      if (across) R(g, x0 + u, y0 + 3, 1, h - 6, colour);
+      else R(g, x0 + 3, y0 + u, w - 6, 1, colour);
+      for (let v = 3 + ((u * 3) % 4); v < (across ? h : w) - 3; v += 4)
+        if (hash(u, v, 52) < 0.3) {
+          if (across) R(g, x0 + u, y0 + v, 1, 2, fleck);
+          else R(g, x0 + v, y0 + u, 2, 1, fleck);
+        }
+    }
+    at += deep;
+    band++;
   }
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      R(g, side * (w / 2 - 9 - i), -h + 7 + i, 1, 1, GOLD[1]);
-      R(g, side * (w / 2 - 9 - i), -8 - i, 1, 1, GOLD[1]);
-      R(g, side * i, -h / 2 - 6 + i, 1, 1, GOLD[1]);
-      R(g, side * i, -h / 2 + 5 - i, 1, 1, GOLD[1]);
+  // The binding along the long sides.
+  for (const v of [2, (across ? h : w) - 3]) {
+    if (across) R(g, x0 + 3, y0 + v, w - 6, 1, BARK[0]);
+    else R(g, x0 + v, y0 + 3, 1, h - 6, BARK[0]);
+  }
+  // Fringe at the two ends, uneven as a knotted warp is.
+  for (const end of [0, 1]) {
+    for (let v = 3; v < (across ? h : w) - 3; v += 2) {
+      const reach = 2 + (hash(v, end, 53) > 0.6 ? 1 : 0);
+      const tone = hash(v, end, 54) > 0.25 ? PAPER[0] : PAPER[1];
+      if (across) R(g, end ? x0 + w - 3 : x0 + 3 - reach, y0 + v, reach, 1, tone);
+      else R(g, x0 + v, end ? y0 + h - 3 : y0 + 3 - reach, 1, reach, tone);
     }
   }
+  // One corner turned over.
+  for (let i = 0; i < 6; i++) R(g, x0 + w - 9 + i, y0 + h - 4 - i, 6 - i, 1, i < 1 ? INK : PAPER[0]);
+  R(g, x0 + w - 4, y0 + h - 9, 1, 6, INK);
 }
 
 function cushion(g: Ctx, x: number, y: number, w: number, h: number) {
@@ -79,7 +119,7 @@ export function chair(g: Ctx, side: boolean) {
   }
   R(g, -7, -10, 14, 7, INK);
   R(g, -6, -9, 12, 5, rim);
-  R(g, -5, -8, 10, 3, "#953d3a");
+  R(g, -5, -8, 10, 3, CLAY[0]);
   if (side) {
     R(g, 2, -18, 6, 13, INK);
     R(g, 3, -17, 4, 11, oak);
@@ -93,12 +133,17 @@ function table(g: Ctx, w: number, h: number) {
   for (const a of [x + 1, -x - 5]) {
     R(g, a, -13, 4, 13, INK);
     R(g, a + 1, -8, 2, 7, oak);
-    R(g, a + 1, -2, 2, 1, GOLD[1]);
+    R(g, a + 1, -8, 1, 7, rim);
   }
   R(g, x, -h - 4, w - 2, h + 1, INK);
   R(g, x + 1, -h - 3, w - 4, h - 1, walnut);
-  for (let i = 0; i < h - 4; i += 5) R(g, x + 1, -h - 3 + i, w - 4, 4, oak);
-  R(g, x + 1, -h - 3, w - 4, 1, rim);
+  // Three boards across the top, the middle one a shade lighter where the lamp falls.
+  for (let i = 0, k = 0; i < h - 4; i += 5, k++) {
+    R(g, x + 1, -h - 3 + i, w - 4, 4, k === 1 ? rim : oak);
+    R(g, x + 3 + ((k * 7) % 9), -h - 1 + i, 5, 1, walnut);
+  }
+  R(g, x + 1, -h - 3, w - 4, 1, BARK[4]);
+  R(g, x + 1, -7, w - 4, 2, BARK[0]);
   R(g, x + 1, -7, w - 4, 1, rim);
 }
 
@@ -116,42 +161,47 @@ export function desk(g: Ctx, side: boolean, on: boolean) {
   if (side) g.rotate(-Math.PI / 2);
   if (on) {
     R(g, -11, -6, 16, 11, walnut);
-    R(g, -11, -6, 16, 10, "#ffc066");
-    R(g, -10, -5, 14, 8, "#377084");
+    R(g, -11, -6, 16, 10, PAPER[1]);
+    R(g, -10, -5, 14, 8, WATER[1]);
     for (const a of [-9, -3]) {
-      R(g, a, -4, 5, 6, "#9ed0d2");
-      R(g, a + 1, -3, 3, 4, "#377084");
+      R(g, a, -4, 5, 6, WATER[3]);
+      R(g, a + 1, -3, 3, 4, WATER[1]);
     }
-    R(g, -6, -2, 6, 1, "#dae3c0");
+    R(g, -6, -2, 6, 1, PAPER[2]);
   } else {
     for (let j = 0; j < 3; j++) {
-      R(g, -10, -6 + j * 3, 11, 3, walnut);
-      R(g, -10, -6 + j * 3, 11, 2, CREAM);
-      R(g, -6, -6 + j * 3, 2, 2, "#b13c3f");
+      R(g, -10 + j, -6 + j * 3, 11, 3, walnut);
+      R(g, -10 + j, -6 + j * 3, 11, 2, j === 1 ? PAPER[1] : PAPER[2]);
+      R(g, -6 + j, -6 + j * 3, 2, 2, CLAY[1]);
     }
   }
   R(g, 7, -2, 5, 5, INK);
-  R(g, 8, -2, 3, 2, "#4ab0ac");
-  for (let i = 0; i < 6; i++) R(g, 8 + i, -3 - i, 2, 2, CREAM);
+  R(g, 8, -2, 3, 2, WATER[0]);
+  for (let i = 0; i < 6; i++) R(g, 8 + i, -3 - i, 1 + (i < 4 ? 1 : 0), 2, i < 2 ? INK : PAPER[2]);
   g.restore();
 }
 
 export function bookcase(g: Ctx, side: boolean) {
   if (side) {
     R(g, -7, -50, 14, 50, INK);
-    R(g, -6, -49, 12, 47, walnut);
+    R(g, -6, -49, 12, 47, BARK[0]);
     for (let j = 0; j < 3; j++) shelf(g, -6, -31 + j * 13, 12, j + 15);
     R(g, -5, -49, 4, 47, oak);
     R(g, -5, -49, 1, 47, rim);
   } else {
-    R(g, -15, -30, 30, 30, INK);
-    R(g, -14, -29, 28, 28, oak);
-    R(g, -12, -28, 24, 26, "#392134");
-    for (const y of [-18, -5]) shelf(g, -13, y, 26, y + 43);
-    for (const x of [-14, 12]) R(g, x, -29, 1, 28, rim);
-    R(g, -16, -31, 32, 5, INK);
-    R(g, -15, -30, 30, 3, oak);
-    R(g, -15, -30, 30, 1, GOLD[1]);
+    R(g, -15, -32, 30, 32, INK);
+    R(g, -14, -31, 28, 30, oak);
+    R(g, -12, -29, 24, 27, BARK[0]);
+    R(g, -12, -29, 24, 2, SKY[0]);
+    for (const [j, y] of [-17, -4].entries()) shelf(g, -12, y, 24, 43 + j * 11);
+    for (const x of [-14, 12]) {
+      R(g, x, -31, 2, 30, oak);
+      R(g, x, -31, 1, 30, rim);
+    }
+    R(g, -16, -34, 32, 5, INK);
+    R(g, -15, -33, 30, 3, oak);
+    R(g, -15, -33, 30, 1, BARK[4]);
+    R(g, -14, -2, 28, 2, BARK[0]);
   }
 }
 

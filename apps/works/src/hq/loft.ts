@@ -1,124 +1,118 @@
+/** The back wall of a room, drawn as the yard draws a building: the bark
+ * browns, an ink edge, one lit face. A beam carries the floor above, boards
+ * run along the foot of the wall, and the face between is what the owner chose.
+ * Nothing on a wall is spaced evenly or mirrored: posts, joists and worn
+ * places fall where a builder would have put them. */
 import { type Fixture, RAIL, type Wall } from "@sequoia-leaf/core/interiors.ts";
-import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, makeCanvas, pick, rng } from "@sequoia-leaf/kit/util.ts";
+import { type Ctx, hash, makeCanvas, rng, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../art/belts.ts";
 import { glow } from "../art/glow.ts";
+import { CLAY, DEEP } from "../art/pal.ts";
 import { pendant } from "./lamp.ts";
 import { atlas } from "./stars.ts";
 
-const bark = ["#2a1929", "#4b2230", "#723235", "#a14b36", "#cd7542"] as const;
-const glass = ["#5d6992", "#8782ae", "#d490a0", "#ffae85", "#ffcf87", "#ffe4a3"] as const;
-const brass = "#df964c";
+const brass = GOLD[0];
 
-function valley(seed: number, sun: boolean) {
+/** The view out at dusk: the yard's sky, the far hills, the near woods and somebody's lit window. */
+function valley(seed: number, outside: boolean) {
   const { c, g } = makeCanvas(50, 56);
-  const random = rng(seed);
-  for (let y = 0; y < 56; y++) R(g, 0, y, 50, 1, glass[Math.min(5, Math.floor(y / 6))] ?? CREAM);
-  for (let n = 0; n < 18; n++) {
-    const x = Math.floor(random() * 50);
-    const y = 4 + Math.floor(random() * 22);
-    const l = Math.floor(random() * 12);
-    R(g, x - 5, y, l + 3, 1, "#ffe6b983");
-    R(g, x - 2, y - 1, l, 1, "#ffe2b057");
-  }
-  if (sun) {
-    glow(g, 18, 24, 21, "#fff39bcc");
-    ell(g, 18, 24, 6, 6, "#fffcd6");
-    R(g, 8, 24, 9, 1, "#ffeda7");
-  } else {
+  if (!outside) {
+    R(g, 0, 0, 50, 56, SKY[0]);
+    for (let y = 30; y < 56; y++) if (y % 2) R(g, 0, y, 50, 1, SKY[1]);
     for (const [x, y] of [
-      [11, 17],
-      [17, 15],
-      [20, 19],
-    ] as const) {
-      R(g, x - 1, y - 1, 1, 1, "#764459");
-      R(g, x, y, 1, 1, "#764459");
-      R(g, x + 1, y - 1, 1, 1, "#764459");
-    }
+      [9, 12],
+      [31, 7],
+      [40, 21],
+    ] as const)
+      R(g, x, y, 1, 1, CREAM);
+    return c;
   }
-  for (const [rise, colour] of [
-    [22, "#ce8392"],
-    [27, "#8d6286"],
-    [32, "#5e5476"],
-  ] as const) {
-    const offset = random() * 8;
+  // Bands of the dusk ramp, each edge broken into a one-pixel dither.
+  const bands = [SKY[2], SKY[3], SKY[4], SKY[5], SKY[6]] as const;
+  for (let y = 0; y < 56; y++) {
+    const at = Math.min(4, y / 7);
+    const band = Math.floor(at);
     for (let x = 0; x < 50; x++) {
-      const y = Math.floor(rise + 4 * Math.sin(x * 0.19 + offset) + Math.sin(x * 0.45) + random() * 2);
-      R(g, x, y, 1, 40 - y, colour);
+      const next = at - band > 0.7 && (x + y) % 2 === 0 ? band + 1 : band;
+      R(g, x, y, 1, 1, bands[Math.min(4, next)] ?? SKY[6]);
     }
   }
-  R(g, 0, 40, 50, 16, "#75869a");
-  for (let i = 0; i < 36; i++) {
-    const x = Math.floor(random() * 50);
-    R(
-      g,
-      x,
-      40 + Math.floor(random() * 9),
-      Math.floor(random() * 7),
-      1,
-      Math.abs(x - 18) < 6 && sun ? GOLD[2] : "#b5b2b0",
-    );
+  const sun = 14 + Math.floor(hash(seed, 1, 5) * 20);
+  ell(g, sun, 31, 5, 5, GOLD[2]);
+  ell(g, sun, 31, 3, 3, GOLD[3]);
+  for (const [rise, colour, wave] of [
+    [27, SKY[3], 0.12],
+    [33, SKY[2], 0.21],
+    [38, SKY[1], 0.33],
+  ] as const) {
+    for (let x = 0; x < 50; x++) {
+      const y = Math.floor(rise + 5 * (vnoise(x * wave, rise, seed) - 0.5));
+      R(g, x, y, 1, 56 - y, colour);
+    }
   }
-  for (let x = -6; x <= 50; x += 8) {
-    const y = 30 + Math.floor(random() * 7);
-    R(g, x, y, 7, 40 - y, "#463a57");
-    R(g, x + 4, y - 6, 2, 6, "#523b59");
-    for (let i = 0; i < 4; i++) R(g, x - 1 + i, y - i, 9 - i * 2, 1, i > 0 ? "#93485b" : "#462d4a");
-    R(g, x + 1, y + 2, 1, 2, GOLD[1]);
-    R(g, x + 3, y + 2, 1, 2, GOLD[2]);
-  }
-  for (let x = -3; x < 53; x += 4) {
-    const height = 5 + Math.floor(Math.abs(25 - x) * random() * 1.1);
-    for (let i = 0; i < height; i++) {
-      const half = Math.floor(i * 0.18 + (i % 5) * 0.4);
-      R(g, x - half, 56 - height + i, 2 * half + 1, 1, x % 8 === 1 ? "#28344e" : "#33485c");
+  // A roof among the trees, one window lit.
+  const roof = 6 + Math.floor(hash(seed, 2, 5) * 30);
+  R(g, roof, 37, 9, 6, SKY[0]);
+  for (let i = 0; i < 4; i++) R(g, roof - 1 + i, 37 - i, 11 - i * 2, 1, SKY[0]);
+  R(g, roof + 5, 39, 2, 2, GOLD[1]);
+  for (let x = -2; x < 52; x += 3 + Math.floor(hash(x, 3, seed) * 3)) {
+    const top = 41 + Math.floor(hash(x, 4, seed) * 6);
+    for (let y = top; y < 56; y++) {
+      const half = Math.min(3, Math.floor((y - top) / 2));
+      R(g, x - half, y, half * 2 + 1, 1, y > 50 ? DEEP[0] : DEEP[1]);
     }
   }
   return c;
 }
 
-/** A barrel arch with a cut stone reveal, small panes at the top and a deep oak sill. */
+/** A round-headed window in a timber casing, three lights and a sill with a jar left on it. */
 function windowBay(g: Ctx, x: number, seed: number, outside: boolean): void {
-  for (const [r, colour] of [
-    [28, INK],
-    [26, "#9d513c"],
-    [25, "#ca7847"],
-    [24, "#3a2030"],
+  const top = -64,
+    foot = -10,
+    r = 23;
+  // The reveal is shadowed on the side away from the lamp-lit room, never both alike.
+  for (const [grow, colour] of [
+    [4, INK],
+    [3, BARK[1]],
+    [1, BARK[2]],
   ] as const) {
-    ell(g, x, -42, r, r, colour);
-    R(g, x - r, -42, 2 * r, 34, colour);
+    ell(g, x, top + r, r + grow, r + grow, colour);
+    R(g, x - r - grow, top + r, 2 * (r + grow), foot - top - r, colour);
   }
-  const sky = outside ? valley(seed, true) : null;
-  for (let y = -64; y < -9; y++) {
-    const reach = 22 - Math.floor(22 - Math.sqrt(484 - Math.min(0, y + 42) ** 2));
-    if (!sky) R(g, x - reach, y, reach * 2, 1, y < -29 ? "#344554" : "#423042");
-    else if (reach > 0) g.drawImage(sky, 25 - reach, y + 64, reach * 2, 1, x - reach, y, reach * 2, 1);
+  const sky = valley(seed, outside);
+  for (let y = top; y < foot; y++) {
+    const dy = Math.max(0, top + r - y);
+    const reach = Math.floor(Math.sqrt(Math.max(0, r * r - dy * dy)));
+    if (reach > 0) g.drawImage(sky, 25 - reach, y - top, reach * 2, 1, x - reach, y, reach * 2, 1);
   }
-  for (const a of [-14, 0, 14]) {
-    const top = a === 0 ? -65 : -60;
-    R(g, x + a - 1, top, 2, -top - 9, "#422738");
-    R(g, x + a + 1, top + 1, 1, -top - 10, "#ffd28796");
+  R(g, x - r, top + r, 2, foot - top - r, BARK[0] + "88");
+  // Glazing bars: two mullions, a transom where the arch springs, and small panes above.
+  for (const a of [-8, 7]) R(g, x + a, top + 2, 2, foot - top - 2, BARK[1]);
+  R(g, x - r, top + r, r * 2, 2, BARK[1]);
+  R(g, x - r, foot - 16, r * 2, 1, BARK[1]);
+  for (let a = 0; a < 9; a++) R(g, x - 1 - Math.floor(a * 1.4), top + 4 + a * 2, 1, 2, BARK[1]);
+  for (const a of [-8, 7]) R(g, x + a, top + 2, 1, foot - top - 2, BARK[2]);
+  if (outside) {
+    // One pane catches the last light; its neighbour is in shadow.
+    for (let i = 0; i < 6; i++) R(g, x + 10 + i, foot - 13 - i, 1, 3, CREAM + "38");
+    glow(g, x, top + 30, 44, GOLD[1] + "26");
   }
-  for (const y of [-49, -32, -20]) {
-    R(g, x - 22, y, 44, 2, "#45263a");
-    R(g, x - 22, y + 2, 44, 1, "#ffc176a0");
-  }
-  for (const side of [-1, 1]) {
-    for (let a = 0; a < 13; a++) R(g, x + a * side - 1, -49 - a, 2, 2, "#422738");
-    for (let a = 0; a < 14; a++) {
-      const dx = a * 2 - 13;
-      R(g, x + dx, -29 - Math.floor(dx * 1.4) + side * 4, 2, 2, "#fffadb29");
-    }
-  }
-  R(g, x - 4, -71, 8, 6, INK);
-  R(g, x - 3, -70, 6, 4, brass);
-  R(g, x - 2, -69, 4, 4, GOLD[1]);
-  R(g, x - 28, -10, 56, 6, INK);
-  R(g, x - 28, -10, 56, 2, "#f29b55");
-  R(g, x - 26, -8, 52, 2, "#944338");
-  if (outside) glow(g, x, -32, 46, "#ffd87433");
+  R(g, x - 2, top - 5, 5, 4, INK);
+  R(g, x - 1, top - 4, 3, 2, BARK[3]);
+  // The sill stands proud of the casing, worn pale where elbows rest.
+  R(g, x - r - 7, foot, 2 * r + 13, 5, INK);
+  R(g, x - r - 6, foot, 2 * r + 11, 3, BARK[3]);
+  R(g, x - r - 6, foot, 2 * r + 11, 1, BARK[4]);
+  R(g, x - 6, foot, 9, 1, PAPER[0]);
+  R(g, x - r - 5, foot + 3, 2 * r + 9, 1, BARK[1]);
+  const jar = x + 12 + Math.floor(hash(seed, 9, 2) * 6);
+  R(g, jar - 2, foot - 6, 5, 6, INK);
+  R(g, jar - 1, foot - 5, 3, 5, CLAY[1]);
+  R(g, jar - 1, foot - 5, 1, 4, CLAY[3]);
+  R(g, jar - 1, foot - 7, 3, 1, BARK[1]);
 }
 
 export function leaves(g: Ctx, x: number, y: number, length: number, seed: number): void {
@@ -139,27 +133,71 @@ export function leaves(g: Ctx, x: number, y: number, length: number, seed: numbe
   }
 }
 
-/** Books, pots, little bottles and the things left on the shelves. */
+/** Bindings a reader collects: sets bound alike, odd volumes, a few left lying flat. */
+const BINDINGS = [
+  CLAY[0],
+  CLAY[1],
+  WATER[0],
+  WATER[1],
+  GREEN[0],
+  GREEN[1],
+  SKY[1],
+  SKY[2],
+  EARTH[1],
+  BARK[3],
+  PAPER[0],
+];
+
+function book(g: Ctx, x: number, foot: number, w: number, h: number, colour: string, band: boolean) {
+  R(g, x, foot - h, w, h, colour);
+  R(g, x, foot - h, 1, h, colour === PAPER[0] ? PAPER[1] : INK + "44");
+  R(g, x + w - 1, foot - h, 1, h, INK + "66");
+  if (band) R(g, x + 1, foot - h + 2, Math.max(1, w - 2), 1, GOLD[0]);
+}
+
+/** Books, a jar and a pot on one shelf board. The run is read from the shelf's own seed. */
 export function shelf(g: Ctx, x: number, y: number, w: number, seed: number): void {
-  const random = rng(seed);
-  R(g, x, y, w, 4, INK);
-  R(g, x, y, w, 1, brass);
-  R(g, x + 1, y + 1, w - 2, 1, bark[3]);
-  for (let i = 2; i < w - 3;) {
-    const h = Math.floor(random() * 6) + 5;
-    const c = pick(["#b64e45", "#877493", "#336269", "#747c40", "#bf7b49", "#457977"], random());
-    if (random() > 0.72 && i < w - 6) {
-      R(g, x + i, y - 5, 5, 5, c);
-      R(g, x + i + 1, y - 8, 3, 3, c);
-      R(g, x + i + 1, y - 8, 3, 1, brass);
-      R(g, x + i + 1, y - 4, 1, 2, CREAM);
-      i += 7;
+  R(g, x, y, w, 3, INK);
+  R(g, x, y, w, 1, BARK[3]);
+  R(g, x + 1, y + 1, w - 2, 1, BARK[2]);
+  let i = 1 + Math.floor(hash(seed, 0, 3) * 3),
+    n = 0;
+  while (i < w - 2) {
+    const kind = hash(seed, n, 4);
+    const room = w - 1 - i;
+    if (kind < 0.12 && room >= 7) {
+      // A stack lying flat, the top one a different set.
+      const deep = 2 + Math.floor(hash(seed, n, 5) * 2);
+      for (let k = 0; k < deep; k++)
+        book(g, x + i + (k % 2), y - k * 2, 6, 2, BINDINGS[Math.floor(hash(seed + k, n, 6) * 11)] ?? INK, false);
+      i += 8;
+    } else if (kind < 0.2 && room >= 5) {
+      R(g, x + i, y - 5, 4, 5, INK);
+      R(g, x + i + 1, y - 4, 2, 4, hash(seed, n, 7) > 0.5 ? CLAY[1] : WATER[2]);
+      R(g, x + i + 1, y - 6, 2, 1, BARK[1]);
+      i += 6;
+    } else if (kind < 0.27 && room >= 4) {
+      i += 2 + Math.floor(hash(seed, n, 8) * 3);
     } else {
-      R(g, x + i, y - h, 3, h, c);
-      R(g, x + i, y - h + 1, 2, 1, "#f4c783");
-      R(g, x + i, y - 2, 3, 1, "#38243877");
-      i += 4;
+      // A set: one binding, nearly one height, a band on the spine if it is a good one.
+      const colour = BINDINGS[Math.floor(hash(seed, n, 9) * 11)] ?? INK;
+      const tall = 6 + Math.floor(hash(seed, n, 10) * 4);
+      const band = hash(seed, n, 11) > 0.55;
+      const count = 2 + Math.floor(hash(seed, n, 12) * 5);
+      for (let k = 0; k < count && i < w - 3; k++) {
+        const bw = hash(seed + k, n, 13) > 0.7 ? 3 : 2;
+        const bh = tall - (hash(seed + k, n, 14) > 0.75 ? 1 : 0);
+        book(g, x + i, y, bw, bh, colour, band);
+        i += bw;
+      }
+      // The last of a short set leans on the next.
+      if (count < 4 && i < w - 5) {
+        for (let k = 0; k < tall - 1; k++) R(g, x + i + Math.floor(k / 3), y - 1 - k, 2, 1, colour);
+        i += 3;
+      }
+      i += hash(seed, n, 15) > 0.6 ? 1 : 0;
     }
+    n++;
   }
 }
 
@@ -188,16 +226,19 @@ function stove(g: Ctx, x: number): void {
   glow(g, x, -12, 34, "#ff802894");
 }
 
+/** A wall cut through, seen from above: the timber sill and the joints where one length met the next. */
 export function rafter(g: Ctx, x: number, top: number, h: number): void {
   R(g, x - 6, top, 12, h, INK);
-  R(g, x - 5, top, 9, h, bark[2]);
-  R(g, x - 4, top, 4, h, bark[3]);
-  R(g, x - 5, top, 1, h, bark[4]);
-  for (let y = top + 6; y < top + h - 4; y += 52) {
-    R(g, x - 7, y, 14, 7, INK);
-    R(g, x - 6, y + 1, 12, 4, "#5b4a57");
-    R(g, x - 6, y + 1, 12, 1, "#928086");
-    for (const a of [-4, 2]) R(g, x + a, y + 2, 2, 2, brass);
+  R(g, x - 5, top, 10, h, BARK[1]);
+  R(g, x - 4, top, 1, h, BARK[2]);
+  R(g, x + 2, top, 2, h, BARK[0]);
+  let y = top + 10 + Math.floor(hash(x, top, 61) * 30);
+  while (y < top + h - 10) {
+    R(g, x - 5, y, 10, 1, INK);
+    R(g, x - 5, y + 1, 10, 1, BARK[2]);
+    R(g, x - 2, y - 3, 1, 1, BARK[3]);
+    R(g, x - 2, y + 3, 1, 1, BARK[3]);
+    y += 38 + Math.floor(hash(x, y, 62) * 44);
   }
 }
 
@@ -241,26 +282,108 @@ function garland(g: Ctx, mid: number, width: number) {
 
 const plaster = {
   timber: ["#542637", "#733539", "#964435"],
-  sage: ["#254449", "#376259", "#4a7c65"],
+  sage: [GREEN[0], GREEN[1], GREEN[2]],
   tile: ["#375166", "#779997", "#90ada3"],
   brick: ["#532132", "#9d4442", "#bc5c42"],
   paper: ["#3d2943", "#704052", "#8e5364"],
-  plaster: ["#744b43", "#ae7859", "#c7926a"],
+  plaster: [EARTH[0], EARTH[1], EARTH[2]],
   glass: ["#224049", "#376259", "#498479"],
   atlas: ["#2a2449", "#203054", "#384574"],
 } as const;
 
-function panels(g: Ctx, width: number, wall: Wall, random: () => number) {
+/** Lime plaster laid by hand: broad lighter sweeps of the trowel, a hairline crack, and
+ * one place low down where it has fallen away from the brick behind. */
+function limewash(g: Ctx, width: number, seed: number) {
+  const [, face, light] = plaster.plaster;
+  R(g, 0, -77, width, 52, face);
+  for (let y = -77; y < -25; y++)
+    for (let x = 0; x < width; x++) {
+      const v = vnoise(x / 13 + y / 31, y / 7, seed);
+      if (v > 0.64) R(g, x, y, 1, 1, light);
+      else if (v < 0.17 && (x + y) % 2) R(g, x, y, 1, 1, EARTH[0]);
+    }
+  if (width < 64) return;
+  const fall = 12 + Math.floor(hash(seed, width, 71) * (width - 40));
+  for (const [dx, dy, w] of [
+    [2, -34, 9],
+    [0, -32, 14],
+    [1, -30, 16],
+    [4, -28, 11],
+  ] as const) {
+    R(g, fall + dx, dy, w, 2, CLAY[0]);
+    for (let b = (dy % 4 === 0 ? 0 : 3) + dx; b < dx + w; b += 6) R(g, fall + b, dy, 1, 2, BARK[0]);
+    R(g, fall + dx, dy, w, 1, CLAY[1]);
+  }
+  R(g, fall - 1, -35, 1, 9, EARTH[0]);
+  const crack = width - 20 - Math.floor(hash(seed, 2, 72) * (width / 3));
+  let cx = crack;
+  for (let y = -76; y < -58; y++) {
+    R(g, cx, y, 1, 1, EARTH[0]);
+    if (hash(cx, y, seed) > 0.62) cx += hash(y, cx, seed) > 0.5 ? 1 : -1;
+  }
+}
+
+/** Painted boards, each a slightly different width, the paint gone thin at hand height. */
+function boarded(g: Ctx, width: number, seed: number) {
+  const [base, face, light] = plaster.sage;
+  R(g, 0, -77, width, 52, base);
+  let x = 0,
+    n = 0;
+  while (x < width) {
+    const w = 6 + Math.floor(hash(n, 1, seed) * 4);
+    R(g, x + 1, -77, w - 1, 52, face);
+    R(g, x + 1, -77, 1, 52, light);
+    for (let y = -74; y < -26; y++)
+      if (vnoise((x + 3) / 3, y / 9, seed + n) > 0.78) R(g, x + 2 + ((y + n) % (w - 3)), y, 1, 1, base);
+    if (hash(n, 2, seed) > 0.8) R(g, x + 2, -44 + Math.floor(hash(n, 3, seed) * 10), w - 3, 6, BARK[2]);
+    x += w;
+    n++;
+  }
+}
+
+/** The posts of the frame stand where the builder needed them, never on a grid. */
+function posts(g: Ctx, width: number, seed: number) {
+  let x = 34 + Math.floor(hash(seed, 1, 81) * 60);
+  while (x < width - 34) {
+    R(g, x - 1, -77, 7, 52, INK);
+    R(g, x, -77, 5, 52, BARK[1]);
+    R(g, x, -77, 1, 52, BARK[2]);
+    R(g, x + 4, -77, 1, 52, BARK[0]);
+    for (const y of [-70, -36 - Math.floor(hash(x, 2, seed) * 8)]) R(g, x + 2, y, 1, 1, BARK[3]);
+    x += 80 + Math.floor(hash(x, 3, seed) * 90);
+  }
+}
+
+/** Lower boards, nailed up one at a time: widths differ, and the odd one is newer. */
+function wainscot(g: Ctx, width: number, seed: number) {
+  R(g, 0, -25, width, 21, BARK[0]);
+  let x = 0,
+    n = 0;
+  while (x < width) {
+    const w = 5 + Math.floor(hash(n, 4, seed) * 4);
+    const newer = hash(n, 5, seed) > 0.9;
+    R(g, x + 1, -24, w - 1, 19, newer ? BARK[3] : BARK[2]);
+    R(g, x + 1, -24, 1, 19, newer ? BARK[4] : BARK[3]);
+    R(g, x + w - 1, -24, 1, 19, BARK[1]);
+    for (const y of [-22, -8]) if (hash(n, y, seed) > 0.25) R(g, x + 2 + (n % 2), y, 1, 1, BARK[0]);
+    x += w;
+    n++;
+  }
+  R(g, 0, -27, width, 3, INK);
+  R(g, 0, -27, width, 1, BARK[3]);
+  R(g, 0, -26, width, 1, BARK[2]);
+  R(g, 0, -6, width, 6, INK);
+  R(g, 0, -5, width, 4, BARK[1]);
+  R(g, 0, -5, width, 1, BARK[2]);
+}
+
+function panels(g: Ctx, width: number, wall: Wall, seed: number) {
+  const random = rng(seed);
   const [base, face, light] = plaster[wall];
   R(g, -8, -84, width + 16, 84, base);
-  if (wall === "plaster") {
-    R(g, 0, -80, width, 76, face);
-    for (let i = 0; i < width; i++) {
-      const a = Math.floor(random() * width),
-        b = Math.floor(random() * 50) - 76;
-      R(g, a, b, 1 + Math.floor(random() * 4), 1, i % 3 ? "#ebba801b" : "#70383b1c");
-    }
-  } else if (wall === "paper" || wall === "sage" || wall === "timber") {
+  if (wall === "plaster") limewash(g, width, seed);
+  else if (wall === "sage") boarded(g, width, seed);
+  else if (wall === "paper" || wall === "timber") {
     const step = wall === "timber" ? 9 : 12;
     for (let x = 0; x < width; x += step) {
       R(g, x, -79, step - 1, 74, face);
@@ -286,33 +409,39 @@ function panels(g: Ctx, width: number, wall: Wall, random: () => number) {
         R(g, x, y, step - 1, 6, "#21152b30");
       }
   }
-  const shade = g.createLinearGradient(0, -80, 0, -23);
-  shade.addColorStop(0, "#24132468");
-  shade.addColorStop(0.65, "#3419240a");
-  shade.addColorStop(1, "#30172820");
+  if (wall === "plaster") posts(g, width, seed);
+  // The lamp is below the beam, so the top of the wall falls into shadow.
+  const shade = g.createLinearGradient(0, -78, 0, -26);
+  shade.addColorStop(0, SKY[0] + "b0");
+  shade.addColorStop(0.45, SKY[0] + "38");
+  shade.addColorStop(1, SKY[0] + "00");
   g.fillStyle = shade;
-  g.fillRect(0, -80, width, 56);
-  for (const x of [0, width - 6]) R(g, x, -82, 6, 82, "#180e2464");
-  for (const y of [-76, -24, -4]) {
-    R(g, 0, y - 2, width, 7, INK);
-    R(g, 0, y - 1, width, 4, bark[2]);
-    R(g, 0, y - 1, width, 1, brass);
+  g.fillRect(0, -78, width, 52);
+  for (const [x, w] of [
+    [0, 10],
+    [width - 6, 6],
+  ] as const) {
+    R(g, x, -78, w, 78, SKY[0] + "40");
+    R(g, x, -78, Math.ceil(w / 2), 78, SKY[0] + "30");
   }
-  for (let x = 6; x < width - 9; x += 14) {
-    R(g, x, -19, 12, 14, bark[1]);
-    R(g, x + 1, -18, 10, 12, bark[2]);
-    R(g, x + 2, -17, 8, 1, bark[3]);
-  }
+  wainscot(g, width, seed);
 }
 
 function library(g: Ctx, x: number, n: number, seed: number) {
   R(g, x, -72, n, 70, INK);
-  R(g, x + 1, -70, n - 2, 66, "#392134");
-  for (let j = 0; j < 4; j++) shelf(g, x + 1, -56 + j * 16, n - 2, seed + 7 * j);
-  for (const dx of [0, n - 3]) {
-    R(g, x + dx, -72, 3, 70, bark[3]);
-    R(g, x + dx, -72, 1, 70, bark[4]);
+  R(g, x + 1, -71, n - 2, 68, BARK[0]);
+  for (let k = 0; k < n - 6; k += 7) R(g, x + 3 + k, -71, 1, 68, SKY[0]);
+  const boards = [-56, -41, -26, -10];
+  for (const [j, y] of boards.entries()) shelf(g, x + 3, y, n - 6, seed * 7 + j);
+  for (const dx of [0, n - 4]) {
+    R(g, x + dx, -72, 4, 70, INK);
+    R(g, x + dx + 1, -72, 2, 70, BARK[2]);
+    R(g, x + dx + 1, -72, 1, 70, BARK[3]);
   }
+  R(g, x - 2, -76, n + 4, 5, INK);
+  R(g, x - 1, -75, n + 2, 3, BARK[2]);
+  R(g, x - 1, -75, n + 2, 1, BARK[4]);
+  R(g, x + 2, -3, n - 4, 3, INK);
 }
 
 /** A close look at the clue keeps the hidden room out of the catalogue. */
@@ -364,13 +493,25 @@ export function fixture(g: Ctx, kind: Fixture, mid: number, seed: number, rise: 
   }
 }
 
+/** The beam that carries the floor above, with the ends of its joists showing where they were cut. */
+function beam(g: Ctx, width: number, seed: number) {
+  R(g, -9, -88, width + 18, 12, INK);
+  R(g, -8, -87, width + 16, 9, BARK[1]);
+  R(g, -8, -87, width + 16, 1, BARK[2]);
+  R(g, -8, -79, width + 16, 1, BARK[0]);
+  for (let x = 4; x < width - 8;) {
+    const k = 6 + Math.floor(hash(x, 5, seed) * 3);
+    R(g, x, -86, k, 7, INK);
+    R(g, x + 1, -85, k - 2, 5, BARK[2]);
+    R(g, x + 2, -84, k - 4, 3, BARK[3]);
+    R(g, x + 3, -83, 1, 1, BARK[1]);
+    x += k + 26 + Math.floor(hash(x, 6, seed) * 30);
+  }
+  R(g, -8, -77, width + 16, 2, INK + "88");
+}
+
 export function loft(g: Ctx, width: number, wall: Wall, seed: number) {
-  panels(g, width, wall, rng(seed));
+  panels(g, width, wall, seed);
   if (wall === "atlas") atlas(g, width, seed);
-  R(g, -9, -87, width + 18, 11, INK);
-  R(g, -8, -84, width + 16, 6, bark[1]);
-  R(g, -8, -79, width + 16, 2, bark[3]);
-  R(g, -8, -78, width + 16, 1, "#cc7243");
-  R(g, 0, -6, width, 6, INK);
-  R(g, 0, -5, width, 2, "#b57140");
+  beam(g, width, seed);
 }
