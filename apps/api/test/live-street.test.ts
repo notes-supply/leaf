@@ -4,8 +4,9 @@ import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
 import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
-import { create, deliver, FACTORY, item } from "@sequoia-leaf/factory";
-import { gearName, lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
+import { create, FACTORY } from "@sequoia-leaf/factory";
+import { lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
+import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { Schema } from "effect";
 
@@ -158,7 +159,7 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
     const old = unmarkedModel();
     const others = vehicles.filter((model): boolean => model !== old);
     const yard = create({ tier: 11, seed: 5 });
-    for (const id of others) deliver(yard, item(gearName(id)), 1);
+    for (const id of others) supplied(yard, id);
     const at = apron(old, "Juniper");
     const point = { x: at.x + 36, y: at.y, angle: 0 };
     await leaf.query((sql) => sql`INSERT INTO works_buggies(player_id,paint,built_at) VALUES(${first},'Juniper',0)`);
@@ -214,7 +215,7 @@ test("a finished chassis, one personal buggy and another member seeing it move a
   const { one, two, leaf, pass, press, close } = await pair();
   const factory = create({ tier: 8, seed: 5 });
   const waiting = FACTORY.encode(factory);
-  deliver(factory, item("fieldbuggy"), 1);
+  supplied(factory, "buggy");
   const home = FACTORY.encode(factory);
   const workshop = { kind: "tap", x: BAY.x, y: BAY.y - 20 } as const;
   const say = { kind: "reply", index: 0 } as const;
@@ -334,7 +335,7 @@ test("two travellers leave by the same road, hunt together, get a lesson and wea
     await pass(300);
     expect(last(one)).toMatchObject({ field: { notice: { kind: "lesson" } } });
     const factory = create({ tier: 2, seed: 7 });
-    deliver(factory, item("fieldhook"), 1);
+    supplied(factory, "hook");
     const home = FACTORY.encode(factory);
     await leaf.query(
       (sql) => sql`INSERT INTO play_state (player_id,game,rev,state,updated_at) VALUES (${first},'works',1,${home},0)`,

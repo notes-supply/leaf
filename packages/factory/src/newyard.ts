@@ -42,6 +42,7 @@ export const SHARED = [
   "hand",
   "queue",
   "line",
+  "makerNotes",
   "got",
   "retired",
   "board",
@@ -117,11 +118,13 @@ export function emptyPlace(land: Land): YardPlace {
 }
 
 /**
- * A yard with nothing on it but the depot, and the starting pieces to hand; every goal below `tier` done, for trying later
+ * A yard with nothing on it but the depot, and the starting pieces to hand; the factory below `tier` learned, for trying later
  * parts. Without `depot`, none stands: a design lifted out to be measured (`designs.ts`).
  */
 export function emptyYard(land: Land, tier = 0, depot = true): Yard {
-  const done = goalsBelow(tier);
+  // A yard started at a later tier has the production lines of the earlier
+  // tiers. Its owner still chooses which personal drawings to study.
+  const done = goalsBelow(tier).filter((g) => !GOALS[g]?.equipment);
   const projects = PROJECTS_OPEN ? newBook() : null;
   const y: Yard = {
     ...emptyPlace(land),

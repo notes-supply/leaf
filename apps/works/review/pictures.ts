@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 import { postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
-import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
+import { forget, learn, needsFirst, supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
@@ -1126,7 +1126,7 @@ async function prepare(
     yard.done = [...yard.done.filter((g) => g !== hall), hall];
     yard.told = yard.done.length - 1;
   }
-  if (buggy && canvasSpeech) F.deliver(yard, F.item("fieldbuggy"), 1);
+  if (buggy && canvasSpeech) supplied(yard, "buggy");
   // A revision before equipment cannot load the later studies. Both garages
   // receive the same Tier 8 yard using the study names each one recognises.
   let text = F.encode(yard);

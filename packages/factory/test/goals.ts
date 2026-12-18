@@ -1,3 +1,4 @@
+import { gearName, type Product } from "../src/field.ts";
 /**
  * Goals as the tests need them, read from the tables, so that a test of a rule holds whatever the
  * tables ask for: the research of a tier with nothing needed first, what a node or a piece of
@@ -38,8 +39,16 @@ export function learn(y: F.Yard, g: F.Goal): void {
   for (const n of needsFirst(g)) {
     if (y.open.done[n] === 1) continue;
     must(y, { do: "study", research: idOf(n) });
-    for (const f of F.FOLIOS) F.giveGoal(y, n, f, F.GOALS[n]?.want[f] ?? 0);
+    for (const f of F.ALL_ITEMS) F.giveGoal(y, n, f, F.GOALS[n]?.want[f] ?? 0);
   }
+}
+
+/** A yard arriving with a previously researched and delivered piece. */
+export function supplied(y: F.Yard, product: Product): void {
+  const name = gearName(product);
+  learn(y, F.goal(name));
+  if (!y.open.done[F.goal(name)]) throw Error("Missing drawing for " + name);
+  F.deliver(y, F.item(name), 1);
 }
 
 /** Sends the depot everything the node in hand still wants. */

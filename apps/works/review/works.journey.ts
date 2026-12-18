@@ -8,6 +8,7 @@ import { POST_PAY, postGoods } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
+import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -3375,7 +3376,7 @@ if (import.meta.main) {
     if (cartStopVisit) cartStopLine(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     if (tunnelVisit) layTunnel(yard);
-    if (cityVisit) F.deliver(yard, F.item("fieldbuggy"), 1);
+    if (cityVisit) supplied(yard, "buggy");
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
     if (hall) await stageThanks(base);

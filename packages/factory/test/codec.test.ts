@@ -247,7 +247,7 @@ describe("decode refuses whole", () => {
       5,
       F.CRATE | 128,
       2,
-      kinds,
+      ...varint(kinds),
       ...Array.from({ length: given }, (_, n) => [n, ...varint(many)]).flat(),
     ];
     expect(F.decode(withCells(good, crate(F.ITEM_COUNT)))).not.toBeNull();

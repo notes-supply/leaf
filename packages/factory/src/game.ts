@@ -78,7 +78,7 @@ export interface Short {
   readonly landing: readonly Readonly<Record<string, unknown>>[];
 }
 
-/** A new yard: the depot in the middle, a few pieces to hand, seeded; every goal below `tier` done already, for trying later parts. */
+/** A new yard: the depot in the middle, a few pieces to hand, seeded; production below `tier` learned already, for trying later parts. */
 export function create(opts: { readonly seed?: number; readonly land?: Land; readonly tier?: number } = {}): Yard {
   const y = emptyYard(opts.land ?? LAND, opts.tier ?? 0);
   y.seed = (opts.seed ?? 1) >>> 0;
