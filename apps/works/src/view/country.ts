@@ -19,7 +19,7 @@ import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
 import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, windowHolds } from "../country/cells.ts";
 import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
 import type { Country, Pictures } from "../country/regions.ts";
-import { laySquares, squaresOf, townStands } from "../country/squares.ts";
+import { laySquares, townStands } from "../country/squares.ts";
 import { drawingFor } from "../resolution.ts";
 import { lap, spent } from "../spent.ts";
 import { atOnce, inSteps } from "../steps.ts";
@@ -182,94 +182,13 @@ const PLAIN_STONE = `vec3 stoneAt(int x, int y, float high) {
 vec3 greenAt(int x, int y) { return grassAt(x, y, 0u); }`;
 
 /**
- * The same on a town's square: its stones worn smooth and pale along its paths (where its ways cross it), moss
- * between them towards its edge; over its outer tiles stones missing, the grass showing, and broken, by a hash of
- * each stone, the same on every page; its corners rounded off into the grass. A green trodden bare along its paths.
- */
-const SQUARE_STONE = `/**
- * How far a point (\`t\`, in tiles) is in from a square's rounded edge (below 0 past it, 99 on none), how worn, and how
- * far from its paths.
- */
-vec3 onSquare(vec2 t) {
-  float wob = (vnoise(t.x * 0.6, t.y * 0.6, 95) - 0.5) * 1.8;
-  float worn = 0.0, edge = 99.0, path = 99.0;
-  for (int i = 0; i < SQUARES_N; i++) {
-    vec4 q = SQUARES[i];
-    if (t.x < q.x || t.y < q.y || t.x >= q.x + q.z || t.y >= q.y + q.w) continue;
-    vec2 m = CROSS[i];
-    path = min(abs(t.x - m.x + wob), abs(t.y - m.y - wob));
-    worn = 1.0 - smoothstep(0.7, 2.0, path);
-    vec2 h = q.zw * 0.5;
-    vec2 d = abs(t - (q.xy + h)) - (h - 2.5);
-    edge = 2.5 - length(max(d, 0.0)) - min(max(d.x, d.y), 0.0) + wob * 0.35;
-  }
-  return vec3(edge, worn, path);
-}
-vec3 stoneAt(int x, int y, float high) {
-  if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
-  vec3 on = onSquare(vec2(float(x), float(y)) / 16.0);
-  float edge = on.x, worn = on.y;
-  if (edge < 0.0) return grassAt(x, y, 0u);
-  int row = y / 6;
-  int stone = (x + (row & 1) * 4) / 8;
-  float fray = 1.0 - smoothstep(0.0, 2.0, edge);
-  if (hash(stone, row, 99) < fray * fray * 0.85) return grassAt(x, y, 0u);
-  float moss = 1.0 - smoothstep(0.4, 2.6, edge);
-  int lx = x + (row & 1) * 4 - stone * 8, ly = y - row * 6;
-  bool rubbed = hash(x >> 2, y >> 2, 96) < worn * 0.75;
-  if ((lx == 0 || ly == 0) && !rubbed) return hash(x, y, 97) < moss * 0.9 ? GREEN[1] * 0.8 : STONE[0] * 0.85;
-  float s = hash(stone, row, 92);
-  vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
-  c = mix(c, mix(STONE[3], EARTH[2], 0.3), worn * 0.4);
-  if (hash(stone, row, 98) < moss * 0.35) c = mix(c, GREEN[1], 0.45);
-  if (hash(stone, row, 100) < fray * 0.5 && hash(x, y >> 1, 101) > 0.62) return mix(c, STONE[0], 0.65);
-  if (rubbed) return c;
-  if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
-  if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
-  return c;
-}
-vec3 greenAt(int x, int y) {
-  float fx = float(x), fy = float(y);
-  float off = onSquare(vec2(fx, fy) / 16.0).z + (vnoise(fx / 7.0, fy / 7.0, 102) - 0.5) * 0.4;
-  if (off < 0.7) return hash(x, y >> 1, 44) > 0.985 ? EARTH[0] : vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
-  if (off < 1.1 && hash(x >> 1, y >> 1, 103) > (off - 0.7) / 0.4) return mix(EARTH[1], GREEN[1], 0.35);
-  return grassAt(x, y, 0u);
-}`;
-
-/**
  * The country's ground in each of its looks, each a program of its own (a renderer that runs every
  * branch of a shader, a software one, would otherwise make the close look under the far ones): close
  * in, every tile's sixteen art pixels a side drawn in the yard's own hand (`GROUND_ART`), each kind as
  * the yard draws its like, the edges between kinds as soft as the yard's patches; drawing back, each
  * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
- *
- * The close look given a world's town squares (`SQUARES`, in tiles) is the look of a kept tile that meets one: their
- * stones worn where people walk, greened at their edges and frayed into the grass there, their corners rounded, a
- * green trodden along its paths. Without, the plain look every other tile is made by, so that a software renderer
- * pays for the squares only on the tiles that have them.
  */
-const closeLook = (
-  squares:
-    | readonly {
-        square: { x: number; y: number; w: number; h: number };
-        across: { x: number; y: number };
-      }[]
-    | null,
-): string => {
-  const looks = squares !== null;
-  const all = (
-    squares !== null && squares.length > 0
-      ? squares
-      : [{ square: { x: -9, y: -9, w: 0, h: 0 }, across: { x: -9, y: -9 } }]
-  ).map(({ square, across }) => ({ x: square.x, y: square.y, w: square.w, h: square.h, across }));
-  return `${HEAD}
-${
-  looks
-    ? `const int SQUARES_N = ${all.length};
-const vec4 SQUARES[SQUARES_N] = vec4[SQUARES_N](${all.map((q) => `vec4(${q.x}.0, ${q.y}.0, ${q.w}.0, ${q.h}.0)`).join(", ")});
-const vec2 CROSS[SQUARES_N] = vec2[SQUARES_N](${all.map((q) => `vec2(${q.across.x.toFixed(1)}, ${q.across.y.toFixed(1)})`).join(", ")});`
-    : ""
-}
+const CLOSE = `${HEAD}
 ${GROUND_ART}
 ${STREET_SURFACE}
 ${SEEN}
@@ -345,7 +264,7 @@ vec3 rockAt(int x, int y) {
   return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
 }
 
-${looks ? SQUARE_STONE : PLAIN_STONE}
+${PLAIN_STONE}
 
 vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
   if (!ringedWet(jx, jy, 3.0)) return WATER[2];
@@ -465,7 +384,6 @@ ${WORLD_HERE}
   vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
   colour = vec4(c * lightAt(mid), 1.0);
 }`;
-};
 const TINTED = `${HEAD}
 ${GROUND_ART}
 void main() {
@@ -787,7 +705,6 @@ export function prepareTowns(world: World, held: Scope): Promise<StandPictures> 
   return inSteps(steps(), held);
 }
 
-const squaresFor = (world: World) => squaresOf(world).map((q) => ({ square: q.town.square, across: q.cross }));
 const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
   new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world), pictures);
 
@@ -830,7 +747,7 @@ const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
 export function linkTerrain(p: Painter): void {
   if (!p.webgl || BELOW === "instant" || drawingFor(p.renderer).renderer !== "hardware") return;
   p.custom((gl) => {
-    warmed.set(p, sent(gl, program(gl, QUAD, closeLook(null))));
+    warmed.set(p, sent(gl, program(gl, QUAD, CLOSE)));
     p.restored(() => warmed.delete(p));
   });
 }
@@ -947,7 +864,6 @@ export interface Looks {
   store?: TileStore;
   terrain?: ReturnType<typeof terrain>;
   close?: WebGLProgram;
-  square?: WebGLProgram;
   stands?: Stands;
   roads?: Roads;
   woods?: Woods;
@@ -955,7 +871,6 @@ export interface Looks {
 
 /**
  * A first texture upload can wait for every program sent before it.
- * Link the two close looks separately, and check each without waiting on the driver.
  * A frame alone can pass before the driver catches up. Poll completion without blocking,
  * falling through to the usual link checks if it fails or the card never signals it.
  * ?country=instant keeps the previous single batch available.
@@ -975,26 +890,22 @@ export async function makeLooks(
     delete looks.store;
     delete looks.terrain;
     delete looks.close;
-    delete looks.square;
     delete looks.stands;
     delete looks.roads;
     delete looks.woods;
   });
-  const link = (key: "close" | "square"): Promise<void> | undefined => {
+  const link = (): Promise<void> | undefined => {
     let ready: Promise<void> | undefined;
     const start = performance.now();
-    let programs = start;
     p.custom((gl) => {
-      const squares = key === "close" ? null : squaresFor(world);
-      if (squares) programs = mapTime("map squares", start);
-      looks[key] = program(gl, QUAD, closeLook(squares));
-      const status = sent(gl, looks[key]);
+      looks.close = program(gl, QUAD, CLOSE);
+      const status = sent(gl, looks.close);
       ready = new Promise<void>((done) => {
         const release = held.hold(() => {
-          if (looks[key]) status.release();
+          if (looks.close) status.release();
         });
         const check = (): void => {
-          if (looks[key] && !gl.isContextLost() && performance.now() - start < 3000 && status.pending()) {
+          if (looks.close && !gl.isContextLost() && performance.now() - start < 3000 && status.pending()) {
             held.frame(check);
             return;
           }
@@ -1004,15 +915,14 @@ export async function makeLooks(
         held.frame(check);
       });
     });
-    mapTime("map programs", programs);
+    mapTime("map programs", start);
     return ready;
   };
   try {
     const pre = warmed.get(p);
     if (pre) looks.close = pre.look;
-    else await link("close");
-    await link("square");
-    if (!looks.square) return looks;
+    else await link();
+    if (!looks.close) return looks;
     if (BELOW !== "live") {
       const tiles = performance.now();
       p.custom((gl, { w, h }) => {
@@ -1084,9 +994,6 @@ export class CountryView {
   readonly #country: Country;
   /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
   readonly #close: WebGLProgram;
-  /** The close look where a town's square is (`closeLook`), and the squares it is wanted on, in tiles. */
-  readonly #square: WebGLProgram;
-  readonly #squares: readonly { x: number; y: number; w: number; h: number }[];
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
@@ -1165,11 +1072,7 @@ export class CountryView {
     this.#country = country;
     this.#store = looks.store ?? new TileStore(gl);
     const { world } = country;
-    const squares = squaresFor(world);
-    took("map squares");
-    this.#close = looks.close ?? program(gl, QUAD, closeLook(null));
-    this.#square = looks.square ?? program(gl, QUAD, closeLook(squares));
-    this.#squares = squares.map((q) => q.square);
+    this.#close = looks.close ?? program(gl, QUAD, CLOSE);
     const ground = looks.terrain ?? terrain(gl);
     this.#tinted = ground.tinted;
     this.#far = ground.far;
@@ -1554,7 +1457,7 @@ export class CountryView {
     if (spent.window && kept) spent.window.kept = true;
     if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
-      const close = this.#onSquare(cam.x - hw, cam.y - hh, cam.x + hw, cam.y + hh) ? this.#square : this.#close;
+      const close = this.#close;
       const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : close;
       set(look);
       // Made as it is drawn, the ways keep to their tiles.
@@ -1780,7 +1683,7 @@ export class CountryView {
     gl.depthFunc(gl.LESS);
     gl.depthMask(false);
     const tile = keptBox(tx, ty, at);
-    const look = this.#onSquare(tile.x, tile.y, tile.x + tile.w, tile.y + tile.h) ? this.#square : this.#close;
+    const look = this.#close;
     set(look, c, KEPT_SIDE, KEPT_SIDE);
     gl.uniform1i(uniforms(gl, look)("laid"), 1);
     gl.bindVertexArray(this.#quad);
@@ -2011,11 +1914,6 @@ export class CountryView {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
-  /** Whether a box of the country (in tiles) meets a town's square: drawn by the square's look, dearer than the plain. */
-  #onSquare(x0: number, y0: number, x1: number, y1: number): boolean {
-    return this.#squares.some((q) => q.x < x1 && q.y < y1 && q.x + q.w > x0 && q.y + q.h > y0);
-  }
-
   /**
    * Whether the kept tiles' own program (`TILE`) linked: where it did not, the country is drawn as it was before the
    * tiles were kept (live below 8 pixels a tile, the indexed pass from 8 up), and the page is told once.
@@ -2031,7 +1929,6 @@ export class CountryView {
   #programs(): WebGLProgram[] {
     return [
       this.#close,
-      this.#square,
       this.#tinted,
       this.#far,
       this.#kept,

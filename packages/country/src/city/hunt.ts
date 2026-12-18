@@ -188,7 +188,11 @@ export class Field {
   #serial = 0;
   #time = 0;
   constructor(places: readonly Clearing[]) {
-    this.#hunts = places.map((p) => new Hunt(p));
+    this.#hunts = [];
+    this.extend(places);
+  }
+  extend(places: readonly Clearing[]) {
+    for (const p of places.slice(this.#hunts.length)) this.#hunts.push(new Hunt(p));
   }
   join(walk: Walk) {
     const p = new Fighter(walk, ++this.#serial);

@@ -219,7 +219,7 @@ describe("what the card offers", () => {
   });
 
   test("Market keeps the shop your letter opened even when the next delivery comes in", () => {
-    const atCapital = { ...at(HOME, { town: capital.id }), plots: () => 8 };
+    const atCapital = at(HOME, { town: capital.id });
     const arrival = (marks: number, received: number) =>
       cardOf({
         ...atCapital,
@@ -391,7 +391,6 @@ describe("what the card offers", () => {
         hall: idle,
         post: idle,
         market: idle,
-        plots: idle,
         follow: idle,
         send: idle,
         back: idle,

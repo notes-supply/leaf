@@ -1,12 +1,25 @@
-import { barrows, type Neighbour, passing, PLACES } from "@sequoia-leaf/core/places.ts";
+import { barrows, passing, PLACES } from "@sequoia-leaf/core/places.ts";
 import { beasts } from "@sequoia-leaf/factory/field.ts";
 
+import type { Errand } from "../errands.ts";
 import { enterClearing, trailWords } from "../range.ts";
 import type { Walk } from "../walk.ts";
+import { shopAddress } from "./houses.ts";
 import { activity, type Line, offset, over, route, target } from "./kind.ts";
 
-export function greet(w: Walk, id: Neighbour): Line {
-  const { who, text, place } = passing(id, w.visit);
+export function greet(w: Walk, caller: Errand): Line {
+  const { who, text, place } = passing(caller.who, w.visit);
+  const town = w.streets.residents.get(caller.id)?.home.town;
+  if (town !== undefined) {
+    const shops = w.streets.shops.filter((l) => l.town === town && w.streets.active(l));
+    const shop = shops[caller.offset % shops.length];
+    if (shop) {
+      const door = PLACES[shop.use];
+      const lines = door.directions;
+      const tip = lines?.[Math.floor(caller.offset / shops.length) % lines.length];
+      if (tip) return { who, text: tip, offers: route("Walk to " + door.name, shopAddress(shop), w.streets) };
+    }
+  }
   return { who, text, offers: route("Walk to " + PLACES[place].name, place, w.streets) };
 }
 export const traders = activity({

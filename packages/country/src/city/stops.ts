@@ -166,8 +166,10 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
   );
   const work = workplace(t, stop);
   const built = [work];
+  const blocksRoad = (s: Stand) =>
+    traffic.some((p) => Math.abs(p.x - s.x - s.w / 2) < s.w / 2 + 1 && Math.abs(p.y - s.y - s.h / 2) < s.h / 2 + 1);
   for (const s of old) {
-    if (s.kind !== "house") continue;
+    if (s.kind !== "house" || blocksRoad(s)) continue;
     const x = s.x - q.x,
       y = s.y - q.y;
     if (
@@ -180,6 +182,8 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
       built.push(s);
   }
 
+  for (const s of old)
+    if (built.length < 3 && s.kind === "house" && !built.includes(s) && !blocksRoad(s)) built.push(s);
   const cx = q.x + 10,
     cy = q.y + 7;
   const put = (kind: Stand["kind"], look: number, x: number, y: number) => {
@@ -187,7 +191,9 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
     const left = cx + Math.round(x * 16) / 16 - w / 2;
     const top = cy + Math.round(y * 16) / 16 - h;
     if (world.sites.some((s) => left < s.x + s.w && left + w > s.x && top - reach < s.y + s.h && top + h > s.y)) return;
-    built.push({ kind, look, x: left, y: top, w, h });
+    const part = { kind, look, x: left, y: top, w, h };
+    if (kind === "stock" && look < 6 && blocksRoad(part)) return;
+    built.push(part);
   };
   const side = stop.side;
   put("stock", work.look, side * 10.65, -1.4);
@@ -264,22 +270,7 @@ export function wearAtStops(ground: Uint8Array, sites: Uint8Array, stops: Int16A
         const k = (ground[n] ?? 0) & 15;
         if (sites[n]) continue;
         const square = side && u >= -10 && u < 10 && v >= -7 && v < 7;
-        if (!square) {
-          if (k !== 5) continue;
-          // Old single-file garden paths once met the row of nine doors.
-          const spur = !side
-            ? (v === -11 && Math.abs(u) <= 14) ||
-              (v >= 13 && v <= 19 && [-13, -9, 7, 11].includes(u)) ||
-              (u === -17 && v >= -3 && v < 4) ||
-              (v === -8 && u >= -24 && u <= -19) ||
-              (u === 14 && (v === -8 || v === -4))
-            : (v === -8 && Math.abs(u) <= 10) ||
-              (v >= 10 && v <= 15 && (u === -9 || u === 7)) ||
-              (v < 0 && v >= -5 && (u === -13 || u === 12));
-          const edge = Math.sin(0.37 * u - 0.62 * v + x) + 0.6 * Math.cos(0.53 * u + 0.2 * v + y);
-          ground[n] = spur ? VERGE : edge < -0.3 ? PAVEMENT : SETTS;
-          continue;
-        }
+        if (!square) continue;
         if (k !== 3 && k !== 12) continue;
         const a = (u + 0.5) * side,
           b = v + 0.5;

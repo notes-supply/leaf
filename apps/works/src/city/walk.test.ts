@@ -7,7 +7,7 @@ import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { type Building, type Shop, STORES, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
@@ -277,9 +277,9 @@ test("walk and drive over vacant country without entering an estate or losing a 
   expect(w.solid.version()).toBe(current);
 });
 
-for (const use of STORES) {
+for (const shop of Object.values(PLACES)) {
+  const use = shop.id;
   test("the door, each host and both directions on the stairs at " + use, () => {
-    const shop = PLACES[use];
     const [, , width, height] = shop.site;
     const b = {
       ...inn,

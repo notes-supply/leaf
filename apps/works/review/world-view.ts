@@ -25,7 +25,7 @@ const country = await Country.open(
   { file: firstRegion(await (await fetch("world/world.json")).text()), urls: [g0, h0, s0] },
   Promise.resolve({ files: [], urls: [] }),
   TINTS,
-  (u) => readPictures(u, TINTS),
+  (u, streets) => readPictures(u, TINTS, streets),
 );
 const { world } = country;
 const view = new CountryView(card, country, { x: world.size / 2, y: world.size / 2 });

@@ -10,8 +10,7 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
-import { type MarketPlot, marketStreet } from "@sequoia-leaf/world/market";
+import { type Site, SIZE, type World } from "@sequoia-leaf/world";
 import type { Grown } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "./art/belts.ts";
@@ -65,18 +64,6 @@ export const countryWorld = (): Grown | null => shown.world;
 export const countrySiteAt = (x: number, y: number): number | undefined => shown.country?.siteAt(x, y);
 /** The ground under a country tile outside the yard's own plots, once its region has come. */
 export const countryGroundAt = (x: number, y: number): number | undefined => shown.country?.groundAt(x, y);
-/** Once a region's ground arrives its plots are fixed, including after the country grows. */
-const streets = new WeakMap<Town, readonly MarketPlot[]>();
-export function streetOf(world: World, town: Town): readonly MarketPlot[] {
-  const kept = streets.get(town);
-  if (kept) return kept;
-  const land = shown.country;
-  if (!land || land.groundAt(town.square.x, town.square.y) === undefined) return [];
-  const plots = marketStreet(world, world.towns.indexOf(town), (x, y) => land.groundAt(x, y));
-  streets.set(town, plots);
-  return plots;
-}
-
 /** A site (its place in the world's sites) as its region's land is made from, once the country has come (`Country.siteIn`). */
 export const countrySiteIn = (at: number): SiteIn | null => shown.country?.siteIn(at) ?? null;
 

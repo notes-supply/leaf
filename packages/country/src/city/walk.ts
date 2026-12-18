@@ -1,16 +1,18 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import { addresses, type Bench, benches as teachers, type Store } from "@sequoia-leaf/core/places.ts";
+import { type Bench, benches as teachers } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { startingGear } from "@sequoia-leaf/factory/field.ts";
-import { type Point, type Rect, type Stand, type Town, type World } from "@sequoia-leaf/world";
+import { type Point, type Rect, SIZE, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import {
   type Building,
   cityStage,
   PAVEMENT,
+  paveTown,
   REDWOOD,
   SETTS,
   type Shop,
   shop,
+  townLots,
   VERGE,
   wardAt,
   WARDS,
@@ -29,14 +31,14 @@ import { underfoot } from "./green.ts";
 import { ignition, type Workshop } from "./interactions/drive.ts";
 import { stairs } from "./interactions/houses.ts";
 import { Actions, speak } from "./interactions/index.ts";
-import { type Dialogue, type Line, offset, type Prompt, type Speaker } from "./interactions/kind.ts";
+import { type Dialogue, type Line, type Link, offset, type Prompt, type Speaker } from "./interactions/kind.ts";
 import { greet } from "./interactions/people.ts";
 import { type CityOrder, PLACES, type Visit } from "./neighbours.ts";
 import { plan, wall } from "./plan.ts";
 import { type Clearing, type Gate, near } from "./range.ts";
 import type { Visitor } from "./report.ts";
 import type { Stop } from "./stops.ts";
-export { hostAt, stairs, threshold } from "./interactions/houses.ts";
+export { hostAt, stairs, threshold, shopTrail } from "./interactions/houses.ts";
 import { safeWay, Trails } from "./trails.ts";
 
 export const trailTo = {
@@ -44,8 +46,6 @@ export const trailTo = {
   car: -2,
   ...(Object.fromEntries(teachers.map((t) => [t.id, t.trail])) as Record<Bench, number>),
 };
-export const shopTrail = (store: Store) => PLACES[store].guide?.trail ?? -1000 - PLACES[store].order;
-const destinations = new Map<number, Store>(addresses.map((s) => [shopTrail(s.id), s.id] as const));
 export interface Land {
   readonly ground: (x: number, y: number) => number | undefined;
   readonly site: (x: number, y: number) => number | undefined;
@@ -63,20 +63,20 @@ const block = (x: number, y: number) => Math.floor(x / 32) + 65536 * Math.floor(
 /** Shared by the map, the camera and pathfinding. A search need only read the one neighbourhood it touches. */
 export class Streets {
   readonly pauses = new Pauses();
-  readonly trails: Trails | null;
+  trails: Trails | null = null;
   places: readonly Clearing[] = [];
   mark(places: readonly Clearing[]): void {
     this.places = places;
     this.actions.survey(places);
   }
-  readonly residents = new Map<number, { home: Rect & { stage: number }; resident: Errand }>();
-  readonly lots: readonly Building[];
-  readonly shops: readonly Shop[];
+  readonly residents = new Map<number, { home: Rect & Pick<Building, "town" | "stage">; resident: Errand }>();
+  lots: readonly Building[];
+  shops: readonly Shop[] = [];
   readonly centre: Point;
   readonly size: Point;
   readonly #blocks = new Map<number, Building[]>();
   readonly #stands = new Set<number>();
-  readonly #land: Land;
+  #land: Land;
   readonly occupied = new Set<Point>();
   #claimed: ReadonlySet<number> | null = null;
   #fences = 0;
@@ -103,20 +103,58 @@ export class Streets {
   order?: CityOrder;
   hall: (() => void) | null = null;
   stage = 0;
+  districts: readonly (number | undefined)[] = [undefined];
+  #outlying: readonly number[] = [];
+  get outlying() {
+    return this.#outlying;
+  }
+  set outlying(next: readonly number[]) {
+    this.#outlying = next;
+    this.#fences++;
+  }
+  age(town?: number) {
+    return town === undefined ? this.stage : (this.#outlying[town] ?? 0);
+  }
+  active(lot: Pick<Building, "town" | "stage">) {
+    return lot.stage <= this.age(lot.town);
+  }
+  readonly #paving = new Map<number, number>();
   constructor(lots: readonly Building[], land: Land) {
-    this.lots = lots.toSorted((a, b) => a.y + a.h - b.y - b.h);
-    this.shops = lots.filter(shop);
     this.#land = land;
-    this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
+    this.lots = lots;
     let left = WEST_GATE.x,
       top = WEST_GATE.y,
       right = left,
       bottom = top;
-    for (const l of this.lots) {
+    for (const l of lots) {
       left = Math.min(left, l.x);
       top = Math.min(top, l.y);
       right = Math.max(right, l.x + l.w);
       bottom = Math.max(bottom, l.y + l.h);
+    }
+
+    this.centre = feet((left + right) / 2, (top + bottom) / 2);
+    this.size = { x: right - left, y: bottom - top };
+    this.#join(0);
+    this.actions.survey([]);
+  }
+  connect(world: World, stands: readonly Stand[]) {
+    const first = this.towns.length;
+    this.#land = { ...this.#land, world, towns: world.towns, stands };
+    this.#join(first);
+    this.#fences++;
+    return first;
+  }
+  #join(first: number) {
+    const land = this.#land;
+    const districts = this.towns.slice(first).filter((t) => t.district);
+    this.districts = [...this.districts, ...districts.map((t) => t.id)];
+    for (const town of districts) paveTown(town, (x, y, code) => this.#paving.set(x + y * 65536, code));
+    this.lots = this.lots.concat(districts.flatMap(townLots)).toSorted((a, b) => a.y + a.h - b.y - b.h);
+    this.shops = this.lots.filter(shop);
+    this.trails = land.world ? new Trails(land.world, this, land.bridges) : null;
+    this.#blocks.clear();
+    for (const l of this.lots) {
       for (const k of new Set([
         block(l.x, l.y),
         block(l.x + l.w, l.y),
@@ -128,9 +166,8 @@ export class Streets {
         this.#blocks.set(k, entries);
       }
     }
-    this.centre = feet((left + right) / 2, (top + bottom) / 2);
-    this.size = { x: right - left, y: bottom - top };
 
+    this.#stands.clear();
     for (const a of land.stands) {
       // A walker can pass under a crown or through low ferns.
       if (a.kind === "grove") {
@@ -142,7 +179,6 @@ export class Streets {
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);
     }
-    this.actions.survey([]);
   }
   site(id: number) {
     return this.#land.world?.sites[id];
@@ -154,7 +190,7 @@ export class Streets {
     return this.#land.stands;
   }
   at(x: number, y: number): Building | undefined {
-    return this.#blocks.get(block(x, y))?.find((l) => l.stage <= this.stage && inside(l, x, y));
+    return this.#blocks.get(block(x, y))?.find((l) => this.active(l) && inside(l, x, y));
   }
   /** The narrow alleys between rows stay open even after the last foundations are built. */
   clear(x: number, y: number): boolean {
@@ -165,6 +201,7 @@ export class Streets {
     );
   }
   lane(x: number, y: number): boolean {
+    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return !!this.#paving.get(x + y * 65536) && this.clear(x, y);
     const g = this.#land.ground(x, y);
     if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
     return this.#land.site(x, y) === 0 && this.clear(x, y);
@@ -185,6 +222,7 @@ export class Streets {
   }
   /** Public, unbuilt land only. A future building also reserves its ground. */
   wild(x: number, y: number): boolean {
+    if (this.#paving.get(x + y * 65536)) return false;
     const g = this.#land.ground(x, y);
     return (
       g !== undefined &&
@@ -227,17 +265,21 @@ export class Streets {
     return !underfoot(x, y, margin);
   }
   surface(x: number, y: number): number {
-    const terrain = (this.#land.ground(Math.floor(x / T), Math.floor(y / T)) ?? 0) & 15;
+    const i = Math.floor(x / T),
+      j = Math.floor(y / T);
+    const terrain = (this.#paving.get(i + j * 65536) ?? this.#land.ground(i, j) ?? 0) & 15;
     if (terrain === 5 || ((terrain === 4 || terrain === 7) && this.trails?.bed.covers(x / T, y / T))) return 2;
     return terrain === 6 || terrain === 8 || terrain === 9 ? 0 : 1;
   }
-  growingUnder(at: Point, orders: number, margin = 0): boolean {
+  growingUnder(at: Point, orders: number, margin = 0, town?: number): boolean {
+    const age = this.age(town);
     const next = cityStage(orders);
     return (
-      next > this.stage &&
+      next > age &&
       this.lots.some(
         (l) =>
-          l.stage > this.stage &&
+          l.town === town &&
+          l.stage > age &&
           l.stage <= next &&
           at.x + margin >= l.x * T &&
           at.x - margin < (l.x + l.w) * T &&
@@ -246,11 +288,12 @@ export class Streets {
       )
     );
   }
-  filled(orders: number, at?: Point): void {
+  filled(orders: number, at?: Point, town?: number): void {
     const next = cityStage(orders);
-    if (next <= this.stage) return;
-    if (at && this.growingUnder(at, orders)) return;
-    this.stage = next;
+    if (next <= this.age(town)) return;
+    if (at && this.growingUnder(at, orders, 0, town)) return;
+    if (town === undefined) this.stage = next;
+    else this.outlying = Array.from({ length: this.towns.length }, (_, i) => (i === town ? next : this.age(i)));
   }
   ground(x: number, y: number, crossing = false): string | null {
     const g = this.#land.ground(x, y);
@@ -400,12 +443,19 @@ export class Walk {
     if (this.room) return PLACES[this.room.use].name;
     const stop = this.roadside;
     if (stop) return stop.name + " " + stop.trade;
+    for (const t of this.streets.towns)
+      if (t.district && distance(x - t.square.x - t.square.w / 2, y - t.square.y - t.square.h / 2) < 122) return t.name;
     if (!w || (REDWOOD.x + w.x - x) ** 2 + (REDWOOD.y + w.y - y) ** 2 > 180 ** 2) return "Open country";
     return w.name;
   }
   gateNearby(range = 33) {
     if (this.room || this.connecting) return;
     return this.gates.find((g) => distance(g.x - this.body.x, g.y - this.body.y) < range);
+  }
+  offers({ id, index, value }: Link): boolean {
+    return !!this.conversation?.choices.some(
+      ({ link }) => link?.id === id && link.index === index && link.value === value,
+    );
   }
   get prompt(): Prompt | null {
     return this.streets.actions.find(this, null);
@@ -428,14 +478,8 @@ export class Walk {
         if (this.car && !this.car.driving) this.act(ignition(this.car));
         return;
       }
-      const mentor = this.streets.actions.mentors.get(input.index);
-      if (mentor) return this.act(mentor);
-      const place = destinations.get(input.index);
-      if (place) {
-        const to = this.streets.actions.byAddress.get(place);
-        if (to) this.act(to);
-        return;
-      }
+      const stop = this.streets.actions.guides.get(input.index);
+      if (stop) return this.act(stop);
       const dest = this.streets.places[input.index];
       if (dest) this.#route(dest.post);
       return;
@@ -501,7 +545,7 @@ export class Walk {
       }
       case "hail": {
         const path = this.streets.residents.get(input.index);
-        if (!path || this.room || path.home.stage > this.streets.stage) return;
+        if (!path || this.room || !this.streets.active(path.home)) return;
         const { pauses } = this.streets;
         const p = path.resident.pose(now, pauses.by.get(input.index));
         if (!p.opacity || distance(p.x - this.body.x, p.y - this.body.y) > 128 * T) return;
@@ -658,7 +702,7 @@ export class Walk {
         caller.spoke = true;
         b.halt();
         b.way = Math.abs(b.x - caller.x) > Math.abs(b.y - caller.y) ? (b.x > caller.x ? 1 : 2) : b.y > caller.y ? 3 : 0;
-        if (!this.send) this.say({ above: offset(caller, 0, -29) }, greet(this, caller.resident.who));
+        if (!this.send) this.say({ above: offset(caller, 0, -29) }, greet(this, caller.resident));
       } else if (!b.going) this.caller = null;
     }
     if (caller?.spoke && !this.conversation) this.caller = null;

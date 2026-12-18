@@ -68,7 +68,6 @@ import {
   named,
   placedUnder,
   signUnder,
-  streetOf,
 } from "../country-behind.ts";
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
@@ -1289,7 +1288,7 @@ export async function openWorldUi(
       if (
         !town ||
         !walk ||
-        !walk.conversation?.choices.some((c) => c.link?.id === "orders" && c.link.index === id) ||
+        !walk.offers({ id: "orders", index: id }) ||
         city.dismiss ||
         activeYard.leaving ||
         S.inInterior
@@ -1329,14 +1328,8 @@ export async function openWorldUi(
     };
     city.streets.letter = (id, box) => {
       const run = on.post?.riding;
-      const talk = city.walk?.conversation;
       const n = POST.boxes.findIndex((name) => name === box);
-      if (
-        !run ||
-        w.towns[run.to]?.id !== id ||
-        !talk?.choices.some((c) => c.link?.id === "post" && c.link.index === id && c.link.value === box) ||
-        n < 0
-      )
+      if (!run || w.towns[run.to]?.id !== id || !city.walk?.offers({ id: "post", index: id, value: box }) || n < 0)
         return;
       city.streets?.counter?.(id);
       void sendPost(run, { x: innerWidth / 2, y: innerHeight / 2 }, n);
@@ -1496,9 +1489,7 @@ export async function openWorldUi(
     if (sending || activeYard.leaving) return;
     const { from: origin, to, n } = run;
     const town = w.towns[point ? to : origin];
-    const walking =
-      city.dismiss &&
-      city.walk?.conversation?.choices.some((c) => c.link?.id === "orders" && c.link.index === town?.id);
+    const walking = city.dismiss && town && city.walk?.offers({ id: "orders", index: town.id });
     if (!town || (!walking && (!("at" in on.trap) || on.trap.at !== town.node))) return;
     const action = point ? "deliver" : "ride";
     sending = true;
@@ -1566,7 +1557,6 @@ export async function openWorldUi(
     go: (node) => rideToNode(w, node),
     post: (run) => void sendPost(run),
     market: (at) => showShop(w, at),
-    plots: (town) => streetOf(w, town).length,
     follow,
     claim,
     giveUp: () => change({ method: "DELETE" }),
@@ -1713,6 +1703,8 @@ export async function openWorldUi(
     if (answer.status !== 200 || version !== before) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
+    if (city.streets && !city.walk?.send)
+      for (const b of on.boards) if (w.towns[b.town]?.district) city.streets.filled(b.filled, city.walk?.body, b.town);
     const board = on.boards.find((b) => b.town === (capital ? w.towns.indexOf(capital) : -1));
     if (board && city.streets) {
       const o = board.order;
