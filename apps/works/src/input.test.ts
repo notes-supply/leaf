@@ -454,7 +454,16 @@ describe("a finger drawn over the ground with nothing in hand", () => {
     expect(you()?.x).toBe(stopped);
   });
 
-  test("by the new walk, two fingers still move the view, and steer nothing", async () => {
+  test("one finger away from the walker pans across the yard without walking", async () => {
+    const { canvas, door } = await standing();
+    const p = toPage(door.x, door.y);
+    const start = S.cam.x;
+    drag(canvas, 5, { x: p.x - 86, y: p.y }, { x: 65, y: 0 }, 25).lift();
+    expect(S.cam.x).toBeLessThan(start - 5);
+    expect([you()?.x, you()?.y]).toEqual([door.x, door.y]);
+  });
+
+  test("two fingers still move the view, and steer nothing", async () => {
     const { canvas, door } = await standing();
     const p = toPage(door.x, door.y);
     const cam = { ...S.cam };

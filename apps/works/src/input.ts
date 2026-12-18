@@ -2,9 +2,8 @@
  * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
  * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
  * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
- * view; one finger drawn over the ground with nothing in hand steers you as the walking keys do,
- * where you walk by the new walk and the view is on you (`figure/finger.ts`), and otherwise moves
- * the view. So building is never done by accident: a tap aims, and a second tap (or the Build
+ * view. Drag from your figure to walk, from anywhere else to pan. A buggy can be steered
+ * from either side of the screen. So building is never done by accident: a tap aims, and a second tap (or the Build
  * button) builds; an area is marked by tapping two opposite corners.
  *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
@@ -29,19 +28,19 @@ import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { cardScale, fitFloor, holdView, pan, pinchZoom, releaseRide, track, zoom } from "./camera.ts";
 import { city } from "./city/state.ts";
 import { tickPick } from "./country/pick.ts";
-import { countryHome, countryPress, crossGate, mapShown, throughGate, toggleMap } from "./country/wired.ts";
+import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
 import { callTrap, outside as outOfGate } from "./figure/out.ts";
-import { halt, steerYou, stepYou, walkTo, you } from "./figure/you.ts";
+import { halt, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
 import { isWhole } from "./plans.ts";
 import { askedAt, onYard, pointSign, pressedSign, pressingNow, saleSigns } from "./press.ts";
 import { lap, spent } from "./spent.ts";
-import { S, tileAt, toYard } from "./state.ts";
+import { S, tileAt, toPage, toYard } from "./state.ts";
 import {
   aimAt,
   cancel,
@@ -131,7 +130,7 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   trap: callTrap,
   zoomIn: () => zoom(1),
   zoomOut: () => zoom(-1),
-  map: toggleMap,
+  map: toMap,
   borders: toggleBorders,
   bare: toggleBare,
   tool: (_, nth) => {
@@ -396,9 +395,16 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   else mouseDown(e, d, t);
 }
 
-/** A finger steers close in. On the map or with a tool it pans. */
-const steering = (): boolean =>
-  !!you() && S.hand.is === "idle" && !isBare() && !S.visiting && !mapShown() && (S.view.z >= 1 || !!city.walk);
+/** An empty hand can pick up the walker by its feet or its head. Leave the rest of the ground free to scroll. */
+function steering(d: Down): boolean {
+  if (S.hand.is !== "idle" || isBare() || S.visiting || mapShown()) return false;
+  if (city.walk?.car?.driving) return true;
+  const at = youAt();
+  if (!at) return false;
+  const feet = toPage(at.x, at.y);
+  const height = (16 * S.view.z) / S.view.dpr;
+  return Math.hypot(d.x - feet.x, Math.max(0, d.y - feet.y, feet.y - height - d.y)) <= 32;
+}
 
 /**
  * The way held this frame: the walking keys', else a finger's on the ground (`figure/finger.ts`), as
@@ -421,7 +427,7 @@ function fingerDown(d: Down, t: { x: number; y: number }, when: number): void {
     for (const o of downs.values()) [o.moved, o.steer] = [true, null];
     return;
   }
-  if (steering()) {
+  if (steering(d)) {
     d.steer = new Finger(d.x, d.y, when);
     presses.n++;
   }

@@ -394,11 +394,13 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     },
     "Key",
   );
+  const mail = el("div", "c-mail");
   compass.append(
     focus("−", "far", "Zoom out"),
     focus("+", "near", "Zoom in"),
     focus("Guild City", "city"),
     focus("Home", "home", "Find my yard"),
+    mail,
     keyButton,
   );
   root.append(line, dock, key, compass);
@@ -573,6 +575,9 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     const travelling = !!s.travelling;
     keyButton.setAttribute("aria-expanded", String(state.keyed));
     compass.hidden = !exploring || s.picked !== null || s.view !== "map";
+    const showMail = !travelling && !compass.hidden && !state.keyed && !("ride" in s.trap) && !s.post?.riding;
+    const post = !travelling ? postButtons(s, out) : [];
+    mail.replaceChildren(...(showMail ? post : []));
     const { goHome, buildAtHome } = status;
     // Each kept in its place, greyed where it does not apply (`Status`).
     const home = [
@@ -610,7 +615,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       if (!picking) line.replaceChildren(...pickLine());
     } else
       line.replaceChildren(
-        ...(!travelling ? [el("span", "k-read c-said", {}, status.text), ...postButtons(s, out)] : []),
+        ...(!travelling ? [el("span", "k-read c-said", {}, status.text), ...(showMail ? [] : post)] : []),
         ...(travelling ? home.slice(0, goHome ? 1 : 0) : home),
         // Back to the yard is the corner's Yard, where Map was (`wired.ts`); a yard on no site has no Map there.
         ...(s.homeless === true

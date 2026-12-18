@@ -80,6 +80,7 @@ body.c-picking #corner > .map-out * {
   width: max-content;
   max-width: calc(100% - var(--edge) * 2);
 }
+.c-mail:empty,
 .c-compass[hidden] {
   display: none;
 }
@@ -90,6 +91,11 @@ body.c-picking #corner > .map-out * {
   bottom: calc(var(--bottom) + var(--u) * 29);
 }
 @media (max-width: 510px) {
+  .c-mail {
+    position: absolute;
+    bottom: calc(100% + var(--k-row-gap));
+    right: 0;
+  }
   .c-compass .k-btn {
     padding-inline: var(--k-inline-gap);
     min-height: 40px;

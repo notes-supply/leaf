@@ -1,5 +1,9 @@
 /* Travelling uses the Works toolbar. Only the tools that build on a plot stay at the gate. */
-body:is(.in-hq, .visiting, .c-picking) #corner .way-home,
+body:is(.in-hq, .hq-pending) #corner .way-home {
+  visibility: hidden;
+  pointer-events: none;
+}
+body:is(.visiting, .c-picking) #corner .way-home,
 body:not(.on-foot) #corner .way-home.choosing,
 body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
@@ -89,15 +93,24 @@ body.on-map .city-walk,
 .city-walk:has(.field-hands:not([hidden])) .city-where {
   max-width: min(calc(var(--u) * 114), calc(100% - 194px));
 }
-@media (max-width: 760px) {
+@media (max-width: 1100px) {
   #corner .way-home {
-    font: var(--f-small);
-    white-space: normal;
-    text-wrap: balance;
-    line-height: 1;
-    padding: 0;
     width: calc(var(--u) * 20);
+    padding-inline: 0;
   }
+  #corner .way-home .words {
+    display: none;
+  }
+}
+/* Keep the eight phone book slots clear, even with a building tool out. */
+@media (max-width: 659px) and (min-height: 501px) {
+  #corner .way-home {
+    position: fixed;
+    right: var(--edge);
+    top: var(--top);
+  }
+}
+@media (max-width: 760px) {
   .city-walk:has(.city-action:not(.city-anchor, [hidden])) .city-where,
   .city-walk:has(.city-talk:not([hidden])) .city-where {
     bottom: auto;

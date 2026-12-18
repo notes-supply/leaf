@@ -91,7 +91,7 @@ import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
-import { $, button } from "../ui/parts.ts";
+import { $, button, yardIcon } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
 import { inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
@@ -727,7 +727,7 @@ function backToMe() {
     );
   } else holdView(true);
 }
-export function toggleMap() {
+function toggleMap() {
   if (mapShown()) backToMe();
   else toMap();
 }
@@ -1345,8 +1345,18 @@ export async function openWorldUi(
   const life = scope();
   life.hold(onClaims(claimed));
   life.hold(onTitlesChanged(() => void refresh()));
-  const returnHome = button("wood way-home", [firstHome.on || homeless.on ? "Choose a yard" : "My yard"], toYard);
-  returnHome.classList.toggle("choosing", firstHome.on || homeless.on);
+  const choosing = firstHome.on || homeless.on;
+  const title = choosing ? "Choose a yard" : "My yard";
+  const returnHome = button("wood way-home", [yardIcon("home"), el("span", "words", { text: title })], () => {
+    if (S.site === null || choosing) return toYard();
+    if (city.walk) city.end();
+    void buildOn(null);
+  });
+  returnHome.setAttribute("aria-label", title);
+  tip(returnHome, title, () =>
+    choosing ? "Pick a place to live." : "Return to your home yard. At home, find your feet.",
+  );
+  returnHome.classList.toggle("choosing", choosing);
   $("corner").prepend(returnHome);
   // The way out to the whole country, beside Back to town: not while a home is chosen, which is on the map already.
   if (!firstHome.on && !homeless.on) {
