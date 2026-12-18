@@ -7,8 +7,8 @@ Both sides run the same recorder from this checkout. Only changes committed in G
 One short-lived Job on the volume's node takes a read-only snapshot of Works yards and lands.
 Only the init container mounts the database. The rule processes receive their source over stdin
 and read the private copy in memory. They have no service account token or network access.
-The job takes at most 4 cores and 2 GiB and expires after 360 seconds. If the slot is busy, the
-command waits up to 16 minutes for it. The client removes its own Job on exit.
+The job takes at most 4 cores and 2 GiB. It expires after 10 minutes for the full comparison and
+6 minutes for a dry run. The command waits up to 16 minutes for a busy slot and removes its own Job on exit.
 
 Success means every yard ran the full hour on both sides and matched. Differences list an ordinal
 within this snapshot, a field and a delta for numeric values. A failed or partial run gives no proof.

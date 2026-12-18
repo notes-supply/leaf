@@ -408,10 +408,13 @@ def dry(head, name):
 
 
 def gate(payload):
-    with session() as pod:
+    # Both revisions simulate every yard for an hour. The full snapshot can
+    # take longer than six minutes even with the biggest factories first.
+    seconds = 600
+    with session(seconds=seconds) as pod:
         kube("exec", "-i", pod, "-c", "gate", "--", "bun", "-e", INSTALL, data=payload)
-        result = subprocess.run([*KUBE, "--request-timeout=360s", "exec", pod, "-c", "gate",
-                                 "--", "bun", "-e", COMPARE], stdout=subprocess.PIPE, timeout=365)
+        result = subprocess.run([*KUBE, f"--request-timeout={seconds}s", "exec", pod, "-c", "gate",
+                                 "--", "bun", "-e", COMPARE], stdout=subprocess.PIPE, timeout=seconds + 5)
         if result.returncode not in (0, 1) or not result.stdout:
             sys.exit("Gate incomplete. Check the Job limits and the two rule revisions.")
         report = json.loads(result.stdout)
