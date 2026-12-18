@@ -37,7 +37,9 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
   };
   let hint: ReturnType<Actions["hint"]> = null,
     district = "",
-    until = 0;
+    until = 0,
+    showing = "",
+    appeared = 0;
   function key(k: string, repeat: boolean) {
     if (hidden()) return false;
     if (w.conversation) {
@@ -66,11 +68,13 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
     targets.spoken = "";
     g.clearRect(0, 0, g.canvas.width, g.canvas.height);
     if (hidden()) {
+      showing = "";
       targets.clear();
       field.clear();
     } else {
       const f = new Words(g, px, targets, actions.project);
       if (w.conversation) {
+        showing = "";
         field.clear();
         talk.draw(f, w.conversation);
       } else {
@@ -80,14 +84,25 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
         const label = gate ? "Through my gate" : p?.label;
         const entrance = gate && w.streets.site(gate.site)?.gate;
         const anchor = entrance ? { x: entrance.x * 16, y: entrance.y * 16 } : (gate ?? p?.glyph);
+        if ((label ?? "") !== showing) {
+          showing = label ?? "";
+          appeared = S.t;
+        }
         if (anchor && label) {
           const at = f.project(anchor);
           if (f.inside(at)) {
-            const bob = lessMotion() ? 0 : Math.round(Math.sin(S.t * 3)) * px;
+            const motion = !lessMotion();
+            const t = motion ? Math.min(1, Math.max(0, S.t - appeared) * 7) : 1;
+            const bob = motion ? Math.round(Math.sin(S.t * 3) - (1 - t) ** 2 * 3) * px : 0;
             const key = S.finger ? "" : "E";
-            const caption = gate ? "Gate" : (p?.caption ?? p?.trader?.who ?? (p?.inside && p.name ? p.name : label));
-            const y = at.y + bob;
-            f.button({ label, key, caption: caption || (S.finger ? "Tap" : ""), press: use }, at.x, y);
+            const caption = gate ? "Gate" : (p?.caption ?? p?.trader?.who ?? p?.name ?? label);
+            const y = f.sign(
+              { label, key, caption, press: use },
+              at,
+              { x: w.body.drawX, y: w.body.drawY },
+              bob,
+              0.42 + 0.58 * t,
+            );
             if (gate && p) {
               const near = f.project(p.glyph);
               const feet = f.project({ x: p.x, y: p.y + 21 });
@@ -121,6 +136,7 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
           until = S.t + 2.6;
         }
         if (
+          !gate &&
           w.field?.place === undefined &&
           !w.field?.challenge &&
           !w.field?.notice &&

@@ -11,6 +11,7 @@ import type { Point } from "@sequoia-leaf/world";
 
 import { inset } from "../camera.ts";
 import { S } from "../state.ts";
+import { type Box, promptCentre } from "./position.ts";
 
 export interface Action {
   label: string;
@@ -22,7 +23,6 @@ export interface Action {
   glow?: string;
   icon?: HTMLCanvasElement;
 }
-type Box = { x: number; y: number; w: number; h: number };
 type Hit = Box & { action: Action };
 const covers = (b: Box, p: Point) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 export class Targets {
@@ -146,6 +146,23 @@ export class Words {
   }
   caption(text: string, x: number, y: number, colour = CREAM, bold = true) {
     write(this.g, text, Math.round(x), Math.round(y), { px: this.px, bold, colour, align: "center", edge: INK });
+  }
+  sign(a: Action, anchor: Point, player: Point, bob: number, alpha: number) {
+    const size = this.measure(a);
+    const head = this.project({ x: player.x - 9, y: player.y - 25 });
+    const foot = this.project({ x: player.x + 9, y: player.y + 3 });
+    const pos = promptCentre(
+      { x: this.left, y: this.top, w: this.width, h: this.height },
+      anchor,
+      { w: size.w, h: this.step },
+      { x: head.x, y: head.y, w: foot.x - head.x, h: foot.y - head.y },
+      2 * this.px,
+    );
+    const y = pos.y + bob;
+    this.g.globalAlpha = alpha;
+    this.button(a, pos.x, y);
+    this.g.globalAlpha = 1;
+    return y;
   }
   measure(a: Action) {
     const key = S.finger ? "" : (a.key ?? "");
