@@ -63,7 +63,7 @@ export const foundry = store("foundry", {
       ),
       furniture: [
         ["gears", 13, 60, 69, 16],
-        ["stove", 92, 85, 23, 23],
+        ["stove", 12, 93, 23, 18],
       ],
       backdrop: ["hearth", "weights"],
       finish: "steel",

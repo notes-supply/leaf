@@ -17,7 +17,7 @@ import {
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
 import { approachRoads, type HighStreet, trace } from "./high-street.ts";
 import type { RegionFile } from "./regions.ts";
-import { type District, type Point, type Rect, SIZE, type Stand, type Town, TOWN_KINDS } from "./world.ts";
+import { type District, type Point, type Rect, SIZE, STAND, type Stand, type Town, TOWN_KINDS } from "./world.ts";
 
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
@@ -429,6 +429,66 @@ export function replacedStand(t: Town, s: Stand) {
     s.y + s.h + 10 > q.y
   );
 }
+function plantStreets(town: Town, land: Uint8Array, plots: Uint8Array, seed: number) {
+  const anchors: number[] = [];
+  const beds: number[] = [];
+  const canopy = new Uint8Array(land.length);
+  const wood = town.kind === "wood-edge";
+  const high = town.kind === "hills";
+  const roll = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) | 0;
+    return (seed >>> 0) / 4294967296;
+  };
+  for (let k = 0; k < land.length; k++) {
+    if (land[k] === PAVEMENT || land[k] === SETTS) anchors.push(k);
+  }
+  function plant(x: number, y: number, low: boolean) {
+    if (x < 8 || y < 8 || x >= ACROSS - 8 || y >= ACROSS - 8) return;
+    if (Math.abs(x - AROUND) < town.square.w / 2 + 1 && Math.abs(y - AROUND) < town.square.h / 2 + 3) return;
+    const k = x + y * ACROSS,
+      g = groundKind(land[k]);
+    if (canopy[k] || (g !== 0 && g !== 2 && g !== 12) || land[k] === VERGE) return;
+    const width = low ? 1 : 2,
+      rise = low ? 2 : 5;
+    for (let b = -rise; b <= 1; b++)
+      for (let a = -width; a <= width; a++) {
+        const i = k + b * ACROSS + a,
+          h = land[i];
+        if (plots[i] || h === VERGE || h === PAVEMENT || h === SETTS || groundKind(h) === ROAD) return;
+        if (!low && b < 0 && groundKind(h) === 1) return;
+      }
+    const tall = roll() < (high ? 0.68 : wood ? 0.27 : 0.1);
+    const look = low ? 6 + Math.floor(roll() * 3) : tall ? 4 + Math.floor(roll() * 2) : Math.floor(roll() * 4);
+    beds.push(k | (look << 16));
+    const gap = low ? 1 : 2;
+    for (let j = -gap; j <= gap; j++) canopy.fill(1, k + j * ACROSS - gap, k + j * ACROSS + gap + 1);
+  }
+  const count = wood ? 440 : 365;
+  for (let i = 0; i < count; i++) {
+    const anchor = anchors[Math.floor(roll() * anchors.length)];
+    if (anchor === undefined) break;
+    const theta = roll() * Math.PI * 2;
+    const distance = 2.6 + roll() * 13.8;
+    const x = (anchor % ACROSS) + Math.cos(theta) * distance;
+    const y = Math.floor(anchor / ACROSS) + Math.sin(theta) * distance;
+    const n = 2 + Math.floor(roll() * 5);
+    for (let j = 0; j < n; j++)
+      plant(Math.round(x + (roll() - 0.5) * 8), Math.round(y + (roll() - 0.5) * 6), roll() < 0.33);
+  }
+  return beds;
+}
+export function townGardens(town: Town): Stand[] {
+  const c = middleOf(town);
+  return (town.district?.beds ?? []).map((bed) => {
+    const i = bed & 65535,
+      look = bed >>> 16,
+      kind = look < 6 ? "grove" : "stock";
+    const { w, h } = STAND[kind];
+    const x = c.x - AROUND + (i % ACROSS),
+      y = c.y - AROUND + Math.floor(i / ACROSS);
+    return { kind, x: x + 0.5 - w / 2, y: y + 1 - h, w, h, look };
+  });
+}
 export function layTown(
   town: Town,
   file: RegionFile,
@@ -462,6 +522,21 @@ export function layTown(
   for (const stand of file.stands) if (!replacedStand(town, stand)) protect(stand);
   for (const feature of file.features) if (feature.kind === "pond") protect(feature);
   const lots = plan(land, plots, seed, town);
+  const shade = land.slice();
+  for (let y = 5; y < ACROSS - 5; y++)
+    for (let x = 5; x < ACROSS - 5; x++) {
+      const k = x + y * ACROSS;
+      if (plots[k] || groundKind(shade[k]) !== 1) continue;
+      let woods = 0,
+        edge = false;
+      for (let b = -3; b <= 3; b++)
+        for (let a = -3; a <= 3; a++) {
+          const t = shade[k + a + b * ACROSS];
+          if (groundKind(t) === 1) woods++;
+          if (t === PAVEMENT || t === VERGE || t === SETTS) edge = true;
+        }
+      if (edge && woods < 28) land[k] = 0;
+    }
   const paths: number[] = [];
   for (let y = 1; y < ACROSS - 1; y++)
     for (let i = y * ACROSS + 1; i < (y + 1) * ACROSS - 1; i++) {
@@ -474,7 +549,7 @@ export function layTown(
       paths.push(i | (n << 16) | (colour << 24));
       i += n - 1;
     }
-  return { lots, paths };
+  return { lots, paths, beds: plantStreets(town, land, plots, seed) };
 }
 
 /** Lay the city on the *drawing copy* of the first region. A gate, road, plot or wet tile can never be built on. */
@@ -706,13 +781,14 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       const to = { x: x + Math.round(roll() * 6 - 3), y: y + Math.round(roll() * 4 - 2) };
       if (!frontDoor(shop.id, w, h, shop.rooms.length, to, 11)) frontDoor(shop.id, w, h, shop.rooms.length, to, 33);
     }
+    let skyline = false;
     for (let i = 0; i < 32; i++) {
       const angle = start + i * 2.39996323;
       const reach = 13 + 0.43 * i + roll() * 5;
       const to = { x: Math.round(Math.cos(angle) * reach), y: Math.round(2 + Math.sin(angle) * reach * 0.8) };
       const wide = roll() < 0.38,
-        use = i < 3 ? frontage.tower : wide && roll() < 0.37 ? frontage.plant : frontage.row;
-      frontDoor(
+        use = !skyline && i < 4 ? frontage.tower : wide && roll() < 0.37 ? frontage.plant : frontage.row;
+      const placed = frontDoor(
         use,
         wide ? 8 : roll() < 0.5 ? 6 : 4,
         wide ? 5 : 4,
@@ -720,6 +796,7 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
         to,
         5,
       );
+      if (placed && frontOf(use).tower) skyline = true;
     }
     const turn = Math.PI * 2;
     const spread = 5 + Math.floor(roll() * 3);
@@ -811,7 +888,7 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       const industrial = area === 2 || area === 4;
       const use = small
         ? frontage.small
-        : roll() < 0.09
+        : roll() < 0.09 && !town
           ? frontage.tower
           : industrial && roll() < 0.48
             ? frontage.plant

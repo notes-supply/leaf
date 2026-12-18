@@ -67,6 +67,7 @@ export const CAPITAL_NAME = "Guild City";
 export interface District {
   readonly lots: readonly number[];
   readonly paths: readonly number[];
+  readonly beds: readonly number[];
 }
 
 export interface Town {
