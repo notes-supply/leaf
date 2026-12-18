@@ -14,10 +14,8 @@ import {
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
-import { type Point, type Rect, SIZE, type Town } from "./world.ts";
+import { type Point, type Rect, SIZE } from "./world.ts";
 
-/** Keep the old trading post's id in the survey and on every order. */
-export const cityName = (town: Town): Town => (town.kind === "capital" ? { ...town, name: "Guild City" } : town);
 export const REDWOOD = { x: 2016, y: 1824 };
 export const WEST_GATE = { x: REDWOOD.x - 51, y: REDWOOD.y - 8 };
 

@@ -12,7 +12,6 @@ import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { cityName } from "@sequoia-leaf/world/city";
 
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
@@ -270,8 +269,7 @@ const onMap = 'document.body.classList.contains("on-map")';
 const dock = ".c-buttons button";
 const buildHere = centre(button("Build here", dock));
 const take = 'document.querySelector(".c-buttons button")';
-const survey = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
-const testWorld = { ...survey, towns: survey.towns.map(cityName) };
+const testWorld = readWorld(await Bun.file(join(import.meta.dir, "../../../packages/world/data/world.json")).text());
 const green = testWorld.sites.find((s) => s.kind === "outpost" && s.name === "Green Field");
 if (!green) throw Error("No Green Field on the test map");
 const gate = `win.worksScreenAt(${green.x + green.w / 2},${green.y + green.h / 2})`;

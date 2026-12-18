@@ -3,7 +3,7 @@
 // and each town grown from its square along lanes that bend with the land.
 //
 // The first region (no `grown` in the plan) is the country as it was first made: 4,096 tiles a side, seven towns round
-// Guild Town (seed 3 made data/, byte for byte). Each region grown after it (`grow.ts`) is made the same way on its own
+// Guild City (seed 3 made data/, byte for byte). Each region grown after it (`grow.ts`) is made the same way on its own
 // square of `REGION` tiles, round one town, and joined to the regions made before it at its edges: their heights along
 // them, the roads they bring in, the rivers they send on.
 import { addEstates } from "./estates.ts";
@@ -12,6 +12,7 @@ import { type Flow, type From, movedPiece, REGION, type RegionFile, type Side, S
 import { go, seconds } from "./ride.ts";
 import {
   along,
+  CAPITAL_NAME,
   type Edge,
   type EdgeKind,
   edgeLength,
@@ -191,7 +192,7 @@ const PLANS: Record<TownKind, TownPlan> = {
 };
 const ORDER: readonly TownKind[] = ["capital", "harbour", "crossing", "hills", "wood-edge", "open", "open"];
 const NAMES: Record<TownKind, readonly string[]> = {
-  capital: ["Guild Town"],
+  capital: [CAPITAL_NAME],
   harbour: ["Herringmouth", "Saltby", "Gullhaven", "Crabwick", "Seaholme"],
   crossing: ["Willowford", "Stonebridge", "Ferrybridge", "Ashford", "Bridgewell"],
   hills: ["Stonecrag", "High Tor", "Ravenscar", "Windhill", "Greyfell"],

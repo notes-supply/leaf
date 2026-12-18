@@ -29,7 +29,7 @@ body:is(.in-hq, .hq-pending) #corner .way-home {
   visibility: hidden;
   pointer-events: none;
 }
-body:is(.visiting, .c-picking) #corner .way-home,
+body.visiting #corner .way-home,
 body:not(.on-foot) #corner .way-home.choosing,
 body.on-foot :is(#dock, #hand, #code, #coach, #walk, #abroad, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
@@ -87,8 +87,8 @@ body.on-map #corner > * * {
   pointer-events: auto !important;
 }
 /* While a place is picked, the picker's Back is the way back: the corner's Yard keeps its place, unseen and unpressed. */
-body.c-picking #corner > .map-out,
-body.c-picking #corner > .map-out * {
+body.c-picking #corner > :is(.map-out, .way-home),
+body.c-picking #corner > :is(.map-out, .way-home) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -224,6 +224,12 @@ body.c-picking #corner > .map-out * {
 body.c-pointing > canvas {
   cursor: pointer;
 }
+/* While choosing a destination the instructions take the purse's slot.
+ * Keeping both return buttons in the layout keeps Back still on entry. */
+body.c-picking .c-status {
+  top: calc(var(--top) + var(--u) * 4);
+  left: calc(var(--u) * 4);
+}
 /* Your Coins and power give way to the towns' marks while one is picked: a route costs nothing. */
 body.on-map.c-picking #purse,
 body.on-map.c-picking #purse *,
@@ -316,12 +322,6 @@ body.on-map.c-picking #power * {
      shortcuts can otherwise fill the entire height between them. */
   body.on-map.carded:not(.c-picking) .c-status {
     display: none;
-  }
-  /* The picker puts the purse and power away. Leave the map the whole space
-     between the instruction and the card, even on a short phone. */
-  body.c-picking .c-status {
-    top: calc(var(--top) + var(--u) * 4);
-    left: calc(var(--u) * 4);
   }
   body.c-picking .c-said {
     flex: 1;

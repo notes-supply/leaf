@@ -4,7 +4,6 @@ import { stopsFor } from "@sequoia-leaf/country/city/stops.ts";
  * page's own files, the regions grown since from Leaf (`country/regions.ts`), each region's pictures read only once it
  * comes into view.
  */
-import { cityName } from "@sequoia-leaf/world/city";
 import groundUrl from "@sequoia-leaf/world/data/ground.png";
 import heightUrl from "@sequoia-leaf/world/data/height.png";
 import sitesUrl from "@sequoia-leaf/world/data/sites.png";
@@ -19,8 +18,7 @@ const at = (u: string): string => new URL(u, document.baseURI).href;
 export async function countryData(): Promise<Country> {
   const urls = [at(groundUrl), at(heightUrl), at(sitesUrl)] as const;
   const first = firstRegion(JSON.stringify(file));
-  const towns = first.towns.map(cityName);
-  return Country.open({ file: { ...first, towns }, urls }, grownRegions(), TINTS, (u) =>
-    readPictures(u, TINTS, stopsFor(towns)),
+  return Country.open({ file: first, urls }, grownRegions(), TINTS, (u) =>
+    readPictures(u, TINTS, stopsFor(first.towns)),
   );
 }

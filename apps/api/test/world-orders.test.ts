@@ -314,7 +314,7 @@ describe("a town's building", () => {
     leaves.push(leaf);
     const builds = await leaf.run(TownOrders.use((o) => Effect.succeed(o.builds())));
     expect(Object.fromEntries(world.towns.map((t, k) => [t.name, builds[k]]))).toEqual({
-      "Guild Town": ["tarmac", "sleeper", "varnish"],
+      "Guild City": ["tarmac", "sleeper", "varnish"],
       Saltby: ["hull", "steelhull"],
       Stonebridge: ["tarmac", "sleeper", "varnish"],
       Windhill: ["girder", "turbine"],
