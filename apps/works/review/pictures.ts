@@ -1593,10 +1593,12 @@ function depotSteps(first: boolean): Step[] {
     ["wait", 850],
   ];
   if (name !== "office") return enter;
+  const leave = '[...document.querySelectorAll("#visit button")].find(b => b.innerText.trim() === "Leave")';
   return [
     ...enter,
     ["eval", furnishOffice],
-    ...press("Leave"),
+    until(leave, "No way out"),
+    tapElement(leave),
     until('!document.querySelector(".hq")', "Still inside"),
     ...enter,
   ];
