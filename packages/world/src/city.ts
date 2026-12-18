@@ -14,6 +14,7 @@ import {
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
+import { approachRoads, type HighStreet, trace } from "./high-street.ts";
 import { marketStreet } from "./market.ts";
 import type { RegionFile } from "./regions.ts";
 import { type District, type Point, type Rect, SIZE, type Town, TOWN_KINDS } from "./world.ts";
@@ -319,8 +320,58 @@ export function unpackCity(bytes: Int16Array | readonly number[]): Building[] {
 const ACROSS = 256;
 const AROUND = ACROSS / 2;
 const ROAD = 5;
-const paving = [ROAD, SETTS, PAVEMENT, VERGE] as const;
+const paving = [ROAD, SETTS, PAVEMENT, VERGE, 0] as const;
 const middleOf = ({ square: q }: Town): Point => ({ x: q.x + Math.floor(q.w / 2), y: q.y + Math.floor(q.h / 2) });
+
+export function marketLanes(
+  street: HighStreet,
+  ground: Uint8Array,
+  sites: Uint8Array,
+  stride: number,
+  left = 0,
+  top = 0,
+) {
+  const t = street.town,
+    q = t.square,
+    c = middleOf(t);
+  const a = (x: number, y: number) => (y - top) * stride + x - left;
+  const rx = q.w / 2 + 12,
+    ry = q.h / 2 + 12;
+  for (let dy = -ry; dy < ry; dy++)
+    for (let dx = -rx; dx < rx; dx++) {
+      const i = a(c.x + dx, c.y + dy),
+        k = groundKind(ground[i]);
+      if (sites[i]) continue;
+      if (k === 5 && ![1, 2].includes((ground[i] ?? 0) >> 4)) ground[i] = 0;
+      if (
+        t.kind === "capital" ||
+        Math.abs(dx + 0.5) > q.w / 2 ||
+        Math.abs(dy + 0.5) > q.h / 2 ||
+        !(k === 12 || ground[i] === 3)
+      )
+        continue;
+      const wave = Math.sin((dx + dy) * 0.51 + t.id) * 0.7 + Math.sin(dy * 0.96 + t.id * 0.4) * 0.36;
+      const u = dx + 0.5,
+        v = dy + 0.5;
+      const crossing = Math.hypot((u + 2.6 * Math.cos(t.id)) * 0.69, v - 2.6) - 3.4;
+      const bank = Math.abs(u + v * 0.78 - 1.6 * Math.sin(t.id)) - 1.4;
+      const d = Math.min(crossing, v < 3 ? bank : Infinity) + wave;
+      ground[i] = d < -0.54 ? SETTS : d < 0.22 ? PAVEMENT : VERGE;
+    }
+  trace(street, (x, y, d, through) => {
+    const i = a(x, y),
+      g = ground[i] ?? 4;
+    if (sites[i] || [4, 7, 8, 10].includes(groundKind(g))) return;
+    if (through && d <= 1.09) {
+      ground[i] = 53;
+      return;
+    }
+    if (groundKind(g) === 5) return;
+    const wear = d + 0.26 * Math.sin(x * 1.07 + y * 0.29) + 0.32 * Math.cos(y * 0.87 - x * 0.26);
+    if (wear < 1.17) ground[i] = SETTS;
+    else if (wear < 1.85 && g !== SETTS) ground[i] = PAVEMENT;
+  });
+}
 
 export function townLots(town: Town): Building[] {
   if (!town.district) return [];
@@ -364,6 +415,8 @@ export function layTown(
     land.set(ground.subarray(a, b), start);
     plots.set(sites.subarray(a, b), start);
   }
+  const original = land.slice();
+  marketLanes(approachRoads(file, town), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   function protect(rect: Rect) {
     const l = AROUND + rect.x - c.x,
       t = AROUND + rect.y - c.y;
@@ -389,9 +442,10 @@ export function layTown(
     for (let i = y * ACROSS + 1; i < (y + 1) * ACROSS - 1; i++) {
       const g = land[i];
       const colour = paving.findIndex((b) => b === g || (b === ROAD && groundKind(g) === ROAD));
-      if (colour < 0 || plots[i]) continue;
+      if (colour < 0 || (g === original[i] && (g === 0 || plots[i]))) continue;
       let n = 1;
-      while (i + n < (y + 1) * ACROSS - 1 && land[i + n] === g && !plots[i + n]) n++;
+      while (i + n < (y + 1) * ACROSS - 1 && land[i + n] === g && (g !== original[i + n] || (g !== 0 && !plots[i + n])))
+        n++;
       paths.push(i | (n << 16) | (colour << 24));
       i += n - 1;
     }
@@ -567,13 +621,45 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
       }
     }
   } else {
-    for (let y = -85; y <= 85; y++)
-      for (let x = -85; x <= 85; x++) {
-        if (groundKind(ground[tile(x, y)]) !== ROAD || central(x, y) || !free(x, y)) continue;
-        if (Math.hypot(x, y) > 68 + roll() * 18 || roll() > 0.12) continue;
-        if (fronts.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 32)) continue;
-        fronts.push({ x, y });
+    const ways: Point[] = [];
+    for (let y = -88; y <= 88; y++)
+      for (let x = -88; x <= 88; x++) {
+        const g = ground[tile(x, y)];
+        if (g === PAVEMENT || g === SETTS) taken[key(x, y)] = 1;
+        if (groundKind(g) !== ROAD || central(x, y) || !free(x, y)) continue;
+        if (Math.hypot(x, y) > 68 + roll() * 18) continue;
+        ways.push({ x, y });
       }
+    const turn = Math.PI * 2;
+    const spread = 5 + Math.floor(roll() * 3);
+    const phase = roll() * turn;
+    for (let i = 0; i < spread; i++) {
+      const angle = phase + (turn * (i + roll() * 0.35)) / spread;
+      const x = Math.cos(angle) * 24,
+        y = Math.sin(angle) * 20;
+      const cost = (p: Point) => (p.x - x) ** 2 + (p.y - y) ** 2;
+      const fork = ways.reduce<Point | undefined>((best, p) => (!best || cost(p) < cost(best) ? p : best), undefined);
+      if (!fork) continue;
+      const reach = 24 + Math.floor(roll() * 27),
+        drift = roll() * 1.8 - 0.9;
+      let u = fork.x + 0.5,
+        v = fork.y + 0.5;
+      for (let j = 0; j < reach; j++) {
+        const t = angle + Math.sin(j * 0.13 + i) * 0.37 + (drift * j) / reach;
+        u += Math.cos(t);
+        v += Math.sin(t);
+        const a = Math.floor(u),
+          b = Math.floor(v);
+        if (!free(a, b) || central(a, b)) break;
+        pave(u, v, 1.52 + Math.sin(t) * 0.18, true);
+        if (j % 5 === 3) fronts.push({ x: a, y: b });
+      }
+    }
+    for (const { x, y } of ways) {
+      if (roll() > (Math.hypot(x, y) < 48 ? 0.59 : 0.2)) continue;
+      if (fronts.some((p) => (p.x - x) ** 2 + (p.y - y) ** 2 < 18)) continue;
+      fronts.push({ x, y });
+    }
   }
   // Side lanes run from the spine out to small courts. Stop at a property line instead of cutting through.
   for (const { x, y } of fronts.slice()) {
@@ -688,11 +774,15 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
     const edges = row ? lots.length : length;
     for (let i = 0; i < edges; i += row ? 8 : 1) {
       const k = queue[i] ?? 0;
-      if (!row && taken[k] !== 1) continue;
+      if (!row && taken[k] !== 1 && (!town || groundKind(ground[k]) !== ROAD)) continue;
       const x = row ? (lots[i] ?? 0) - origin.x - 1 : (k % n) - left;
       const y = row ? (lots[i + 1] ?? 0) - origin.y - 1 : Math.floor(k / n) - top;
       const far = town ? Math.hypot(x, y) > 47 : x < -255 || y < -156 || y > 115 || x > 90;
-      if (roll() > (row ? (far ? 0.15 : 0.73) : far ? 0.16 : 0.45)) continue;
+      if (
+        roll() >
+        (town ? (row ? (far ? 0.22 : 0.78) : far ? 0.18 : 0.67) : row ? (far ? 0.15 : 0.73) : far ? 0.16 : 0.45)
+      )
+        continue;
       if (!town && x > -67 && x < -32 && y > -21 && y < 3) continue;
       const wide = roll() < 0.48;
       const w = wide ? 4 + Math.floor(roll() * 2) * 2 : 3;

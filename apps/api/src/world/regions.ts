@@ -11,7 +11,7 @@ import type { Site } from "@sequoia-leaf/world";
 import { layTown } from "@sequoia-leaf/world/city";
 import { marketStreet } from "@sequoia-leaf/world/market";
 import { readGrey } from "@sequoia-leaf/world/png";
-import { firstRegion, type Grown, joinRegions, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
+import { firstRegion, type Grown, joinCountry, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
 import { Context, Effect, Layer, Metric, Schema, type Scope } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -42,7 +42,7 @@ export interface Sited {
   readonly region: number;
   readonly place: number;
 }
-/** The world grown so far: its regions in the order they were made, and the world they make (`joinRegions`). */
+/** The world grown so far: its regions in the order they were made, and the world they make (`joinCountry`). */
 export interface Country {
   readonly regions: readonly Region[];
   readonly world: Grown;
@@ -72,7 +72,7 @@ const held = (files: RegionFiles, source: RegionFile): Region => {
 
 /** The world as the regions make it, with each site's region and place. */
 function countryOf(regions: readonly Region[]): Country & { readonly sited: ReadonlyMap<number, Sited> } {
-  const world = joinRegions(regions.map((r) => r.file));
+  const world = joinCountry(regions.map((r) => r.file));
   const sited = new Map<number, Sited>();
   regions.forEach((r, region) => r.file.sites.forEach((site, place) => sited.set(site.id, { site, region, place })));
   return { regions, world, sited };

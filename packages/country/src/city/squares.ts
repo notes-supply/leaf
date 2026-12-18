@@ -168,6 +168,15 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     putAt("trough", 0, 11.375, 2.25);
     return { town, stands, moved, front: undefined, cross: { x: cx, y: cy } };
   }
+  if (town.district) {
+    for (const s of world.stands)
+      if (
+        (s.kind === "house" || s.kind === "shed" || s.kind === "crates" || s.kind === "lamp") &&
+        near(s, round, 8) &&
+        !moved.includes(s)
+      )
+        moved.push(s);
+  }
   const stop = stopAt(town);
   const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));

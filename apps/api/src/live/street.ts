@@ -14,7 +14,7 @@ import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { isPiece, isVehicle, pieces, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { SIZE, type World } from "@sequoia-leaf/world";
-import { buildCity, cityStage, unpackCity } from "@sequoia-leaf/world/city";
+import { buildCity, cityStage, marketLanes, unpackCity } from "@sequoia-leaf/world/city";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -32,6 +32,8 @@ export function survey(regions: WorldRegions["Service"]): Streets | null {
   const lots = unpackCity(buildCity(streetsGround, first.sites));
   if (!lots.length) return null;
   wearAtStops(streetsGround, first.sites, stopsFor(country.world.towns));
+  for (const street of country.world.highStreets ?? [])
+    if (!street.town.district) marketLanes(street, streetsGround, first.sites, SIZE);
   const tile = (x: number, y: number, sites: boolean): number | undefined => {
     if (x >= 0 && x < SIZE && y >= 0 && y < SIZE) return (sites ? first.sites : streetsGround)?.[y * SIZE + x];
     const part = regions

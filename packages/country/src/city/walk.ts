@@ -203,7 +203,7 @@ export class Streets {
     );
   }
   lane(x: number, y: number): boolean {
-    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return this.#paving.has(x + y * 65536) && this.clear(x, y);
+    if (x < 0 || x >= SIZE || y < 0 || y >= SIZE) return !!this.#paving.get(x + y * 65536) && this.clear(x, y);
     const g = this.#land.ground(x, y);
     if (g === undefined || (g !== SETTS && g !== PAVEMENT && g !== VERGE && (g & 15) !== 5)) return false;
     return this.#land.site(x, y) === 0 && this.clear(x, y);
@@ -224,7 +224,7 @@ export class Streets {
   }
   /** Public, unbuilt land only. A future building also reserves its ground. */
   wild(x: number, y: number): boolean {
-    if (this.#paving.has(x + y * 65536)) return false;
+    if (this.#paving.get(x + y * 65536)) return false;
     const g = this.#land.ground(x, y);
     return (
       g !== undefined &&

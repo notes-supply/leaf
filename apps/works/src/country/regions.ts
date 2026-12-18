@@ -9,11 +9,11 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { buildCity, paveTown } from "@sequoia-leaf/world/city";
+import { buildCity, marketLanes, paveTown } from "@sequoia-leaf/world/city";
 import {
   cellsOf,
   type Grown,
-  joinRegions,
+  joinCountry,
   readRegion,
   REGION,
   type Region,
@@ -197,7 +197,7 @@ export class Country {
     tints: Uint8Array,
     asking: { readonly files: Ask; readonly wilds: Ask; readonly close: () => void },
   ) {
-    this.world = joinRegions(files);
+    this.world = joinCountry(files);
     this.#tints = tints;
     [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
     this.#held = this.world.regions.map((region, k) => ({
@@ -384,9 +384,13 @@ export class Country {
   /** A region's whole pictures kept; past `KEPT_WHOLE` regions besides the first, the longest unwanted let go. */
   #whole(h: Held, read: Pictures): void {
     const { at, size } = h.region;
+    if (!h.region.region)
+      for (const street of this.world.highStreets ?? [])
+        if (!street.town.district) marketLanes(street, read.ground, read.sites, size);
     for (const town of h.towns)
       paveTown(town, (x, y, code) => {
-        if (code !== 5) read.ground[(y - at[1]) * size + x - at[0]] = code;
+        const i = (y - at[1]) * size + x - at[0];
+        if (code !== 5 || ((read.ground[i] ?? 0) & 15) !== 5) read.ground[i] = code === 5 ? 53 : code;
       });
     [h.pictures, h.far, h.heights] = [read, { height: read.height, wide: read.wide, blocks: read.blocks }, read.height];
     const whole = this.#held

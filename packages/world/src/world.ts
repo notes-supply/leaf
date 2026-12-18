@@ -156,6 +156,7 @@ export interface Stand extends Rect {
   readonly look: number;
 }
 export interface World {
+  readonly freight?: World;
   readonly size: number;
   readonly nodes: readonly Point[];
   readonly edges: readonly Edge[];
@@ -314,6 +315,7 @@ export function townWays(w: World, from: number): (number | null)[] {
 
 /** Road tiles to any number of destinations from one search, along the same quickest way as `route`. */
 export function roadLengths(w: World, from: number): (to: number) => number | null {
+  if (w.freight) return roadLengths(w.freight, from);
   const { via } = reach(w, from);
   const known = new Map<number, number>();
   return (to) => {
