@@ -1,4 +1,13 @@
-import { addresses, barrows, callers, frontOf, type Look, PLACES, workshop } from "@sequoia-leaf/core/places.ts";
+import {
+  addresses,
+  barrows,
+  callers,
+  frontOf,
+  hawkers,
+  type Look,
+  PLACES,
+  workshop,
+} from "@sequoia-leaf/core/places.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
 import { facing, type Parking, type Wheels } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
@@ -23,7 +32,7 @@ import { CREAM, GOLD, INK, PAPER, SKY } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { bake, type Body, type Dir, FOOT_X, FOOT_Y, lookFor, paintSkin, posed } from "@sequoia-leaf/kit/skin.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { type Building, REDWOOD, shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, elevation, REDWOOD, shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { brush } from "../art/brush.ts";
 import { bench, crates, sign, well } from "../art/country/sprites.ts";
@@ -38,7 +47,7 @@ import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { Footsteps } from "./footsteps.ts";
-import { elevation, front, styleOf } from "./front.ts";
+import { front, styleOf } from "./front.ts";
 import { garageFront } from "./garage.ts";
 import { room } from "./rooms.ts";
 import { displayAt, thresholdDoor, wisp } from "./shopfront.ts";
@@ -126,6 +135,7 @@ const looks = new Map<string, Look>();
 for (const place of Object.values(PLACES)) place.rooms.forEach((f, i) => looks.set(place.id + i, f.person.look));
 for (const [id, c] of Object.entries(callers)) looks.set(id, c.look);
 for (const c of barrows) looks.set(c.who, c.look);
+for (const seller of hawkers) for (const name of seller.names) looks.set(name, seller.look);
 for (const c of STOPS) looks.set(c.hand, c.look);
 looks.set(workshop.host, workshop.look);
 function customer(id: string): Body {
@@ -445,8 +455,8 @@ export class CityPaint {
       }
     }
     if (walk && !walk.map) for (const { x, y } of this.#people) glow(x - left, y - top - 14, 17, 0.22);
-    for (const hand of this.#streets.actions.traders)
-      if (hand.light) glow(hand.at.x - left - 24, hand.at.y - top - 30, hand.light, 1);
+    for (const seller of this.#streets.actions.traders)
+      if (seller.light) glow(seller.light.x - left, seller.light.y - top, seller.light.radius, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
     for (const [dx, dy] of lamps) lanternAt(WEST_GATE.x * 16 - left + dx, WEST_GATE.y * 16 - top + dy);
   }
@@ -688,7 +698,23 @@ export class CityPaint {
                 : 2
             : 0;
         const pose = (time + who.charCodeAt(0) * 0.3) % 4.3 < 0.14 ? POSE.blink : POSE.stand;
-        actors.push({ y, draw: () => person(who, x, y, face, pose) });
+        const hide = trader.counter;
+        if (!hide) {
+          actors.push({ y, draw: () => person(who, x, y, face, pose) });
+          continue;
+        }
+        actors.push({
+          y,
+          draw: () => {
+            const sprite = this.#keep("counter/" + who + "/" + face + "/" + pose + "/" + hide, () => {
+              const frame = posed(this.face(who), face, pose);
+              const { c, g } = makeCanvas(FOOT_X * 2 + 2, FOOT_Y - hide);
+              if (frame) g.drawImage(frame, 0, 0);
+              return { c, ax: FOOT_X, ay: FOOT_Y };
+            });
+            put(sprite, x, y);
+          },
+        });
       }
       for (const { home, resident } of this.#streets.residents.values()) {
         if (

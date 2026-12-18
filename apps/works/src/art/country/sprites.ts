@@ -7,11 +7,13 @@
  * `art/town.ts` at `eff89a0`), drawn as the Works draws: its palette, its dark edge, its shingles.
  */
 
+import { booths } from "@sequoia-leaf/core/places.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { atOnce } from "../../steps.ts";
+import { brush } from "../brush.ts";
 import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
 import { rock } from "../nature.ts";
 import { CLAY, DARK, DEEP, spr, type Sprite } from "../pal.ts";
@@ -292,61 +294,54 @@ export function crates(): Sprite {
   return { c, ax: 15, ay: 29 };
 }
 
-/** The cloths a market stall's awning may have: muted, as the town's roofs are. */
-const CLOTHS = [
-  [CLAY[0], PAPER[1]],
-  [GREEN[1], PAPER[1]],
-  [PURPLE[1] ?? CLAY[0], PAPER[0]],
-] as const;
-
-/** A market stall: a plank counter between two posts under a striped awning, its goods heaped on the counter. */
-function stall(look: number): Sprite {
+function stall({ seller, angled }: (typeof booths)[number], look: number): Sprite {
   const { c, g } = makeCanvas(32, 44);
-  const [cloth, pale] = CLOTHS[look % CLOTHS.length] ?? CLOTHS[0];
+  const kit = brush(g);
+  const cloth = seller.stripe(kit);
+  const tilt = (x: number) => (angled ? Math.floor((31 - x) / 8) : 0);
   for (const x of [3, 27]) {
-    R(g, x, 10, 2, 32, BARK[2]);
-    R(g, x, 10, 1, 32, BARK[4]);
+    R(g, x - 1, 9, 4, 32, BARK[0]);
+    R(g, x, 9, 2, 32, BARK[2]);
+    R(g, x, 9, 1, 32, BARK[4]);
   }
-  // The awning: stripes across, its front edge cut in scallops.
   for (let x = 0; x < 32; x++) {
-    const col = Math.floor(x / 4) % 2 === 0 ? cloth : pale;
-    R(g, x, 2, 1, 9 + (x % 4 === 1 || x % 4 === 2 ? 1 : 0), col);
+    const y = 1 + tilt(x);
+    const shade = (x + (angled ? 1 : 0)) % 8 < 4;
+    const wave = Number(x % 4 === 1 || x % 4 === 2);
+    R(g, x, y, 1, 9 + wave, BARK[0]);
+    R(g, x, y + 1, 1, 7 + wave, shade ? cloth : PAPER[1]);
+    R(g, x, y + 1, 1, 1, shade ? GOLD[0] : PAPER[2]);
+    R(g, x, y + 6, 1, 2 + wave, shade ? cloth : CREAM);
+    R(g, x, y + 5, 1, 1, shade ? BARK[2] : PAPER[0]);
   }
-  R(g, 0, 2, 32, 1, BARK[1]);
-  planks(g, 2, 28, 28, 12, 151 + look);
-  R(g, 2, 28, 28, 2, BARK[4]);
-  // What is for sale, heaped along the counter.
-  const goods = [GOLD[0], GREEN[2], CLAY[1], PAPER[0], GOLD[1]];
-  for (let i = 0; i < 7; i++) {
-    const gx = 4 + i * 4 + (hash(i, look, 153) > 0.5 ? 1 : 0);
-    const col = goods[(i + look) % goods.length] ?? GOLD[0];
-    R(g, gx, 25, 3, 3, col);
-    R(g, gx, 25, 3, 1, CREAM);
-    R(g, gx, 27, 3, 1, BARK[0]);
-  }
+  const lampX = angled ? 25 : 3;
+  R(g, lampX + 2, 9, 1, 5, INK);
+  lantern(g, lampX, 13, GOLD[0], CREAM);
+  planks(g, 2, 27, 28, 14, 151 + look);
+  R(g, 1, 26, 30, 3, BARK[0]);
+  R(g, 1, 26, 30, 1, PAPER[0]);
+  R(g, 2, 27, 28, 1, BARK[4]);
   R(g, 2, 40, 28, 2, DARK);
+  for (const x of [3, 26]) {
+    R(g, x, 29, 3, 11, BARK[1]);
+    R(g, x, 29, 1, 11, BARK[4]);
+    R(g, x + 1, 30, 1, 1, GOLD[0]);
+  }
+  for (const [x, goods] of [
+    [7, seller.goods[0]],
+    [25, seller.goods[1]],
+  ] as const) {
+    kit.save();
+    kit.translate(x, 25 + (x === 7 && angled ? 1 : 0));
+    goods(kit);
+    kit.restore();
+  }
+  R(g, 11, 29, 10, 7, BARK[0]);
+  R(g, 12, 29, 8, 6, cloth);
+  R(g, 13, 31, 6, 1, PAPER[1]);
+  R(g, 15, 30, 2, 4, CREAM);
+  R(g, 13, 34, 6, 1, GOLD[1]);
   return spr(c, 16, 43);
-}
-
-/** A market stall turned side on: its awning sloping down to the front, its counter seen end on. */
-function stallTurned(look: number): Sprite {
-  const { c, g } = makeCanvas(20, 44);
-  const [cloth, pale] = CLOTHS[look % CLOTHS.length] ?? CLOTHS[0];
-  for (const x of [2, 16]) {
-    R(g, x, 12 - (x > 8 ? 4 : 0), 2, 30 + (x > 8 ? 4 : 0), BARK[2]);
-    R(g, x, 12 - (x > 8 ? 4 : 0), 1, 30 + (x > 8 ? 4 : 0), BARK[4]);
-  }
-  // The awning from the side: a sloped band, its stripes running down it.
-  for (let x = 0; x < 20; x++) {
-    const top = 10 - Math.floor(x * 0.45);
-    R(g, x, top, 1, 6, Math.floor(x / 3) % 2 === 0 ? cloth : pale);
-    R(g, x, top - 1, 1, 1, BARK[1]);
-  }
-  planks(g, 3, 28, 14, 12, 157 + look);
-  R(g, 3, 28, 14, 2, BARK[4]);
-  for (let i = 0; i < 3; i++) R(g, 5 + i * 4, 25, 3, 3, [GOLD[0], GREEN[2], CLAY[1]][(i + look) % 3] ?? GOLD[0]);
-  R(g, 3, 40, 14, 2, DARK);
-  return spr(c, 10, 43);
 }
 
 /** A handcart: a plank bed on two spoked wheels, its handles down, sacks or crates on it. */
@@ -470,7 +465,7 @@ export function* townPictures() {
     board: [board()],
   };
   yield;
-  const stalls = [...[0, 1, 2].map(stall), ...[0, 1, 2].map(stallTurned)];
+  const stalls = booths.map(stall);
   yield;
   return {
     hall,

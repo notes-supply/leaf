@@ -11,7 +11,7 @@ import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
-import { readWorld } from "@sequoia-leaf/world";
+import { CAPITAL_NAME, readWorld } from "@sequoia-leaf/world";
 
 import { squaresOf } from "../src/country/squares.ts";
 import { freeGates } from "../src/outposts/gates.ts";
@@ -288,7 +288,7 @@ const roadViews = new Map([
   ["sawmill", "Birchley"],
   ["granary", "Cornton"],
   ["bakehouse", "Wheatley"],
-  ["green", "Guild Town"],
+  ["green", CAPITAL_NAME],
 ]);
 const officeScene: Scene = {
   page: "tour",

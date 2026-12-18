@@ -58,7 +58,8 @@ export interface Pages {
 export interface Trader {
   who: string;
   at: Point;
-  light?: number;
+  light?: Point & { radius: number };
+  counter?: number;
   stop?: Stop;
 }
 export interface Prompt extends Point, Speaker {

@@ -1,4 +1,5 @@
 import { POST } from "@sequoia-leaf/core";
+import { booths, hawkers } from "@sequoia-leaf/core/places.ts";
 /**
  * Each town's square as the page lays it out, from the town's own number, the same on every page: a market of
  * stalls (one or two loose clusters, a stall turned or set back) and carts, crates in clumps beside them, the
@@ -9,23 +10,28 @@ import { POST } from "@sequoia-leaf/core";
  * pays nothing for them.
  */
 import { along, edgeLength, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
-import { REDWOOD, replacedStand, townGardens } from "@sequoia-leaf/world/city";
+import { facadeBounds, REDWOOD, replacedStand, townGardens, townLots } from "@sequoia-leaf/world/city";
 
 import { type Frontage, frontage, stopAt } from "./stops.ts";
 
-/** The post boxes stand on the south verge of the square, between the mouths of the roads.
- * Their order and which side gets the pair vary from town to town. */
-export function boxesAt(town: Town) {
+function marketRoofs(town: Town) {
+  const q = town.square;
+  return townLots(town)
+    .map(facadeBounds)
+    .filter((b) => near(b, q, 1));
+}
+
+export function boxesAt(town: Town, roofs = marketRoofs(town)) {
   const q = town.square;
   const side = town.id % 2 === 0 ? 1 : -1;
   return POST.boxes.map((name, box) => {
     const i = (town.id + box) % POST.boxes.length;
-    return {
-      box,
-      name,
-      x: q.x + q.w / 2 + side * (i === 0 ? -3.75 : i === 1 ? 3.25 : 6.5),
-      y: q.y + q.h - (i === 0 ? 0.875 : i === 1 ? 1.125 : 0.5) - (town.kind === "capital" ? 1 : 0),
-    };
+    const x = q.x + q.w / 2 + side * (i === 0 ? -3.75 : i === 1 ? 3.25 : 6.5);
+    let y = q.y + q.h - (i === 0 ? 0.875 : i === 1 ? 1.125 : 0.5) - (town.kind === "capital" ? 1 : 0);
+    for (const roof of roofs) {
+      if (near(roof, { x: x - 0.625, y: y - 2, w: 1.25, h: 2 }, 0.5)) y = roof.y - 0.5;
+    }
+    return { box, name, x, y };
   });
 }
 
@@ -175,7 +181,8 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const front = stop && frontage(town, stop, world, ways({ x: sq.x - 10, y: sq.y - 10, w: sq.w + 20, h: sq.h + 20 }));
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
   if (front) there.push(...front.built);
-  const boxes = boxesAt(town).map((p) => ({ x: p.x - 0.55, y: p.y - 1.5, w: 1.1, h: 1.5 }));
+  const roofs = marketRoofs(town);
+  const boxes = boxesAt(town, roofs).map((p) => ({ x: p.x - 0.625, y: p.y - 2, w: 1.25, h: 2 }));
   const taken: Stand[] = [];
   const counter = { n: 0 };
   const r = (): number => hash(town.id, counter.n++, 911);
@@ -193,7 +200,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     if (box.x - CLEAR < cx && box.x + box.w + CLEAR > cx) return false;
     if (box.y - CLEAR < cy && box.y + box.h + CLEAR > cy) return false;
     if (lines.some((p) => near({ x: p.x, y: p.y, w: 0, h: 0 }, box, CLEAR))) return false;
-    if (boxes.some((b) => near(b, box, 0.25))) return false;
+    if (boxes.some((b) => near(b, box, 0.25)) || roofs.some((b) => near(b, box, 0.25))) return false;
     if (there.some((o) => near(coverOf(o), box, 1))) return false;
     return !taken.some((o) => near(coverOf(o), box, gap));
   };
@@ -259,9 +266,12 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const turned = new Set([Math.floor(r() * stalls), Math.floor(r() * stalls)]);
   const back = Math.floor(r() * stalls);
   const market: Stand[] = [];
+  const sellers = [...hawkers];
   for (let i = 0; i < stalls; i++) {
     const c = clusters[i % clusters.length] ?? { x: cx, y: cy };
-    const look = turned.has(i) ? 3 + Math.floor(r() * 3) : Math.floor(r() * 3);
+    const seller = sellers.splice(Math.floor(r() * sellers.length), 1)[0];
+    const look = booths.findIndex((b) => b.angled === turned.has(i) && b.seller === seller);
+    if (look < 0) break;
     // Where its cluster has no room, anywhere the square has.
     const s =
       put("stall", look, about(i === back ? { x: c.x, y: c.y - 0.6 } : c, 0.6, 3.2)) ?? put("stall", look, anywhere);

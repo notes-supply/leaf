@@ -32,6 +32,29 @@ export interface Building extends Rect {
 }
 export type Shop = Building & { readonly use: Store };
 export const shop = (lot: Building): lot is Shop => isStore(lot.use);
+export function elevation(l: Building) {
+  const w = l.w * 16;
+  const f = frontOf(l.use);
+  const trade = shop(l);
+  const base = trade ? 39 : 31;
+  const row = trade ? 24 : 21;
+  const lift = base + (l.floors - 1) * row;
+  const height = trade ? 34 : 24;
+  const start = f.wing === "left" ? 22 : 0;
+  const end = f.wing === "right" ? w - Math.round(w * 0.23) : w;
+  const peak = lift + height;
+  const chimney = f.flue ? Math.floor(w * f.flue) : start + Math.floor((end - start) * 0.18);
+  return { start, end, base, row, lift, height, peak, chimney };
+}
+
+export function facadeBounds(l: Building): Rect {
+  const at = door(l);
+  const detached = frontOf(l.use).detached;
+  const w = detached ? 42 + (l.look % 2) * 8 : l.w * 16 + 24;
+  const h = detached ? 46 : elevation(l).peak + 13;
+  return { x: at.x - w / 32, y: at.y - h / 16, w: w / 16, h: h / 16 };
+}
+
 export const door = (lot: Rect): Point => ({ x: lot.x + lot.w / 2, y: lot.y + lot.h });
 export const WARDS = [
   { name: "West Gate", x: -51, y: -8 },
