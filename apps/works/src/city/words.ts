@@ -27,7 +27,7 @@ type Hit = Box & { action: Action };
 const covers = (b: Box, p: Point) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
 export class Targets {
   readonly hits: Hit[] = [];
-  readonly #down = new Map<number, Action>();
+  readonly #down = new Map<number, { action: Action; x: number; y: number }>();
   readonly #fallback = el("div", "", { "aria-live": "polite" });
   #stamp = "";
   #focus = -1;
@@ -43,7 +43,7 @@ export class Targets {
     });
   }
   clear() {
-    for (const a of this.#down.values()) a.hold?.(false);
+    for (const { action } of this.#down.values()) action.hold?.(false);
     this.#down.clear();
     this.hits.length = 0;
   }
@@ -57,19 +57,28 @@ export class Targets {
     target.action.press();
     return true;
   }
-  down(e: PointerEvent) {
+  down(e: Pick<PointerEvent, "button" | "pointerId" | "clientX" | "clientY">) {
     const a = this.at(e.clientX, e.clientY);
     if (!a || e.button !== 0) return false;
-    this.#down.set(e.pointerId, a);
+    this.#down.set(e.pointerId, { action: a, x: e.clientX, y: e.clientY });
     a.hold?.(true);
     return true;
   }
-  up(e: PointerEvent) {
-    const a = this.#down.get(e.pointerId);
-    if (!a) return false;
+  up(e: Pick<PointerEvent, "type" | "pointerId" | "clientX" | "clientY">) {
+    const down = this.#down.get(e.pointerId);
+    if (!down) return false;
     this.#down.delete(e.pointerId);
+    const a = down.action;
     if (a.hold) a.hold(false);
-    else if (e.type === "pointerup" && this.at(e.clientX, e.clientY)?.label === a.label) a.press();
+    else if (e.type === "pointerup") {
+      const current = this.at(e.clientX, e.clientY);
+      const same = (choice: Action) => choice.key === a.key && choice.label === a.label;
+      if (current) {
+        if (same(current)) current.press();
+      } else if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+        this.hits.find((hit) => same(hit.action))?.action.press();
+      }
+    }
     return true;
   }
   add(action: Action, box: Box) {
