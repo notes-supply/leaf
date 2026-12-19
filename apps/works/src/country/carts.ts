@@ -259,7 +259,7 @@ export function passingCarts(
     if (art) traffic.push({ x, y, art, marker });
   }
   frame.drawn = traffic.length;
-  return traffic.sort((a, b) => a.y - b.y);
+  return traffic;
 }
 
 /** How many routes are kept, and how many carts the last frame drew: for a review page. */

@@ -44,7 +44,7 @@ import { SKINS } from "../figure/skins.ts";
 import { beastShadow, catchSample, drawCreature, drawShot, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
-import { litter, marker, trailSign } from "./clearing.ts";
+import { litter, marker as flag, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { RoomArt } from "./fittings.ts";
 import type { Footsteps } from "./footsteps.ts";
@@ -87,7 +87,7 @@ function project(p: Surface, win: Window) {
 
 export function paintRoad(p: Surface, win: Window, traffic: readonly StreetSprite[]) {
   const put = project(p, win);
-  for (const { x, y, art, marker } of traffic) put(art, x, y, 1, marker);
+  for (const { x, y, art, marker } of traffic.toSorted((a, b) => a.y - b.y)) put(art, x, y, 1, marker);
 }
 
 interface Item {
@@ -810,7 +810,7 @@ export class CityPaint {
           const x = place.x + Math.round(r * Math.cos(a)),
             y = place.y + Math.round(r * Math.sin(a));
           const f = (Math.floor(t * 8) + i * 3) % 10;
-          object("flag/" + place.danger + f, () => marker(place.danger, f), x, y);
+          object("flag/" + place.danger + f, () => flag(place.danger, f), x, y);
         }
       }
       for (const round of walk.field?.shots ?? [])
@@ -885,7 +885,7 @@ export class CityPaint {
             ),
         });
     }
-    for (const actor of actors.sort((one, other) => one.y - other.y)) actor.draw();
+    for (const actor of actors.toSorted((one, other) => one.y - other.y)) actor.draw();
   }
 
   /** Room walls, the people indoors and their lights share one exposure, independent of the street's dusk. */
