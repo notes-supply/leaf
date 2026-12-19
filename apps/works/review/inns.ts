@@ -33,7 +33,7 @@ for (const [i, { shop, floor, title, age }] of floors.entries()) {
   const art = room(b, floor, false, age);
   const x = ((i % cols) + 0.5) * cell,
     y = Math.floor(i / cols) * row;
-  const draw = ({ c, ax, ay }: Sprite) => g.drawImage(c, x - ax, y + 148 - ay);
+  const draw = ({ c: sprite, ax, ay }: Sprite) => g.drawImage(sprite, x - ax, y + 148 - ay);
   draw("base" in art ? art.base : art);
   if ("layers" in art)
     for (const layer of art.layers) {

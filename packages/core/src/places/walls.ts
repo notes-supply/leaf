@@ -82,11 +82,11 @@ export const hearth = bay(5, (g) => {
     for (let i = 0; i < 4; i++) {
       const n = (t + 3 * i) % 6,
         x = i * 4 + 4,
-        h = 6 + (i % 3) * 3 + (n < 3 ? n : 6 - n);
+        flame = 6 + (i % 3) * 3 + (n < 3 ? n : 6 - n);
       b.oval(x, 14, 3, 4, clay[0]);
       b.oval(x, 14, 2, 3, CORAL);
-      b.line(x, 15, x - 1, 18 - h, GOLD[0], 2);
-      b.line(x - 1, 17 - h, x + (n % 3) - 2, 15 - h, GOLD[1]);
+      b.line(x, 15, x - 1, 18 - flame, GOLD[0], 2);
+      b.line(x - 1, 17 - flame, x + (n % 3) - 2, 15 - flame, GOLD[1]);
       b.rect(x, 12 + (i % 2), 2, 5, GOLD[1]);
       b.rect(x, 15, 1, 2, CREAM);
     }

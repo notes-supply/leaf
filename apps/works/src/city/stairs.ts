@@ -10,6 +10,7 @@ import type { Age } from "./ages.ts";
 import { bar, line, pool, type Ramp, WOOD } from "./woodwork.ts";
 
 const treads = 9;
+const wide = (v: number) => 11 + Math.floor(v / 17);
 
 export function onFlight(up: boolean, loose: number | undefined) {
   within("kit.steps", () => {
@@ -30,7 +31,6 @@ export function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp, age:
   const x = p.stairs;
   const rail = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
   const trim = age === 3 ? TEAL : age === 2 ? HULL[4] : GOLD[0];
-  const wide = (v: number) => 11 + Math.floor(v / 17);
   R(g, x - 18, 30, 36, 47, "#190f2459");
   arch(g, x - 16, -5, 32, 49, INK);
   arch(g, x - 15, -4, 30, 47, rail[2]);
@@ -97,7 +97,6 @@ export function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp, age:
 export function bannisters(g: Ctx, x: number, age: Age) {
   const rail = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
   const trim = age === 3 ? TEAL : age === 2 ? HULL[4] : GOLD[0];
-  const wide = (v: number) => 11 + Math.floor(v / 17);
   for (const s of [-1, 1]) {
     for (let y = 8; y <= 67; y++) {
       const px = x + s * (wide(y) + 1);

@@ -127,28 +127,28 @@ function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
   let columns = 0;
   const edge = () => 16 + Math.round(((end - 23) * columns) / span);
   for (const display of spec.backdrop) {
-    const x = edge();
+    const start = edge();
     columns += display.span;
-    const w = edge() - x,
-      mid = Math.floor(w / 2);
+    const width = edge() - start,
+      mid = Math.floor(width / 2);
     g.save();
-    g.translate(x, 0);
+    g.translate(start, 0);
     const wall: Wall = {
       ...brush(g),
-      w,
+      w: width,
       mid,
       metal: STEEL,
       clay: CLAY,
-      books: () => bookshelf(g, 1, -2, w - 2),
+      books: () => bookshelf(g, 1, -2, width - 2),
       clock: () => dial(g, mid, 14),
       mantle: (x, y, w, h) => bar(g, x, y, w, h),
       window: () => {
-        windowPane(g, 3, -2, w - 6, 27, false);
-        panes.push([x, w]);
+        windowPane(g, 3, -2, width - 6, 27, false);
+        panes.push([start, width]);
       },
       plants: (x, y, w) => planter(g, x, y, w),
       light: (x, y, r) => pool(g, x, y, r),
-      animation: animation(p, layers, 35, x),
+      animation: animation(p, layers, 35, start),
     };
     display.paint(wall);
     g.restore();
@@ -221,14 +221,14 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
   for (const item of p.fittings) fitting(p, layers, item, supper, r);
   stair(g, p, floor + 1 < b.floors, floor > 0, r, age, spec.looseStep);
   const left = p.stairs - 21;
-  const rail = detail(p, left, 0, 42, 78, (g) => {
-    g.translate(-left, 0);
-    bannisters(g, p.stairs, age);
+  const rail = detail(p, left, 0, 42, 78, (railBrush) => {
+    railBrush.translate(-left, 0);
+    bannisters(railBrush, p.stairs, age);
   });
   layers.push({ feet: 75, hz: 0, frames: [rail] });
   if (age > 0) {
     const trim = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
-    const glow = age === 3 ? TEAL : GOLD[1];
+    const light = age === 3 ? TEAL : GOLD[1];
     const end = w - 44;
     for (const x of [1, w - 6]) {
       R(g, x, -6, 4, h, trim[1]);
@@ -237,16 +237,16 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     }
     R(g, 0, -13, w, 7, trim[1]);
     R(g, 1, -12, w - 2, 2, trim[3]);
-    R(g, 9, -7, end - 10, 1, glow);
+    R(g, 9, -7, end - 10, 1, light);
     if (age >= 2) {
       for (const u of [16, end - 30]) {
         R(g, u, -6, 18, 3, trim[0]);
-        R(g, u + 2, -5, 14, 2, glow);
+        R(g, u + 2, -5, 14, 2, light);
         if (age === 3) {
-          const lamp = animation(p, layers, 35);
-          lamp(u - 1, -5, 20, 3, 7, 4, (brush, n) => {
+          const strip = animation(p, layers, 35);
+          strip(u - 1, -5, 20, 3, 7, 4, (pixels, n) => {
             const dx = n < 4 ? n : 6 - n;
-            brush.rect(4 + dx * 3, 0, 4, 1, HULL[4]);
+            pixels.rect(4 + dx * 3, 0, 4, 1, HULL[4]);
           });
         } else pool(g, u + 8, -2, 18);
       }
@@ -286,5 +286,5 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     bar(g, 0, h - 10, w, 10);
     for (let i = 14; i < w - 36; i += 36) windowPane(g, i, h - 13, 20, 9, false);
   }
-  return { base: { c, ax: mid + 8, ay: h + 18 }, layers: layers.sort((a, b) => a.feet - b.feet) };
+  return { base: { c, ax: mid + 8, ay: h + 18 }, layers: layers.toSorted((near, far) => near.feet - far.feet) };
 }
