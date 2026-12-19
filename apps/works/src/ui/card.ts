@@ -88,7 +88,6 @@ import { enterMill, leaveMill, showLayouts } from "./mills.ts";
 import { closePanel, openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
-import { researchHooks } from "./research.ts";
 import { PHONE, SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
 import { helpCard } from "./town-pay.ts";
@@ -167,8 +166,7 @@ export const panelFromCard: Hands["panel"] = (id, goal, from) => {
   const pressed = from?.getBoundingClientRect();
   close();
   if (id === "depot") showView("needs");
-  else openPanel(id);
-  if (id === "research" && (goal !== undefined || pressed)) researchHooks.show?.(goal, pressed);
+  else openPanel(id, goal, pressed);
 };
 
 const HANDS: Hands = {

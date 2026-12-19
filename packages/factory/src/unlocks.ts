@@ -282,19 +282,22 @@ function usesOf(n: Item): Uses {
   if (had !== undefined) return had;
   const burns = ALL_KINDS.flatMap((by) => {
     const fuel = BURNS[by]?.fuels.find((f) => f.fuel === n);
+    if (!fuel) return [];
     const tier = kindTier(by);
-    return fuel === undefined || tier === null ? [] : [{ tier, by, seconds: fuel.ticks / 10 }];
+    return tier === null ? [] : [{ tier, by, seconds: fuel.ticks / 10 }];
   });
   const into = RECIPES_N.flatMap((r) => {
+    if (!r.from.includes(n)) return [];
     const by = kindTier(r.by);
-    if (!r.from.includes(n) || by === null) return [];
+    if (by === null) return [];
     const own = GOALS.filter((g) => g.unlocks.recipes?.includes(itemName(r.out)) === true).map((g) => g.tier);
     return [{ tier: Math.max(by, own.length === 0 ? 0 : Math.min(...own)), out: r.out }];
   });
   // What breaks it into several (a breaker's salvage, a still's tar): each thing it gives, from its piece's tier.
   for (const m of MIXES_N) {
+    if (m.from !== n) continue;
     const tier = kindTier(m.by);
-    if (m.from === n && tier !== null) for (const out of new Set(m.gives)) into.push({ tier, out });
+    if (tier !== null) for (const out of new Set(m.gives)) into.push({ tier, out });
   }
   const uses = { burns, into };
   USES.set(n, uses);

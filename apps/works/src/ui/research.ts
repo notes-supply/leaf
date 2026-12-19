@@ -364,33 +364,41 @@ function researchList(body: HTMLElement, life: Scope): () => void {
 }
 
 /** The chooser and the tree share a book. Only the visible view has live bars or listeners. */
-export function researchScreen(body: HTMLElement, life: Scope, findMaker: FindMaker): () => void {
+export function researchScreen(body: HTMLElement, life: Scope, findMaker: FindMaker, initial?: Goal): () => void {
   const views = life.turns();
   let map: ReturnType<typeof researchTree> | null = null;
   let refresh: () => void;
   const toggle = button("wood sm study-switch", ["List"], () => switchTo(!map));
   toggle.dataset.toggle = "research-view";
   body.previousElementSibling?.lastElementChild?.before(toggle);
-  function switchTo(tree: boolean): void {
+  function switchTo(tree: boolean, goal?: Goal): void {
     body.replaceChildren();
     body.classList.toggle("study-page", tree);
     toggle.textContent = tree ? "List" : "Tree";
     map = tree
-      ? researchTree(body, views(true), {
-          findMaker,
-          study: setStudied,
-          pace: () => studying().says,
-          orbit: researchHooks.orbit,
-        })
+      ? researchTree(
+          body,
+          views(true),
+          {
+            findMaker,
+            study: setStudied,
+            pace: () => studying().says,
+            orbit: researchHooks.orbit,
+          },
+          goal,
+        )
       : null;
     refresh = map?.refresh ?? researchList(body, views(false));
     refresh();
   }
-  switchTo(true);
+  switchTo(true, initial);
   researchHooks.show = (g, from) => {
     // Measure the place the card occupied with the book at rest.
     if (from) body.parentElement?.classList.remove("slide");
-    if (!map) switchTo(true);
+    if (!map) {
+      switchTo(true, g);
+      g = undefined;
+    }
     map?.show(g, from);
   };
   life.hold(() => {

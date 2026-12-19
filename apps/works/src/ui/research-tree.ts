@@ -23,7 +23,7 @@ import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
-import { roadTo } from "./branches.ts";
+import { roadTo, type Stage } from "./branches.ts";
 import {
   goalPicture,
   goals,
@@ -103,7 +103,6 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     isNode(g) || done ? null : wantsWorth(machineRef(STUDY), researchWorth(g).of, () => researchWorth(g).have, locked),
   );
   reading.replaceChildren();
-  reading.scrollTop = 0;
   const first = S.world.line[0] === g;
   const [only, more] = rewards;
   const facts = only && !more ? el("div", "k-read k-dim", { text: only.says }) : null;
@@ -178,7 +177,7 @@ const control = (name: string, text: string, run: () => void) => {
   return b;
 };
 
-export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
+export function researchTree(body: HTMLElement, life: Scope, actions: Actions, initial?: Goal) {
   const level = picker("Research tier", "study-tier");
   const available = picker("Find research ready to study", "study-ready");
   const find = el("input", "study-find", {
@@ -295,8 +294,9 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     tools.remove();
   });
   let tier = tierOfYard();
-  let selected: Goal | null = null;
+  let selected: Goal | null = initial ?? null;
   let all: Goal[] = [];
+  let stages: Stage[] = [];
   let findable: Goal[] = [];
   let live: Listed[] = [];
   let pace: HTMLElement | null = null;
@@ -327,6 +327,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
   }
 
   function select(g: Goal, move: boolean): void {
+    if (selected !== g) reading.scrollTop = 0;
     selected = g;
     tier = tierOf(g);
     level.value = String(tier);
@@ -345,7 +346,6 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     centre.disabled = smaller.disabled = larger.disabled = fit.disabled = false;
     tracks.hidden = true;
     row.hidden = false;
-    const stages = roadTo(tierOfYard(), all);
     findable = stages.flatMap((stage) => stage.steps.map((step) => step.goal));
     if (selected === null || !findable.includes(selected)) selected = preferred(tier) ?? null;
     map.draw(stages);
@@ -465,7 +465,11 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     },
     () => {
       const first = findable.length === 0;
-      all = researchOf();
+      const listed = researchOf();
+      if (stages.length !== tierOfYard() + 1 || listed.length !== all.length || listed.some((g, i) => all[i] !== g)) {
+        all = listed;
+        stages = roadTo(tierOfYard(), all);
+      }
       const tiers = Array.from({ length: tierOfYard() + 1 }, (_, t) => t);
       const choices = all
         .filter((g) => ready(S.world.open, g) && !S.world.line.includes(g))
