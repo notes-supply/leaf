@@ -281,15 +281,16 @@ vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
 
 // Between the centres of four surveyed tiles, blend the wear on the ground. The track is a continuous
 // contour, frayed at grass scale. The Works road over it still follows its original centre line.
-float trodden(vec2 p) {
+float bedWeight(vec2 p, bool field) {
   uint b = rawAt(p.x,p.y);
+  if (field) return (seen(b, laid) & 15u) == 11u ? 1.0 : 0.0;
   return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : (b & 15u) == 5u ? 0.83 : 0.0;
 }
-float pathAt(vec2 p) {
+float coverAt(vec2 p, bool field) {
   vec2 a = floor((p - 8.0) / 16.0) * 16.0 + 8.0;
   vec2 t = (p-a) / 16.0;
-  return mix(mix(trodden(a), trodden(a+vec2(16.0,0.0)), t.x),
-             mix(trodden(a+vec2(0.0,16.0)), trodden(a+16.0), t.x),t.y);
+  return mix(mix(bedWeight(a,field), bedWeight(a+vec2(16.0,0.0),field), t.x),
+             mix(bedWeight(a+vec2(0.0,16.0),field), bedWeight(a+16.0,field), t.x),t.y);
 }
 vec3 countryAt(int x, int y, float high) {
   float fx = float(x), fy = float(y);
@@ -324,7 +325,7 @@ vec3 countryAt(int x, int y, float high) {
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
   if (paved(b) || b == ${VERGE}u) {
-    float wear = pathAt(vec2(jx,jy)) + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
+    float wear = coverAt(vec2(jx,jy), false) + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
     vec3 earth = streetSurface(ivec2(x, y), g2, wear > 0.63);
     return mix(grassAt(x,y,0u),earth,smoothstep(0.36,0.66,wear));
   }
@@ -361,11 +362,22 @@ vec3 countryAt(int x, int y, float high) {
     float peak = float(u-row*7) + seed - 0.5;
     float leaf = vnoise(fx/8.0,fy/6.0,83);
     vec3 soil = mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
+    float cropCover = coverAt(vec2(jx,jy), true);
+    if (cropCover < 1.0) {
+      float edge = cropCover + (leaf-0.5)*0.27 + (bend-0.5)*0.29 + (g2-0.5)*0.13;
+      vec3 grass = grassAt(x,y,0u);
+      if (edge < 0.57) return grass;
+      if (edge < 0.82) return sprig(x,y,0.85,mix(grass,soil,smoothstep(0.57,0.88,edge)));
+    }
     if (peak < 1.4 && g2 < 0.8) return soil;
     uint crop = (d >> 1) & 3u;
     float light = clamp(leaf*0.55 + seed*0.23 + g2*0.19 + (peak>3.0?0.12:-0.17),0.0,1.0);
     if (crop == 3u) {
       if (seed>0.86 && peak>3.5 && g2>0.46) return GREEN[2];
+      if (seed>0.67 && peak>2.0 && peak<4.2 && leaf>0.45) {
+        if (f>0.77) return mix(GOLD[1],EARTH[2],0.48);
+        if (g2>0.63) return EARTH[0];
+      }
       return f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
     }
     if (seed<0.09 && leaf<0.44) return soil;
