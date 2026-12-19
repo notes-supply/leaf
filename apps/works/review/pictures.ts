@@ -688,6 +688,7 @@ const scenes: Record<string, Scene> = {
   "town-hall": hallScene,
   "thanks-sign": hallScene,
   "thanks-turn": hallScene,
+  "thanks-long": hallScene,
   city: {
     page: "works",
     stage: "orders",
@@ -811,7 +812,7 @@ const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/ci
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const followingRoad = name === "country-route" || name === "country-miles";
-const letterVisit = name === "thanks-sign" || name === "thanks-turn";
+const letterVisit = name === "thanks-sign" || name === "thanks-turn" || name === "thanks-long";
 const loftVisit = name === "hall-loft" || name === "hall-model";
 const hallVisit = name === "town-hall" || letterVisit || loftVisit;
 const walkToHall = hallVisit && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists());
@@ -2604,8 +2605,17 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
             ? [
                 useInk,
                 until(ink("Next"), "No letter on the stand"),
-                ...(name === "thanks-turn"
+                ...(name === "thanks-turn" || name === "thanks-long"
                   ? [...streetPress("Next"), until(ink("See their yard"), "No home on the sign")]
+                  : []),
+                ...(name === "thanks-long"
+                  ? [
+                      ...streetPress("Next"),
+                      until(
+                        'document.querySelector("#words [aria-live]")?.firstChild?.textContent?.startsWith("Clover")',
+                        "No long inscription",
+                      ),
+                    ]
                   : []),
                 ["wait", 460],
               ]
@@ -3233,7 +3243,7 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus, outward } = await prepare(base, view.stage);
-    if (hallVisit) await stageThanks(base);
+    if (hallVisit) await stageThanks(base, name === "thanks-long");
     await take(
       browser,
       `${base}/sign-in?return_to=${encodeURIComponent(base + path + (hasCity ? "?at=city" : view === phonePlot ? "?designs" : ""))}`,

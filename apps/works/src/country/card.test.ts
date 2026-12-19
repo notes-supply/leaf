@@ -862,7 +862,9 @@ describe("a town's name", () => {
     const hall = world.stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
     const name = townLabel(world, capital);
     expect(name.x).toBeWithin(hall.x, hall.x + hall.w);
-    expect(name.y).toBe(hall.y - STAND.hall.reach);
+    expect(name.y).toBeLessThanOrEqual(hall.y - STAND.hall.reach);
+    const [, door, , depth] = PLACES.assembly.site;
+    expect(name.y).toBeLessThanOrEqual(REDWOOD.y + door - depth);
     for (const t of world.towns) {
       const q = t.square;
       const row = world.stands.filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h === q.y - 1);

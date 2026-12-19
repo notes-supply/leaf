@@ -638,10 +638,8 @@ async function townSign(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
 }
 
-let signed: Awaited<ReturnType<typeof stageThanks>> | undefined;
 async function hallSign(j: Journey): Promise<void> {
-  if (!signed) throw Error("No staged sign");
-  const { title, plaques, from, secondSite } = signed;
+  const { title, plaques, from, secondSite } = await stageThanks(String(await j.read("win.location.origin")), true);
   const site = testWorld.sites.find((s) => s.id === secondSite);
   if (!site || plaques.length !== 9) throw Error("Missing staged neighbour");
   const capital = testWorld.towns.find((t) => t.kind === "capital");
@@ -658,15 +656,33 @@ async function hallSign(j: Journey): Promise<void> {
   await steadyCamera(j, "in Guild hall");
   await j.picture("town-hall");
   await j.input("key", "e");
+  await j.until("start of the signed letter", text + "?.startsWith(" + JSON.stringify(title) + ")");
+  let previous = "";
   for (const [i, plaque] of plaques.entries()) {
-    if (i) await streetChoice(j, "Next");
-    const page = [i === 0 ? title : null, plaque.name, plaque.text, i === plaques.length - 1 ? from : null]
-      .filter(Boolean)
-      .join("\n");
-    await j.until("the full inscription on sheet " + (i + 1), text + "===" + JSON.stringify(page));
-    if (i === 1) await j.picture("thanks-sign");
-    const link = !!(await j.read("!!" + ink("See their yard")));
-    if (link !== !!plaque.player) throw Error("Wrong yard link on sheet " + (i + 1));
+    const parts = [i === 0 ? title : "", plaque.name, plaque.text, i === plaques.length - 1 ? from : ""].filter(
+      Boolean,
+    );
+    const inscription = parts.join("\n");
+    const breaks = parts.slice(1).map((_, j) => parts.slice(0, j + 1).join("\n").length);
+    let at = 0,
+      pages = 0;
+    while (at < inscription.length) {
+      if (previous) {
+        await streetChoice(j, "Next");
+        await j.until("turn to the next page", text + " && " + text + "!==" + JSON.stringify(previous));
+      }
+      const page = await j.read(text);
+      if (breaks.includes(at)) at++;
+      if (typeof page !== "string" || !page || !inscription.startsWith(page, at))
+        throw Error("Wrong inscription on plaque " + (i + 1) + " at character " + at);
+      at += page.length;
+      pages++;
+      if (i === 1 && pages === 1) await j.picture("thanks-sign");
+      const link = Boolean(await j.read("!!" + ink("See their yard")));
+      if (link !== !!plaque.player) throw Error("Wrong yard link on plaque " + (i + 1));
+      previous = page;
+    }
+    if (i === 2 && (plaque.text.length !== 600 || pages < 2)) throw Error("The longest inscription should turn a page");
   }
   await j.until("end of the signed letter", "!" + ink("Next"));
   await j.input("key", "Escape");
@@ -3469,7 +3485,6 @@ if (import.meta.main) {
         starting(`placed home ${n + 1} of ${neighbours}`);
       }
     }
-    if (hallVisit) signed = await stageThanks(base);
     if (
       (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
       !(await stage(base, "company", []))

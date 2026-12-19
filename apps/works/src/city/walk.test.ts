@@ -491,6 +491,7 @@ test("the model’s crank cycles through actual, open doors and leads down the s
   play(walk);
   const towards = () => walk.conversation?.choices.find((c) => c.towards)?.towards;
   expect(towards()).toEqual(threshold(books));
+  expect(walk.conversation?.above.y).toBeLessThanOrEqual(hostAt(hall, 1).y - 26);
   const turn = walk.conversation?.choices.findIndex((c) => !c.towards) ?? -1;
   expect(turn).toBeGreaterThanOrEqual(0);
   walk.input({ kind: "reply", index: turn });
@@ -526,6 +527,7 @@ test("walk from the gate past the notices, read inside the hall, see the clerk a
   walk.tap(xSign, ySign);
   play(walk);
   expect(walk.conversation?.reading).toBe(sign.kind.print?.id);
+  expect(walk.conversation?.above.y).toBeLessThanOrEqual(hostAt(hall, 0).y - 26);
   expect(walk.conversation?.choices).toHaveLength(0);
   walk.input({ kind: "close" });
   const stair = stairs(hall);

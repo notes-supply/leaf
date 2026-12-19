@@ -123,7 +123,8 @@ export async function serve(
 }
 
 /** Synthetic copy for the town hall, with two neighbours whose names lead to their yards. */
-export async function stageThanks(base: string) {
+export async function stageThanks(base: string, long = false) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw Error("The staged sign needs its local play server");
   const seen: unknown = await (
     await fetch(`${base}/v1/game/world`, { headers: { cookie: "seq_session=tester" } })
   ).json();
@@ -141,7 +142,14 @@ export async function stageThanks(base: string) {
     [
       ["Ash", "That drawing of the backwards belt finally helped me work out what was going on."],
       ["Birchwood", "You found the missing carts. All of them. In one shed."],
-      ["Clover", "Thanks for trying the map on your old phone on the train."],
+      [
+        "Clover",
+        long
+          ? `Thanks for trying the map on your phone on the train. I still have the drawing you folded into your ticket. You marked each bend in blue and put a little cross by the tree where your cart got stuck.
+The first time I took your route it was almost dark. I could see the wharf lights down below before the track turned, exactly where you said. Someone had left a basket of apples on the bench.
+I took the long road back with a bell tied under the seat. Every time I crossed a bridge I counted. Four bridges out and five back! I found the one you missed behind the sawmill, just before the turn for home.`
+          : "Thanks for trying the map on your old phone on the train.",
+      ],
       ["Ember", "You drew me a much better furnace on the back of a receipt."],
       ["Moss", "The windmill in the corner of your yard was the first one I ever saw running."],
       ["Fern", "Thanks for sitting with the new players until everyone got a belt moving."],

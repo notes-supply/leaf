@@ -1,6 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, type StreetInput, whole } from "@sequoia-leaf/core";
 import { nextMark } from "@sequoia-leaf/core/keepers.ts";
+import { civic } from "@sequoia-leaf/core/places.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
@@ -410,6 +411,11 @@ export function townLabel(w: World, t: Town): Label {
   const roofs = w.stands
     .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
     .map((s) => s.y - STAND[s.kind].reach);
+  if (t.kind === "capital")
+    for (const {
+      site: [, foot, , depth],
+    } of civic)
+      roofs.push(q.y + q.h / 2 + foot - depth);
   return {
     text: t.name,
     x: q.x + q.w / 2,

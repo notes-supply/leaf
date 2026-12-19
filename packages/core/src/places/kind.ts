@@ -94,7 +94,7 @@ export function resident(name: string, look: Look, words: string | Person["greet
 }
 export interface Front {
   display?: (g: Brush) => void;
-  crest?: (g: Brush) => void;
+  crest?: (g: Brush, lift: number) => void;
   roof?: "tile" | "moss" | "slate" | "plum";
   masonry?: boolean;
   wing?: "left" | "right";

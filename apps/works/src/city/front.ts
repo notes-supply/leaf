@@ -135,12 +135,7 @@ export function front(l: Building): Sprite {
   }
   roof(g, start, y - height, end - start, height, c, seed);
   stack(g, chimney, h - peak - 9, seed);
-  if (spec.crest) {
-    g.save();
-    g.translate(mid, y);
-    spec.crest(brush(g));
-    g.restore();
-  } else if (spec.dormer) {
+  if (spec.dormer) {
     const x = mid + 5;
     planks(g, x - 12, y - 19, 24, 19, 28);
     for (const u of [x - 12, x + 9]) bar(g, u, y - 19, 3, 19);
@@ -157,5 +152,11 @@ export function front(l: Building): Sprite {
     R(g, mid - 16, h, 32, 1, STONE[3]);
     g.drawImage(thresholdDoor(0, 0).c, mid - 20, h - 22);
   } else porch(g, mid, h, style);
+  if (spec.crest) {
+    g.save();
+    g.translate(mid, y);
+    spec.crest(brush(g), lift);
+    g.restore();
+  }
   return spr(art, mid + 12, h);
 }

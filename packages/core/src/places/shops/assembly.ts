@@ -53,21 +53,26 @@ function skyline(facing: number) {
       [w - 15, 7, 5],
     ] as const)
       g.rect(x, y, len, 1, SKY[5]);
-    const stack = mid + 5;
+    const stack = facing === 1 ? mid + 5 : mid - 6;
     g.rect(stack - 4, 18, 8, 5, SKY[0]);
     for (let i = 0; i < 4; i++) g.rect(stack - i - 1, 15 + i, 2 + i * 2, 1, SKY[0]);
-    g.rect(stack + 1, 13, 2, 4, SKY[0]);
+    if (facing === 1) g.rect(stack + 1, 13, 2, 4, SKY[0]);
+    else {
+      g.rect(stack - 1, 11, 3, 7, SKY[0]);
+      g.rect(stack, 9, 1, 9, SKY[0]);
+      g.rect(stack, 13, 1, 1, GOLD[1]);
+    }
     g.rect(stack - 2, 19, 1, 2, GOLD[1]);
     g.rect(stack + 1, 19, 2, 2, SKY[5]);
-    for (const x of [6, 9, 12, w - 7]) {
-      const top = 15 + (x % 3);
+    for (const x of facing === 1 ? [6, 9, 12, w - 7] : [5, mid + 3, mid + 6, w - 6]) {
+      const top = 14 + (x % 4);
       for (let i = 0; i < 4; i++) g.rect(x - Math.floor(i / 2), top + i * 2, 1 + 2 * Math.floor(i / 2), 2, SKY[0]);
     }
     g.rect(mid - 1, -1, 2, 25, BARK[0]);
     g.rect(mid, -1, 1, 24, BARK[3]);
     g.rect(4, 11, w - 8, 1, BARK[1]);
     g.rect(4, 12, w - 8, 1, "#ffcf712f");
-    g.rect(mid - 6, 3, 1, 1, GOLD[2]);
+    g.rect(mid - 6, facing === 1 ? 3 : 6, 1, 1, GOLD[2]);
     g.rect(mid + 3, 4, 1, 1, GOLD[2]);
     g.rect(3, 23, w - 6, 1, BARK[4]);
     g.restore();
@@ -228,8 +233,15 @@ const notice: fit.Fitting = {
   },
 };
 
-function cupola(g: Brush) {
+function cupola(g: Brush, lift: number) {
   const { INK, GOLD, GREEN, PAPER, BARK } = g;
+  const base = lift - 30;
+  g.oval(0, base, 5, 4, BARK[0]);
+  g.oval(0, base, 4, 3, PAPER[0]);
+  g.rect(-2, base - 1, 4, 3, GREEN[1]);
+  g.rect(0, base - 2, 3, 2, GREEN[2]);
+  g.line(-3, base + 2, 1, base - 1, GREEN[3]);
+  g.rect(1, base - 2, 1, 1, g.LEAF);
   g.rect(-1, -46, 3, 14, INK);
   g.rect(0, -46, 1, 11, GOLD[1]);
   g.rect(1, -45, 10, 5, BARK[1]);
@@ -283,7 +295,7 @@ export const assembly = store("assembly", {
     crest: cupola,
     roof: "slate",
     masonry: true,
-    ages: [0, 0, 1, 1],
+    ages: [0, 0, 0, 0],
   },
   sign: {
     offset: 19,

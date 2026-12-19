@@ -6,6 +6,7 @@ import type { Shop } from "@sequoia-leaf/world/city";
 import { along, plan } from "../plan.ts";
 import type { Clearing } from "../range.ts";
 import type { Streets, Walk } from "../walk.ts";
+import { hostAt } from "./houses.ts";
 import type { Choice, Dialogue, Fixture, Line, Prompt, Speaker, Trader } from "./kind.ts";
 import * as list from "./list.ts";
 
@@ -23,10 +24,12 @@ export function speak(speaker: Speaker, w: Walk, line: Line): Dialogue {
       const extra = interaction.offer?.(speaker, w, line);
       if (extra) choices.push(extra);
     }
+  const above = { ...speaker.above };
+  if (line.object && w.room) above.y = Math.min(above.y, hostAt(w.room, w.floor).y - 29);
   return {
     who: line.who,
     text: line.text,
-    above: speaker.above,
+    above,
     choices,
     ...(speaker.bench ? { bench: speaker.bench } : {}),
     ...(line.object ? { object: true } : {}),

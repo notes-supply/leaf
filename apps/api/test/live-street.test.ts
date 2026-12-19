@@ -240,6 +240,28 @@ test("the inn band checks each note upstairs, then awards just its own sign to t
   }
 });
 
+test("the hall sends only a reading key to the person standing at the sign", async () => {
+  const { one, two, press, pass, close } = await pair();
+  try {
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const who of [one, two]) press(who, { kind: "begin" });
+    await pass(250);
+    for (const who of [one, two]) press(who, { kind: "track", index: shopTrail("assembly") });
+    await pass(13500);
+    expect(last(one)).toMatchObject({ room: "assembly", floor: 0, others: [{ player: second }], line: null });
+    press(one, { kind: "use" });
+    await pass(1800);
+    expect(last(one)).toMatchObject({ line: { object: true, reading: "thanks", text: "", choices: [] } });
+    expect(last(two)).toMatchObject({ room: "assembly", floor: 0, others: [{ player: first }], line: null });
+    expect(JSON.stringify(last(two))).not.toContain("reading");
+    press(one, { kind: "close" });
+    await pass(250);
+    expect(last(one)).toMatchObject({ line: null });
+  } finally {
+    await close();
+  }
+});
 test("two Works links meet on the street and on the same inn floor, with private conversations", async () => {
   const { one, two, pass, press, close } = await pair();
   try {
