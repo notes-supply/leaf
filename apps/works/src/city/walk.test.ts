@@ -133,8 +133,10 @@ test("checking the map while driving keeps a course but releases a held accelera
     play(w, 0.15);
     releaseSteering();
     expect(w.drive.goal).toEqual(goal);
+    expect(w.tilesLeft()).toBeGreaterThan(23);
     play(w, 4);
     expect(Math.abs(car.x - goal.x)).toBeLessThan(12);
+    expect(w.tilesLeft()).toBe(0);
     w.input({ kind: "wheel", x: 0, y: -1 });
     play(w, 0.2);
     expect(car.speed).toBeGreaterThan(0);
@@ -144,6 +146,26 @@ test("checking the map while driving keeps a course but releases a held accelera
   } finally {
     city.walk = away;
   }
+});
+
+test("the map counts the detour around the inn, then sheds the bends behind your feet", () => {
+  const w = new Walk(street());
+  const destination = { x: threshold(inn).x, y: (inn.y - 2) * 16 };
+  const straight = Math.ceil(Math.hypot(w.body.x - destination.x, w.body.y - destination.y) / 16);
+  w.go(destination);
+  play(w, 0.1);
+  const ahead: { x: number; y: number }[] = [];
+  const left = w.tilesLeft((p) => ahead.push(p));
+  expect(left).toBeGreaterThan(straight);
+  expect(ahead.at(-1)).toEqual(destination);
+  expect(ahead.length).toBeGreaterThan(1);
+  play(w, 1.6);
+  expect(w.tilesLeft()).toBeLessThan(left);
+  const turns: typeof ahead = [];
+  w.tilesLeft((p) => turns.push(p));
+  expect(turns).not.toContainEqual(ahead[0]);
+  w.steer(1, 0);
+  expect(w.tilesLeft()).toBe(0);
 });
 
 test("a person walks freely in the country, through a real door, back out and round the walls", () => {

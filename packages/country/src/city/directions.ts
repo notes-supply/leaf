@@ -50,6 +50,14 @@ export class Directions {
       if (left(after) + 36 < left(from)) this.#next--;
     }
   }
+  traceAhead(visit: (p: Point) => void) {
+    this.#course.traceAhead(visit);
+    const first = this.#search.pending ? this.#next - 1 : this.#next;
+    for (let i = first; i < this.#stops.length; i++) {
+      const stop = this.#stops[i];
+      if (stop) visit(stop);
+    }
+  }
   plan() {
     if (!this.#search.pending && this.#next < this.#stops.length && this.#course.length - this.#distance < 1300)
       this.#search.ask(this.#extend(), () => {});

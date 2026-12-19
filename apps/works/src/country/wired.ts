@@ -135,6 +135,7 @@ import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
 import { landmarks, waypoint } from "./landmarks.ts";
+import { traceTrip } from "./lines.ts";
 import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
@@ -1242,7 +1243,10 @@ export async function openWorldUi(
       },
     );
   };
-  joined.under = drawWay;
+  joined.under = (p, project, unit) => {
+    if (picking()) drawWay(p, project, unit);
+    else if (city.walk?.map && (city.walk.body.going || city.walk.drive.goal)) traceTrip(p, project, unit, city.walk);
+  };
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
   // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
   joined.bake = {

@@ -87,6 +87,12 @@ export class Course {
   get end(): Place {
     return this.#points.at(-1) ?? { x: 0, y: 0 };
   }
+  traceAhead(visit: (p: Place) => void) {
+    for (let i = this.#stretchOf(this.#gone) + 1; i < this.#points.length; i++) {
+      const next = this.#points[i];
+      if (next) visit(next);
+    }
+  }
   get progress(): number {
     return this.#gone;
   }

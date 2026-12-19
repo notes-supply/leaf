@@ -12,7 +12,6 @@ import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, type Item, ITEM_INFO, roundTrip, T
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
-import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { along, edgeLength, route, type Site, type World } from "@sequoia-leaf/world";
@@ -27,6 +26,7 @@ import { townOffer } from "../ui/town-pay.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
 import { type Card, type Fact, factWords, type Label, townLabel } from "./card.ts";
+import { drawRoute } from "./lines.ts";
 
 /**
  * A town a loading dock can send to: its place among the world's towns, name, road in tiles, its order's goods (none
@@ -627,44 +627,10 @@ function wayOf(w: World, home: Site, p: PickPlace): Float32Array {
   return made;
 }
 
-/** The squares of the way a frame draws, kept from frame to frame: their corners in the frame's pixels, two numbers each. */
-const cells: number[] = [];
-
-/**
- * The way of the place shown, under the names (`joined.under`): a line of whole squares of a sign's pixel (`unit`) along
- * the road, gold over an ink edge, as your home is marked on the map. Only what is on the frame is laid.
- */
 export function drawWay(p: Painter, toScreen: (x: number, y: number) => Pt, unit: number): void {
   const shown = up.picked === null ? undefined : up.ask?.places[up.picked];
   if (shown === undefined) return;
   const [w, home] = [pickHooks.world(), up.ask?.from ?? pickHooks.home()];
   if (w === null || home === undefined) return;
-  const way = wayOf(w, home, shown);
-  const v = Math.max(1, Math.round(unit / 2));
-  const o = toScreen(0, 0);
-  const px = TILE * framing.k;
-  const [W, H] = [p.canvas.width / p.scale, p.canvas.height / p.scale];
-  cells.length = 0;
-  let [lx, ly] = [Number.NaN, Number.NaN];
-  for (let i = 2; i < way.length; i += 2) {
-    const ax = o.x + (way[i - 2] ?? 0) * px;
-    const ay = o.y + (way[i - 1] ?? 0) * px;
-    const bx = o.x + (way[i] ?? 0) * px;
-    const by = o.y + (way[i + 1] ?? 0) * px;
-    if (Math.max(ax, bx) < -4 * v || Math.max(ay, by) < -4 * v || Math.min(ax, bx) > W || Math.min(ay, by) > H)
-      continue;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)) / v));
-    for (let s = 0; s <= n; s++) {
-      const x = Math.floor((ax + ((bx - ax) * s) / n) / v) * v;
-      const y = Math.floor((ay + ((by - ay) * s) / n) / v) * v;
-      if (x === lx && y === ly) continue;
-      [lx, ly] = [x, y];
-      cells.push(x, y);
-    }
-  }
-  for (let i = 0; i < cells.length; i += 2) p.rect((cells[i] ?? 0) - v, (cells[i + 1] ?? 0) - v, 4 * v, 4 * v, INK);
-  for (let i = 0; i < cells.length; i += 2) p.rect(cells[i] ?? 0, cells[i + 1] ?? 0, 2 * v, 2 * v, HOME_GOLD);
+  drawRoute(p, toScreen, unit, wayOf(w, home, shown));
 }
-
-/** Your home's gold, as the map marks your home (`wired.ts`). */
-const HOME_GOLD = "#ffc247";
