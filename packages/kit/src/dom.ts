@@ -1,8 +1,8 @@
 import { whole } from "@sequoia-leaf/core";
 
 import { CONTROLS, heldAgain, pressesButtons, pressKeysHeld, stillHeld } from "./keys.ts";
-import { guardPresses, quietLeft, readQuestion } from "./repeat.ts";
-import { type Scope, scope } from "./scope.ts";
+import { guardPresses, QUIET_MS, quietLeft, readQuestion } from "./repeat.ts";
+import { type Release, type Scope, scope } from "./scope.ts";
 import { makeCanvas, must } from "./util.ts";
 
 const page = scope();
@@ -357,45 +357,69 @@ export const tappedTwice = (life: Scope, spend: Spend, redraw: () => void): bool
 
 export const unask = (): void => asks.unask();
 
-// The browser must not take the game for a picture: under a held press it would drag the canvas away, and a long press or a right click would open its own menu.
-if (typeof window !== "undefined") {
-  if (guarded) guardPresses(page, window, (on) => asks.tooSoon(on));
+export function listenPresses(life: Scope, win: EventTarget): void {
   const first = { capture: true };
-  page.on(document, "dragstart", (e) => e.preventDefault());
-  page.on(document, "contextmenu", (e) => {
-    if (e.target instanceof HTMLCanvasElement || e.target instanceof HTMLImageElement) e.preventDefault();
-  });
-  page.on(
-    window,
+  let awaitingClick: Release | undefined;
+  const hold = (down: PointerEvent | null) => {
+    awaitingClick?.();
+    awaitingClick = undefined;
+    pressHeld(down);
+  };
+  life.on(
+    win,
     "pointerdown",
     (e) => {
-      pressHeld(e);
+      hold(e);
       heard({ is: "down", on: e.target });
     },
     first,
   );
-  page.on(window, "keydown", (key) => heard({ is: "key", key }), first);
-  page.on(window, "click", (e) => heard({ is: "click", on: e.target }), first);
-  const up = (): void => {
-    pressHeld(null);
-    heard({ is: "up" });
-  };
-  page.on(window, "pointerup", up, first);
-  page.on(
-    window,
+  life.on(win, "keydown", (key) => heard({ is: "key", key }), first);
+  life.on(
+    win,
+    "click",
+    (e) => {
+      if (awaitingClick) hold(null);
+      heard({ is: "click", on: e.target });
+    },
+    first,
+  );
+  life.on(
+    win,
+    "pointerup",
+    (e) => {
+      if (held && e.pointerType === "touch") {
+        awaitingClick?.();
+        awaitingClick = life.after(QUIET_MS, () => hold(null), "press release");
+      } else hold(null);
+      heard({ is: "up" });
+    },
+    first,
+  );
+  life.on(
+    win,
     "pointercancel",
     () => {
-      pressHeld(null);
+      hold(null);
       heard({ is: "cancel" });
     },
     first,
   );
-  page.on(window, "keyup", () => heard({ is: "up" }), first);
-  // A spend waiting stops waiting once the page is left at all: a lift outside the window, or a press in another tab, is never heard here.
-  page.on(window, "blur", () => {
-    up();
+  life.on(win, "keyup", () => heard({ is: "up" }), first);
+  life.on(win, "blur", () => {
+    hold(null);
+    heard({ is: "up" });
     unask();
   });
+}
+
+if (typeof window !== "undefined") {
+  if (guarded) guardPresses(page, window, (on) => asks.tooSoon(on));
+  page.on(document, "dragstart", (e) => e.preventDefault());
+  page.on(document, "contextmenu", (e) => {
+    if (e.target instanceof HTMLCanvasElement || e.target instanceof HTMLImageElement) e.preventDefault();
+  });
+  listenPresses(page, window);
   page.on(document, "visibilitychange", () => {
     if (document.hidden) unask();
   });
