@@ -58,6 +58,8 @@ import { countryRests, mapFar, natural } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import type { Sample } from "./cost-page.ts";
 import { omissionsFor, stages } from "./cost-stages.ts";
+import type { Entry } from "./entry-page.ts";
+import { entrySteps, markEntry } from "./entry.ts";
 
 const {
   values,
@@ -97,6 +99,7 @@ const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" ? "stress" : Number(values.world);
 const scene = values.scene;
+const entry = scene === "entry";
 const profileTrip = values.profile && scene === "door-study" ? scene : "";
 const pieces = Number(values.pieces ?? 0);
 const from = Number(values["from-px"] ?? 0);
@@ -131,6 +134,7 @@ if (
     "bench",
     "zoom",
     "visit",
+    "entry",
     "door",
     "door-walk",
     "door-zoom",
@@ -140,6 +144,7 @@ if (
     "door-lap",
     "door-study",
   ].includes(scene) ||
+  (entry && (machine === "firefox" || values.gc || values.profile || ms > 10000)) ||
   (values.phone && machine === "firefox") ||
   (scene === "door-lap" && ms < 20_000) ||
   (scene === "door-study" && (!values.estate || ms < 14_000 || machine === "firefox")) ||
@@ -151,7 +156,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -251,7 +256,7 @@ const base = "http://127.0.0.1:" + (process.env["COST_PORT"] ?? port());
 const path = "/play/works/index.html" + (pieces ? "?running=" + pieces : scene === "bench" ? "?pieces=5500" : "");
 const door = scene.startsWith("door");
 const omissions: string[] = [];
-const includeDoor = door || scene === "all" || scene === "near";
+const includeDoor = entry || door || scene === "all" || scene === "near";
 
 function steps(visit: string, country: boolean): unknown[][] {
   const list: unknown[][] = [];
@@ -779,12 +784,13 @@ function table(samples: Sample[], gc: GcView[]): void {
   }
 }
 
-async function drive(visit: string, country: boolean): Promise<void> {
-  const url = base + "/sign-in?return_to=" + encodeURIComponent(base + (door ? "/play/town/" : path));
+async function drive(visit: string, country: boolean, throughTown = door): Promise<void> {
+  const target = throughTown ? "/play/town/" : entry ? "/play/works/" : path;
+  const url = base + "/sign-in?return_to=" + encodeURIComponent(base + target);
   const file = join(out, "steps.json");
-  writeFileSync(file, JSON.stringify(steps(visit, country)));
+  writeFileSync(file, JSON.stringify(entry ? entrySteps(url, throughTown, !!values.shots, ms) : steps(visit, country)));
   const init = await Bun.build({
-    entrypoints: [join(import.meta.dir, "cost-page.ts")],
+    entrypoints: [join(import.meta.dir, entry ? "entry-page.ts" : "cost-page.ts")],
     target: "browser",
     format: "iife",
   });
@@ -856,6 +862,20 @@ async function drive(visit: string, country: boolean): Promise<void> {
   console.log("load at start", load[0], "peak", peak, process.env["COST_MODE"], "slot mode");
   if (err) console.warn(err.slice(0, 1500));
   if (code) throw new Error("Driver failed: " + said.slice(-350) + "\n" + err.slice(-2000));
+  if (entry) {
+    const rows = said.split("\n").filter((line) => line.startsWith('{"entry":'));
+    const mode = throughTown ? "door" : "direct";
+    if (rows.length !== 2) throw Error("Missing cold or warm visit");
+    for (const [i, row] of rows.entries()) {
+      const result: Entry = JSON.parse(row);
+      if (result.screen.join("x") !== [width, height, values.dpr].join("x")) throw Error("Unexpected viewport: " + row);
+      if (result.entry !== mode || result.cache !== (i === 0 ? "cold" : "warm"))
+        throw Error("Unexpected entry: " + row);
+      console.log(row);
+    }
+    writeFileSync(join(out, `${mode}-${process.env["COST_PASS"]}.json`), `[${rows.join(",\n")}]\n`);
+    return;
+  }
   const samples: Sample[] = [];
   const openings = [];
   const study = [];
@@ -1103,11 +1123,14 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
           '\nimport { watchingYard } from "../src/yard.ts";\nReflect.set(window, "readYard", watchingYard);\n',
       );
     }
+    if (entry) markEntry(tree);
     if (includeDoor) run(tree, "bun", builder, site);
-    run(tree, "bun", "apps/works/review/build-tour.ts", site);
-    mkdirSync(join(site, "works"), { recursive: true });
-    for (const f of new Bun.Glob("*").scanSync(join(site, "works-tour")))
-      copyFileSync(join(site, "works-tour", f), join(site, "works", f === "tour.html" ? "index.html" : f));
+    if (!entry) {
+      run(tree, "bun", "apps/works/review/build-tour.ts", site);
+      mkdirSync(join(site, "works"), { recursive: true });
+      for (const f of new Bun.Glob("*").scanSync(join(site, "works-tour")))
+        copyFileSync(join(site, "works-tour", f), join(site, "works", f === "tour.html" ? "index.html" : f));
+    }
     console.log(
       sha.slice(0, 9),
       machine,
@@ -1139,6 +1162,7 @@ async function measure(population: 1 | 10 | "stress"): Promise<void> {
       const world = await fixture.stageWorld(base, population, values.buggy, values.estate);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");
+      if (entry) await drive(world.visit, true, true);
       await drive(world.visit, true);
     } else await drive(scene === "bench" ? "" : await oldYard(), false);
   } finally {
