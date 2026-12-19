@@ -356,6 +356,7 @@ const scenes: Record<string, Scene> = {
   "island-bridge": countryView(1104.5, 1648.5, 24, 12),
   "open-road": countryView(1887, 1680, 50, 36),
   "river-bend": countryView(1317, 2232, 24),
+  "guild-approach": countryView(2014, 1824, 22, 7),
   "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
