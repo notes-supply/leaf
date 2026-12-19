@@ -1,6 +1,5 @@
-/** Mills standing apart beside joined buildings of every shape the joined look has to hold, some at work and some idle. */
 import * as F from "@sequoia-leaf/factory";
-import { crate, put, until } from "@sequoia-leaf/factory/test/launch.ts";
+import { crate, fill, put, until } from "@sequoia-leaf/factory/test/launch.ts";
 import { xy } from "@sequoia-leaf/factory/test/near.ts";
 import { give, must } from "@sequoia-leaf/factory/test/yards.ts";
 
@@ -11,23 +10,22 @@ interface Block {
   readonly h: number;
   readonly make: Parameters<typeof F.item>[0];
   readonly joined: boolean;
-  readonly fed: boolean;
+  readonly fed: "crates" | "held" | "idle";
 }
 
 const BLOCKS: readonly Block[] = [
-  { kind: "mill", at: [-30, -7], w: 3, h: 2, make: "plank", joined: false, fed: false },
-  { kind: "mill", at: [-26, -7], w: 3, h: 2, make: "plank", joined: true, fed: false },
-  { kind: "mill", at: [-22, -7], w: 1, h: 2, make: "plank", joined: true, fed: true },
-  { kind: "mill", at: [-19, -7], w: 2, h: 1, make: "oil", joined: true, fed: false },
-  { kind: "bench", at: [-15, -7], w: 3, h: 2, make: "tool", joined: true, fed: true },
-  { kind: "workshop", at: [-10, -7], w: 3, h: 2, make: "lantern", joined: true, fed: true },
-  { kind: "mill", at: [-30, -3], w: 12, h: 3, make: "brick", joined: true, fed: true },
-  { kind: "mill", at: [-16, -2], w: 6, h: 6, make: "plank", joined: true, fed: true },
-  { kind: "mill", at: [-8, -4], w: 1, h: 8, make: "oil", joined: true, fed: true },
-  { kind: "mill", at: [-5, -4], w: 2, h: 4, make: "brick", joined: true, fed: false },
+  { kind: "mill", at: [-30, -7], w: 3, h: 2, make: "plank", joined: false, fed: "idle" },
+  { kind: "mill", at: [-26, -7], w: 3, h: 2, make: "plank", joined: true, fed: "idle" },
+  { kind: "mill", at: [-22, -7], w: 1, h: 2, make: "plank", joined: true, fed: "crates" },
+  { kind: "mill", at: [-19, -7], w: 2, h: 1, make: "oil", joined: true, fed: "held" },
+  { kind: "bench", at: [-15, -7], w: 3, h: 2, make: "tool", joined: true, fed: "crates" },
+  { kind: "workshop", at: [-10, -7], w: 3, h: 2, make: "lantern", joined: true, fed: "crates" },
+  { kind: "mill", at: [-30, -3], w: 12, h: 3, make: "brick", joined: true, fed: "crates" },
+  { kind: "mill", at: [-16, -2], w: 6, h: 6, make: "plank", joined: true, fed: "crates" },
+  { kind: "mill", at: [-8, -4], w: 1, h: 8, make: "oil", joined: true, fed: "crates" },
+  { kind: "mill", at: [-5, -4], w: 2, h: 4, make: "brick", joined: true, fed: "idle" },
 ];
 
-/** Each block west of the depot, built and set to its recipe; the fed ones with a crate of every part on their west and north edges and an empty one on their east, the rest idle. A kind that cannot join stays apart. */
 export function joinedYard(): F.Yard {
   const y = F.create({ tier: 9, seed: 3 });
   for (const p of y.land.plots) if (p.ring <= 2) y.plots.push(p.plot);
@@ -43,10 +41,11 @@ export function joinedYard(): F.Yard {
         const [x, z] = xy(x0 + dx, z0 + dz);
         must(y, { do: "build", kind: b.kind, x, y: z, dir: 0 });
         must(y, { do: "recipe", item: b.make, x, y: z });
+        if (b.fed === "held") for (const n of F.RECIPE[F.item(b.make)]?.from ?? []) fill(y, F.at(y, x, z), n, 20);
       }
     const [x, z] = xy(x0, z0);
     if (b.joined && "refused" in give(y, { do: "joinMachines", x, y: z, on: true })) continue;
-    if (!b.fed) continue;
+    if (b.fed !== "crates") continue;
     const from = F.RECIPE[F.item(b.make)]?.from ?? [];
     from.forEach((n, k) => {
       if (k < b.h) crate(y, xy(x0 - 1, z0 + k), 0, n, 4000);

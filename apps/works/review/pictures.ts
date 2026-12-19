@@ -359,7 +359,6 @@ const countryView = (x: number, y: number, desktop: number, mobile = desktop): S
     worksCountryAt(${x},${y});`,
   visible: canvas,
 });
-/** The joined buildings beside Mills apart (`joined.ts`), a tile `tile` pixels wide, looking at a place from the depot. */
 const joinedView = (dx: number, dy: number, tile: number, phoneDx = dx, phoneDy = dy): Scene => ({
   page: "tour",
   stage: "joined",

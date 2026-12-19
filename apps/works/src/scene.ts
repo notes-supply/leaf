@@ -40,11 +40,11 @@ import {
   NONE,
   pickupForHop,
   type Plot,
-  RECIPE,
   power as powerOf,
   REACH,
   REACHES,
   reachForHop,
+  RECIPE,
   STATES,
   tilesOf,
   TROUBLE,
@@ -61,7 +61,7 @@ import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
-import { joinedHall, RAISE, RISE } from "./art/joined.ts";
+import { joinedHall, RAISE, RISE, SIDE } from "./art/joined.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
@@ -431,10 +431,8 @@ function piece(
   wear(art, page, k, c, head, false);
 }
 
-/** The joined buildings already listed in this frame. */
 const halled = new Set<Joined>();
 
-/** Each machine of a joined building keeps its own beat, so a row of them never moves as one. */
 function apart(at: Drawn): void {
   const lag = (at.i * 0.618_034) % 1;
   at.t += lag;
@@ -442,7 +440,6 @@ function apart(at: Drawn): void {
   if (work) at.work = (at.work + lag * work) % work;
 }
 
-/** A joined building's floor, back wall and roof, once a frame from whichever of its tiles is listed first, and the mark of trouble over its roof. */
 function hall(art: Art, y: Yard, g: Joined, k: number, x: number, top: number): void {
   const page = pageOf(k);
   if (!page) return;
@@ -450,8 +447,8 @@ function hall(art: Art, y: Yard, g: Joined, k: number, x: number, top: number): 
   const lit = c >= 0 && c % TROUBLE === WORKING && litAt(y, g.i);
   const z = top + g.h * TILE + camY;
   const { back, front } = joinedHall(page, g.w, g.h, Math.min(3, y.grade[g.i] ?? 0), lit);
-  put(back, x - 1, top - RISE, z);
-  put(front, x - 1, top - RISE, z + 0.2);
+  put(back, x - SIDE, top - RISE, z);
+  put(front, x - SIDE, top - RISE, z + 0.2);
   onTile.i = g.i;
   onTile.x = x;
   onTile.top = top;
