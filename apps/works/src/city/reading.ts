@@ -98,7 +98,7 @@ export function reading(w: Walk, line: Dialogue, close: Action) {
   let previousLayout = "";
   let leaves: PrintedLine[][] = [];
   const turn = (by: 1 | -1) => {
-    if (!book || w.conversation !== line) return;
+    if (!book || !previousLayout || w.conversation !== line) return;
     page += by;
     if (page >= leaves.length || page < 0) {
       index += by;
@@ -115,7 +115,7 @@ export function reading(w: Walk, line: Dialogue, close: Action) {
     key: "Y",
     press: () => {
       const site = book?.plaques[index]?.site;
-      if (site == null || w.conversation !== line) return;
+      if (site == null || !previousLayout || w.conversation !== line) return;
       close.press();
       city.see(site);
     },
@@ -127,11 +127,12 @@ export function reading(w: Walk, line: Dialogue, close: Action) {
     if (!f.inside(pin, px * 8)) return;
     const feet = f.project(w.body);
     const wide = Math.min(197, Math.floor(f.width / px) - 2);
-    const height = clamp(Math.floor(((f.height * 0.52) / px - 29) / 12), 2, 11);
+    const height = clamp(Math.floor(((f.height * 0.36) / px - 29) / 12), 2, 11);
     const current = book?.plaques[index];
     let rows: PrintedLine[],
       folio = "";
-    let actions: Action[] = [];
+    let canBack = false,
+      canTurn = false;
     if (book && current) {
       const size = [wide, height, px, index].join("/");
       if (previousLayout !== size) {
@@ -156,20 +157,33 @@ export function reading(w: Walk, line: Dialogue, close: Action) {
         " / " +
         book.plaques.length +
         (leaves.length > 1 ? "  ·  " + (page + 1) + " / " + leaves.length : "");
-      if (index || page) actions.push(back);
-      if (page + 1 < leaves.length || index + 1 < book.plaques.length) actions.push(next);
-      if (current.site !== null) actions.push(visit);
+      canBack = !!(index || page);
+      canTurn = page + 1 < leaves.length || index + 1 < book.plaques.length;
     } else {
       const text = book === undefined ? "Reading…" : book ? "Nothing posted yet." : "Couldn’t read the sign.";
       rows = [{ kind: "text", words: text }];
-      if (book === null) actions = [retry];
     }
     f.targets.spoken = rows.map(({ words, kind }, i) => (i && kind !== rows[i - 1]?.kind ? "\n" : "") + words).join("");
     paper(f, pin, wide, rows, folio, turned);
-    const groups = f.rows([...actions, close]);
-    const start = Math.min(feet.y + 5 * px, f.bottom - groups.length * step);
     const mid = f.x(pin.x, wide * px) + (wide * px) / 2;
-    for (const [i, row] of groups.entries()) f.row(row, mid, start + step * (i + 0.5));
+    if (!current || (!canBack && !canTurn)) {
+      const choices = book === null ? [retry, close] : current?.site != null ? [visit, close] : [close];
+      const groups = f.rows(choices);
+      const start = Math.min(feet.y + 5 * px, f.bottom - groups.length * step);
+      for (const [i, row] of groups.entries()) f.row(row, mid, start + step * (i + 0.5));
+      return;
+    }
+    const before = f.width >= 157 * px ? back : { ...back, caption: "Prev" };
+    const bw = f.measure(before).w,
+      nw = f.measure(next).w,
+      cw = f.measure(close).w;
+    const total = bw + cw + nw + 12 * px;
+    const x = f.x(mid, total);
+    const y = Math.min(feet.y + 5 * px, f.bottom - 2 * step) + step / 2;
+    if (canBack) f.button(before, x + bw / 2, y);
+    f.button(close, x + bw + 6 * px + cw / 2, y);
+    if (canTurn) f.button(next, x + total - nw / 2, y);
+    if (current.site !== null) f.button(visit, mid, y + step);
   }
   return { draw, stop: () => request.abort() };
 }

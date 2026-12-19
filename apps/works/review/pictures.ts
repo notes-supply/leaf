@@ -88,6 +88,12 @@ const yardAt = (tile: number): string => `
   works.zoom(step);
   works.look(...works.state().land.depot);
 `;
+const hallScene: Scene = {
+  page: "works",
+  stage: "orders",
+  open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
+  visible: canvas,
+};
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
   page: "factory",
   open: (phone) =>
@@ -678,18 +684,9 @@ const scenes: Record<string, Scene> = {
   },
   "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "town-hall": {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
-  "thanks-sign": {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
+  "town-hall": hallScene,
+  "thanks-sign": hallScene,
+  "thanks-turn": hallScene,
   city: {
     page: "works",
     stage: "orders",
@@ -702,12 +699,7 @@ const scenes: Record<string, Scene> = {
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "hall-loft": {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
+  "hall-loft": hallScene,
   "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -817,7 +809,8 @@ const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/ci
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const followingRoad = name === "country-route" || name === "country-miles";
-const hallVisit = name === "town-hall" || name === "thanks-sign" || name === "hall-loft";
+const letterVisit = name === "thanks-sign" || name === "thanks-turn";
+const hallVisit = name === "town-hall" || letterVisit || name === "hall-loft";
 const walkToHall = hallVisit && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists());
 const cityVisit =
   walkToHall ||
@@ -2604,8 +2597,15 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ...streetPress("Walk to Guild hall"),
           until(ink("Read the sign"), "No sign inside Guild hall"),
           ["wait", 670],
-          ...(name === "thanks-sign"
-            ? [useInk, until(ink("Next"), "No letter on the stand"), ["wait", 460]]
+          ...(letterVisit
+            ? [
+                useInk,
+                until(ink("Next"), "No letter on the stand"),
+                ...(name === "thanks-turn"
+                  ? [...streetPress("Next"), until(ink("See their yard"), "No home on the sign")]
+                  : []),
+                ["wait", 460],
+              ]
             : name === "hall-loft"
               ? [["tapAt", "worksScreenAt(2019.5,1808)"], until(ink("Downstairs"), "No city clerk"), ["wait", 680]]
               : []),
@@ -2617,7 +2617,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
               hasSign ? 'document.querySelector(".t-sign")?.offsetWidth' : 'document.querySelector(".t-board")',
               "Town hall closed",
             ),
-            ...(name === "thanks-sign" && hasSign
+            ...(letterVisit && hasSign
               ? [
                   tapElement('document.querySelector(".t-sign")'),
                   until('document.querySelector(".t-board")', "No letter"),
