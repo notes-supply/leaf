@@ -663,7 +663,7 @@ async function hallSign(j: Journey): Promise<void> {
       Boolean,
     );
     const inscription = parts.join("\n");
-    const breaks = parts.slice(1).map((_, j) => parts.slice(0, j + 1).join("\n").length);
+    const breaks = new Set(parts.slice(1).map((_, n) => parts.slice(0, n + 1).join("\n").length));
     let at = 0,
       pages = 0;
     while (at < inscription.length) {
@@ -672,7 +672,7 @@ async function hallSign(j: Journey): Promise<void> {
         await j.until("turn to the next page", text + " && " + text + "!==" + JSON.stringify(previous));
       }
       const page = await j.read(text);
-      if (breaks.includes(at)) at++;
+      if (breaks.has(at)) at++;
       if (typeof page !== "string" || !page || !inscription.startsWith(page, at))
         throw Error("Wrong inscription on plaque " + (i + 1) + " at character " + at);
       at += page.length;
