@@ -1,6 +1,6 @@
 import type { StreetInput } from "@sequoia-leaf/core";
 import { addresses, teacherAt, teacherName } from "@sequoia-leaf/core/places.ts";
-import { garage } from "@sequoia-leaf/country/city/buggy.ts";
+import { FINISHES, garage } from "@sequoia-leaf/country/city/buggy.ts";
 import { apart } from "@sequoia-leaf/country/city/combat.ts";
 import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { type Goal, goal, item, KIND_INFO, RECIPE } from "@sequoia-leaf/factory";
@@ -40,6 +40,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import type { Art } from "../art/index.ts";
 import { wardrobe } from "../city/attire.ts";
+import { sample } from "../city/buggy.ts";
 import { specimen } from "../city/clearing.ts";
 import { equipmentIcon } from "../city/equipment.ts";
 import { animal, study } from "../city/fauna.ts";
@@ -127,6 +128,42 @@ export function equipment(
     }
     return b;
   }
+  function drawingHint(id: Product) {
+    const product = item(gearName(id));
+    const r = RECIPE[product];
+    return known(id) && r
+      ? KIND_INFO[r.by]?.name + " · " + partsWords(product) + ". Send one to the depot."
+      : patterns[id].detail;
+  }
+  function ratings(id: Product) {
+    return line(...facts(id).map((f) => el("span", "k-chip", { text: f.label + " " + f.value })));
+  }
+  function rides() {
+    const out = walk?.car ?? streetLink.parked;
+    for (const id of vehicles) {
+      const car = out?.model === id ? out : null;
+      const paint = car?.paint ?? streetLink.keys.find((k) => k.model === id)?.paint;
+      const ready = (S.home.depot[item(gearName(id))] ?? 0) > 0;
+      const bench = patterns[id].bench;
+      const drawing = !paint && !ready;
+      const status = car?.driving ? "Driving" : car ? "Parked" : paint ? garage : "At the depot";
+      const photo = pic(sample(paint ?? FINISHES[0], id));
+      body.append(
+        section(
+          line(photo, stack(goods(id), drawing ? null : hint(paint ? paint + " · " + status : status))),
+          ratings(id),
+          drawing ? hint(drawingHint(id)) : paint ? null : hint("Pick your paint at " + garage + "."),
+          car?.driving
+            ? hint("Choose a stop in Places or steer to take over.")
+            : car
+              ? travel("Get in", { kind: "track", index: trailTo.car })
+              : drawing
+                ? line(research(id))
+                : travel("Visit " + teacherName(bench), { kind: "track", index: trailTo[bench] }),
+        ),
+      );
+    }
+  }
   function wardrobePage() {
     const worn = book.outfit[type];
     const piecesHere = book.made.filter((p) => slotOf(p) === type);
@@ -192,7 +229,7 @@ export function equipment(
         section(
           line(slot(pic(equipmentIcon(id)), 32), goods(id), wear),
           read(patterns[id].detail),
-          line(...facts(id).map((f) => el("span", "k-chip", { text: f.label + " " + f.value }))),
+          ratings(id),
           busy && !here ? hint("Change your gear on foot outside a fight.") : null,
         ),
       );
@@ -210,15 +247,7 @@ export function equipment(
     const designs = [...available, ...(upNext ? [upNext] : [])];
     if (designs.length) body.append(label("From your yard"));
     for (const p of designs) {
-      const product = item(gearName(p));
-      const r = RECIPE[product];
-      const at = r ? KIND_INFO[r.by]?.name : "";
-      body.append(
-        section(
-          line(pic(equipmentIcon(p)), goods(p), research(p)),
-          hint(known(p) ? at + " · " + partsWords(product) + ". Send one to the depot." : patterns[p].detail),
-        ),
-      );
+      body.append(section(line(pic(equipmentIcon(p)), goods(p), research(p)), hint(drawingHint(p))));
     }
   }
   function trails() {
@@ -297,13 +326,6 @@ export function equipment(
             shop.host + (shop.guide ? " · " + shop.guide.service : ""),
           ),
         );
-    for (const vehicle of vehicles)
-      body.append(
-        section(
-          line(goods(vehicle), research(vehicle)),
-          hint("Deliver one to your depot. Pick a paint at " + garage + "."),
-        ),
-      );
   }
   function sketches(bench: Bench) {
     body.append(label(makers[bench]));
@@ -351,6 +373,7 @@ export function equipment(
         options<PackPage>(
           [
             { id: "equipment", name: "Gear" },
+            { id: "rides", name: "Rides" },
             { id: "trails", name: "Hunts" },
             { id: "places", name: "Places" },
             ...(walk?.conversation?.bench ? [{ id: walk.conversation.bench, name: "Sketches" }] : []),
@@ -368,6 +391,7 @@ export function equipment(
       if (bench) sketches(bench);
       else if (isTrails) trails();
       else if (page === "places") places();
+      else if (page === "rides") rides();
       else wardrobePage();
     });
     body.scrollTop = top;
@@ -384,6 +408,10 @@ export function equipment(
       Object.values(book.samples).join(),
       walk?.conversation?.bench,
       walk?.gates.length,
+      streetLink.keys.length,
+      streetLink.parked?.model,
+      streetLink.parked?.driving,
+      ...vehicles.map((v) => S.home.depot[item(gearName(v))]),
       streetLink.places.length,
       S.home.done.length,
       S.home.line.join(),

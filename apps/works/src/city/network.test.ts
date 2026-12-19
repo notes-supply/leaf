@@ -4,7 +4,7 @@ import type { StreetRequest } from "@sequoia-leaf/core";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { report } from "@sequoia-leaf/country/city/report.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { collectPiece, unmarkedModel, wearPiece } from "@sequoia-leaf/factory/field.ts";
+import { collectPiece, unmarkedModel, vehicles, wearPiece } from "@sequoia-leaf/factory/field.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { dodgeCue } from "./field.ts";
@@ -157,7 +157,9 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(sent[0]?.input.kind).toBe("closet");
   collectPiece(server.book, "mallet");
   const garage = motor(apron(unmarkedModel(), "Cherry"));
-  link.hear({ closet: { book: structuredClone(server.book), hat: "pine", car: garage } });
+  const firstKey = { model: garage.model, paint: garage.paint };
+  link.hear({ closet: { book: structuredClone(server.book), hat: "pine", car: garage, keys: [firstKey] } });
+  expect(link.keys).toEqual([firstKey]);
   expect(link.parked).toEqual(garage);
   expect(changes[0]).toEqual({ book: server.book, hat: "pine" });
   link.enter(page, 6);
@@ -177,6 +179,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
     },
   ];
   arrived.book = server.book;
+  arrived.keys = vehicles.map((model) => (model === firstKey.model ? firstKey : { model, paint: "Juniper" }));
   arrived.field = {
     self: { life: 100, tag: 1 },
     stamina: 100,
@@ -204,9 +207,11 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(page.field?.creatures[0]?.life).toBe(66);
   link.leave();
   expect(link.parked).toEqual(changed.car);
+  expect(link.keys).toEqual(arrived.keys);
   expect(changes.at(-1)).toMatchObject({ book: { outfit: { weapon: "hook" } }, hat: "rust" });
   link.attach(null);
   expect(link.parked).toBeNull();
+  expect(link.keys).toEqual([]);
 });
 
 test("a hart crosses the marked ground on the same beat as Dodge, even between packets", () => {

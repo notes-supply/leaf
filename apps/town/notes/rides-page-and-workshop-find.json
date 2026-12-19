@@ -1,0 +1,11 @@
+{
+  "id": "rides-page-and-workshop-find",
+  "at": "2026-12-19T02:20Z",
+  "title": "Equipment has a Rides page and Find workshop picks the right bench",
+  "lines": [
+    "Equipment now has a Rides tab. Each vehicle shows its paint, where it is, and what to do next, like Get in or visit the mechanic.",
+    "Find workshop now goes to the workshop taking the order, with power, parts and an outlet. It used to pick an empty one at the rim.",
+    "Your spare keys now arrive when you join and when you earn another. On a phone, Find workshop opens the machine card."
+  ],
+  "post": "now"
+}

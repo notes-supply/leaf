@@ -334,6 +334,7 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
     expect(last(one)).toMatchObject({ car: { model: old, paint: "Juniper", ...point } });
     expect(one.texts.find((m) => m.t === "street")?.state).toMatchObject({
       book: { made: ["mallet", "canvas", "work"] },
+      keys: [{ model: old, paint: "Juniper" }],
     });
     const fit = async (index: number) => {
       press(one, { kind: "track", index: trailTo.garage });
@@ -353,8 +354,15 @@ test("an unmarked key, parked position and a new vehicle can coexist across visi
       });
       press(one, { kind: "reply", index: 0 });
       await pass(300);
+      const keys = [
+        { model: old, paint: "Juniper" },
+        ...others.slice(0, i + 1).map((model) => ({ model, paint: "Marigold" })),
+      ];
+      expect(one.texts).toContainEqual({ t: "street", state: expect.objectContaining({ keys }) });
       press(one, { kind: "end" });
+      press(one, { kind: "closet" });
       await pass(200);
+      expect(last(one)).toMatchObject({ closet: { keys, car: { model } } });
       press(one, { kind: "begin" });
       await pass(300);
       expect(last(one)).toMatchObject({ car: { model, paint: "Marigold" } });

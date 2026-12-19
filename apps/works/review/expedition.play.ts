@@ -80,6 +80,45 @@ export async function play(view: Screen, input: InputDevice) {
     await input(["key", typeof key === "string" ? key.toLowerCase() : "Escape"]);
     await pause(470);
   }
+  const study = button("Study", ".study-detail button");
+  async function build(name: string, machine: string, prefix: string) {
+    const show = (step: string, wait?: number) => look(prefix + step, wait);
+    const drawing = `[...document.querySelectorAll('#panel .k-card.goal')].find(e=>e.innerText.includes(${JSON.stringify(name)}))?.querySelector("button")`;
+    await rollTo(drawing);
+    await show("drawing");
+    await press("Research " + name, drawing);
+    await show("tree");
+    if (phone && !(await view.read(centre(study))))
+      await press("Study details", 'document.querySelector(".study-more")');
+    await press("Study", study);
+    await show("studying", 1400);
+    await view.until(
+      "the finished drawing",
+      `document.querySelector('.study-step[aria-pressed=true]')?.getAttribute("aria-label")?.includes("Known")`,
+      9000,
+    );
+    await pause(500);
+    const find = button("Find " + machine, ".study-detail button");
+    if (phone && !(await view.read(centre(find))))
+      await press("Study details", 'document.querySelector(".study-more")');
+    await show("finished");
+    await press("Find " + machine, find);
+    await show(machine);
+    const recipe = button("Make one · " + name);
+    if (phone && !(await view.read(centre(recipe)))) {
+      await drag(114, 342, 114, 213);
+      await show("order-choice");
+    }
+    await press("Make a " + name, recipe);
+    await show("order", 570);
+    await press("Close");
+    await view.until(
+      name + " delivered",
+      `document.querySelector("#feed")?.innerText.includes(${JSON.stringify(name + " delivered")})`,
+      15000,
+    );
+    await show("dispatch", 1150);
+  }
   try {
     say(phone ? "Phone" : "Desktop");
     await view.until("the letter", 'document.querySelector("#arrival .letter")?.getAnimations().length===0');
@@ -102,41 +141,14 @@ export async function play(view: Screen, input: InputDevice) {
     await look("yard", 1100);
     await book("Equipment");
     await look("pack");
-    const drawing = `[...document.querySelectorAll('#panel .k-card.goal')].find(e=>e.innerText.includes("Twin bore"))?.querySelector("button")`;
-    await rollTo(drawing);
-    await look("drawing");
-    await press("Research Twin bore", drawing);
-    await look("tree");
-    const study = button("Study", ".study-detail button");
-    if (phone && !(await view.read(centre(study))))
-      await press("Study details", 'document.querySelector(".study-more")');
-    await press("Study", study);
-    await look("studying", 1400);
-    await view.until(
-      "the finished drawing",
-      `document.querySelector('.study-step[aria-pressed=true]')?.getAttribute("aria-label")?.includes("Known")`,
-      9000,
-    );
-    await pause(500);
-    const find = button("Find bench", ".study-detail button");
-    if (phone && !(await view.read(centre(find))))
-      await press("Study details", 'document.querySelector(".study-more")');
-    await look("finished");
-    await press("Find bench", find);
-    if (phone) {
-      await look("after-study");
-      await tap("Bench", 195, 349);
-    }
-    await look("bench");
-    const recipe = button("Make one · Twin bore");
-    if (phone && !(await view.read(centre(recipe)))) {
-      await drag(114, 342, 114, 213);
-      await look("order-choice");
-    }
-    await press("Make a Twin bore", recipe);
-    await look("order", 570);
-    await press("Close");
-    await look("dispatch", 2100);
+    await press("Rides");
+    await look("plans");
+    await build("Ridge buggy", "workshop", "buggy-");
+    await book("Equipment");
+    await press("Rides");
+    await look("depot");
+    await press("Gear");
+    await build("Twin bore", "bench", "");
     await book("Equipment");
     await look("equipped", 1100);
     await press("Hunts");
@@ -195,8 +207,8 @@ export async function play(view: Screen, input: InputDevice) {
     }
     await look("Thimble", 1360);
     await book("Equipment");
-    await press("Places");
-    await look("places");
+    await press("Rides");
+    await look("rides");
     const garage = button("Visit Winnie", "#panel button");
     await rollTo(garage);
     await press("Visit Winnie", garage);
@@ -231,6 +243,11 @@ export async function play(view: Screen, input: InputDevice) {
     await choose("Through my gate", 153, 516);
     await view.until("Standing in the yard", "!document.body.classList.contains('on-foot')", 5500);
     await look("home-again", 1300);
+    await book("Equipment");
+    await press("Rides");
+    await look("parked", 1100);
+    await press("Close");
+    await look("home", 1010);
   } catch (error) {
     await input(["shot", "ui-stop"]);
     throw error;
