@@ -21,12 +21,14 @@ export interface Visit {
 
 export interface Asks {
   news(text: string, tone: Tone): void;
+  ready(): void;
   back(camp?: string): void;
 }
 
 // In milliseconds.
 const SAVING = 140;
 const OPENING = 460;
+const YARD_OPENING = 160;
 const CLOSING = 320;
 
 const clip = (r: number, at: Pt): string => `circle(${r}px at ${Math.round(at.x)}px ${Math.round(at.y)}px)`;
@@ -85,7 +87,7 @@ export function goIn(game: Game, asks: Asks): Visit {
     const at = spot;
     if (game.threshold) root.classList.remove("dark");
     frame.animate([{ clipPath: clip(0, at) }, { clipPath: clip(reach(at), at) }], {
-      duration: OPENING,
+      duration: game.id === "works" ? YARD_OPENING : OPENING,
       easing: "cubic-bezier(0.3, 0, 0.2, 1)",
     });
     frame.focus();
@@ -154,7 +156,8 @@ export function goIn(game: Game, asks: Asks): Visit {
     } else if (msg.town === "ready") {
       ready = true;
       purse.ready();
-      open();
+      if (!spot && game.id === "works") asks.ready();
+      else open();
     } else if (msg.town === "leave") {
       left = msg;
       leave();

@@ -257,15 +257,21 @@ export async function makeTown(
       doorTo(null);
       return;
     }
-    doorTo({ game: id, phase: "in" });
     show.dest = null;
     closePanel();
     closeCard();
     guideAway();
-    if (id === "table") lightTable(true);
-    else {
-      player.dir = 3;
-      walkAlong(player, [{ x: place("works").stand.x, y: THRESHOLD }]);
+    if (id === "table") {
+      doorTo({ game: id, phase: "in" });
+      lightTable(true);
+    } else {
+      const { stand } = place(id);
+      doorTo({ game: id, phase: "walking" });
+      walkTo(player, stand, () => {
+        doorTo({ game: id, phase: "in" });
+        player.dir = 3;
+        walkAlong(player, [{ x: stand.x, y: THRESHOLD }]);
+      });
     }
   }
 
@@ -292,7 +298,7 @@ export async function makeTown(
         );
         return;
       }
-    }
+    } else return through(id, toward);
     const pl = place(id);
     halt();
     doorTo({ game: id, phase: "walking" });
@@ -395,7 +401,7 @@ export async function makeTown(
     },
 
     focus() {
-      if (door?.phase === "in") return doorwayOf(door.game);
+      if (door?.phase === "in" || (door?.game === "works" && door.phase === "walking")) return doorwayOf(door.game);
       const found = show.found;
       if (found?.glide === true) {
         const there = found.a.seat ?? found.a;
@@ -492,6 +498,7 @@ export async function makeTown(
         stage.snap();
       } else
         after(0.35, () => {
+          if (door) return;
           walkTo(player, TRAIL.in, () => {
             player.dir = 0;
           });

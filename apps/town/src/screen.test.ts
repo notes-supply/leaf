@@ -151,6 +151,14 @@ describe("through a game's door and back", () => {
     expect(irisRadius(wait(table, 1), 884, 5)).toBe(0);
   });
 
+  test("a ready yard opens during the approach, and a late signal cannot reopen a closed visit", () => {
+    const closing = wait(next(town, door), CLOSE_IN / 3);
+    const inside = next(closing, { kind: "ready" });
+    expect(inside).toEqual({ at: "inside", place: "town", game: "works", door: DOOR, visit: "frame" });
+    const leaving = next(closing, back);
+    expect(next(leaving, { kind: "ready" })).toBe(leaving);
+  });
+
   test("a game put away before the view has quite closed opens out from where it had got to", () => {
     const closing = wait(next(town, door), CLOSE_IN / 2);
     const opening = next(closing, back);

@@ -1,0 +1,80 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { TRAIL } from "@sequoia-leaf/town/map/map.ts";
+
+import { button, centre } from "../../../packages/kit/tools/journey.ts";
+
+const before = (line: string, name: string): [string, string] => [line, `performance.mark("${name}"); ${line}`];
+const after = (line: string, name: string): [string, string] => [line, `${line} performance.mark("${name}");`];
+
+export function markEntry(tree: string): void {
+  const probe = (file: string, edits: [string, string][]) => {
+    const path = join(tree, "apps/works/src", file);
+    let source = readFileSync(path, "utf8");
+    for (const [at, text] of edits) {
+      if (source.split(at).length !== 2) throw Error(`Cannot time ${file} at ${at}`);
+      source = source.replace(at, text);
+    }
+    writeFileSync(path, source);
+  };
+  probe("main.ts", [
+    after("async function boot(): Promise<Page | null> {", "boot"),
+    before('const where = await openLeaf("works");', "sign"),
+    before("if (where === null) return null;", "signed"),
+    before("if (!me) return null;", "yard"),
+    before("art = await openArt(S.world.land, held);", "paint"),
+    after("art = await openArt(S.world.land, held);", "art"),
+    before("paceDrawing(frame);", "loop"),
+    ["const first = new OpeningGap();", "const first = new OpeningGap(); window.entryGap = first;"],
+    ["let told = false;", "let told = false; const frames = [];"],
+    [
+      "function frame(now: number, dt: number, hidden: boolean): void {",
+      "function frame(now: number, dt: number, hidden: boolean): void { if (told) frames.push(now);",
+    ],
+    ["if (told || !pictured) return;", "if (told || !pictured) return; opening.nearIn ??= performance.now();"],
+    [
+      "opening.firstFrame = performance.now();",
+      `opening.firstFrame = performance.now();
+      window.entryView = () => ({ ...opening, frames, shader: floorOn(stage.on.p).readyIn, renderer: stage.on.p.renderer });`,
+    ],
+  ]);
+  probe("art/index.ts", [
+    after("const m = yield* makeMachines();", "machines"),
+    after("const sorter = sorterTops(makePlain());", "items"),
+    ["shade: rootShade(),", 'shade: (performance.mark("trees"), rootShade()),'],
+  ]);
+  probe("art/arm.ts", [
+    before("const strokes: Pose[][] = [];", "arms"),
+    after("const ends = ARM_DISTANCES.length;", "strokes"),
+  ]);
+  probe("country-behind.ts", [
+    after("const { world } = country;", "capital"),
+    before("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "towns"),
+    before("prepareTraps(p);", "terrain"),
+    after("lay(looks);", "landed"),
+    ["joined.over(p, corner);", "joined.over(p, corner); if (ready) window.countryAt ??= performance.now();"],
+  ]);
+}
+
+export function entrySteps(url: string, door: boolean, shots: boolean, ms: number): unknown[][] {
+  const steps: unknown[][] = [];
+  for (const cache of ["cold", "warm"]) {
+    steps.push(["navigate", url]);
+    if (door) {
+      steps.push([
+        "tapIf",
+        `entry.button(() => ${centre(button("Into town"))}, "Into town", () => !document.getElementById("arrival"))`,
+      ]);
+      const arrived = `window.town?.me().x === ${TRAIL.in.x} && window.town.me().y === ${TRAIL.in.y}`;
+      steps.push(
+        ["tapAt", `entry.button(() => (${arrived}) ? ${centre(button("The Works"))} : null, "The Works")`],
+        ["tapAt", `entry.button(() => ${centre(button("Go in"))}, "Go in")`],
+      );
+      steps.push(["tapIf", "entry.street()"]);
+    }
+    steps.push(["tapAt", "entry.tool()"], ["eval", `entry.finish("${cache}", ${ms})`]);
+    if (door && shots && cache === "cold") steps.push(["shot", "ui-entry"]);
+  }
+  return steps;
+}

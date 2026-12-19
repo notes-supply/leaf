@@ -1,6 +1,6 @@
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
-import { city } from "./city/capital.ts";
+import { city } from "./city/state.ts";
 import { countryShown, countryWorld, joined } from "./country-behind.ts";
 import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers } from "./figure/others.ts";

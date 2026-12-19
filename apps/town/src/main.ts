@@ -197,6 +197,9 @@ async function boot(): Promise<void> {
     goInside(game, at, toward) {
       if (!stage.mayAct()) return false;
       const visit = goIn(doorFor(GAMES[game], toward), {
+        ready() {
+          move(next(screen, { kind: "ready" }));
+        },
         news(text, tone) {
           hooks.feed(text, tone);
         },

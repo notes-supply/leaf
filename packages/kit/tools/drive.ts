@@ -12,7 +12,7 @@ type Step =
   | ["size" | "tap", number, number, number?]
   | ["wait", number]
   | ["phone", number, number]
-  | ["tapAt" | "hoverAt", string]
+  | ["tapAt" | "tapIf" | "hoverAt" | "navigate", string]
   | ["down" | "move" | "up", number, number]
   | ["downAt" | "moveAt" | "upAt", string]
   | ["finger", "down" | "move" | "up", string]
@@ -66,6 +66,8 @@ function isStep(v: unknown): v is Step {
       kind === "shot" ||
       kind === "eval" ||
       kind === "tapAt" ||
+      kind === "tapIf" ||
+      kind === "navigate" ||
       kind === "hoverAt" ||
       kind === "click" ||
       kind === "downAt" ||
@@ -245,15 +247,18 @@ if (visiting) {
       return isRecord(result) && isRecord(result.result) ? result.result.value : null;
     });
   }
-  const town = await townUrl(url);
+  await navigate(await townUrl(url));
+} else if (steps[0]?.[0] !== "navigate") {
+  await send("Page.navigate", { url });
+  await Bun.sleep(1500);
+}
+
+async function navigate(destination: string) {
   const ready = new Promise<void>((resolve) => {
     loaded = resolve;
   });
-  await send("Page.navigate", { url: town });
+  await send("Page.navigate", { url: destination });
   await ready;
-} else {
-  await send("Page.navigate", { url });
-  await Bun.sleep(1500);
 }
 
 async function tap(x: number, y: number, ms = phone ? 75 : 30): Promise<void> {
@@ -444,6 +449,18 @@ async function tasks(): Promise<number> {
   return task.value;
 }
 
+async function evaluate(expression: string) {
+  const res = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+  const threw = isRecord(res) && isRecord(res.exceptionDetails) ? res.exceptionDetails : null;
+  if (threw) {
+    const description = isRecord(threw.exception) ? threw.exception.description : null;
+    throw new Error(
+      `eval ${expression.slice(0, 80)}: ${typeof description === "string" ? description : String(threw.text)}`,
+    );
+  }
+  return isRecord(res) && isRecord(res.result) ? res.result.value : res;
+}
+
 async function run(step: Step): Promise<void> {
   switch (step[0]) {
     case "away": {
@@ -527,14 +544,17 @@ async function run(step: Step): Promise<void> {
       return;
     case "tap":
       return tap(step[1], step[2], step[3]);
+    case "navigate":
+      return navigate(step[1]);
+    case "tapIf":
     case "tapAt":
     case "click": {
       const expression =
         step[0] === "click"
           ? `(() => { const r = document.querySelector(${JSON.stringify(step[1])})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`
           : step[1];
-      const res = await send("Runtime.evaluate", { expression, returnByValue: true });
-      const value = isRecord(res) && isRecord(res.result) ? res.result.value : null;
+      const value = await evaluate(expression);
+      if (step[0] === "tapIf" && value === null) return;
       if (!isRecord(value) || typeof value.x !== "number" || typeof value.y !== "number")
         throw new Error(`nothing to tap for ${step[1]}`);
       return tap(value.x, value.y);
@@ -573,15 +593,7 @@ async function run(step: Step): Promise<void> {
     }
     case "eval": {
       const before = init ? await tasks() : null;
-      const res = await send("Runtime.evaluate", { expression: step[1], awaitPromise: true, returnByValue: true });
-      const threw = isRecord(res) && isRecord(res.exceptionDetails) ? res.exceptionDetails : null;
-      if (threw) {
-        const description = isRecord(threw.exception) ? threw.exception.description : null;
-        throw new Error(
-          `eval ${step[1].slice(0, 80)}: ${typeof description === "string" ? description : String(threw.text)}`,
-        );
-      }
-      const value = isRecord(res) && isRecord(res.result) ? res.result.value : res;
+      const value = await evaluate(step[1]);
       if (before !== null && isRecord(value) && "frames" in value) value.taskMs = ((await tasks()) - before) * 1000;
       console.log(JSON.stringify(value));
       return;
