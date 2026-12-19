@@ -18,8 +18,9 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { city, drawCapital, makeCapital, overCapital } from "./city/capital.ts";
+import { city } from "./city/state.ts";
 import type { Traffic } from "./city/street.ts";
+import type * as CountryData from "./country-data.ts";
 import {
   type Box,
   type Label,
@@ -37,6 +38,7 @@ import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import {
   type Bake,
   CountryView,
+  linkTerrain,
   type Looks,
   makeLooks,
   prepareTowns,
@@ -45,13 +47,16 @@ import {
 } from "./view/country.ts";
 import { worldKnown } from "./world-known.ts";
 
+type Scenery = typeof CountryData;
 const shown: {
+  scenery: Scenery | null;
   view: CountryView | null;
   world: Grown | null;
   /** The country by region, once it has come: what the page holds of each (`country/regions.ts`). */
   country: Country | null;
   asked: (() => void) | null;
 } = {
+  scenery: null,
   view: null,
   world: null,
   country: null,
@@ -174,42 +179,30 @@ export const countryFor = (o: {
   readonly choosing: boolean;
 }): boolean => o.open && (o.drawable || o.choosing);
 
-export { linkTerrain } from "./view/country.ts";
-
-/** Fetch the terrain while the yard art is being drawn. Leave the painter
- * alone until the first frame, when its camera and controls are in place. */
-export function fetchCountry(waiting: () => boolean) {
-  return loadPart(import("./country-data.ts"), "the map", waiting)
-    .then((part) => part?.countryData())
-    .then(
-      (country) => ({ country }),
-      (error: unknown) => ({ error }),
-    );
-}
 export function askCountry(
   p: Painter,
   held: Scope,
-  opened: (world: World) => unknown,
+  opened: (world: World, cityDoor: Scenery["cityDoor"]) => unknown,
   failed: (e: unknown) => void,
-  fetching: ReturnType<typeof fetchCountry>,
+  waiting: () => boolean,
 ): void {
-  warmTerrain(p);
+  async function open() {
+    linkTerrain(p);
+    const part = await loadPart(import("./country-data.ts"), "the map", waiting);
+    if (!part) return failed(null);
+    const country = await part.countryData();
+    warmTerrain(p);
+    return opened(await openCountry(p, held, country, part), part.cityDoor);
+  }
   shown.asked = () => {
-    void fetching
-      .then(async (result) => {
-        if ("error" in result) throw result.error;
-        if (!result.country) return failed(null);
-        const world = await openCountry(p, held, result.country);
-        return opened(world);
-      })
-      .catch(failed);
+    held.frame(() => void open().catch(failed));
   };
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
+async function openCountry(p: Painter, held: Scope, country: Country, scenery: Scenery): Promise<Grown> {
   const { world } = country;
-  await makeCapital(country, held);
+  await scenery.makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
   prepareTraps(p);
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
@@ -224,6 +217,7 @@ async function openCountry(p: Painter, held: Scope, country: Country): Promise<G
   shown.world = world;
   worldKnown.now = world;
   shown.country = country;
+  shown.scenery = scenery;
   const lay = (prepared?: Looks): void => {
     shown.view = null;
     p.custom((gl) => {
@@ -251,8 +245,11 @@ export function drawCountry(p: Painter, corner: Pt): void {
 }
 
 export function drawStreets(p: Painter, corner: Pt): void {
-  if (countryShown()) drawCapital(p, corner, joined.traffic);
+  if (countryShown()) shown.scenery?.drawCapital(p, corner, joined.traffic);
 }
+
+export const cityLights: Scenery["cityLights"] = (corner, w, h, light) =>
+  shown.scenery?.cityLights(corner, w, h, light);
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */
 export const countryBaked = (): boolean => shown.view?.baked === true;
@@ -287,7 +284,7 @@ export const countryShown = (): boolean => shown.view?.ready() === true && joine
 /** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
   if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
-  overCapital(p, corner);
+  shown.scenery?.overCapital(p, corner);
 }
 
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */

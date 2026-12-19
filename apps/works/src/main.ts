@@ -54,10 +54,9 @@ import {
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
-import { city } from "./city/capital.ts";
 import { streetLink } from "./city/network.ts";
-import { cityDoor } from "./city/visit.ts";
-import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
+import { city } from "./city/state.ts";
+import { askCountry, countryFor, countryShown } from "./country-behind.ts";
 import { drawCountryHud, drawDelivery, firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, parcelArrived, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
@@ -621,8 +620,6 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // or a deck opens without a yard floor.
   const yard = !S.world.inside && !deckAt(S.site) && !firstHome.on && !homeless.on;
   floorOn(stage.on.p, yard ? S.world.land : undefined);
-  const terrain = country.on ? fetchCountry(waitingForLeaf) : null;
-  if (terrain) linkTerrain(stage.on.p);
   // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
   held.on(document, "visibilitychange", () => {
     if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
@@ -637,16 +634,14 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   activeYard.use(() => camera(picture.canvas));
 
   // The country failing to open leaves the yard as it is without it, and says so.
-  const arrival = cityDoor(
-    held,
-    canvas,
-    country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
-  );
-  if (terrain)
+  city.waiting =
+    country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
+  if (country.on)
     askCountry(
       stage.on.p,
       held,
-      async (world) => {
+      async (world, cityDoor) => {
+        const arrival = cityDoor(held, canvas, city.waiting);
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
         await openWorldUi(world, () => {
@@ -656,12 +651,12 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         arrival.ready();
       },
       (e: unknown) => {
-        arrival.cancel();
+        city.waiting = false;
         if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
         country.on = false;
         camera(picture.canvas);
       },
-      terrain,
+      waitingForLeaf,
     );
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
@@ -695,12 +690,13 @@ async function openInterface(art: Art, me: string, canvas: HTMLCanvasElement, he
 }
 
 async function boot(): Promise<Page | null> {
-  await fontsReady();
+  const fonts = fontsReady();
   const params = new URLSearchParams(location.search);
   // Who the member is, and then the yard as Leaf has it. Without Leaf there is no yard, unless a
   // review page handed one in.
   const me = S.alone ? { id: "", name: "" } : await opened(params);
   if (!me) return null;
+  await fonts;
   const held = scope();
   const drawing = await openDrawing(params, held);
   if (!drawing) return cannotDraw();

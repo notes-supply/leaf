@@ -195,13 +195,25 @@ export function* armArt(): Generator<void, ArmArt> {
     const ay = 5 - Math.min(-11, y - 7, jointY);
     const w = ax + Math.max(0, x, jointX) + 6;
     const h = ay + Math.max(-11, y - 7, jointY) + 6;
-    const { c, g } = makeCanvas(w, h);
-    boom(g, ax, ay - 11, ax + jointX, ay + jointY, true);
-    g.drawImage(pivot, ax - 3, ay - 14);
-    boom(g, ax + jointX, ay + jointY, ax + x, ay + y - 7, false);
-    g.drawImage(elbow, ax + jointX - 3, ay + jointY - 3);
-    g.drawImage(wrist, ax + x - 2, ay + y - 9);
-    return { c, ax, ay, x, y, ground };
+    let picture: HTMLCanvasElement | undefined;
+    return {
+      ax,
+      ay,
+      x,
+      y,
+      ground,
+      get c() {
+        if (picture) return picture;
+        const { c, g } = makeCanvas(w, h);
+        boom(g, ax, ay - 11, ax + jointX, ay + jointY, true);
+        g.drawImage(pivot, ax - 3, ay - 14);
+        boom(g, ax + jointX, ay + jointY, ax + x, ay + y - 7, false);
+        g.drawImage(elbow, ax + jointX - 3, ay + jointY - 3);
+        g.drawImage(wrist, ax + x - 2, ay + y - 9);
+        picture = c;
+        return c;
+      },
+    };
   }
 
   // The wrist describes two quarter ellipses, meeting over the pin. The

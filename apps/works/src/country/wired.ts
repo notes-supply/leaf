@@ -56,8 +56,8 @@ import {
   zoom,
   zoomSteps,
 } from "../camera.ts";
-import { city } from "../city/capital.ts";
 import { streetLink } from "../city/network.ts";
+import { city } from "../city/state.ts";
 import {
   countryBaked,
   countryMarksMoved,

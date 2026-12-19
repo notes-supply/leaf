@@ -38,6 +38,7 @@ export type Cue<T, V> =
   | { readonly kind: "tick"; readonly dt: number; readonly near: boolean }
   | { readonly kind: "walk"; readonly to: T }
   | { readonly kind: "door"; readonly game: GameId; readonly door: Pt; readonly visit: V }
+  | { readonly kind: "ready" }
   | { readonly kind: "back" };
 
 export const placeOf = (s: Screen<{ readonly place: Place }, unknown>): Place => (s.at === "dusk" ? s.from : s.place);
@@ -79,10 +80,16 @@ export function next<T extends { readonly place: Place }, V>(s: Screen<T, V>, cu
     case "door":
       if (!mayAct(s)) return s;
       return { at: "closing", place: placeOf(s), game: cue.game, door: cue.door, visit: cue.visit, open: 1 };
+    case "ready":
+      return s.at === "closing" ? inside(s) : s;
     case "back":
       if (s.at !== "closing" && s.at !== "inside") return s;
       return { at: "opening", place: s.place, game: s.game, door: s.door, open: openOf(s), onward: null };
   }
+}
+
+function inside<V>(s: { place: Place; game: GameId; door: Pt; visit: V }) {
+  return { at: "inside" as const, place: s.place, game: s.game, door: s.door, visit: s.visit };
 }
 
 function tick<T extends { readonly place: Place }, V>(s: Screen<T, V>, dt: number, near: boolean): Screen<T, V> {
@@ -102,7 +109,7 @@ function tick<T extends { readonly place: Place }, V>(s: Screen<T, V>, dt: numbe
     }
     case "closing": {
       const open = Math.max(0, s.open - dt / CLOSE_IN);
-      return open <= 0 ? { at: "inside", place: s.place, game: s.game, door: s.door, visit: s.visit } : { ...s, open };
+      return open <= 0 ? inside(s) : { ...s, open };
     }
     case "opening": {
       const open = Math.min(1, s.open + dt / CLOSE_IN);

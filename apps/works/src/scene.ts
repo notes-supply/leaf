@@ -67,8 +67,9 @@ import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, middle, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
-import { city, cityLights } from "./city/capital.ts";
+import { city } from "./city/state.ts";
 import {
+  cityLights,
   countryShown,
   drawCountry,
   drawCountryNames,
