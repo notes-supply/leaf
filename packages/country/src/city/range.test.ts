@@ -235,6 +235,58 @@ test("take the wheel at the garage, reach gates across the bridges and turn roun
   }
 });
 
+test("a roadside board reads from the driver’s seat and on foot, then follows the branch that was pressed", () => {
+  const s = survey();
+  const posts = s.actions.outdoors.filter((p) => p.fromSeat && p.fixture);
+  expect(posts.length).toBeGreaterThan(0);
+  for (const post of posts) {
+    const road = post.destination;
+    for (const model of [undefined, ...vehicles]) {
+      const w = new Walk(s, undefined, { x: road.x / 16, y: road.y / 16 });
+      if (model) {
+        w.car = motor({ ...apron(model, "Juniper"), ...road });
+        w.car.driving = true;
+      }
+      w.input({ kind: "tap", x: post.x, y: post.y - 26 });
+      for (let i = 0; i < 30 && !w.conversation; i++) w.step(1 / 30);
+      const offers = w.conversation?.choices ?? [];
+      expect(offers.length).toBeGreaterThanOrEqual(2);
+      const index = offers.length - 1;
+      const to = offers[index]?.towards;
+      if (!to) throw Error("Missing destination at " + post.x + "," + post.y);
+      w.input({ kind: "reply", index });
+      expect(w.conversation).toBeNull();
+      if (model) expect(w.drive.goal).toEqual(to);
+      else expect(w.body.goingTo).toMatchObject(to);
+    }
+  }
+});
+
+test("leave the bridge for the west lane with room to swing both axles round", () => {
+  const s = survey();
+  const base = { x: 742 * 16, y: 1220 * 16 };
+  const post = s.actions.outdoors.find((p) => p.fromSeat && p.destination.x === base.x && p.destination.y === base.y);
+  const site = world.sites.find((q) => q.name === "Elm Thicket");
+  const gate = site && approach(s, site);
+  if (!post || !gate) throw Error("Missing bridge or lane");
+  for (const model of vehicles)
+    for (const angle of [0, -Math.PI / 2, -Math.PI / 4]) {
+      const car = motor({ ...apron(model, "Marigold"), ...base, angle });
+      const w = new Walk(s);
+      w.car = car;
+      car.driving = true;
+      w.body.put(car.x, car.y);
+      w.input({ kind: "tap", x: post.x, y: post.y - 26 });
+      w.step(1 / 30);
+      const index = w.conversation?.choices.findIndex((c) => c.towards?.x === gate.x && c.towards.y === gate.y) ?? -1;
+      expect(index).toBeGreaterThanOrEqual(0);
+      w.input({ kind: "reply", index });
+      for (let i = 0; i < 30 * 35 && (w.drive.goal || car.speed); i++) w.step(1 / 30);
+      expect(w.drive.bumps).toBe(0);
+      expect(Math.hypot(car.x - gate.x, car.y - gate.y)).toBeLessThan(16);
+    }
+});
+
 test("steering, braking and the keys take over from directions immediately", () => {
   const s = survey();
   const model = vehicles[0],

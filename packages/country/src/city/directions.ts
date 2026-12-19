@@ -75,8 +75,8 @@ export class Directions {
     const sin = Math.sin(target);
     const error = Math.atan2(sin, Math.cos(target));
     const turn = Math.atan2(2 * m.wheelbase * sin, range) / m.steering;
-    if (Math.abs(error) < 1.42) this.#turning = 0;
-    if (!this.#turning && Math.abs(error) > 1.9) {
+    if (Math.abs(error) < 1.12) this.#turning = 0;
+    if (!this.#turning && Math.abs(error) > (car.speed === 0 && !this.#backing ? 1.5 : 1.9)) {
       const size = radius * 1.9;
       const ux = Math.cos(car.angle),
         uy = Math.sin(car.angle);
@@ -87,11 +87,14 @@ export class Directions {
         free(0.85, hand) &&
         free(1.2, hand * 0.45) &&
         free(0.85, hand * 0.42) &&
-        free(0.08, hand * 0.7);
+        free(0.08, hand * 0.7) &&
+        free(1, -hand * 0.45);
       const reverse = -Math.sign(error);
-      if (clear(reverse)) this.#turning = reverse;
+      if (Math.abs(error) < 1.9) {
+        if (!free(-0.55, -reverse) && free(0.55, 0) && free(0.35, reverse * 0.25)) this.#turning = reverse;
+      } else if (clear(reverse)) this.#turning = reverse;
       else if (Math.abs(error) > 2.55 && clear(-reverse)) this.#turning = -reverse;
-      if (!this.#turning)
+      if (!this.#turning && Math.abs(error) > 1.9)
         return { turn, speed: -Math.min(70, m.reverse, Math.sqrt(2 * m.roll * Math.max(0, left - 4))) };
     }
     if (this.#turning) {
