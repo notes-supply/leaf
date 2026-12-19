@@ -426,32 +426,22 @@ function canopy(n: number): Sprite {
   return spr(c, 32, 63);
 }
 
-export function* loadingBays() {
-  const workplace: Sprite[] = [],
-    stock: Sprite[] = [];
-  for (const [i, draw] of stops.entries()) {
+export const loadingBays = {
+  workplace: stops.map((draw, i) => () => {
     const { c, g } = makeCanvas(112, 112);
     draw(g);
     const fixture = lanterns[i];
     if (fixture) lamp(g, fixture[0], fixture[1]);
-    workplace.push(spr(c, 56, 110));
-    yield;
-  }
-  for (let i = 0; i < stops.length + 3; i++) {
-    stock.push(supplies(i));
-    yield;
-  }
-  const grove: Sprite[] = [];
-  for (const draw of [
+    return spr(c, 56, 110);
+  }),
+  stock: Array.from({ length: stops.length + 3 }, (_, i) => () => supplies(i)),
+  grove: [
     () => tree(57, 18),
     () => birch(46, 27),
     () => tree(41, 49),
     () => tree(78, 36),
     () => pine(44, 76, 15),
     () => pine(55, 92, 44),
-  ]) {
-    grove.push(draw());
-    yield;
-  }
-  return { workplace, stock, grove, pavilion: [canopy(0), canopy(1), canopy(2)] };
-}
+  ],
+  pavilion: [0, 1, 2].map((i) => () => canopy(i)),
+};
