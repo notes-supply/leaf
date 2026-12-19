@@ -11,23 +11,20 @@ import { elbows, type Paper, type Point } from "./study-space.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-export function heading(stage: Stage, vertical: boolean, go: (tier: number, at: Event) => void): HTMLButtonElement {
+export function heading(stage: Stage, vertical: boolean, go: (tier: number, at: Event) => void) {
   const { open } = S.world;
   const { tier, steps } = stage;
   const here = tier === open.tier;
   const studies = steps.filter((s) => !isNode(s.goal));
   const all = studies.length ? studies : steps;
-  const count = all.filter((s) => open.done[s.goal] === 1).length;
-  const how = `${count} / ${all.length}`;
+  const badge = el("span", "road-count k-s");
   const name = tierName(tier);
-  const status = how + (studies.length ? " known" : " done");
   const button = el(
     "button",
     `road-tier${here ? " here" : ""}`,
     {
       type: "button",
       "data-road-tier": tier,
-      "aria-label": `${name}. ${status}${here ? ". You are here" : ""}`,
       onclick: (event) => go(tier, event),
     },
     el(
@@ -43,7 +40,7 @@ export function heading(stage: Stage, vertical: boolean, go: (tier: number, at: 
         String(tier),
       ),
       el("span", "road-name", { text: TIERS[tier]?.name }),
-      el("span", "road-count k-s", { text: how }),
+      badge,
       here
         ? el(
             "span",
@@ -55,8 +52,19 @@ export function heading(stage: Stage, vertical: boolean, go: (tier: number, at: 
         : null,
     ),
   );
-  tip(button, name, status);
-  return button;
+  let previous = -1;
+  function refresh() {
+    const count = all.filter((s) => S.world.open.done[s.goal] === 1).length;
+    if (count === previous) return;
+    previous = count;
+    const how = `${count} / ${all.length}`;
+    const status = how + (studies.length ? " known" : " done");
+    badge.textContent = how;
+    button.setAttribute("aria-label", `${name}. ${status}${here ? ". You are here" : ""}`);
+    tip(button, name, status);
+  }
+  refresh();
+  return { button, refresh };
 }
 
 export function connections(paper: Paper, tree: readonly Branch[]) {

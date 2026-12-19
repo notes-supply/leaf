@@ -29,24 +29,20 @@ import {
 export const titleOf = (g: Goal): string => GOALS[g]?.title ?? "";
 
 /** The little stamp stays legible when the names are small, and never relies on colour alone. */
-function seal(g: Goal): { mark: Node; status: string; tone: string } {
+function seal(g: Goal): { mark: () => Node; status: string; tone: string } {
   const { open, line, hand } = S.world;
   const n = line.indexOf(g);
-  if (open.done[g] === 1) return { mark: icon("check"), status: isNode(g) ? "Done" : "Known", tone: "known" };
-  if (n === 0 || hand === g) return { mark: icon("play"), status: isNode(g) ? "In hand" : "Studying", tone: "current" };
-  if (n > 0) return { mark: el("b", "", { text: n + 1 }), status: "In line", tone: "queued" };
-  if (!ready(open, g)) return { mark: icon("lock"), status: "Locked", tone: "waiting" };
-  return { mark: el("i", "study-dot"), status: "Ready", tone: "ready" };
+  if (open.done[g] === 1) return { mark: () => icon("check"), status: isNode(g) ? "Done" : "Known", tone: "known" };
+  if (n === 0 || hand === g)
+    return { mark: () => icon("play"), status: isNode(g) ? "In hand" : "Studying", tone: "current" };
+  if (n > 0) return { mark: () => el("b", "", { text: n + 1 }), status: `In line · ${n + 1}`, tone: "queued" };
+  if (!ready(open, g)) return { mark: () => icon("lock"), status: "Locked", tone: "waiting" };
+  return { mark: () => el("i", "study-dot"), status: "Ready", tone: "ready" };
 }
 
 function stamp(g: Goal, choose: (g: Goal) => void) {
   const info = GOALS[g];
-  const { mark, tone, status } = seal(g);
   const title = titleOf(g);
-  const rewards = gives(g);
-  const purpose = studyPurpose(S.world.land, S.world.open, g, rewards);
-  const unlocks = rewards.map((u) => u.name).join(", ");
-  const only = rewards.length === 1 && rewards[0]?.name === title ? rewards[0] : null;
   const where = isNode(g)
     ? info?.kind === "commission"
       ? "Commission"
@@ -54,24 +50,60 @@ function stamp(g: Goal, choose: (g: Goal) => void) {
         ? "Lesson"
         : "Project"
     : "";
-  const name = el("span", "study-name", { text: title });
+  const name = el("span", "study-name", { text: title, hidden: true });
   const node = el(
     "button",
-    `study-step ${tone}${isNode(g) ? " project" : ""}`,
+    "study-step" + (isNode(g) ? " project" : ""),
     {
       type: "button",
       "data-step": info?.id,
-      "aria-label": [title, where, status, unlocks, purpose].filter(Boolean).join(". "),
       onclick: () => choose(g),
     },
-    el("span", "study-pic", {}, goalPicture(g, 21)),
     name,
-    el("span", "study-use k-s", { text: purpose }),
-    el("span", "study-status k-s", {}, mark, el("span", "", { text: [status, where].filter(Boolean).join(" · ") })),
   );
-  tip(node, title, only?.says || (unlocks ? `Unlocks ${unlocks}.` : status));
-  return { node, name };
+  let tone = "";
+  let description = "";
+  let fill: () => void;
+  let parts: { use: HTMLElement; status: HTMLElement } | undefined;
+  function refresh() {
+    const next = seal(g);
+    const rewards = gives(g);
+    const purpose = studyPurpose(S.world.land, S.world.open, g, rewards);
+    const unlocks = rewards.map((u) => u.name).join(", ");
+    const only = rewards.length === 1 && rewards[0]?.name === title ? rewards[0] : null;
+    const label = [title, where, next.status, unlocks, purpose].filter(Boolean).join(". ");
+    const detail = only?.says || (unlocks ? `Unlocks ${unlocks}.` : next.status);
+    const key = label + "\n" + detail;
+    if (key === description) return;
+    description = key;
+    node.setAttribute("aria-label", label);
+    if (tone) node.classList.remove(tone);
+    tone = next.tone;
+    node.classList.add(tone);
+    tip(node, title, detail);
+    fill = () => {
+      if (!parts) return;
+      parts.use.textContent = purpose;
+      parts.status.replaceChildren(
+        next.mark(),
+        el("span", "", { text: [next.status, where].filter(Boolean).join(" · ") }),
+      );
+    };
+    fill();
+  }
+  refresh();
+  function show() {
+    if (parts) return;
+    parts = { use: el("span", "study-use k-s"), status: el("span", "study-status k-s") };
+    node.prepend(el("span", "study-pic", {}, goalPicture(g, 21)));
+    name.hidden = false;
+    node.append(parts.use, parts.status);
+    fill();
+  }
+  return { node, name, show, refresh, measured: "" };
 }
+
+type Stamp = ReturnType<typeof stamp>;
 
 interface Actions {
   choose: (g: Goal) => void;
@@ -85,9 +117,8 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   const plane = el("div", "study-paper");
   const chart = el("div", "study-chart", {}, plane);
   const closed = el("span", "study-lock", {}, icon("lock"));
-  const steps = new Map<Goal, HTMLButtonElement>();
-  const labels = new Map<HTMLButtonElement, HTMLElement>();
-  const titles = new Map<number, HTMLButtonElement>();
+  const steps = new Map<Goal, Stamp>();
+  const titles = new Map<number, ReturnType<typeof heading>>();
   const upright = window.matchMedia("(max-width: 659px) and (height > 500px)");
   view.append(rail, chart);
   let stages: readonly Stage[] = [];
@@ -102,7 +133,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   let fitted = false;
   let waiting = false;
   let painted = 0;
-  let measured = "";
+  let nameSize = "";
   let settle: (() => void) | undefined;
   let avoid: DOMRect | undefined;
 
@@ -111,7 +142,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   const inView = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (picked !== null && entry.target === steps.get(picked))
+        if (picked !== null && entry.target === steps.get(picked)?.node)
           view.classList.toggle("in-view", entry.intersectionRatio >= 0.99);
       }
     },
@@ -122,13 +153,30 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   // The last word often distinguishes two studies. If the whole name
   // doesn't fit, leave the picture and let the tip and card give the name.
   // Read all the boxes together, once per type size, never while panning.
-  function fitNames(size: string) {
-    if (size === measured) return;
-    measured = size;
-    const hide = new Set<HTMLButtonElement>();
-    for (const [node, title] of labels)
-      if (title.scrollWidth > title.clientWidth || title.scrollHeight > title.clientHeight) hide.add(node);
-    for (const node of labels.keys()) node.classList.toggle("picture-only", hide.has(node));
+  function reveal(c: Camera, size: string) {
+    if (!lens || Math.min(c.pitch.width, c.pitch.height) < 14) return;
+    const fitting: Stamp[] = [];
+    for (const [g, p] of paper.places) {
+      const at = screenAt(c, p);
+      if (
+        at.x < -c.pitch.width ||
+        at.x > lens.window.width + c.pitch.width ||
+        at.y < -c.pitch.height ||
+        at.y > lens.window.height + c.pitch.height
+      )
+        continue;
+      const step = steps.get(g);
+      if (!step) continue;
+      step.show();
+      if (size && step.measured !== size) {
+        step.measured = size;
+        fitting.push(step);
+      }
+    }
+    const hide = fitting.map(
+      ({ name }) => name.scrollWidth > name.clientWidth || name.scrollHeight > name.clientHeight,
+    );
+    fitting.forEach(({ node }, i) => node.classList.toggle("picture-only", hide[i]));
   }
 
   function paint(still = false) {
@@ -146,7 +194,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     // Clip the heading to the visible part of its tier. A long tier keeps
     // its name on screen even when its centre is several screens away.
     for (const band of paper.bands) {
-      const title = titles.get(band.tier);
+      const title = titles.get(band.tier)?.button;
       if (!title) continue;
       const a = Math.round(start + band.start * pitch[along]);
       const b = Math.round(start + (band.start + band.length) * pitch[along]);
@@ -157,7 +205,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       title.style[along] = visible + "px";
       title.style.transform = paper.vertical ? `translateY(${first}px)` : `translateX(${first}px)`;
     }
-    if (c.zoom === painted && !still) return;
+    if (c.zoom === painted && !still) return reveal(c, nameSize);
     painted = c.zoom;
     plane.style.width = pitch.width * paper.width + "px";
     plane.style.height = pitch.height * paper.height + "px";
@@ -195,14 +243,15 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     }
     for (const [g, p] of paper.places) {
       const node = steps.get(g);
-      if (node) place(node, p);
+      if (node) place(node.node, p);
     }
     if (paper.lock) {
       // Unlike the bars at phone Fit, the lock must stay square.
       const size = tiny ? (scale * 32) / 12 : scale / density;
       place(closed, paper.lock, size, size);
     }
-    if (mode !== "distant") fitNames(plane.className + density);
+    nameSize = mode !== "distant" ? plane.className + density : "";
+    reveal(c, nameSize);
     if (!still) settle = life.after(120, () => paint(true), "study map");
   }
   function apply(next: Camera, all = false, immediate = false): void {
@@ -256,12 +305,12 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   }
   function focus(p: Point, event?: Event) {
     if (!lens) return;
-    const rect = chart.getBoundingClientRect();
     let at = middleOf(lens.window);
     // At 50 px per row the labelled tile is a full 44 px touch target.
     const reading = paper.vertical ? 50 / lens.near.height : 2 / unit;
     if (event instanceof MouseEvent && event.detail) {
       // A repeated tap still lands in the same tier heading.
+      const rect = chart.getBoundingClientRect();
       at = paper.vertical ? { x: at.x, y: event.clientY - rect.top } : { x: event.clientX - rect.left, y: at.y };
     }
     apply(look(lens, reading, p, at), false, true);
@@ -275,14 +324,19 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   }
 
   function select(g: Goal, moveTo: boolean): void {
+    if (picked === g) {
+      const p = paper.places.get(g);
+      if (moveTo && p) focus(p);
+      return;
+    }
     picked = g;
     inView.disconnect();
     view.classList.remove("in-view");
-    const chosen = steps.get(g);
+    const chosen = steps.get(g)?.node;
     if (chosen && paper.vertical) inView.observe(chosen);
     const way = routeTo(tree, g);
-    for (const [t, h] of titles) h.setAttribute("aria-pressed", String(GOALS[g]?.tier === t));
-    for (const [other, node] of steps) {
+    for (const [t, h] of titles) h.button.setAttribute("aria-pressed", String(GOALS[g]?.tier === t));
+    for (const [other, { node }] of steps) {
       node.setAttribute("aria-pressed", String(g === other));
       node.classList.toggle("along", way.has(other));
     }
@@ -303,7 +357,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     const r = chart.getBoundingClientRect();
     if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
       const hit = [...steps.values()]
-        .map((n) => n.getBoundingClientRect())
+        .map(({ node }) => node.getBoundingClientRect())
         .find((n) => x >= n.left && x <= n.right && y >= n.top && y <= n.bottom);
       if (hit) {
         const by = y - hit.top < hit.bottom - y ? y - hit.top + 4 : y - hit.bottom - 4;
@@ -325,7 +379,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     unit = parseFloat(getComputedStyle(view).getPropertyValue("--u"));
     lens = lensFor(paper, room, unit, paper.vertical);
     painted = 0;
-    measured = "";
+    nameSize = "";
     const from = avoid;
     const point = picked === null ? null : paper.places.get(picked);
     if (fitted) fit();
@@ -335,33 +389,35 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (from) leaveClear(from);
   }
   function draw(layout: readonly Stage[]): void {
+    const turn = upright.matches !== paper.vertical;
+    if (layout === stages && !turn) {
+      for (const step of steps.values()) step.refresh();
+      for (const title of titles.values()) title.refresh();
+      return;
+    }
     stages = layout;
     tree = layout.flatMap((stage) => stage.steps);
-    const turn = upright.matches !== paper.vertical;
     if (turn) current = null;
     paper = paperFor(stages, stages.length < TIERS.length, upright.matches);
     view.classList.toggle("vertical", paper.vertical);
     paths = connections(paper, tree);
     steps.clear();
-    labels.clear();
+    const previous = picked;
+    picked = null;
     titles.clear();
     for (const stage of stages) titles.set(stage.tier, heading(stage, paper.vertical, go));
-    for (const step of tree) {
-      const { node, name } = stamp(step.goal, actions.choose);
-      steps.set(step.goal, node);
-      labels.set(node, name);
-    }
-    rail.replaceChildren(...titles.values());
-    plane.replaceChildren(paths.graph, ...steps.values());
+    for (const step of tree) steps.set(step.goal, stamp(step.goal, actions.choose));
+    rail.replaceChildren(...Array.from(titles.values(), (h) => h.button));
+    plane.replaceChildren(paths.graph, ...Array.from(steps.values(), (s) => s.node));
     if (paper.lock) plane.append(closed);
     resize();
-    if (turn && picked !== null) select(picked, false);
+    if (turn && previous !== null) select(previous, true);
   }
   life.observe(chart, "size", resize);
   life.on(upright, "change", () => draw(stages));
   life.on(view, "focusin", (e) => {
     if (!current || !lens || !(e.target instanceof HTMLButtonElement) || !e.target.matches(":focus-visible")) return;
-    for (const [goal, node] of steps) {
+    for (const [goal, { node }] of steps) {
       if (node !== e.target) continue;
       const p = paper.places.get(goal);
       if (!p) break;
