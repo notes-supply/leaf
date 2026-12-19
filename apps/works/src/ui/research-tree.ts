@@ -237,8 +237,6 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   );
   const row = el("div", "study-work", {}, view, side);
   const tracks = el("div", "study-tracks k-scroll");
-  // The phone keeps one row above the paper. Opening either edge leaves
-  // the camera, its anchor and the button under the finger where they were.
   const ribbon = el("div", "study-ribbon", {}, book, queue, fit);
   const switcher = body.previousElementSibling?.querySelector(".study-switch");
   const drawer = el("div", "study-drawer", { id: "study-drawer", hidden: true });
@@ -288,6 +286,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   }
   body.replaceChildren(row, tracks);
   arrange();
+  if (map.upright.matches && initial !== undefined && GOALS[initial]?.equipment) expand(true);
   life.on(map.upright, "change", arrange);
   life.hold(() => {
     nav.remove();

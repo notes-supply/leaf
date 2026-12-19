@@ -16,6 +16,7 @@ import { connections, heading } from "./study-road.ts";
 import {
   type Camera,
   fitPaper,
+  frameDrawing,
   type Lens,
   lensFor,
   look,
@@ -309,6 +310,8 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     let at = middleOf(lens.window);
     // At 50 px per row the labelled tile is a full 44 px touch target.
     const reading = paper.vertical ? 50 / lens.near.height : 2 / unit;
+    if (!event && picked !== null && GOALS[picked]?.equipment)
+      return apply(frameDrawing(lens, reading, p, paper.vertical), false, true);
     if (event instanceof MouseEvent && event.detail) {
       // A repeated tap still lands in the same tier heading.
       const rect = chart.getBoundingClientRect();

@@ -384,6 +384,14 @@ function steps(visit: string, country: boolean): unknown[][] {
         '[...document.querySelectorAll("#panel .k-card.goal")].find(b=>b.innerText.includes("Ridge buggy"))?.querySelector("button")',
         1150,
       );
+      ev(`(() => {
+        const d=${room}.document, step=d.querySelector('.study-step[aria-pressed=true]')?.getBoundingClientRect();
+        const chart=d.querySelector('.study-chart')?.getBoundingClientRect();
+        if (!d.querySelector(".study-price")?.offsetHeight) throw Error("Research cost is hidden");
+        if (!chart || !step || step.left<chart.left || step.top<chart.top || step.right>chart.right || step.bottom>chart.bottom)
+          throw Error("The selected drawing is clipped");
+        return true;
+      })()`);
       shot("drawing");
       press("Study", button("Study", ".study-detail button"), 2600);
       ev(`(() => {
@@ -391,7 +399,6 @@ function steps(visit: string, country: boolean): unknown[][] {
         if (!step?.getAttribute("aria-label")?.includes("Known")) throw Error("Research did not finish");
         return true;
       })()`);
-      if (values.phone) press("Study details", 'document.querySelector(".study-more")');
       shot("known");
       press("Find workshop", button("Find workshop", ".study-detail button"), 1130);
       shot("workshop");
@@ -504,6 +511,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       })()`);
       field(`
         document.querySelector(".door-frame").focus();
+        if(!d.querySelector("#books [data-book=equipment]")?.offsetWidth) (await wait("#more-books")).click();
         (await wait("#books [data-book=equipment]")).click();
         (await wait("#panel button","Hunts")).click();
         (await wait("#panel button","Briar Hollow")).click();

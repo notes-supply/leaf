@@ -161,4 +161,14 @@ export function look(lens: Lens, scale: number, anchor: Point, at: Point): Camer
   };
 }
 
+export function frameDrawing(lens: Lens, scale: number, p: Point, vertical: boolean): Camera {
+  const centre = middleOf(lens.window);
+  const c = look(lens, scale, p, centre);
+  const axis = vertical ? "x" : "y";
+  const size = vertical ? "width" : "height";
+  const room = Math.max(0, centre[axis] - c.pitch[size] / 2);
+  const shift = ((p[axis] - lens.size[size] / 2) * c.pitch[size]) / 2;
+  return { ...c, [axis]: c[axis] + Math.max(-room, Math.min(shift, room)) };
+}
+
 export const fitPaper = (lens: Lens): Camera => look(lens, lens.fit, middleOf(lens.size), middleOf(lens.window));
