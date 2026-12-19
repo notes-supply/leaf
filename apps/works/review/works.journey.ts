@@ -3207,7 +3207,12 @@ export async function visit(j: Journey): Promise<void> {
       [
         "Open the Guild City link",
         async () => {
-          await j.until("the walker at the West Gate", "!!" + ink("Enter The Nightjar"), 20000);
+          await j.until(
+            "the West Gate in view",
+            `document.querySelector("#view")?.checkVisibility({ visibilityProperty: true }) && ${ink("Enter The Nightjar")}`,
+            20000,
+          );
+          await steadyCamera(j, "the West Gate");
           startup?.stop();
         },
       ],
