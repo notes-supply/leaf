@@ -1,0 +1,9 @@
+{
+  "id": "guild-city-door-handoff",
+  "at": "2026-12-19T05:56Z",
+  "title": "Going into Guild City no longer flashes black",
+  "lines": [
+    "Go in on the Works door used to black out the screen and flash a waiting label. Now the view holds on the lit arch.",
+    "The street opens from the same spot once it is ready. Little sparks also drift up around the doorway."
+  ]
+}
