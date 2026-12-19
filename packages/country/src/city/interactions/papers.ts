@@ -16,7 +16,7 @@ export const papers = activity({
             caption: "Read",
             inside,
             floor,
-            above: offset(at, 0, -12),
+            above: offset(at, 0, -30),
             glyph: offset(at, 0, -39),
             hit: over(at, fixture.w / 2 + 2, fixture.h + 29),
             priority: -2,

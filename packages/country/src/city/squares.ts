@@ -166,7 +166,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
       stands.push({ kind, look, x: REDWOOD.x + x - w / 2, y: REDWOOD.y + y - h, w, h });
     };
     // Two neighbouring canopies under the lime, and the bookseller across the green.
-    putAt("board", 0, -5, -9.25);
+    putAt("board", 0, 3.875, -7.75);
     putAt("pavilion", 0, -11.25, -2.5);
     putAt("pavilion", 1, -6.25, -5.75);
     putAt("pavilion", 2, 7.625, -4.75);

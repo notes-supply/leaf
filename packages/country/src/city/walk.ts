@@ -402,6 +402,8 @@ export class Walk {
     const chat = this.conversation;
     const frame = (point: Point) => {
       if (!chat) return point;
+      if (chat.reading)
+        return { x: clamp(point.x, chat.above.x - w * 0.15, chat.above.x + w * 0.15), y: chat.above.y - h * 0.07 };
       const top = chat.above.y;
       const lower = Math.max(y, top + 29);
       const above = top + h * 0.23;

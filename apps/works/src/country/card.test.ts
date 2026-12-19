@@ -327,7 +327,7 @@ describe("what the card offers", () => {
     expect(doorUnder([hall], { x: mid, y: hall.y + h - 0.2 })).toBe(shopTrail(hall.use));
     expect(doorUnder([hall], { x: mid, y: roof.y + 0.5 })).toBe(shopTrail(hall.use));
     expect(doorUnder([hall], { x: mid, y: roof.y - 0.5 })).toBeUndefined();
-    expect(doorUnder([hall], { x: mid - 5, y: hall.y + h + 1.5 })).toBeUndefined();
+    expect(doorUnder([hall], { x: mid + 3.875, y: hall.y + h + 3 })).toBeUndefined();
     expect(doorUnder([hall], { x: hall.x - 1, y: hall.y + h - 1 })).toBeUndefined();
   });
 
