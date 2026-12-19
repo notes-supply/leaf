@@ -184,22 +184,54 @@ export const watch = desk((g, x, y) => {
   g.rect(x + 30, y + 1, 3, 2, g.GOLD[1]);
 });
 export const bed = furnish((g, x, y, w, h) => {
-  const a = x + Math.floor(w / 2);
+  const { PAPER, BARK, GOLD, CREAM, colour } = g;
   const v = y + h;
-  g.rail(x - 1, y - 8, w + 2, h + 6);
-  g.rect(x + 2, y, w - 4, h - 3, g.PAPER[0]);
-  g.rect(x + 5, y + 1, w - 10, 9, g.CREAM);
-  g.rect(a - 1, y + 1, 2, 9, g.PAPER[1]);
-  g.rect(x + 2, y + 12, w - 4, h - 16, g.colour[1]);
-  g.rect(x + 3, y + 13, w - 6, h - 20, g.colour[2]);
-  for (let j = 0; j < 3; j++)
-    for (let i = 0; i < 5; i++) {
-      const by = y + 14 + j * 6,
-        bx = x + 4 + i * 7;
-      if ((i + j) % 2 === 0) g.rect(bx, by, 6, 5, g.colour[3]);
-      else g.rect(bx + 2, by + 2, 2, 1, g.PAPER[0]);
+  g.rail(x, y - 5, w, h + 4);
+  g.rect(x + 2, y - 2, w - 4, h - 1, PAPER[0]);
+  g.rect(x + 4, y - 2, w - 8, h - 4, PAPER[1]);
+  const pair = w > 39,
+    length = pair ? Math.floor((w - 10) / 2) : w - 14;
+  for (let i = 0; i < (pair ? 2 : 1); i++) {
+    const u = x + (pair ? 4 + i * (length + 2) : 7);
+    g.rect(u, y + 1, length, 10, PAPER[0]);
+    g.rect(u + 1, y, length - 2, 10, PAPER[1]);
+    g.rect(u, y + 1, length, 7, PAPER[1]);
+    g.rect(u + 1, y + 1, length - 2, 7, PAPER[2]);
+    g.rect(u + 2, y, length - 4, 9, PAPER[2]);
+    g.rect(u + 2, y + 1, length - 4, 2, CREAM);
+    g.rect(u + 1, y + 5, 3, 1, PAPER[1]);
+    g.rect(u + length - 5, y + 7, 2, 1, PAPER[1]);
+  }
+  g.rect(x + 1, y + 10, w - 2, h - 13, colour[0]);
+  g.rect(x + 3, y + 11, w - 6, h - 15, colour[2]);
+  const n = Math.floor((w - 7) / 7),
+    u0 = x + Math.floor((w - n * 7) / 2);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < 3; j++) {
+      const bx = u0 + i * 7,
+        by = y + 15 + j * 6;
+      if ((i + j) % 2 === 0) {
+        g.rect(bx, by, 6, 5, colour[1]);
+        g.rect(bx + 1, by + 1, 4, 3, colour[3]);
+        g.rect(bx + 2, by + 2, 2, 1, PAPER[0]);
+      } else {
+        g.rect(bx + 1, by + 2, 4, 1, colour[3]);
+        g.rect(bx + 2, by + 1, 2, 3, colour[3]);
+      }
     }
-  g.rail(x - 2, v - 7, w + 4, 7);
+  g.rect(x + 2, y + 10, w - 4, 4, colour[3]);
+  g.rect(x + 2, y + 12, w - 4, 1, PAPER[0]);
+  for (let i = 3; i < w - 3; i += 4) g.rect(x + i, y + 10, 1, 3, colour[2]);
+  g.rail(x - 1, v - 7, w + 2, 7);
+  for (const u of [x + 1, x + w - 2]) {
+    for (const z of [y - 4, v - 8]) {
+      g.rail(u - 2, z, 5, 10);
+      g.oval(u, z, 2, 2, BARK[0]);
+      g.oval(u, z - 1, 2, 2, BARK[3]);
+      g.rect(u - 1, z - 2, 2, 1, GOLD[1]);
+      g.rect(u - 1, z + 2, 3, 1, BARK[4]);
+    }
+  }
 });
 export const organ = furnish((g, x, y, w) => {
   for (let i = 0; i < 10; i++) {

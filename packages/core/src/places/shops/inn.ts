@@ -93,7 +93,7 @@ export const inn = store("inn", {
         [fit.reception, 29, 60, 67, 16],
         [fit.stool, 12, 88, 23, 17],
       ],
-      backdrop: [wall.keys, wall.hearth, wall.casement],
+      backdrop: [wall.hearth, wall.keys, wall.casement],
       looseStep: 3,
       wash: "#54202683",
     },
