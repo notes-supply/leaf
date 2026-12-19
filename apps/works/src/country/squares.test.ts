@@ -3,9 +3,12 @@ import { expect, test } from "bun:test";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { along, edgeLength, SIZE, STAND, type Stand } from "@sequoia-leaf/world";
 import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 
+import { atOnce } from "../steps.ts";
+import { paintStands } from "../view/stands.ts";
 import { hidesFolk, squaresOf, townStands, waysThrough } from "./squares.ts";
 
 const text = await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text();
@@ -59,6 +62,25 @@ test("what a square holds stands on it, off the tile grid, apart, and off the pa
     }
     // Not every stand on a whole tile: the market is set by art pixels.
     expect(sq.stands.some((s) => !Number.isInteger(s.x) || !Number.isInteger(s.y))).toBe(true);
+  }
+});
+
+test("the market still has art for every stand after the hall becomes a building", () => {
+  const close = standInCanvases(new FakeCard());
+  try {
+    const stands = townStands(world);
+    const { all, placed } = atOnce(paintStands(stands));
+    expect(stands.some((s) => s.kind === "hall")).toBeFalse();
+    expect(placed).toHaveLength(stands.length);
+    expect(new Set(placed.map((p) => p[2])).size).toBe(all.length);
+    const order = stands.toSorted((a, b) => a.y + a.h - (b.y + b.h));
+    for (const [i, s] of order.entries()) {
+      const [x, y, slot] = placed[i] ?? expect.unreachable();
+      expect([x, y]).toEqual([(s.x + s.w / 2) * 16, (s.y + s.h) * 16]);
+      expect(all[slot]).toBeDefined();
+    }
+  } finally {
+    close();
   }
 });
 

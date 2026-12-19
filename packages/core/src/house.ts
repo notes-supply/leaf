@@ -49,32 +49,6 @@ export function headquarters(): Building {
   return { rooms: [{ ...office, name: "Office", mounts: hang("hall", w) }] };
 }
 
-/** Guild Town's public hall. The middle of the back wall is reserved for the sign. */
-export function townHall(): Room {
-  const plot = { x: 0, y: 0, w: 18, h: 8, level: 0 };
-  return {
-    ...suite("hall", -1, "south", plot, { x: 9, y: plot.h, span: 1 }, [
-      item("clock", 0, 0, true),
-      item("bench", 2, 1),
-      item("fern", 5, 0),
-      item("runner", 8, 3),
-      item("standard", 12, 0),
-      item("desk", 14, 2, true),
-      item("chair", 15, 3),
-      item("bookcase", 16, 0),
-      item("roses", 1, 6, true),
-      item("tea", 15, 6, true),
-    ]),
-    name: "Town hall",
-    wall: "plaster",
-    floor: "oak",
-    mounts: [
-      { kind: "window", x: 1 },
-      { kind: "window", x: 13 },
-    ],
-  };
-}
-
 /** Optional finds use the same shells and fittings as a new extension.
  * The owner chooses which wall to explore. Nothing appears on its own. */
 interface OldWing {

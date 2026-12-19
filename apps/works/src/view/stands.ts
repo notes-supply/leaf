@@ -1,17 +1,12 @@
 import { GREEN, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, paint } from "@sequoia-leaf/kit/pix.ts";
-// What stands in the towns (`world.stands`: the hall, houses, sheds, lamps, crates, wells, signs, boards and the
-// capital's great redwood), laid over the country's ground after its woods: each from one texture of their pictures
-// (the old country's, `art/country/sprites.ts`), its foot's middle on its foot's south edge, lit as the hills light it,
-// its shade at its foot, north to south so that the nearer stands in front.
 import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
-import { SIZE, STAND, type Stand, STAND_KINDS, type StandKind } from "@sequoia-leaf/world";
+import { SIZE, STAND, type Stand, type StandKind } from "@sequoia-leaf/world";
 
 import { townPictures } from "../art/country/sprites.ts";
 import { loadingBays } from "../art/country/workplaces.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
-import { atOnce } from "../steps.ts";
 import type { Camera } from "./camera.ts";
 import { INPUTS, uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
@@ -52,30 +47,42 @@ function greatRedwood(): Sprite {
   return spr(c, w / 2, h - 2);
 }
 
-/** Each kind's pictures, by `look`. */
-export type StandPictures = Readonly<Record<StandKind, readonly Sprite[]>>;
+type Paint = () => Sprite;
 
-export function* paintStands(): Generator<void, StandPictures> {
-  const town = yield* townPictures();
-  yield;
-  const stops = yield* loadingBays();
-  return { ...town, ...stops, redwood: [greatRedwood()] };
+const art: Readonly<Partial<Record<StandKind, readonly Paint[]>>> = {
+  ...townPictures,
+  ...loadingBays,
+  redwood: [greatRedwood],
+};
+
+export interface StandPictures {
+  readonly all: readonly Sprite[];
+  readonly placed: readonly [number, number, number][];
 }
 
-export const standPictures = (): StandPictures => atOnce(paintStands());
-
-/**
- * The pictures that do not fit their kind's foot and rise (`STAND`): wider than its foot, or taller than its foot and
- * rise, but for an outlined picture's rim, a pixel each side.
- */
-export function misfits(pics: Readonly<Record<StandKind, readonly Sprite[]>>): string[] {
-  return STAND_KINDS.flatMap((kind) =>
-    pics[kind].flatMap((p, i) =>
-      p.c.width > STAND[kind].w * 16 + 2 || p.c.height > (STAND[kind].h + STAND[kind].reach) * 16 + 2
-        ? [`${kind} ${i}: ${p.c.width}x${p.c.height}`]
-        : [],
-    ),
-  );
+export function* paintStands(stands: readonly Stand[]): Generator<void, StandPictures> {
+  const slots = new Map<Paint, number>();
+  const all: Sprite[] = [];
+  const placed: [number, number, number][] = [];
+  for (const s of stands) {
+    const list = art[s.kind];
+    const draw = list?.[s.look % list.length];
+    if (!draw) throw new Error(`No picture for ${s.kind} ${s.look}`);
+    let slot = slots.get(draw);
+    if (slot === undefined) {
+      const p = draw();
+      const { w, h, reach } = STAND[s.kind];
+      if (p.c.width > w * 16 + 2 || p.c.height > (h + reach) * 16 + 2)
+        throw new Error(`Picture larger than its stand: ${s.kind} ${s.look}: ${p.c.width}x${p.c.height}`);
+      slot = all.length;
+      slots.set(draw, slot);
+      all.push(p);
+      yield;
+    }
+    placed.push([(s.x + s.w / 2) * 16, (s.y + s.h) * 16, slot]);
+  }
+  placed.sort((a, b) => a[1] - b[1]);
+  return { all, placed };
 }
 
 const vec = (n: number[]): string => n.map((v) => v.toFixed(1)).join(", ");
@@ -144,15 +151,9 @@ export class Stands {
     gl: WebGL2RenderingContext,
     made: (vs: string, fs: string) => WebGLProgram,
     light: string,
-    stands: readonly Stand[],
-    pics = standPictures(),
+    { all, placed }: StandPictures,
   ) {
     this.#gl = gl;
-    const wrong = misfits(pics);
-    if (wrong.length > 0) throw new Error(`pictures larger than their stand (STAND): ${wrong.join(", ")}`);
-    const kinds = STAND_KINDS;
-    const all = kinds.flatMap((k) => pics[k]);
-    const first = kinds.map((_, i) => kinds.slice(0, i).reduce((n, k) => n + pics[k].length, 0));
     const { c, g } = makeCanvas(
       all.reduce((x, s) => x + s.c.width + 1, 0),
       Math.max(...all.map((s) => s.c.height)),
@@ -182,14 +183,6 @@ export class Stands {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.activeTexture(gl.TEXTURE0);
-    // Each stand's foot: the middle of its foot's south edge, in the art's pixels, and its picture; north first.
-    const placed = stands
-      .map((s) => {
-        const k = kinds.indexOf(s.kind);
-        const n = pics[s.kind].length;
-        return [(s.x + s.w / 2) * 16, (s.y + s.h) * 16, (first[k] ?? 0) + (s.look % n)];
-      })
-      .toSorted((a, b) => (a[1] ?? 0) - (b[1] ?? 0));
     this.#count = placed.length;
     this.#quads = gl.createVertexArray();
     gl.bindVertexArray(this.#quads);

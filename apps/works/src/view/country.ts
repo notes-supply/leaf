@@ -704,13 +704,13 @@ function* timed<T>(part: WorksPart, steps: Generator<void, T>): Generator<void, 
 export function prepareTowns(world: World, held: Scope): Promise<StandPictures> {
   function* steps() {
     yield* timed("map squares", laySquares(world));
-    return yield* timed("map stands", paintStands());
+    return yield* timed("map stands", paintStands(townStands(world)));
   }
   return inSteps(steps(), held);
 }
 
 const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
-  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, townStands(world), pictures);
+  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(townStands(world))));
 
 function quad(gl: WebGL2RenderingContext) {
   const vao = gl.createVertexArray();
