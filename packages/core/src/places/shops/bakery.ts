@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -52,12 +53,11 @@ export const bakery = store("bakery", {
         );
       }),
       furniture: [
-        ["bread", 12, 60, 64, 16],
-        ["flour", 12, 96, 23, 12],
+        [fit.bread, 12, 60, 64, 16],
+        [fit.flour, 12, 96, 23, 12],
       ],
       finish: "cobble",
       backdrop: [wall.breads, wall.hearth],
-      table: "meal",
     },
     {
       title: "Flour loft",
@@ -66,7 +66,7 @@ export const bakery = store("bakery", {
         { style: "cap", top: "#7c463f", detail: "buttons" },
         "The flour comes up in that basket. Sometimes Fern sends a warm roll up with it.",
       ),
-      furniture: [["flour", 12, 55, 33, 30]],
+      furniture: [[fit.flour, 12, 55, 33, 30]],
       backdrop: [wall.casement, wall.breads],
     },
   ],

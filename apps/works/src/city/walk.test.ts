@@ -308,7 +308,7 @@ for (const shop of Object.values(PLACES)) {
       walk.input({ kind: "close" });
       const layout = plan(b, n);
       for (const fixture of layout.fittings) {
-        if (fixture.kind !== "bells") continue;
+        if (fixture.kind.interaction !== "bells") continue;
         walk.tap(b.x * 16 + along(layout, fixture.x + fixture.w / 2), b.y * 16 + fixture.y + fixture.h / 2);
         play(walk);
         const ring = (index: number) => walk.input({ kind: "reply", index });

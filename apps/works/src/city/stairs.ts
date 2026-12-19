@@ -81,6 +81,23 @@ export function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp, age:
       g.globalAlpha = 1;
     }
   }
+  for (const dir of [-1, 1]) {
+    if (dir === 1 ? !down : !up) continue;
+    const y = dir === 1 ? 66 : 21;
+    for (const side of [-1, 1]) {
+      line(g, x, y + dir * 2 + 1, x + side * 4, y - dir + 1, INK);
+      line(g, x, y + dir * 2, x + side * 4, y - dir, age === 3 ? TEAL : GOLD[2]);
+    }
+    R(g, x, y - 1, 1, 2, CREAM);
+  }
+  R(g, x - 13, 74, 26, 1, rail[0]);
+  R(g, x - 12, 75, 24, 1, rail[3]);
+}
+
+export function bannisters(g: Ctx, x: number, age: Age) {
+  const rail = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
+  const trim = age === 3 ? TEAL : age === 2 ? HULL[4] : GOLD[0];
+  const wide = (v: number) => 11 + Math.floor(v / 17);
   for (const s of [-1, 1]) {
     for (let y = 8; y <= 67; y++) {
       const px = x + s * (wide(y) + 1);
@@ -105,15 +122,4 @@ export function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp, age:
       }
     }
   }
-  for (const dir of [-1, 1]) {
-    if (dir === 1 ? !down : !up) continue;
-    const y = dir === 1 ? 66 : 21;
-    for (const side of [-1, 1]) {
-      line(g, x, y + dir * 2 + 1, x + side * 4, y - dir + 1, INK);
-      line(g, x, y + dir * 2, x + side * 4, y - dir, age === 3 ? TEAL : GOLD[2]);
-    }
-    R(g, x, y - 1, 1, 2, CREAM);
-  }
-  R(g, x - 13, 74, 26, 1, rail[0]);
-  R(g, x - 12, 75, 24, 1, rail[3]);
 }

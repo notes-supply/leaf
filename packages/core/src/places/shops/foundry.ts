@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -68,12 +69,11 @@ export const foundry = store("foundry", {
           ),
       ),
       furniture: [
-        ["gears", 13, 60, 69, 16],
-        ["stove", 12, 93, 23, 18],
+        [fit.gears, 13, 60, 69, 16],
+        [fit.stove, 12, 93, 23, 18],
       ],
       backdrop: [wall.hearth, wall.weights],
       finish: "steel",
-      table: "dial",
       wash: "#f8a365",
     },
     {
@@ -93,8 +93,8 @@ export const foundry = store("foundry", {
         ),
       ),
       furniture: [
-        ["table", 13, 59, 34, 28],
-        ["pot", 93, 92, 17, 14],
+        [fit.table, 13, 59, 34, 28],
+        [fit.pot, 93, 92, 17, 14],
       ],
       backdrop: [wall.copper, wall.curtain],
       wash: "#fab466",

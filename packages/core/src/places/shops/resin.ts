@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -68,11 +69,10 @@ export const resin = store("resin", {
         ),
       ),
       furniture: [
-        ["desk", 13, 60, 65, 16],
-        ["pot", 14, 88, 20, 16],
-        ["seedlings", 85, 95, 29, 13],
+        [fit.candleBench, 13, 60, 65, 16],
+        [fit.pot, 14, 88, 20, 16],
+        [fit.seedlings, 85, 95, 29, 13],
       ],
-      table: "pots",
       backdrop: [wall.box, wall.bookcase],
       wash: "#f8d896",
     },
@@ -84,8 +84,8 @@ export const resin = store("resin", {
         ]),
       ),
       furniture: [
-        ["bed", 12, 53, 35, 46],
-        ["pot", 88, 88, 21, 19],
+        [fit.bed, 12, 53, 35, 46],
+        [fit.pot, 88, 88, 21, 19],
       ],
       backdrop: [wall.curtain, wall.casement, wall.curtain],
       sun: true,

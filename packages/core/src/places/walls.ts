@@ -1,8 +1,10 @@
 import type { Brush } from "../craft.ts";
+import { loaf } from "./furniture.ts";
 
 type Ramp = readonly [string, string, string, string];
 export type Loop = (g: Brush, frame: number) => void;
 
+export type StillLife = (x: number, y: number, w: number, h: number, n: number, hz: number, draw: Loop) => void;
 export interface Wall extends Brush {
   readonly w: number;
   readonly mid: number;
@@ -14,8 +16,7 @@ export interface Wall extends Brush {
   readonly mantle: (x: number, y: number, w: number, h: number) => void;
   readonly plants: (x: number, y: number, w: number) => void;
   readonly light: (x: number, y: number, r: number) => void;
-  readonly loaf: (x: number, y: number) => void;
-  readonly animation: (x: number, y: number, w: number, h: number, n: number, hz: number, draw: Loop) => void;
+  readonly animation: StillLife;
 }
 export interface Bay {
   span: number;
@@ -149,7 +150,7 @@ export const rolls = bay(4, (g) => {
 export const copper = bay(3, (g) => {
   const { w, INK, BARK, GOLD, clay } = g;
   g.mantle(0, 0, w, 4);
-  for (let x = 7; x < w - 3; x += 12) {
+  for (let x = 7 + Math.floor(((w - 2) % 12) / 2); x < w - 5; x += 12) {
     const y = 14 + (x % 5);
     g.rect(x - 1, 2, 3, y - 3, INK);
     g.rect(x, 3, 1, y - 4, GOLD[0]);
@@ -162,7 +163,7 @@ export const copper = bay(3, (g) => {
 });
 export const breads = bay(3, (g) => {
   for (let y = 8; y < 32; y += 11) {
-    for (let x = 9; x < g.w - 4; x += 16) g.loaf(x, y);
+    for (let x = 8 + Math.floor((g.w % 16) / 2); x <= g.w - 8; x += 16) loaf(g, x, y);
     g.mantle(0, y + 1, g.w, 3);
   }
 });

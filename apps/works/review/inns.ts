@@ -35,8 +35,8 @@ for (const [i, { shop, floor, title, age }] of floors.entries()) {
     y = Math.floor(i / cols) * row;
   const draw = ({ c, ax, ay }: Sprite) => g.drawImage(c, x - ax, y + 148 - ay);
   draw("base" in art ? art.base : art);
-  if ("moving" in art)
-    for (const layer of art.moving) {
+  if ("layers" in art)
+    for (const layer of art.layers) {
       const frame = layer.frames[Math.floor(layer.frames.length / 2)];
       if (frame) draw(frame);
     }

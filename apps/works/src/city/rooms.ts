@@ -7,10 +7,10 @@ import { type Ctx, makeCanvas, rng } from "@sequoia-leaf/kit/util.ts";
 import type { Shop } from "@sequoia-leaf/world/city";
 
 import { brush } from "../art/brush.ts";
-import { CLAY, HULL, type Sprite, STEEL, TEAL } from "../art/pal.ts";
+import { CLAY, HULL, STEEL, TEAL } from "../art/pal.ts";
 import type { Age } from "./ages.ts";
-import { fitting, loaf } from "./fittings.ts";
-import { stair } from "./stairs.ts";
+import { animation, detail, fitting, type Layer, type RoomArt } from "./fittings.ts";
+import { bannisters, stair } from "./stairs.ts";
 import {
   bar,
   boards,
@@ -46,12 +46,7 @@ function runner(g: Ctx, x: number, y: number, w: number, h: number, r: Ramp): vo
   }
 }
 
-export interface RoomArt {
-  base: Sprite;
-  moving: { hz: number; frames: Sprite[] }[];
-}
-
-function rear(g: Ctx, spec: Room, p: Plan, moving: RoomArt["moving"]) {
+function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
   const end = p.w - 44;
   bar(g, end - 2, -9, 5, 46);
   bar(g, 10, -9, 5, 46);
@@ -77,22 +72,7 @@ function rear(g: Ctx, spec: Room, p: Plan, moving: RoomArt["moving"]) {
       window: () => windowPane(g, 3, -2, w - 6, 27, false),
       plants: (x, y, w) => planter(g, x, y, w),
       light: (x, y, r) => pool(g, x, y, r),
-      loaf: (x, y) => loaf(g, x, y),
-      animation(u, v, width, height, count, hz, draw) {
-        const left = x + u;
-        const ax = p.w / 2 - (p.mirror ? p.w - left - width : left);
-        const ay = p.h - v;
-        const frames = Array.from({ length: count }, (_, i) => {
-          const { c, g: canvas } = makeCanvas(width, height);
-          if (p.mirror) {
-            canvas.translate(width, 0);
-            canvas.scale(-1, 1);
-          }
-          draw(brush(canvas), i);
-          return { c, ax, ay };
-        });
-        moving.push({ hz, frames });
-      },
+      animation: animation(p, layers, 35, x),
     };
     display.paint(wall);
     g.restore();
@@ -141,8 +121,8 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     for (let i = 24; i < h; i += 38) bar(g, x - 2, i, 10, 7);
   }
   bar(g, 5, 34, w - 10, 6);
-  const moving: RoomArt["moving"] = [];
-  rear(g, spec, p, moving);
+  const layers: Layer[] = [];
+  rear(g, spec, p, layers);
   bar(g, 0, -13, w, 7);
   if (spec.rug) {
     const [dx, y, width, margin] = spec.rug;
@@ -159,8 +139,14 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
       }
     }
   }
-  for (const item of p.fittings) fitting(g, spec, item, supper, r);
+  for (const item of p.fittings) fitting(p, layers, item, supper, r);
   stair(g, p, floor + 1 < b.floors, floor > 0, r, age, spec.looseStep);
+  const left = p.stairs - 21;
+  const rail = detail(p, left, 0, 42, 78, (g) => {
+    g.translate(-left, 0);
+    bannisters(g, p.stairs, age);
+  });
+  layers.push({ feet: 75, hz: 0, frames: [rail] });
   if (age > 0) {
     // Retrofit the stair and mullions, keeping the useful old furniture and the view.
     const trim = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
@@ -196,5 +182,5 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     bar(g, 0, h - 10, w, 10);
     for (let i = 14; i < w - 36; i += 36) windowPane(g, i, h - 13, 20, 9, false);
   }
-  return { base: { c, ax: mid + 8, ay: h + 18 }, moving };
+  return { base: { c, ax: mid + 8, ay: h + 18 }, layers: layers.sort((a, b) => a.feet - b.feet) };
 }

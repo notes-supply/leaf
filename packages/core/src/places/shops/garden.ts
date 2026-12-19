@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -62,13 +63,12 @@ export const garden = store("garden", {
         },
       ),
       furniture: [
-        ["tree", 13, 52, 22, 22],
-        ["seedlings", 48, 60, 47, 15],
+        [fit.tree, 13, 52, 22, 22],
+        [fit.seedlings, 48, 60, 47, 15],
       ],
       finish: "patina",
       backdrop: [wall.box, wall.box, wall.box],
       sun: true,
-      table: "pots",
     },
     {
       title: "Seed loft",
@@ -78,8 +78,8 @@ export const garden = store("garden", {
         "When the windows fog over, I draw the old orchard on them. The pears used to reach the roof.",
       ),
       furniture: [
-        ["seedlings", 11, 47, 46, 16],
-        ["seedlings", 11, 81, 39, 16],
+        [fit.seedlings, 11, 47, 46, 16],
+        [fit.seedlings, 11, 81, 39, 16],
       ],
       finish: "patina",
       backdrop: [wall.box, wall.casement, wall.box],

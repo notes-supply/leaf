@@ -46,10 +46,11 @@ import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
 import { litter, marker, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
+import type { RoomArt } from "./fittings.ts";
 import type { Footsteps } from "./footsteps.ts";
 import { front, styleOf } from "./front.ts";
 import { garageFront } from "./garage.ts";
-import { room, type RoomArt } from "./rooms.ts";
+import { room } from "./rooms.ts";
 import { displayAt, thresholdDoor, wisp } from "./shopfront.ts";
 import { bed, flagstones, streetLamp, verge } from "./verge.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
@@ -883,6 +884,7 @@ export class CityPaint {
     }
     if (!light) return;
     const openness = ease(walk.open);
+    const me = () => person("traveller", body.drawX, body.drawY - body.lift, body.way, body.pose, walk.visit.hat);
     {
       const d = threshold(light);
       const f = walk.floor;
@@ -899,20 +901,36 @@ export class CityPaint {
         }
         const y = d.y + Math.round(slide);
         put(scene.base, d.x, y, fade * openness);
-        for (const { frames, hz } of scene.moving) {
-          const frame = frames[lessMotion() ? 0 : Math.floor(t * hz) % frames.length];
+        const host = hostAt(light, floor);
+        const here: Item[] = [
+          {
+            y: host.y,
+            draw: () =>
+              person(
+                light.use + floor,
+                host.x,
+                host.y + Math.round(slide),
+                0,
+                Math.floor(t * 2) % 7 === 0 ? 1 : 0,
+                null,
+                openness * fade,
+              ),
+          },
+        ];
+        if (floor === f && walk.room) {
+          for (const other of walk.others) here.push({ y: other.y, draw: () => visitor(other, openness) });
+          here.push({ y: body.drawY, draw: me });
+          here.sort((a, b) => a.y - b.y);
+        }
+        let next = 0;
+        const clock = lessMotion() ? 0 : t;
+        for (const { feet, frames, hz } of scene.layers) {
+          const at = light.y * 16 + feet;
+          while ((here[next]?.y ?? Infinity) < at) here[next++]?.draw();
+          const frame = frames[Math.floor(clock * hz) % frames.length];
           if (frame) put(frame, d.x, y, fade * openness);
         }
-        const host = hostAt(light, floor);
-        person(
-          light.use + floor,
-          host.x,
-          host.y + Math.round(slide),
-          0,
-          Math.floor(t * 2) % 7 === 0 ? 1 : 0,
-          null,
-          openness * fade,
-        );
+        while (next < here.length) here[next++]?.draw();
       };
       if (openness < 1) {
         const base = d.y - Math.round(openness * 24);
@@ -923,10 +941,7 @@ export class CityPaint {
       p.rect(0, 0, win.w, win.h, INK, 0.52 * openness);
       drawRoom(walk.fromFloor, 1 - landing, landing * offset * 20);
       drawRoom(f, landing, (landing - 1) * offset * 20);
+      if (!walk.room || !landing) me();
     }
-
-    if (walk.room) for (const other of walk.others) if (other.y <= body.drawY) visitor(other, openness);
-    person("traveller", body.drawX, body.drawY - body.lift, body.way, body.pose, walk.visit.hat);
-    if (walk.room) for (const other of walk.others) if (other.y > body.drawY) visitor(other, openness);
   }
 }

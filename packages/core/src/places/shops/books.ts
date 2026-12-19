@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -64,11 +65,10 @@ export const books = store("books", {
         ]);
       }),
       furniture: [
-        ["desk", 34, 60, 64, 15],
-        ["bookcase", 10, 49, 17, 56],
+        [fit.records, 34, 60, 64, 15],
+        [fit.bookcase, 10, 49, 17, 56],
       ],
       backdrop: [wall.bookcase, wall.bookcase],
-      table: "ledger",
     },
     {
       title: "Map room",
@@ -77,7 +77,7 @@ export const books = store("books", {
         { style: "cap", top: "#38505f", detail: "scarf" },
         "I draw maps. Every time I finish one, somebody builds another street.",
       ),
-      furniture: [["chart", 14, 50, 53, 35]],
+      furniture: [[fit.chart, 14, 50, 53, 35]],
       backdrop: [wall.bookcase, wall.casement, wall.bookcase],
       rug: [-8, 63, 34, 17],
     },

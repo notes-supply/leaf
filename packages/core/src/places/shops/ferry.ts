@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -58,10 +59,9 @@ export const ferry = store("ferry", {
         ]),
       ),
       furniture: [
-        ["stove", 11, 60, 67, 16],
-        ["table", 84, 86, 28, 21],
+        [fit.stove, 11, 60, 67, 16],
+        [fit.table, 84, 86, 28, 21],
       ],
-      table: "meal",
       finish: "patina",
       backdrop: [wall.copper, wall.box],
     },
@@ -71,8 +71,8 @@ export const ferry = store("ferry", {
         say("I come up to count carts. At dusk you can tell them apart by the way the lamps swing."),
       ),
       furniture: [
-        ["telescope", 12, 57, 38, 28],
-        ["chart", 91, 91, 23, 18],
+        [fit.telescope, 12, 57, 38, 28],
+        [fit.chart, 91, 91, 23, 18],
       ],
       backdrop: [wall.night, wall.perch],
       sun: true,

@@ -1,3 +1,4 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
 import * as wall from "../walls.ts";
 
@@ -67,12 +68,11 @@ export const exchange = store("exchange", {
           ),
       ),
       furniture: [
-        ["desk", 15, 60, 65, 16],
-        ["parcels", 87, 88, 26, 23],
-        ["parcels", 10, 95, 24, 16],
+        [fit.records, 15, 60, 65, 16],
+        [fit.parcels, 87, 88, 26, 23],
+        [fit.parcels, 10, 95, 24, 16],
       ],
       finish: "cobble",
-      table: "ledger",
       backdrop: [wall.bookcase, wall.casement],
     },
     {
@@ -83,8 +83,8 @@ export const exchange = store("exchange", {
         ),
       ),
       furniture: [
-        ["chart", 11, 55, 34, 32],
-        ["parcels", 84, 94, 27, 15],
+        [fit.chart, 11, 55, 34, 32],
+        [fit.parcels, 84, 94, 27, 15],
       ],
       backdrop: [wall.night, wall.casement],
       sun: true,
