@@ -627,11 +627,12 @@ const isProfile = (v: unknown): v is { nodes: ProfileNode[]; samples: number[]; 
  * The page's main thread sampled by the browser's own profiler for `ms` (every 100 µs), into `<name>.cpuprofile` (open it
  * in the browser's DevTools), with the 30 functions that spent the most time themselves said and kept in `<name>.txt`.
  */
-async function profile(name: string, ms: number): Promise<void> {
+async function profile(name: string, during: number | (() => Promise<void>)): Promise<void> {
   await send("Profiler.enable");
   await send("Profiler.setSamplingInterval", { interval: 100 });
   await send("Profiler.start");
-  await Bun.sleep(ms);
+  if (typeof during === "number") await Bun.sleep(during);
+  else await during();
   const res = await send("Profiler.stop");
   const got = isRecord(res) ? res.profile : null;
   if (!isProfile(got)) throw new Error("the profiler gave no profile");
@@ -698,7 +699,10 @@ try {
       journey.finish();
     }
   }
-  await steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
+  const execute = () => steps.reduce<Promise<void>>((prev, step) => prev.then(() => run(step)), Promise.resolve());
+  const trace = process.env["DRIVE_PROFILE"];
+  if (trace) await profile(trace, execute);
+  else await execute();
   if (gc && finish) await Bun.write(gc, JSON.stringify(await finish()));
 } catch (e) {
   failed = e;

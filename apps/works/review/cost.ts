@@ -53,6 +53,7 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { firefoxViews, type GcView } from "../../../packages/kit/tools/gc.ts";
+import { button, centre } from "../../../packages/kit/tools/journey.ts";
 import { countryRests, mapFar, natural } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import type { Sample } from "./cost-page.ts";
@@ -136,9 +137,11 @@ if (
     "door-city",
     "door-hunt",
     "door-lap",
+    "door-study",
   ].includes(scene) ||
   (values.phone && machine === "firefox") ||
   (scene === "door-lap" && ms < 20_000) ||
+  (scene === "door-study" && (!values.estate || ms < 14_000 || machine === "firefox")) ||
   (values.estate && (scene === "large" || scene === "bench")) ||
   ((values.buggy || values["zoom-in"]) && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
@@ -147,7 +150,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap] [--buggy] [--estate] [--phone] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -346,6 +349,53 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
+    if (scene === "door-study") {
+      const room = "document.querySelector('.door-frame').contentWindow";
+      const press = (name: string, query = button(name), wait = 720) => {
+        list.push(
+          [
+            "tapAt",
+            `((document) => {
+          const p=${centre(query)};
+          if(!p) throw Error(${JSON.stringify("Cannot reach " + name)});
+          if(window.studyActions) window.studyActions.push({at: document.defaultView.performance.now()-window.studyStart, name:${JSON.stringify(name)}});
+          return p;
+        })(${room}.document)`,
+          ],
+          ["wait", wait],
+        );
+      };
+      press("My yard", button("My yard", "#corner .way-home"), 1900);
+      ev(`(() => {
+        const w = ${room};
+        if (w.document.body.classList.contains("on-foot")) throw Error("No yard");
+        window.studyActions = [];
+        window.studyStart = w.performance.now();
+        window.studySample = w.cost.measure("door-study",${ms});
+        return true;
+      })()`);
+      list.push(["wait", 440]);
+      if (values.phone) press("More");
+      press("Equipment");
+      press("Rides");
+      press(
+        "Ridge buggy",
+        '[...document.querySelectorAll("#panel .k-card.goal")].find(b=>b.innerText.includes("Ridge buggy"))?.querySelector("button")',
+        1150,
+      );
+      press("Study", button("Study", ".study-detail button"), 2600);
+      if (values.phone) press("Study details", 'document.querySelector(".study-more")');
+      press("Find workshop", button("Find workshop", ".study-detail button"), 1130);
+      press("Make one · Ridge buggy");
+      press("Close");
+      ev(`(async () => {
+        const sample = await window.studySample;
+        const actions = window.studyActions;
+        if (actions.at(-1).at >= sample.ms) throw Error("The last press fell outside the study sample");
+        return {...sample,actions};
+      })()`);
+      return list;
+    }
     if (scene === "door-lap") {
       const room = "document.querySelector('.door-frame').contentWindow";
       const press = (which: string) =>
@@ -741,6 +791,7 @@ async function drive(visit: string, country: boolean): Promise<void> {
       DRIVE_CORES: machine === "swiftshader" ? "6" : "",
       COST_DPR: values.dpr,
       DRIVE_INIT: script,
+      DRIVE_PROFILE: values.profile && scene === "door-study" ? scene : "",
     },
     stdout: "pipe",
     stderr: "pipe",
