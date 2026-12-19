@@ -4,6 +4,7 @@ import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
+import { edge, rim } from "@sequoia-leaf/country/city/range.ts";
 import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { answering, sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
@@ -15,6 +16,7 @@ import { named, placedUnder, walkerBounds } from "../country-behind.ts";
 import { placeLabels } from "../country/card.ts";
 import { landmarks, waypoint } from "../country/landmarks.ts";
 import { halt, releaseSteering } from "../figure/you.ts";
+import { flagPositions } from "./clearing.ts";
 import { city } from "./state.ts";
 
 const inn: Shop = {
@@ -581,4 +583,31 @@ test("the well answers the notes learned in the clock shop", () => {
   w.input({ kind: "reply", index: 0 });
   expect(w.conversation?.notes).toHaveLength(4);
   expect(w.conversation?.text).not.toBe(first);
+});
+
+test("the flags mark the boundary and leave a path from the sign to the nest", () => {
+  for (const [danger, radius] of [
+    [false, 96],
+    [false, 160],
+    [true, 144],
+    [true, 240],
+  ] as const) {
+    for (let id = 0; id < 48; id++) {
+      const a = (id * Math.PI) / 24;
+      const place = { x: 208, y: -56, id, name: "Meadow", post: { x: 0, y: 0 }, beast: firstBeast, danger, radius };
+      const d = rim(place, a) + 44;
+      const dx = Math.round(d * Math.cos(a)),
+        dy = Math.round(d * Math.sin(a));
+      place.post = { x: place.x + dx, y: place.y + dy };
+      const flags = flagPositions(place);
+      expect(flags.length).toBeGreaterThan(4);
+      for (const f of flags) {
+        expect(Math.abs(edge(place, f))).toBeLessThan(1.5);
+        const x = f.x - place.x,
+          y = f.y - place.y;
+        if (x * dx + y * dy <= 0) continue;
+        expect(Math.abs(x * dy - y * dx) / Math.hypot(dx, dy)).toBeGreaterThan(20);
+      }
+    }
+  }
 });

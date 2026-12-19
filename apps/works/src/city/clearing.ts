@@ -96,6 +96,16 @@ export function trailSign(p: Clearing): Sprite {
   drawFern(g, 11, 37, 8, [GREEN[1], GREEN[2], GREEN[3]], 33);
   return { c, ax: 22, ay: 36 };
 }
+export function flagPositions(place: Clearing) {
+  const approach = Math.atan2(place.post.y - place.y, place.post.x - place.x);
+  const count = Math.ceil((tau * place.radius) / (place.danger ? 54 : 88));
+  return Array.from({ length: count }, (_, i) => {
+    const a = approach + ((i + 0.5) * tau) / count;
+    const r = rim(place, a);
+    return { x: place.x + Math.round(r * Math.cos(a)), y: place.y + Math.round(r * Math.sin(a)) };
+  });
+}
+
 export function marker(red: boolean, frame: number): Sprite {
   const { c, g } = makeCanvas(28, 37);
   ell(g, 10, 33, 8, 2, "#21102466");

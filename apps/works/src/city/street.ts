@@ -14,7 +14,7 @@ import type { Dressed, Guard } from "@sequoia-leaf/country/city/combat.ts";
 import { type Errand, errands, neighbours } from "@sequoia-leaf/country/city/errands.ts";
 import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/country/city/green.ts";
 import { type Hat, passer } from "@sequoia-leaf/country/city/neighbours.ts";
-import { type Clearing, enterClearing, near, rim } from "@sequoia-leaf/country/city/range.ts";
+import { type Clearing, enterClearing, near } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
 import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -44,7 +44,7 @@ import { SKINS } from "../figure/skins.ts";
 import { beastShadow, catchSample, drawCreature, drawShot, flash, hand, paintTell, poseAt } from "./action.ts";
 import { ageOf, laterFront } from "./ages.ts";
 import { type Axles, axles, bearing } from "./buggy.ts";
-import { litter, marker as flag, trailSign } from "./clearing.ts";
+import { flagPositions, litter, marker as flag, trailSign } from "./clearing.ts";
 import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { RoomArt } from "./fittings.ts";
 import type { Footsteps } from "./footsteps.ts";
@@ -249,8 +249,13 @@ export class CityPaint {
   #verge(l: Building): Sprite {
     return this.#keep("verge/" + (shop(l) ? l.use : l.w) + "/" + (l.look % 4), () => verge(l));
   }
-  #den(place: Clearing): Sprite {
-    return this.#keep("den/" + place.id, () => litter(place));
+  readonly #dens = new WeakMap<Clearing, Sprite & { flags: ReturnType<typeof flagPositions> }>();
+  #den(place: Clearing) {
+    const held = this.#dens.get(place);
+    if (held) return held;
+    const made = { ...litter(place), flags: flagPositions(place) };
+    this.#dens.set(place, made);
+    return made;
   }
   #ahead?: { key: string; pictures: Generator<Sprite> };
   *#surroundings(x: number, y: number, w: number, h: number): Generator<Sprite> {
@@ -801,14 +806,10 @@ export class CityPaint {
       const now = (walk.clock?.() ?? t) * 1000;
       for (const place of this.#streets.places) {
         if (!seen(place.x, place.y, place.radius * 1.16 + 72)) continue;
-        put(this.#den(place), place.x, place.y);
+        const den = this.#den(place);
+        put(den, place.x, place.y);
         object("trail/" + place.id, () => trailSign(place), place.post.x, place.post.y);
-        const count = Math.ceil((Math.PI * 2 * place.radius) / (place.danger ? 54 : 88));
-        for (let i = 0; i < count; i++) {
-          const a = (i * Math.PI * 2) / count,
-            r = rim(place, a);
-          const x = place.x + Math.round(r * Math.cos(a)),
-            y = place.y + Math.round(r * Math.sin(a));
+        for (const [i, { x, y }] of den.flags.entries()) {
           const f = (Math.floor(t * 8) + i * 3) % 10;
           object("flag/" + place.danger + f, () => flag(place.danger, f), x, y);
         }

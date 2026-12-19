@@ -709,6 +709,7 @@ const scenes: Record<string, Scene> = {
   "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-volley": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-return": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-sketches": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -801,6 +802,7 @@ const tradeWork =
   (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
+const volley = name === "field-volley";
 const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
 const hasBook =
   (fieldVisit || name === "yard-gate") && (await Bun.file(join(tree, "apps/works/src/city/fieldbook.ts")).exists());
@@ -979,7 +981,8 @@ async function prepare(
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const gateTier = name === "callers" ? 8 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
-  const studyTier = buggy
+  const equipped = buggy || volley;
+  const studyTier = equipped
     ? 8
     : scene?.commission
       ? (F.GOALS[scene.commission.goal]?.tier ?? null)
@@ -1209,6 +1212,7 @@ async function prepare(
     yard.told = yard.done.length - 1;
   }
   if (buggy && canvasSpeech) supplied(yard, "buggy");
+  if (volley) supplied(yard, "blunderbuss");
   // A revision before equipment cannot load the later studies. Both garages
   // receive the same Tier 8 yard using the study names each one recognises.
   let text = F.encode(yard);
@@ -1416,8 +1420,9 @@ function openEquipment(): Step[] {
     until(ink("Read the Briar Hollow sign"), "Did not reach Briar Hollow"),
     useInk,
     ...streetPress("Enter clearing"),
-    until(ink("Strike"), "Outside the flags"),
+    until(ink(volley ? "Fire" : "Strike"), "Outside the flags"),
   );
+  if (volley) return [...steps, ["keyDown", "f"], ["wait", 540], ["keyUp", "f"]];
   if (name === "field-made" || name === "field-return" || name === "field-sketches" || name === "field-home") {
     const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
     steps.push(["keyDown", "f"], until(home, "Did not win a sample"), ["keyUp", "f"]);
