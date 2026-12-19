@@ -92,7 +92,7 @@ export const tailor = store("tailor", {
       ),
       furniture: [
         [fit.loom, 10, 48, 36, 32],
-        [fit.hatStand, 92, 93, 21, 18],
+        [fit.hatStand, 91, 102, 21, 14],
         [fit.rack, 12, 97, 22, 17],
       ],
       backdrop: [wall.rolls, wall.casement],

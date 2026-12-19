@@ -1,4 +1,5 @@
-import type { Fixture, Interior, StillLife } from "@sequoia-leaf/core/places.ts";
+import type { Animation } from "@sequoia-leaf/core/craft.ts";
+import type { Fixture, Interior } from "@sequoia-leaf/core/places.ts";
 import type { Plan } from "@sequoia-leaf/country/city/plan.ts";
 import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
@@ -27,7 +28,7 @@ export function detail(p: Plan, left: number, top: number, w: number, h: number,
   return { c, ax: p.w / 2 - (p.mirror ? p.w - left - w : left), ay: p.h - top };
 }
 
-export function animation(p: Plan, layers: Layer[], feet: number, offset = 0): StillLife {
+export function animation(p: Plan, layers: Layer[], feet: number, offset = 0): Animation {
   return (u, v, w, h, count, hz, draw) => {
     const frames = Array.from({ length: count }, (_, i) => detail(p, u + offset, v, w, h, (g) => draw(brush(g), i)));
     layers.push({ feet, hz, frames });

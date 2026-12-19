@@ -692,6 +692,7 @@ const scenes: Record<string, Scene> = {
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -781,7 +782,7 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-const band = name === "belfry" || name === "songbird";
+const band = name === "belfry" || name === "songbird" || name === "inn-stairs";
 const tradeWork =
   (band || name === "keeper") &&
   (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
@@ -1334,13 +1335,17 @@ const streetPress = (label: string): Step[] => {
 };
 function belfry(): Step[] {
   const innStairs = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
-  return [
+  const first: Step[] = [
     useInk,
     until(ink("Talk to Nell"), "No innkeeper"),
     ["wait", 500],
     innStairs,
     until(ink("Downstairs"), "No first floor"),
     ["wait", 680],
+  ];
+  if (name === "inn-stairs") return first;
+  return [
+    ...first,
     innStairs,
     until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
     ["wait", 710],

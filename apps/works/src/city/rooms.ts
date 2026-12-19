@@ -173,7 +173,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
   boards(g, 3, -11, w - 6, h + 10, 7);
   const spec = floorAt(b.use, floor);
   const stone = spec.finish;
-  if (stone) {
+  if (stone && age < 2) {
     const rand = rng(b.look + 10 * floor);
     const col = stone === "patina" ? GREEN : stone === "steel" ? STEEL : STONE;
     R(g, 6, 32, w - 12, h - 32, col[0]);
@@ -190,13 +190,26 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     R(g, 6, 33, w - 12, h - 33, "#311b2a57");
   }
   R(g, 5, -11, w - 10, 46, spec.wash ?? r[0] + "b0");
+  if (age === 3) {
+    R(g, 6, -6, w - 12, 44, HULL[0]);
+    for (let i = 8; i < w - 10; i += 16) {
+      const size = Math.min(15, w - i - 7);
+      R(g, i, -5, size, 37, HULL[1]);
+      R(g, i, -5, 1, 37, HULL[2]);
+      R(g, i + 2, -4, size - 4, 2, HULL[0]);
+    }
+  }
   flooring(g, p, age);
   for (const x of [1, w - 7]) {
     bar(g, x, -12, 6, h + 13);
     R(g, x + 1, -9, 2, h + 8, WOOD[4]);
     for (let i = 24; i < h; i += 38) bar(g, x - 2, i, 10, 7);
   }
-  bar(g, 5, 34, w - 10, 6);
+  if (age === 3) {
+    R(g, 5, 34, w - 10, 6, HULL[0]);
+    R(g, 7, 35, w - 14, 4, HULL[2]);
+    R(g, 7, 36, w - 14, 1, TEAL);
+  } else bar(g, 5, 34, w - 10, 6);
   const layers: Layer[] = [];
   const panes = rear(g, spec, p, layers);
   bar(g, 0, -13, w, 7);
@@ -229,7 +242,13 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
       for (const u of [16, end - 30]) {
         R(g, u, -6, 18, 3, trim[0]);
         R(g, u + 2, -5, 14, 2, glow);
-        pool(g, u + 8, -2, 18);
+        if (age === 3) {
+          const lamp = animation(p, layers, 35);
+          lamp(u - 1, -5, 20, 3, 7, 4, (brush, n) => {
+            const dx = n < 4 ? n : 6 - n;
+            brush.rect(4 + dx * 3, 0, 4, 1, HULL[4]);
+          });
+        } else pool(g, u + 8, -2, 18);
       }
     }
     if (age === 1) {
@@ -243,7 +262,18 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
       }
     }
   }
-  if (!floor) {
+  if (age === 3) {
+    for (const x of [1, mid + 13]) {
+      R(g, x, h - 11, mid - 13, 12, HULL[0]);
+      R(g, x + 1, h - 10, mid - 15, 9, HULL[1]);
+      R(g, x, h - 12, mid - 13, 3, HULL[2]);
+      R(g, x + 1, h - 11, mid - 15, 1, HULL[4]);
+      for (let u = x + 6; u < x + mid - 20; u += 10) R(g, u, h - 7, 5, 2, TEAL);
+    }
+    R(g, mid - 13, h - 8, 26, 8, HULL[1]);
+    R(g, mid - 13, h - 8, 26, 1, TEAL);
+    if (floor) windowPane(g, mid - 10, h - 13, 20, 9, false);
+  } else if (!floor) {
     for (const d of [-1, 1]) {
       const x = d === -1 ? 1 : mid + 13;
       bar(g, x, h - 11, mid - 13, 12);

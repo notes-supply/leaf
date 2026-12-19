@@ -1,10 +1,7 @@
-import type { Brush } from "../craft.ts";
+import type { Animation, Brush } from "../craft.ts";
 import { loaf } from "./furniture.ts";
 
 type Ramp = readonly [string, string, string, string];
-export type Loop = (g: Brush, frame: number) => void;
-
-export type StillLife = (x: number, y: number, w: number, h: number, n: number, hz: number, draw: Loop) => void;
 export interface Wall extends Brush {
   readonly w: number;
   readonly mid: number;
@@ -16,7 +13,7 @@ export interface Wall extends Brush {
   readonly mantle: (x: number, y: number, w: number, h: number) => void;
   readonly plants: (x: number, y: number, w: number) => void;
   readonly light: (x: number, y: number, r: number) => void;
-  readonly animation: StillLife;
+  readonly animation: Animation;
 }
 export interface Bay {
   span: number;

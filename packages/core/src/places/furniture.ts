@@ -1,5 +1,4 @@
-import type { Brush } from "../craft.ts";
-import type { StillLife } from "./walls.ts";
+import type { Animation, Brush } from "../craft.ts";
 
 type Ramp = readonly [string, string, string, string];
 export interface Interior extends Brush {
@@ -16,7 +15,7 @@ export interface Interior extends Brush {
   lamp(x: number, y: number): void;
   flowers(x: number, y: number, w: number): void;
   light(x: number, y: number, r: number): void;
-  animation: StillLife;
+  animation: Animation;
 }
 type Paint = (g: Interior, x: number, y: number, w: number, h: number) => void;
 export interface Fitting {

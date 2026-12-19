@@ -23,6 +23,15 @@ export interface Brush extends Colours {
   save(): void;
   restore(): void;
 }
+export type Animation = (
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  count: number,
+  hz: number,
+  draw: (g: Brush, frame: number) => void,
+) => void;
 export interface Voice {
   tap: (pitch: number, dur: number, level: number, at?: number, slide?: number) => void;
   brush: (pitch: number, dur: number, level: number, slide: number, at?: number) => void;
