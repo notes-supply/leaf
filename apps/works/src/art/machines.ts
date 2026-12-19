@@ -15,11 +15,29 @@ import { bm, CLAY, DARK, IRON, PAL, spr, type Sprite } from "./pal.ts";
 
 type Canvas = HTMLCanvasElement;
 
+function onDemand(paint: () => Sprite): Sprite {
+  let made: Sprite | undefined;
+  const picture = () => (made ??= paint());
+  return {
+    get c() {
+      return picture().c;
+    },
+    get ax() {
+      return picture().ax;
+    },
+    get ay() {
+      return picture().ay;
+    },
+  };
+}
+
 /** A picture for a tile: sixteen wide, `h` tall, standing on the tile's foot. */
 function tile(h: number, draw: (g: Ctx) => void, w = 16): Sprite {
-  const { c, g } = makeCanvas(w, h);
-  draw(g);
-  return spr(c, w / 2, h);
+  return onDemand(() => {
+    const { c, g } = makeCanvas(w, h);
+    draw(g);
+    return spr(c, w / 2, h);
+  });
 }
 
 // ---------- surfaces, as the town draws them ----------
@@ -173,7 +191,7 @@ function gnomePic(hat: Hat, pose: number, step = 0): Canvas {
   R(g, x + 1, y - 2, 1, 1, CREAM);
   return c;
 }
-const gnome = (hat: Hat, pose: number, step = 0): Sprite => spr(gnomePic(hat, pose, step), 6, 15);
+const gnome = (hat: Hat, pose: number, step = 0): Sprite => onDemand(() => spr(gnomePic(hat, pose, step), 6, 15));
 
 /** The rake a second-grade gatherer keeps by him, stood in the ground: a steel head on a pale handle. */
 const RAKE = [
@@ -984,7 +1002,7 @@ function pips(marks: number): Canvas {
   return c;
 }
 
-const mirror = (s: Sprite): Sprite => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay });
+const mirror = (s: Sprite): Sprite => onDemand(() => ({ c: flipped(s.c), ax: s.c.width - s.ax, ay: s.ay }));
 
 /** The set, made in four steps (`steps.ts`): the gnomes, the mills, the buildings, and the marks and the rest. */
 export function* makeMachines(): Generator<void, Machines> {

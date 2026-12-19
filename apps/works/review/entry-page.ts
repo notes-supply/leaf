@@ -10,6 +10,7 @@ type View = {
 
 type Page = Window & {
   entryView?: () => View;
+  entryGap?: { longest: number; parts: string };
   countryAt?: number;
 };
 
@@ -179,6 +180,10 @@ async function finish(cache: string, ms: number) {
     shader: view.shader,
     draw: view.nearIn - at("loop"),
     picture: view.firstFrame - nav.fetchStart,
+    capital: at("capital") - nav.fetchStart,
+    towns: at("towns") - nav.fetchStart,
+    terrain: at("terrain") - nav.fetchStart,
+    landed: at("landed") - nav.fetchStart,
     country: (w.countryAt ?? 0) - nav.fetchStart,
     door: inside ? inside - start : 0,
     home: home ? home - start : 0,
@@ -195,6 +200,8 @@ async function finish(cache: string, ms: number) {
     renderer: view.renderer,
     screen: [w.innerWidth, w.innerHeight, w.devicePixelRatio],
     js: scripts.reduce((sum, s) => sum + s.transferSize, 0),
+    stalls: gaps.flatMap((gap, i) => (gap > 50 ? [{ at: Math.round((frames[i] ?? 0) - nav.fetchStart), gap }] : [])),
+    longest: w.entryGap?.parts,
     ...Object.fromEntries(Object.entries(result).map(([k, v]) => [k, Math.round(v * 10) / 10])),
   };
 }

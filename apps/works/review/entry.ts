@@ -26,6 +26,7 @@ export function markEntry(tree: string): void {
     before("art = await openArt(S.world.land, held);", "paint"),
     after("art = await openArt(S.world.land, held);", "art"),
     before("paceDrawing(frame);", "loop"),
+    ["const first = new OpeningGap();", "const first = new OpeningGap(); window.entryGap = first;"],
     ["let told = false;", "let told = false; const frames = [];"],
     [
       "function frame(now: number, dt: number, hidden: boolean): void {",
@@ -48,6 +49,10 @@ export function markEntry(tree: string): void {
     after("const ends = ARM_DISTANCES.length;", "strokes"),
   ]);
   probe("country-behind.ts", [
+    after("const { world } = country;", "capital"),
+    before("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "towns"),
+    before("prepareTraps(p);", "terrain"),
+    after("lay(looks);", "landed"),
     ["joined.over(p, corner);", "joined.over(p, corner); if (ready) window.countryAt ??= performance.now();"],
   ]);
 }
