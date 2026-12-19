@@ -689,6 +689,7 @@ const scenes: Record<string, Scene> = {
   buggy: { page: "works", stage: "mid", open: () => "", visible: canvas },
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -1378,6 +1379,8 @@ function openEquipment(): Step[] {
     ["wait", 300],
   ];
   if (name === "field-book") return steps;
+  if (name === "field-rides")
+    return [...steps, tapElement(gearButton("Rides") + " ?? " + gearButton("Places")), ["wait", 300]];
   steps.push(tapElement(gearButton("Hunts")), until(gearButton("Briar Hollow"), "No trail to Briar Hollow"));
   if (name === "field-trails") return steps;
   steps.push(

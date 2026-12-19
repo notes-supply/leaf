@@ -80,7 +80,8 @@ export async function stageWorld(
   buggy = false,
   estate = false,
 ): Promise<{ yards: number; homes: number; visit: string }> {
-  if (estate) await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()));
+  if (estate)
+    await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()), buggy);
   else await own(base, buggy ? "buggy" : "small");
   const total = scale === "stress" ? 215 : YARDS * scale;
   // One population at a time to stay within the server's request timeout. The first includes Tester.
