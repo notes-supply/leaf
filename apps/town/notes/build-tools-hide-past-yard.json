@@ -1,0 +1,9 @@
+{
+  "id": "build-tools-hide-past-yard",
+  "at": "2026-12-19T01:00Z",
+  "title": "Build tools hide once you scroll past the yard",
+  "lines": [
+    "The build toolbar, coach, commission and Undo controls stayed on screen after the last plot was out of view on Birch Meadow.",
+    "They now tuck away as soon as no yard tile is visible."
+  ]
+}
