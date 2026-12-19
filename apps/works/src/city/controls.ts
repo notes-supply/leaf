@@ -63,6 +63,7 @@ export function controls(targets: Targets, w: Walk, actions: Actions) {
   }
   function draw(g: Ctx, px: number) {
     targets.begin(g);
+    if (!w.conversation?.reading) talk.release();
     if (hidden()) {
       showing = "";
       targets.clear();

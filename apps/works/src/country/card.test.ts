@@ -1,10 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
 import { POST_PAY, POST_RUNS } from "@sequoia-leaf/core";
+import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
+import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import * as F from "@sequoia-leaf/factory";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
+import { facadeBounds, REDWOOD, type Shop } from "@sequoia-leaf/world/city";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 
 import {
@@ -29,7 +32,6 @@ import {
   nextCard,
   NO_FIT,
   NO_HOME_YET,
-  onHall,
   type Placed,
   placeLabels,
   plateOf,
@@ -46,7 +48,7 @@ import {
   townLabel,
 } from "./card.ts";
 import type { Shown } from "./country.ts";
-import { townStands } from "./squares.ts";
+import { doorUnder } from "./landmarks.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
@@ -300,24 +302,33 @@ describe("what the card offers", () => {
     }
   });
 
-  test("only the capital offers entry to the town hall while the sign is up", () => {
-    expect(labels({ ...at(NONE, { town: capital.id }), hall: false })).toEqual(["Ride there"]);
-    expect(labels({ ...at(NONE, { town: capital.id }), hall: true })).toEqual(["Ride there", "Town hall"]);
-    expect(labels({ ...at(NONE, { town: town.id }), hall: true })).toEqual(["Ride there"]);
+  test("the capital card points to the same public doors as the street", () => {
+    const visits = [{ label: PLACES.assembly.name, trail: shopTrail("assembly") }];
+    expect(labels(at(NONE, { town: capital.id }))).toEqual(["Ride there"]);
+    expect(labels({ ...at(NONE, { town: capital.id }), visits })).toEqual(["Ride there", PLACES.assembly.name]);
+    expect(labels({ ...at(NONE, { town: town.id }), visits })).toEqual(["Ride there"]);
   });
-
-  test("the capital's hall opens from its door or tower, leaving the outdoor board and houses alone", () => {
-    const stands = townStands(world);
-    const hall = stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
-    const middle = (s: { x: number; y: number; w: number; h: number }) => ({ x: s.x + s.w / 2, y: s.y + s.h / 2 });
-    // Its foot, and its tower's top, as far north as the picture rises.
-    expect(onHall(stands, middle(hall))).toBeTrue();
-    expect(onHall(stands, { x: hall.x + hall.w / 2, y: hall.y - STAND.hall.reach + 0.5 })).toBeTrue();
-    const near = (s: { x: number; y: number }) => Math.hypot(s.x - hall.x, s.y - hall.y) < 12;
-    const board = stands.find((s) => s.kind === "board" && near(s)) ?? expect.unreachable("the hall's notice board");
-    expect(onHall(stands, middle(board))).toBeFalse();
-    for (const house of stands.filter((s) => s.kind === "house" && near(s)))
-      expect(onHall(stands, middle(house))).toBeFalse();
+  test("the door and roof of the hall lead inside, leaving the outdoor board and neighbours alone", () => {
+    const place = PLACES.assembly;
+    const [x, y, w, h] = place.site;
+    const hall: Shop = {
+      x: REDWOOD.x + x - w / 2,
+      y: REDWOOD.y + y - h,
+      w,
+      h,
+      floors: place.rooms.length,
+      use: place.id,
+      stage: 0,
+      ward: 0,
+      look: 0,
+    };
+    const roof = facadeBounds(hall);
+    const mid = hall.x + w / 2;
+    expect(doorUnder([hall], { x: mid, y: hall.y + h - 0.2 })).toBe(shopTrail(hall.use));
+    expect(doorUnder([hall], { x: mid, y: roof.y + 0.5 })).toBe(shopTrail(hall.use));
+    expect(doorUnder([hall], { x: mid, y: roof.y - 0.5 })).toBeUndefined();
+    expect(doorUnder([hall], { x: mid + 3.875, y: hall.y + h + 3 })).toBeUndefined();
+    expect(doorUnder([hall], { x: hall.x - 1, y: hall.y + h - 1 })).toBeUndefined();
   });
 
   const board: Board = {
@@ -391,7 +402,7 @@ describe("what the card offers", () => {
         told: idle,
         gift: idle,
         land: idle,
-        hall: idle,
+        visit: idle,
         post: idle,
         market: idle,
         follow: idle,
@@ -851,7 +862,9 @@ describe("a town's name", () => {
     const hall = world.stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
     const name = townLabel(world, capital);
     expect(name.x).toBeWithin(hall.x, hall.x + hall.w);
-    expect(name.y).toBe(hall.y - STAND.hall.reach);
+    expect(name.y).toBeLessThanOrEqual(hall.y - STAND.hall.reach);
+    const [, door, , depth] = PLACES.assembly.site;
+    expect(name.y).toBeLessThanOrEqual(REDWOOD.y + door - depth);
     for (const t of world.towns) {
       const q = t.square;
       const row = world.stands.filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h === q.y - 1);

@@ -5,6 +5,7 @@
  */
 import {
   addresses,
+  civic,
   frontage,
   frontOf,
   isStore,
@@ -695,7 +696,7 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
   }
   if (!town) {
     // The door from Town faces the inn. All three are there on a guild's very first day.
-    for (const s of addresses) add(...s.site, s.id, s.rooms.length);
+    for (const s of addresses) if (!s.green) add(...s.site, s.id, s.rooms.length);
     // Close the backs of the shops with a crooked row up the slope. The green opens out to the south.
     add(-52, -23, 8, 5, frontage.row, 3);
     add(-61, -20, 6, 5, frontage.row, 2);
@@ -1035,5 +1036,6 @@ function plan(ground: Uint8Array, sites: Uint8Array, seed: number, town?: Town):
   add(4, 15, 4, 4, frontage.row, 2);
   add(10, 12, 4, 4, frontage.row, 2);
   add(18, 13, 6, 5, frontage.row, 3);
+  for (const s of civic) add(...s.site, s.id, s.rooms.length);
   return lots;
 }

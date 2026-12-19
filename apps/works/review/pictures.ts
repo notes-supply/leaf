@@ -88,6 +88,12 @@ const yardAt = (tile: number): string => `
   works.zoom(step);
   works.look(...works.state().land.depot);
 `;
+const hallScene: Scene = {
+  page: "works",
+  stage: "orders",
+  open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
+  visible: canvas,
+};
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
   page: "factory",
   open: (phone) =>
@@ -358,6 +364,7 @@ const scenes: Record<string, Scene> = {
   "open-road": countryView(1887, 1680, 50, 36),
   "river-bend": countryView(1317, 2232, 24),
   "guild-approach": countryView(2014, 1824, 22, 7),
+  "hall-approach": countryView(2016, 1812, 34, 14),
   "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
@@ -678,8 +685,10 @@ const scenes: Record<string, Scene> = {
   },
   "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "town-hall": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "thanks-sign": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "town-hall": hallScene,
+  "thanks-sign": hallScene,
+  "thanks-turn": hallScene,
+  "thanks-long": hallScene,
   city: {
     page: "works",
     stage: "orders",
@@ -692,6 +701,8 @@ const scenes: Record<string, Scene> = {
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "hall-loft": hallScene,
+  "hall-model": hallScene,
   "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -801,7 +812,12 @@ const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/ci
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const followingRoad = name === "country-route" || name === "country-miles";
+const letterVisit = name === "thanks-sign" || name === "thanks-turn" || name === "thanks-long";
+const loftVisit = name === "hall-loft" || name === "hall-model";
+const hallVisit = name === "town-hall" || letterVisit || loftVisit;
+const walkToHall = hallVisit && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists());
 const cityVisit =
+  walkToHall ||
   followingRoad ||
   marketVisit ||
   band ||
@@ -817,7 +833,6 @@ const cityVisit =
   name === "city-map" ||
   name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
-const hallVisit = name === "town-hall" || name === "thanks-sign";
 const carryingPost = name === "letter-boxes";
 const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
@@ -2455,7 +2470,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ["wait", 1200],
               ]
             : []),
-          ...((name === "city-sign" || cityMarket || marketVisit || hasBuggy) && i === 0
+          ...((name === "city-sign" || cityMarket || marketVisit || walkToHall || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
                 until(
@@ -2580,22 +2595,63 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 600],
         ]
       : []),
-    ...(hallVisit && i === 0
+    ...(walkToHall && i === 0
       ? [
-          ...press("Town hall"),
-          until(
-            hasSign ? 'document.querySelector(".t-sign")?.offsetWidth' : 'document.querySelector(".t-board")',
-            "Town hall closed",
-          ),
-          ...(name === "thanks-sign" && hasSign
+          ...streetPress("City orders"),
+          ...streetPress("Walk to Guild hall"),
+          until(ink("Read the sign"), "No sign inside Guild hall"),
+          ["wait", 670],
+          ...(letterVisit
             ? [
-                tapElement('document.querySelector(".t-sign")'),
-                until('document.querySelector(".t-board")', "No letter"),
+                useInk,
+                until(ink("Next"), "No letter on the stand"),
+                ...(name === "thanks-turn" || name === "thanks-long"
+                  ? [...streetPress("Next"), until(ink("See their yard"), "No home on the sign")]
+                  : []),
+                ...(name === "thanks-long"
+                  ? [
+                      ...streetPress("Next"),
+                      until(
+                        'document.querySelector("#words [aria-live]")?.firstChild?.textContent?.startsWith("Clover")',
+                        "No long inscription",
+                      ),
+                    ]
+                  : []),
+                ["wait", 460],
               ]
-            : []),
-          ["wait", 400],
+            : loftVisit
+              ? [
+                  ["tapAt", "worksScreenAt(2019.5,1808)"],
+                  until(ink("Downstairs"), "No city clerk"),
+                  ["wait", 680],
+                  ...(name === "hall-model"
+                    ? [
+                        ["tapAt", "worksScreenAt(2013.7,1809.85)"],
+                        until(ink("Turn the crank"), "The model did not start"),
+                        ...streetPress("Turn the crank"),
+                        until(ink("Walk there"), "No route from the model"),
+                        ["wait", 480],
+                      ]
+                    : []),
+                ]
+              : []),
         ]
-      : []),
+      : hallVisit && i === 0
+        ? [
+            ...press("Town hall"),
+            until(
+              hasSign ? 'document.querySelector(".t-sign")?.offsetWidth' : 'document.querySelector(".t-board")',
+              "Town hall closed",
+            ),
+            ...(letterVisit && hasSign
+              ? [
+                  tapElement('document.querySelector(".t-sign")'),
+                  until('document.querySelector(".t-board")', "No letter"),
+                ]
+              : []),
+            ["wait", 400],
+          ]
+        : []),
     ...(carryingPost
       ? [
           ...(i === 0
@@ -3187,7 +3243,7 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
     const { at, focus, outward } = await prepare(base, view.stage);
-    if (hallVisit) await stageThanks(base);
+    if (hallVisit) await stageThanks(base, name === "thanks-long");
     await take(
       browser,
       `${base}/sign-in?return_to=${encodeURIComponent(base + path + (hasCity ? "?at=city" : view === phonePlot ? "?designs" : ""))}`,

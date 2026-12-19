@@ -10,6 +10,7 @@ import { BARK, CORAL, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R } from "@sequoia-leaf/kit/pix.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { type Ctx, makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { facadeBounds, type Shop } from "@sequoia-leaf/world/city";
 
 import { BOARD, SIGN_WORDS_AT, signBoard } from "../art/gate-sign.ts";
 import { spr } from "../art/pal.ts";
@@ -48,6 +49,14 @@ function stop(text: string, at: Pt, walk: StreetInput, paint: (g: Ctx) => void, 
       { x, y, way: "right" },
     ],
   };
+}
+
+export function doorUnder(shops: readonly Shop[], at: Pt) {
+  const shop = shops.findLast((lot) => {
+    if (at.x < lot.x || at.x >= lot.x + lot.w || at.y >= lot.y + lot.h) return false;
+    return at.y >= facadeBounds(lot).y;
+  });
+  return shop ? shopTrail(shop.use, shop.town) : undefined;
 }
 
 export function waypoint(streets: Streets, car: Walk["car"], at: Pt): Label | null {

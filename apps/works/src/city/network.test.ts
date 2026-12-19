@@ -46,7 +46,7 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   expect(sent.map((m) => m.input.kind)).toEqual(["begin"]);
   page.input({ kind: "use" });
   expect(sent.length).toBe(1);
-  const first = report(server, 1, false, []);
+  const first = report(server, 1, []);
   link.hear(first);
   expect(page.connecting).toBe(false);
   server.say(
@@ -65,7 +65,7 @@ test("the page waits for a new welcome and can only ask for the answers on the c
       ],
     },
   );
-  link.hear(report(server, 1, false, []));
+  link.hear(report(server, 1, []));
   page.input({ kind: "reply", index: 0 });
   expect(page.visit.hat).toBeNull();
   expect(page.conversation?.text).toBe("A cap?");
@@ -73,7 +73,7 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   if (!order) throw Error("No reply");
   expect(order.input).toEqual({ kind: "reply", index: 0 });
   server.input(order.input);
-  link.hear(report(server, order.seq, false, []));
+  link.hear(report(server, order.seq, []));
   expect(page.visit.hat).toBe("rust");
   expect(page.conversation?.text).toBe("It fits.");
   link.status("closed");
@@ -82,7 +82,7 @@ test("the page waits for a new welcome and can only ask for the answers on the c
   expect(page.connecting).toBe(true);
   expect(page.conversation).toBeNull();
   server.body.put(WEST_GATE.x * 16 + 12, WEST_GATE.y * 16);
-  link.hear(report(server, 3, false, []));
+  link.hear(report(server, 3, []));
   expect(page.connecting).toBe(false);
   expect(page.body.x).toBe(server.body.x);
   page.input({ kind: "steer", x: 0, y: -16 });
@@ -116,7 +116,7 @@ test("steering predicts the same trip between reports, only Leaf can put the dri
   car.driving = true;
   server.step(0);
   link.enter(page);
-  const hear = () => link.hear(structuredClone(report(server, seq, false, [], 0, clock)));
+  const hear = () => link.hear(structuredClone(report(server, seq, [], 0, clock)));
   hear();
   page.input({ kind: "wheel", x: 0, y: -1 });
   for (let i = 0; i < 15; i++) {
@@ -164,7 +164,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(changes[0]).toEqual({ book: server.book, hat: "pine" });
   link.enter(page, 6);
   expect(sent[1]?.input).toEqual({ kind: "depart", index: 6 });
-  const arrived = report(server, 2, false, []);
+  const arrived = report(server, 2, []);
   arrived.gates = [{ site: 6, x: 600, y: 860, name: "Lane" }];
   arrived.places = [
     {
@@ -196,7 +196,7 @@ test("the gate and kit are Leaf's, a strike cannot lose the next release, and ch
   expect(page.book.outfit.weapon).toBe("mallet");
   collectPiece(server.book, "hook");
   expect(wearPiece(server.book, "hook")).toBe(true);
-  const changed = report(server, 6, false, []);
+  const changed = report(server, 6, []);
   changed.book = server.book;
   changed.hat = "rust";
   changed.car = { ...garage, x: 801, y: 1450 };
@@ -232,7 +232,7 @@ test("a hart crosses the marked ground on the same beat as Dodge, even between p
     impact: 1680,
     end: 1920,
   } as const;
-  const msg = report(walk(), 1, false, []);
+  const msg = report(walk(), 1, []);
   msg.field = {
     self: { life: 100, tag: 1 },
     stamina: 90,

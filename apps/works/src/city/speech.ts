@@ -12,6 +12,7 @@ import { widthOf } from "@sequoia-leaf/kit/text.ts";
 import { S } from "../state.ts";
 import { sample } from "./buggy.ts";
 import { specimen } from "./clearing.ts";
+import { reading } from "./reading.ts";
 import { city } from "./state.ts";
 import type { Action, Words } from "./words.ts";
 import { workbench } from "./workbench.ts";
@@ -20,6 +21,13 @@ import { workbench } from "./workbench.ts";
  * my own feet. Neither covers the person who spoke. */
 export function speech(w: Walk) {
   let line: Dialogue | null = null;
+  let reader: ReturnType<typeof reading>;
+  const release = () => {
+    if (!reader) return;
+    reader.stop();
+    reader = undefined;
+    line = null;
+  };
   let answers: Action[] = [];
   let work: ReturnType<typeof workbench>;
   let page = 0,
@@ -28,7 +36,9 @@ export function speech(w: Walk) {
   const close: Action = { label: "Close", press: () => w.input({ kind: "close" }) };
   function listen(next: Dialogue) {
     const update = !!next.work && !!line?.work;
+    release();
     line = next;
+    reader = reading(w, next, close);
     work = workbench(w, next.work);
     page = 0;
     if (!update) start = S.t;
@@ -69,6 +79,7 @@ export function speech(w: Walk) {
   }
   function draw(f: Words, next: Dialogue) {
     if (next !== line || destination !== w.streets.destination) listen(next);
+    if (reader) return reader.draw(f);
     const { g, px, step } = f;
     const at = f.project(next.above);
     if (!f.inside(at, px * 9)) return;
@@ -123,5 +134,5 @@ export function speech(w: Walk) {
     const top = Math.max(at.y + Math.round(28 * S.view.z), Math.min(first, f.bottom - draw.length * step));
     for (const [i, row] of draw.entries()) f.row(row, mid, top + step * (i + 0.5));
   }
-  return { draw, close: close.press };
+  return { draw, release, close: close.press };
 }

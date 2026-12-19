@@ -1,0 +1,11 @@
+{
+  "id": "guild-hall-walk-in",
+  "at": "2026-12-19T04:39Z",
+  "title": "Guild hall is now a building you walk into",
+  "lines": [
+    "Walk to the hall from the green, the West Gate sign or the city on the map. Press Read at the stand to read the sign.",
+    "Page through it with Next and Previous, and use See their yard to visit a linked yard.",
+    "Take the stairs to the survey room. Turn the crank on the model to be pointed to a shop."
+  ],
+  "post": "now"
+}

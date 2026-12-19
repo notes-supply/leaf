@@ -8,6 +8,7 @@ import type { Targets } from "./words.ts";
 
 export type PackPage = "equipment" | "rides" | "places" | "trails" | Beast | Bench;
 interface Capital {
+  see: (site: number) => void;
   route: (input: StreetInput) => void;
   pack: (page: PackPage) => void;
   streets: Streets | null;
@@ -25,6 +26,7 @@ interface Capital {
 }
 const idle = () => {};
 export const city: Capital = {
+  see: idle,
   route: idle,
   pack: idle,
   streets: null,

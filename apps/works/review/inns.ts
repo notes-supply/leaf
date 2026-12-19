@@ -10,8 +10,8 @@ import { room } from "../src/city/rooms.ts";
 const floors = [...addresses, ...regional].flatMap((shop) =>
   shop.rooms.map(({ title }, floor) => ({ shop, floor, title, age: 0 as Age })),
 );
-const first = floors[0];
-if (first) for (const age of [1, 2, 3] as const) floors.push({ ...first, title: first.title + " · " + age, age });
+for (const scene of floors.filter(({ shop, floor }, i) => !i || (shop.green && floor === shop.rooms.length - 1)))
+  for (const age of [1, 2, 3] as const) floors.push({ ...scene, title: scene.title + " · " + age, age });
 
 await fontsReady();
 const cols = 6,
@@ -30,7 +30,7 @@ for (const [i, { shop, floor, title, age }] of floors.entries()) {
     look: shop.order,
     floors: shop.rooms.length,
   };
-  const art = room(b, floor, false, age);
+  const art = room(b, floor, false, shop.front.ages?.[age] ?? age, age);
   const x = ((i % cols) + 0.5) * cell,
     y = Math.floor(i / cols) * row;
   const draw = ({ c: sprite, ax, ay }: Sprite) => g.drawImage(sprite, x - ax, y + 148 - ay);

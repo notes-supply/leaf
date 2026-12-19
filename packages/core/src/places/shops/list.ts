@@ -11,3 +11,4 @@ export { exchange } from "./exchange.ts";
 export { foundry } from "./foundry.ts";
 export { resin } from "./resin.ts";
 export { ferry } from "./ferry.ts";
+export { assembly } from "./assembly.ts";

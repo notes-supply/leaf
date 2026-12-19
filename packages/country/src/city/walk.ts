@@ -101,7 +101,6 @@ export class Streets {
   destination: number | null = null;
   boards: readonly CityOrder[] = [];
   order?: CityOrder;
-  hall: (() => void) | null = null;
   stage = 0;
   districts: readonly (number | undefined)[] = [undefined];
   #outlying: readonly number[] = [];
@@ -360,7 +359,6 @@ export class Walk {
   connecting = false;
   send: ((input: StreetInput) => boolean) | null = null;
   clock: (() => number) | null = null;
-  enterHall: (() => void) | null = null;
   #intent: Prompt | null = null;
   #downstairs: Point | null = null;
   #revision = 0;
@@ -404,6 +402,8 @@ export class Walk {
     const chat = this.conversation;
     const frame = (point: Point) => {
       if (!chat) return point;
+      if (chat.reading)
+        return { x: clamp(point.x, chat.above.x - w * 0.15, chat.above.x + w * 0.15), y: chat.above.y + h * 0.105 };
       const top = chat.above.y;
       const lower = Math.max(y, top + 29);
       const above = top + h * 0.23;

@@ -3,9 +3,10 @@
 // its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
 import { POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
 import type { StreetInput } from "@sequoia-leaf/core";
+import { civic } from "@sequoia-leaf/core/places.ts";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import { approach } from "@sequoia-leaf/country/city/range.ts";
-import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
+import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import {
   deckAt,
   hearTownOrder,
@@ -114,7 +115,6 @@ import {
   marksOf,
   movesOn,
   nextCard,
-  onHall,
   orderProgress,
   type Picked,
   PLATES_FROM,
@@ -134,7 +134,7 @@ import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
-import { landmarks, waypoint } from "./landmarks.ts";
+import { doorUnder, landmarks, waypoint } from "./landmarks.ts";
 import { traceTrip } from "./lines.ts";
 import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
@@ -159,9 +159,7 @@ import { boxesAt, type Post, type PostReceipt, readPost, type Run } from "./post
 import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
-import { townStands } from "./squares.ts";
 import { standingTrap } from "./standing-trap.ts";
-import { readThanks, type Thanks } from "./thanks.ts";
 import { artReads, drawTrap } from "./trap.ts";
 
 const TRAP_KEY = "works.trap.v1";
@@ -199,9 +197,6 @@ const on: {
   market: MarketAt;
   shopCentre: Pt | null;
   boxes: ReturnType<typeof postBoxes> | null;
-  /** The board in Guild City's hall as Leaf last told it (`/v1/game/world/thanks`). */
-  thanks: Thanks | null;
-  toHall: () => void;
   trap: Trap;
   picked: Picked;
   view: View;
@@ -234,8 +229,6 @@ const on: {
   market: null,
   shopCentre: null,
   boxes: null,
-  thanks: null,
-  toHall: () => {},
   trap: { at: 0 },
   picked: null,
   view: "yard",
@@ -507,7 +500,7 @@ function draw(): void {
       ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
       : {}),
     many: manyOf,
-    hall: !city.walk && hallOpens(),
+    ...(city.streets && !firstHome.on && !homeless.on ? { visits: publicDoors } : {}),
     ...(here
       ? {
           traveller: {
@@ -530,8 +523,7 @@ function draw(): void {
   });
 }
 
-/** The sign is furnished by staff. */
-const hallOpens = (): boolean => (on.thanks?.plaques.length ?? 0) > 0;
+const publicDoors = civic.map(({ name, id }) => ({ label: name, trail: shopTrail(id) }));
 
 /** A new yard's homestead with its clearance (`yardNeeds`): what "See their yard" frames. */
 const HOMESTEAD = yardNeeds(null);
@@ -543,13 +535,20 @@ const HOMESTEAD = yardNeeds(null);
 function seeYard(id: number): void {
   const s = on.world?.sites.find((x) => x.id === id);
   if (s === undefined) return;
+  if (city.walk && !mapShown()) on.beforeMap = zoomSteps();
   pickCard({ site: s.id });
   draw();
   const { w, h } = HOMESTEAD;
   const available = () => ({ w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom });
   const room = available();
   let n = restAt(0).closest;
-  while (n > furthestStep() && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
+  while (
+    n > furthestStep() &&
+    ((city.walk && restAt(n).scale * S.view.dpr >= YARD_TOOLS_FROM) ||
+      w * restAt(n).scale > room.w ||
+      h * restAt(n).scale > room.h)
+  )
+    n--;
   // After Take, frame the depot even on a wide screen. It can sit right at the
   // edge of a homestead. Above a phone's sheet keep it at least a tile across.
   const land = s.kind === "outpost" ? yardAt(S.home, id)?.land : undefined;
@@ -893,10 +892,12 @@ export function countryPress(pageX: number, pageY: number): boolean {
     if ("town" in sign) on.ui?.clearSign(pageX, pageY);
     return true;
   }
-  // Enter the building at the same scale at which its front door is drawn.
-  if (hallOpens() && TILE * S.view.z >= YARD_ART_FROM && onHall(townStands(w), at)) {
-    on.toHall();
-    return true;
+  if (city.streets && !picking() && !firstHome.on && !homeless.on && TILE * S.view.z >= YARD_ART_FROM) {
+    const index = doorUnder(city.streets.shops, at);
+    if (index !== undefined) {
+      walkThere({ kind: "track", index });
+      return true;
+    }
   }
   const site = siteUnder(w, at);
   const town = site === undefined ? townAt(w, at) : null;
@@ -1159,22 +1160,12 @@ function deliveryAt(w: World): Town | null {
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
-export async function openWorldUi(
-  w: World,
-  enterHall: (thanks: Thanks, see: (site: number) => void) => void,
-  alone: () => void,
-): Promise<void> {
+export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
   city.enterGate = (site) => void enterGate(site);
   on.alone = alone;
-  on.toHall = () => {
-    if (on.thanks && hallOpens())
-      enterHall(on.thanks, (id) => {
-        city.end();
-        seeYard(id);
-      });
-  };
+  city.see = seeYard;
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
@@ -1605,7 +1596,7 @@ export async function openWorldUi(
       toYard();
     },
     land: (site) => sited.land(site),
-    hall: on.toHall,
+    visit: (index) => walkThere({ kind: "track", index }),
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),
@@ -1755,25 +1746,8 @@ export async function openWorldUi(
     sayPaid(w, on.boards);
     draw();
   }
-  // The board in Guild City's hall, asked for with the towns' boards.
-  const thanking = async (): Promise<void> => {
-    if (document.visibilityState !== "visible") return;
-    const answer = await ask("/v1/game/world/thanks");
-    if (answer.status !== 200) return;
-    on.thanks = readThanks(answer.body);
-    if (city.streets) city.streets.hall = hallOpens() ? on.toHall : null;
-    draw();
-  };
   void boarding();
-  void thanking();
-  life.every(
-    CARTS_EVERY,
-    () => {
-      void boarding();
-      void thanking();
-    },
-    "boards",
-  );
+  life.every(CARTS_EVERY, () => void boarding(), "boards");
   Reflect.set(globalThis, "worksCarts", cartsShown);
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {

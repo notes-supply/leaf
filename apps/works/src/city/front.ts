@@ -5,6 +5,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Building, elevation, shop } from "@sequoia-leaf/world/city";
 
+import { brush } from "../art/brush.ts";
 import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, planks, stones } from "../art/machines.ts";
 import { DARK, spr, type Sprite } from "../art/pal.ts";
@@ -151,5 +152,11 @@ export function front(l: Building): Sprite {
     R(g, mid - 16, h, 32, 1, STONE[3]);
     g.drawImage(thresholdDoor(0, 0).c, mid - 20, h - 22);
   } else porch(g, mid, h, style);
+  if (spec.crest) {
+    g.save();
+    g.translate(mid, y);
+    spec.crest(brush(g), lift);
+    g.restore();
+  }
   return spr(art, mid + 12, h);
 }

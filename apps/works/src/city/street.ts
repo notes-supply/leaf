@@ -927,11 +927,12 @@ export class CityPaint {
       const supper = !!PLACES[light.use].services?.includes("supper") && walk.visit.supper;
       const drawRoom = (floor: number, fade: number, slide: number) => {
         if (fade <= 0) return;
-        const age = ageOf(light, this.#streets.age(light.town));
-        const key = `${light.use}/${age}/${floor}/${supper}`;
+        const stage = this.#streets.age(light.town);
+        const age = ageOf(light, stage);
+        const key = `${light.use}/${age}/${stage}/${floor}/${supper}`;
         let scene = this.#rooms.get(key);
         if (!scene) {
-          scene = room(light, floor, supper, age);
+          scene = room(light, floor, supper, age, stage);
           this.#rooms.set(key, scene);
         }
         const y = d.y + Math.round(slide);

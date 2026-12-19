@@ -8,6 +8,7 @@ export interface Interior extends Brush {
   readonly violet: readonly [...Ramp, string];
   readonly colour: Ramp;
   readonly supper: boolean;
+  readonly stage: number;
   rail(x: number, y: number, w: number, h: number): void;
   boards(x: number, y: number, w: number, h: number, wide?: number): void;
   shelves(x: number, y: number, w: number): void;
@@ -18,7 +19,14 @@ export interface Interior extends Brush {
   animation: Animation;
 }
 type Paint = (g: Interior, x: number, y: number, w: number, h: number) => void;
+export interface Publication {
+  id: string;
+  resource: string;
+  title: string;
+  label: string;
+}
 export interface Fitting {
+  print?: Publication;
   draw: Paint;
   interaction?: string;
 }

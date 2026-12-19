@@ -153,7 +153,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   if (redwood && town.kind === "capital" && sq.x + sq.w / 2 === REDWOOD.x && sq.y + sq.h / 2 === REDWOOD.y) {
     for (const s of world.stands) {
       if (
-        (s.kind === "house" || s.kind === "lamp" || s.kind === "crates") &&
+        ["house", "lamp", "crates", "board", "hall"].includes(s.kind) &&
         Math.abs(s.x - REDWOOD.x) < 21 &&
         Math.abs(s.y - REDWOOD.y) < 16 &&
         !moved.includes(s)
@@ -166,6 +166,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
       stands.push({ kind, look, x: REDWOOD.x + x - w / 2, y: REDWOOD.y + y - h, w, h });
     };
     // Two neighbouring canopies under the lime, and the bookseller across the green.
+    putAt("board", 0, 3.875, -7.75);
     putAt("pavilion", 0, -11.25, -2.5);
     putAt("pavilion", 1, -6.25, -5.75);
     putAt("pavilion", 2, 7.625, -4.75);
