@@ -83,6 +83,7 @@ function forks(trails: Trails, streets: Streets) {
           }
         }
       }
+      return null;
     };
     const foot = choose();
     if (foot) placed.push({ foot, road, arms });
@@ -111,14 +112,14 @@ function timber(arms: Arm[]): Fixture {
       g.rect(-2, top - 1, 4, 2, GOLD[1]);
       for (const [n, p] of panels.entries()) {
         const y = top + 5 + n * 8;
-        const tint = p.town ? GOLD[1] : WATER[3];
+        const tint = p.town ? GOLD[3] : WATER[3];
         const dx = Math.round(Math.cos((p.side * Math.PI) / 4)),
           dy = Math.round(Math.sin((p.side * Math.PI) / 4));
         g.save();
         if (dx < 0) g.scale(-1, 1);
         const x = dx ? -4 : -7;
         g.rect(x, y, dx ? 19 : 15, 8, INK);
-        g.rect(x + 1, y + 1, dx ? 17 : 13, 6, p.town ? BARK[2] : WATER[0]);
+        g.rect(x + 1, y + 1, dx ? 17 : 13, 6, p.town ? GOLD[0] : WATER[1]);
         if (dx) {
           for (let i = 0; i < 3; i++) {
             g.rect(15 + i, y + i + 1, 1, 6 - i * 2, INK);
@@ -135,10 +136,11 @@ function timber(arms: Arm[]): Fixture {
           v = dy,
           endX = u * 12,
           endY = y + 4 + v * 2;
-        g.line(endX - u * 4, endY - v * 4, endX, endY, CREAM);
+        const ink = p.town ? INK : CREAM;
+        g.line(endX - u * 4, endY - v * 4, endX, endY, ink);
         for (const side of [-1, 1]) {
           const len = u && v ? 1 : 2;
-          g.line(endX, endY, endX + len * (-u + v * side), endY + len * (-v - u * side), CREAM);
+          g.line(endX, endY, endX + len * (-u + v * side), endY + len * (-v - u * side), ink);
         }
         g.restore();
       }
@@ -186,7 +188,7 @@ export const wayposts = activity({
         ? "Blue points to the gates."
         : towns === arms.length
           ? "Gold points to the towns."
-          : "Gold for the towns. Blue for the gates.";
+          : "Gold to town. Blue to a yard.";
       add(
         target(foot, {
           action: "directions",
