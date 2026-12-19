@@ -5,6 +5,7 @@ import {
   asksAgain,
   el,
   heard,
+  listenPresses,
   pressedTwice,
   pressHeld,
   type Spend,
@@ -462,6 +463,51 @@ describe("on a page, the second press is only on a button that shows the questio
 });
 
 describe("nothing is drawn again under a held button", () => {
+  test("a touch link stays put across a redraw between the lift and the browser's click", () => {
+    const win = new EventTarget();
+    const life = scope();
+    const page = aPage();
+    const link = el("span", "", { role: "button" }, "Deadfall");
+    page.body.append(link);
+    const send = (kind: string) => {
+      const e = Object.assign(new Event(kind), { pointerType: "touch" });
+      Object.defineProperty(e, "target", { value: link });
+      win.dispatchEvent(e);
+    };
+    const refresh = unheld(() => link.remove());
+    jest.useFakeTimers();
+    try {
+      listenPresses(life, win);
+      send("pointerdown");
+      refresh();
+      send("pointerup");
+      jest.advanceTimersByTime(25);
+      expect(link.isConnected).toBe(true);
+      refresh();
+      expect(link.isConnected).toBe(true);
+      send("click");
+      jest.advanceTimersByTime(1);
+      expect(link.isConnected).toBe(false);
+
+      for (const [end, delay] of [
+        ["pointercancel", 1],
+        ["pointerup", 1000],
+      ] as const) {
+        page.body.append(link);
+        send("pointerdown");
+        refresh();
+        send(end);
+        jest.advanceTimersByTime(delay);
+        expect(link.isConnected).toBe(false);
+      }
+    } finally {
+      life.close();
+      pressHeld(null);
+      jest.useRealTimers();
+      page.done();
+    }
+  });
+
   test("a press before the queued draw keeps the button until its own click too", async () => {
     let draws = 0;
     const draw = unheld(() => {
