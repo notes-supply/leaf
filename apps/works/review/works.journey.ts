@@ -5,6 +5,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { POST_PAY, postGoods } from "@sequoia-leaf/core";
+import { FULL_STREET } from "@sequoia-leaf/core/keepers.ts";
 import { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
@@ -3459,7 +3460,7 @@ if (import.meta.main) {
       if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
         throw Error("No order staged for Market Street");
       const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: postGoods(2187) - 1 - orders.onArrival } } }]);
+      await stage(base, "world", [{ built: { town, sold: { glass: postGoods(FULL_STREET) - 1 - orders.onArrival } } }]);
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);

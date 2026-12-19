@@ -1,0 +1,20 @@
+{
+  "id": "city-workshops",
+  "at": "2026-12-19T01:53Z",
+  "title": "Guild City trades have workshops you can walk into",
+  "lines": [
+    "Follow a hanging sign or a market address to a workshop, then talk to the person upstairs and do the job there.",
+    "The first delivery opens a trade, and every two more shared marks open the next one.",
+    "A new kite arrives with every mark. Earlier kites stay."
+  ],
+  "more": [
+    {
+      "head": "What carries over",
+      "points": [
+        "Goods, order and letter credit, fares, signs and depot choices stay as they were.",
+        "The post cart and stops without a workshop still have a counter."
+      ]
+    }
+  ],
+  "post": "now"
+}

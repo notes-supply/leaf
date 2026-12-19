@@ -1,11 +1,52 @@
 import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
+import { PLACES } from "@sequoia-leaf/core/places.ts";
+import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 
+import { enamelSign } from "../art/signs.ts";
 import { printStamp } from "../art/stamps.ts";
+import { city } from "../city/state.ts";
 import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
 
-/** The book belongs to the rider. Shops belong to everybody who delivers here. */
-export function marketRows(market: MarketView, marks: number): HTMLElement[] {
+function address(shop: (typeof SHOPS)[number], town: number, found: MarketView["address"]) {
+  const badge = pic(enamelSign({ town, shop: shop.shop }));
+  const counter = found && PLACES[found[0]];
+  const room = found && counter?.rooms[found[1]];
+  return el(
+    "div",
+    "c-pair",
+    {},
+    el(
+      "div",
+      "k-row",
+      {},
+      badge,
+      el(
+        "div",
+        "",
+        {},
+        el("strong", "k-read k-gold", {}, counter?.name ?? shop.sign),
+        el("div", "k-s", {}, room ? room.title + " · " + room.person.name : "Help out to earn this depot sign."),
+      ),
+    ),
+    counter
+      ? el(
+          "button",
+          "k-btn sm wood",
+          {
+            type: "button",
+            title: "Visit " + counter.name,
+            onclick: () => {
+              city.dismiss?.();
+              city.route({ kind: "track", index: shopTrail(counter.id, town || undefined) });
+            },
+          },
+          "Visit",
+        )
+      : null,
+  );
+}
+export function marketRows(market: MarketView, marks: number, town: number): HTMLElement[] {
   const { sent, towns, at, visit } = market;
   if (at === "kites") return market.flight ? [market.flight.body] : [];
   const count = shopsAt(marks);
@@ -23,26 +64,27 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
   if (market.counter) return [front, market.counter.body];
   const page = el("div", "c-album");
   let collected = 0;
-  for (const [i, town] of towns.entries()) {
+  for (const [i, destination] of towns.entries()) {
     const n = sent[i] ?? 0;
     const ink = stampInk(n);
     if (n > 0) collected++;
-    const caption = el("figcaption", ink === "gold" ? "k-gold" : ink === "empty" ? "k-dim" : "", {}, town.name);
+    const caption = el("figcaption", ink === "gold" ? "k-gold" : ink === "empty" ? "k-dim" : "", {}, destination.name);
     page.append(
       el(
         "figure",
         "",
         {
           "data-ink": ink,
-          "aria-label": `${town.name}, ${ink}, ${whole(n)} of ${whole(POST_RUNS)} letters`,
+          "aria-label": `${destination.name}, ${ink}, ${whole(n)} of ${whole(POST_RUNS)} letters`,
         },
-        pic(printStamp(town, ink)),
+        pic(printStamp(destination, ink)),
         caption,
       ),
     );
   }
   return [
     front,
+    ...(shop ? [address(shop, town, market.address)] : []),
     el(
       "div",
       "c-pair k-s",
@@ -61,6 +103,5 @@ export function marketRows(market: MarketView, marks: number): HTMLElement[] {
     el("div", "c-pair", {}, el("strong", "", {}, "Stamp book"), `${whole(collected)} / ${whole(towns.length)}`),
     page,
     el("div", "k-s", {}, `Send 1 letter from a town for its stamp. ${whole(POST_RUNS)} for gold.`),
-    ...(shop ? [el("q", "k-read c-passenger", {}, shop.words)] : []),
   ];
 }

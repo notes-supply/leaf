@@ -155,11 +155,12 @@ export function cityDoor(life: Scope, canvas: HTMLCanvasElement, fromTown: boole
         if (seated) sfx.rustle();
       }
       if (talking !== walk.conversation) {
+        const playing = talking?.work && walk.conversation?.work;
         talking = walk.conversation;
         if (talking?.notes && heard("kit.notes")) {
           for (const [i, n] of talking.notes.entries()) tone(note(n), 0.88, { vol: 0.045, type: "sine", at: i * 0.4 });
         } else if (talking?.object) sfx.paper();
-        else if (talking) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
+        else if (talking && !playing) sfx.talk(162 + (talking.who.charCodeAt(0) % 11) * 19, talking.text.length / 8);
       }
       if (walk.visit.tune && !heardChime) {
         heardChime = true;

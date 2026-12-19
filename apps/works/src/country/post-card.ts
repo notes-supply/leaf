@@ -54,7 +54,7 @@ export function postRows(
   );
   const body = el("div", "c-post k-col", {}, heading);
   if (market?.at != null) {
-    body.append(...marketRows(market, marks));
+    body.append(...marketRows(market, marks, post.place));
     return [body];
   }
   let words: string | undefined;
