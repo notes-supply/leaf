@@ -478,9 +478,10 @@ class Ship(unittest.TestCase):
         step = {"name": "Check all jobs including journeys on " + self.tree, "conclusion": "success"}
         job = {"name": "ci", "head_sha": self.head, "conclusion": "success", "steps": [step]}
         self.actions["actions/runs/42"] = workflow
-        url = "actions/runs/42/attempts/2/jobs?per_page=100&page="
-        self.actions[url + "1"] = {"total_count": 101, "jobs": [{"name": "visit"}] * 100}
-        self.actions[url + "2"] = {"total_count": 101, "jobs": [job]}
+        url = "actions/runs/42/attempts/2/jobs?per_page=25&page="
+        for page in range(1, 5):
+            self.actions[url + str(page)] = {"total_count": 101, "jobs": [{"name": "visit"}] * 25}
+        self.actions[url + "5"] = {"total_count": 101, "jobs": [job]}
         return workflow, job, step
 
     def test_dispatch_visible_only_as_a_status_ships_the_proven_tree_once(self):
