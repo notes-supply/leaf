@@ -378,11 +378,12 @@ vec3 countryAt(int x, int y, float high) {
     float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
     if (crop == 3u) {
       if ((seed & 384u) == 0u) {
-        if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.54);
+        if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.43);
+        if (dx == 2 && dy == -1) return EARTH[2];
         if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
       }
-      if (leaf>0.63 && f>0.76) return GREEN[1];
-      return f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
+      vec3 cut = f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
+      return leaf>0.54 ? sprig(x,y,0.6,mix(cut,GREEN[2],0.17)) : cut;
     }
     vec3 straw = mix(GOLD[0],GOLD[1],light);
     vec3 stalk = mix(GREEN[1],GREEN[4],light);
