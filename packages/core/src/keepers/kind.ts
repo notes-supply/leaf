@@ -2,6 +2,7 @@ import type { Brush } from "../craft.ts";
 import type { Store } from "../places/kind.ts";
 
 export interface Counter extends Brush {
+  label(text: string, x: number, y: number, colour: string): void;
   CLAY: readonly [string, string, string, string];
   LILAC: readonly [string, string, string, string, string];
   alpha(value: number): void;
@@ -32,6 +33,7 @@ export interface Key {
 export interface KeeperJob {
   task: string;
   status: string;
+  onSheet?: boolean;
   keys: readonly Key[];
   hint?: string;
   solved: boolean;
@@ -59,7 +61,7 @@ export function uses(moves: readonly number[], key: number) {
   return n;
 }
 
-export function turn(job: KeeperJob, moves: number[], key: number) {
+export function turn(job: KeeperJob, moves: readonly number[], key: number) {
   const cycle = job.keys[key]?.cycle;
   if (cycle && uses(moves, key) === cycle - 1) return moves.filter((m) => m !== key);
   return [...moves, key];

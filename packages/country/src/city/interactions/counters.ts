@@ -1,6 +1,8 @@
 import { hostedAt, keeperJob, SHOPS, type ShopSign, turn, type Work } from "@sequoia-leaf/core/keepers.ts";
+import { PLACES } from "@sequoia-leaf/core/places.ts";
 
-import { activity, type Choice, type Line } from "./kind.ts";
+import { shopAddress } from "./houses.ts";
+import { activity, type Choice, type Line, route } from "./kind.ts";
 
 export const prize = ({ town, shop }: ShopSign) => ({ id: "sign", index: town, value: String(shop) });
 
@@ -21,15 +23,42 @@ function help(who: string, sign: ShopSign, moves: number[], hint?: string): Line
     label,
     select: () => help(who, sign, turn(job, moves, key)) ?? help(who, sign, moves, job.hint),
   }));
-  return { who, work, focused: true, text: (hint ?? job.task) + " " + job.status, offers };
+  const intro = !moves.length && !hint ? trade.words + " " : "";
+  const progress = job.onSheet ? "" : " " + job.status;
+  return { who, work, focused: true, text: intro + (hint ?? job.task) + progress, offers };
 }
 
 export const counters = activity({
-  offer({ shop }, w, { who }) {
+  offer({ shop }, w, { who, object }) {
     if (!shop) return;
+    const town = shop.town ?? 0;
+    if (object) {
+      const place = PLACES[shop.use];
+      const floor = place.rooms.findIndex((_, i) => !!hostedAt(shop.use, i));
+      const work = hostedAt(shop.use, floor),
+        room = place.rooms[floor];
+      if (!work || !room) return;
+      const left = work.at - (w.streets.boards[town]?.marks ?? 0);
+      return {
+        label: work.name,
+        select: () => ({
+          who,
+          object: true,
+          focused: true,
+          text:
+            room.title +
+            " · " +
+            room.person.name +
+            ". " +
+            (left > 0
+              ? "Opens in " + left + (left === 1 ? " mark." : " marks.")
+              : work.invitation + " to earn the " + work.sign + " sign."),
+          offers: route("Enter " + place.name, shopAddress(shop), w.streets),
+        }),
+      };
+    }
     const trade = hostedAt(shop.use, w.floor);
     if (!trade) return;
-    const town = shop.town ?? 0;
     return {
       label: trade.invitation,
       select: () => {

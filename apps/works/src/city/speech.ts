@@ -82,7 +82,7 @@ export function speech(w: Walk) {
       y = at.y - size.h - 3 * px + lift;
     const nameWidth = widthOf(g, next.who, px, true);
     const nameCentre = f.x(at.x, nameWidth) + nameWidth / 2;
-    f.targets.spoken = next.who + " — " + text;
+    f.targets.spoken = next.who + " — " + text + (work?.read ? " " + work.read : "");
     bubble(g, lines, x, y, px, at.x);
     f.caption(next.who, nameCentre, y - 12 * px, GOLD[2]);
 

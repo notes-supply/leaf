@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { postGoods } from "@sequoia-leaf/core";
+import type * as Market from "@sequoia-leaf/core/keepers.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst, supplied } from "@sequoia-leaf/factory/test/goals.ts";
@@ -1262,9 +1263,7 @@ async function prepare(
     }
     if (band) await stage(base, "world", [{ built: { town: 0, sold: { glass: postGoods(13) } } }]);
     if (rideToSaltby) {
-      const { SHOPS }: typeof import("@sequoia-leaf/core/keepers.ts") = await import(
-        join(tree, "packages/core/src/keepers.ts")
-      );
+      const { SHOPS }: typeof Market = await import(join(tree, "packages/core/src/keepers.ts"));
       const last = SHOPS.at(-1);
       if (!last) throw Error("No trades");
       const given =
@@ -1336,15 +1335,15 @@ const streetPress = (label: string): Step[] => {
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
 function belfry(): Step[] {
-  const landing = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
+  const innStairs = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
   return [
     useInk,
     until(ink("Talk to Nell"), "No innkeeper"),
     ["wait", 500],
-    landing,
+    innStairs,
     until(ink("Downstairs"), "No first floor"),
     ["wait", 680],
-    landing,
+    innStairs,
     until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
     ["wait", 710],
     ["tapAt", "worksScreenAt(1966,1806)"],

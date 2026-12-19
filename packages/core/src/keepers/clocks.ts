@@ -1,6 +1,6 @@
 import { type Counter, type Trade, uses } from "./kind.ts";
 
-const hour = (n: number) => ((n + 11) % 12) + 1;
+const dial = (n: number) => ((n + 11) % 12) + 1;
 
 function clock(g: Counter, x: number, hour: number) {
   const { INK, GOLD, BARK, PAPER, CLAY } = g;
@@ -53,8 +53,8 @@ export const clocks: Trade = {
   play(town, moves) {
     const want = 3 + 3 * (town % 4),
       both = 3 * uses(moves, 1);
-    const left = hour(want + 8 - (town % 3) + both + uses(moves, 0));
-    const right = hour(want + 7 + (town % 3) + both + uses(moves, 2));
+    const left = dial(want + 8 - (town % 3) + both + uses(moves, 0));
+    const right = dial(want + 7 + (town % 3) + both + uses(moves, 2));
     return {
       task: `Set both clocks to ${want} o’clock.`,
       status: `Left ${left}  ·  Right ${right}`,

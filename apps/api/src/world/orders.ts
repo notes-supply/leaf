@@ -481,21 +481,21 @@ export class TownOrders extends Context.Service<
         Request: Schema.Void,
         Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int, received: Schema.Int }),
         execute: () => sql`
-  SELECT town,sum(goods) AS goods,sum(received) AS received FROM (
-   SELECT town,sum(counted) AS goods,0 AS received FROM town_gifts GROUP BY town
-   UNION ALL SELECT town,sum(sold),0 FROM town_built GROUP BY town
-   UNION ALL SELECT town,0,received FROM post_received
-  ) GROUP BY town
- `,
+          SELECT town, sum(goods) AS goods, sum(received) AS received FROM (
+            SELECT town, sum(counted) AS goods, 0 AS received FROM town_gifts GROUP BY town
+            UNION ALL SELECT town, sum(sold), 0 FROM town_built GROUP BY town
+            UNION ALL SELECT town, 0, received FROM post_received
+          ) GROUP BY town
+        `,
       });
       const notices = Effect.all([orders(null), totals(undefined)]).pipe(
         Effect.map(([rows, amounts]) => {
           const tradeTotals = new Map(amounts.map((r) => [r.town, r]));
           return (regions.now()?.world.towns ?? []).map((_t, town): CityOrder => {
             const amount = tradeTotals.get(town);
-            const marks = postMarks(amount?.received ?? 0, (amount?.goods ?? 0) + (streetCredit.get(town) ?? 0));
+            const shared = postMarks(amount?.received ?? 0, (amount?.goods ?? 0) + (streetCredit.get(town) ?? 0));
             const open = openOf(rows, town)[0];
-            if (!open) return { filled: 0, marks };
+            if (!open) return { filled: 0, marks: shared };
             const { order, target } = offer(open);
             const goods = new Intl.ListFormat("en").format(
               Object.keys(order.want).map((name) => {
@@ -503,7 +503,7 @@ export class TownOrders extends Context.Service<
                 return item === null ? name : (F.ITEM_INFO[item]?.many ?? name);
               }),
             );
-            return { filled: open.n - 1, marks, goods, left: Math.max(0, target - open.others) };
+            return { filled: open.n - 1, marks: shared, goods, left: Math.max(0, target - open.others) };
           });
         }),
         Effect.orDie,

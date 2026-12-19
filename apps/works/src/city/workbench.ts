@@ -48,10 +48,11 @@ export function workbench(w: Walk, work: Work | undefined) {
     take: () => void take(),
     actions,
     text: () => answer,
+    read: job.onSheet ? job.status : "",
     icon: job.solved ? enamelSign(sign) : undefined,
     glow: (key: number) => (job.keys[key]?.down ? GOLD[2] : undefined),
     press(key: number) {
-      if (!keeperJob(work, turn(job, [...work.moves], key))) sfx.boing();
+      if (!keeperJob(work, turn(job, work.moves, key))) sfx.boing();
       else job.sound(sfx, key);
     },
     draw(f: Words, x: number, y: number, rows: number) {

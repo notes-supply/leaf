@@ -192,11 +192,13 @@ test("the inn band checks each note upstairs, then awards just its own sign to t
     await pass(250);
     press(one, { kind: "use" });
     await pass(2100);
-    for (const floor of [1, 2]) {
+    const climb = async (floor: number) => {
       press(one, { kind: "tap", x: 1968.3 * 16, y: 1805.5 * 16 });
       await pass(1900);
       expect(last(one)).toMatchObject({ room: "inn", floor });
-    }
+    };
+    await climb(1);
+    await climb(2);
     press(one, { kind: "tap", x: 1966 * 16, y: 1806 * 16 });
     await pass(1900);
     expect(last(one)).toMatchObject({
@@ -207,7 +209,8 @@ test("the inn band checks each note upstairs, then awards just its own sign to t
     await reply(1);
     expect(last(one)).toMatchObject({ line: { work: { moves: [] } } });
     expect(await claim(first)).toEqual({ refused: "away" });
-    for (const n of tune) await reply(n);
+    for (const index of tune) press(one, { kind: "reply", index });
+    await pass(420);
     expect(last(one)).toMatchObject({ line: { work: { town: 0, shop: 6, moves: tune } } });
     expect(last(two)).toMatchObject({ line: null });
     expect(await claim(second)).toEqual({ refused: "away" });

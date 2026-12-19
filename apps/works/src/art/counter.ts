@@ -2,6 +2,7 @@
 import type { KeeperJob } from "@sequoia-leaf/core/keepers.ts";
 import { BARK, CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
+import { write } from "@sequoia-leaf/kit/text.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Town } from "@sequoia-leaf/world";
 
@@ -45,6 +46,9 @@ export function paintJob(g: Ctx, town: Town, job: KeeperJob): void {
   bench(g, job.night ?? false);
   job.paint({
     ...brush(g),
+    label(text, x, y, colour) {
+      write(g, text, x, y, { align: "center", px: 1, colour, edge: INK });
+    },
     CLAY,
     LILAC,
     alpha: (v) => {
