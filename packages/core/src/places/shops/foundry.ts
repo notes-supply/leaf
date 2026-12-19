@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const foundry = store("foundry", {
   order: 9,
@@ -70,7 +71,7 @@ export const foundry = store("foundry", {
         ["gears", 13, 60, 69, 16],
         ["stove", 12, 93, 23, 18],
       ],
-      backdrop: ["hearth", "weights"],
+      backdrop: [wall.hearth, wall.weights],
       finish: "steel",
       table: "dial",
       wash: "#f8a365",
@@ -95,7 +96,7 @@ export const foundry = store("foundry", {
         ["table", 13, 59, 34, 28],
         ["pot", 93, 92, 17, 14],
       ],
-      backdrop: ["pans", "drapes"],
+      backdrop: [wall.copper, wall.curtain],
       wash: "#fab466",
     },
   ],

@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const books = store("books", {
   order: 3,
@@ -66,7 +67,7 @@ export const books = store("books", {
         ["desk", 34, 60, 64, 15],
         ["bookcase", 10, 49, 17, 56],
       ],
-      backdrop: ["shelves"],
+      backdrop: [wall.bookcase, wall.bookcase],
       table: "ledger",
     },
     {
@@ -77,7 +78,7 @@ export const books = store("books", {
         "I draw maps. Every time I finish one, somebody builds another street.",
       ),
       furniture: [["chart", 14, 50, 53, 35]],
-      backdrop: ["shelves"],
+      backdrop: [wall.bookcase, wall.casement, wall.bookcase],
       rug: [-8, 63, 34, 17],
     },
   ],

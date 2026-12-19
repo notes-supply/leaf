@@ -2,6 +2,7 @@
  * The surveyor, the artists and the people all see the same floor plans. */
 import type { Brush } from "../craft.ts";
 import type * as shops from "./shops/list.ts";
+import type { Bay } from "./walls.ts";
 export type Store = keyof typeof shops;
 export type Fitting =
   | "desk"
@@ -141,20 +142,7 @@ export interface Room {
   wash?: string;
   sun?: boolean;
   table?: "keys" | "cloth" | "meal" | "pots" | "dial" | "ledger";
-  backdrop: readonly (
-    | "hearth"
-    | "drapes"
-    | "stars"
-    | "bolts"
-    | "pans"
-    | "loaves"
-    | "flowers"
-    | "lintel"
-    | "shelves"
-    | "panes"
-    | "weights"
-    | "birds"
-  )[];
+  backdrop: readonly Bay[];
 }
 export interface Shop {
   order: number;

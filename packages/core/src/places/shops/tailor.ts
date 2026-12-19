@@ -1,4 +1,5 @@
 import { hatIds, hats, resident, type Speech, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const tailor = store("tailor", {
   order: 1,
@@ -79,7 +80,7 @@ export const tailor = store("tailor", {
         ["desk", 18, 60, 57, 15],
         ["rack", 11, 90, 22, 17],
       ],
-      backdrop: ["bolts"],
+      backdrop: [wall.rolls],
       table: "cloth",
     },
     {
@@ -90,7 +91,7 @@ export const tailor = store("tailor", {
         "I sew a little pocket inside every sleeve. Just big enough for a house key.",
       ),
       furniture: [["loom", 10, 48, 36, 32]],
-      backdrop: ["bolts"],
+      backdrop: [wall.rolls, wall.casement],
     },
   ],
 });

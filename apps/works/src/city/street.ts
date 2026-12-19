@@ -49,7 +49,7 @@ import { clothing, hatHeight, headwear, weapon } from "./equipment.ts";
 import type { Footsteps } from "./footsteps.ts";
 import { front, styleOf } from "./front.ts";
 import { garageFront } from "./garage.ts";
-import { room } from "./rooms.ts";
+import { room, type RoomArt } from "./rooms.ts";
 import { displayAt, thresholdDoor, wisp } from "./shopfront.ts";
 import { bed, flagstones, streetLamp, verge } from "./verge.ts";
 import { roofOf, WOOD } from "./woodwork.ts";
@@ -147,6 +147,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 export class CityPaint {
   feet: Footsteps | null = null;
   readonly #sprites = new Map<string, Sprite>();
+  readonly #rooms = new Map<string, RoomArt>();
   readonly #cars = new Map<string, Axles>();
   readonly #bodies = new Map<string, Body>();
   readonly #streets: Streets;
@@ -890,8 +891,18 @@ export class CityPaint {
       const drawRoom = (floor: number, fade: number, slide: number) => {
         if (fade <= 0) return;
         const age = ageOf(light, this.#streets.age(light.town));
-        const s = this.#keep(`${light.use}/${age}/${floor}/${supper}`, () => room(light, floor, supper, age));
-        put(s, d.x, d.y + Math.round(slide), fade * openness);
+        const key = `${light.use}/${age}/${floor}/${supper}`;
+        let scene = this.#rooms.get(key);
+        if (!scene) {
+          scene = room(light, floor, supper, age);
+          this.#rooms.set(key, scene);
+        }
+        const y = d.y + Math.round(slide);
+        put(scene.base, d.x, y, fade * openness);
+        for (const { frames, hz } of scene.moving) {
+          const frame = frames[lessMotion() ? 0 : Math.floor(t * hz) % frames.length];
+          if (frame) put(frame, d.x, y, fade * openness);
+        }
         const host = hostAt(light, floor);
         person(
           light.use + floor,

@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const inn = store("inn", {
   order: 0,
@@ -91,7 +92,7 @@ export const inn = store("inn", {
         ["desk", 29, 60, 67, 16],
         ["stool", 12, 88, 23, 17],
       ],
-      backdrop: ["hearth"],
+      backdrop: [wall.keys, wall.hearth, wall.casement],
       looseStep: 3,
       table: "keys",
       wash: "#54202683",
@@ -107,7 +108,7 @@ export const inn = store("inn", {
         ["bed", 12, 42, 45, 43],
         ["pot", 14, 95, 16, 12],
       ],
-      backdrop: ["drapes"],
+      backdrop: [wall.curtain, wall.bookcase, wall.curtain],
       rug: [-15, 66, 36, 19],
       sun: true,
       wash: "#54202683",
@@ -129,7 +130,7 @@ export const inn = store("inn", {
         );
       }),
       furniture: [["organ", 13, 52, 47, 19]],
-      backdrop: ["stars"],
+      backdrop: [wall.night],
       rug: [-27, 81, 48, 18],
       sun: true,
       wash: "#54202683",

@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const loft = store("loft", {
   order: 6,
@@ -51,7 +52,7 @@ export const loft = store("loft", {
         ["desk", 38, 60, 57, 15],
         ["parcels", 12, 61, 23, 37],
       ],
-      backdrop: ["birds"],
+      backdrop: [wall.perch, wall.casement, wall.perch],
       sun: true,
       table: "ledger",
     },
@@ -63,7 +64,7 @@ export const loft = store("loft", {
         "That grey hen could find this loft in a snowstorm. Took her three days to find her own nest.",
       ),
       furniture: [["roost", 13, 51, 50, 35]],
-      backdrop: ["birds"],
+      backdrop: [wall.perch, wall.perch],
       sun: true,
     },
     {
@@ -74,7 +75,7 @@ export const loft = store("loft", {
         "From up here the hedges look like seams in a quilt.",
       ),
       furniture: [["telescope", 18, 59, 39, 26]],
-      backdrop: ["birds"],
+      backdrop: [wall.perch, wall.night],
       sun: true,
     },
   ],

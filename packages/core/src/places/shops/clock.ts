@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const clock = store("clock", {
   order: 4,
@@ -73,7 +74,7 @@ export const clock = store("clock", {
         ["pendulum", 10, 88, 18, 18],
       ],
       finish: "steel",
-      backdrop: ["weights"],
+      backdrop: [wall.weights, wall.clockFace, wall.weights],
       table: "dial",
     },
     {
@@ -85,7 +86,7 @@ export const clock = store("clock", {
       ),
       furniture: [["gears", 10, 48, 35, 30]],
       finish: "steel",
-      backdrop: ["weights"],
+      backdrop: [wall.clockFace, wall.weights, wall.casement],
     },
     {
       title: "Bell chamber",
@@ -98,7 +99,7 @@ export const clock = store("clock", {
       ),
       furniture: [["bells", 11, 49, 32, 28]],
       finish: "steel",
-      backdrop: ["weights"],
+      backdrop: [wall.weights, wall.night, wall.weights],
     },
   ],
 });

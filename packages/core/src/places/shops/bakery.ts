@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const bakery = store("bakery", {
   order: 7,
@@ -55,7 +56,7 @@ export const bakery = store("bakery", {
         ["flour", 12, 96, 23, 12],
       ],
       finish: "cobble",
-      backdrop: ["loaves"],
+      backdrop: [wall.breads, wall.hearth],
       table: "meal",
     },
     {
@@ -66,7 +67,7 @@ export const bakery = store("bakery", {
         "The flour comes up in that basket. Sometimes Fern sends a warm roll up with it.",
       ),
       furniture: [["flour", 12, 55, 33, 30]],
-      backdrop: ["lintel"],
+      backdrop: [wall.casement, wall.breads],
     },
   ],
 });

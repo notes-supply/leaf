@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const exchange = store("exchange", {
   order: 8,
@@ -72,7 +73,7 @@ export const exchange = store("exchange", {
       ],
       finish: "cobble",
       table: "ledger",
-      backdrop: ["shelves", "panes"],
+      backdrop: [wall.bookcase, wall.casement],
     },
     {
       title: "Route office",
@@ -85,7 +86,7 @@ export const exchange = store("exchange", {
         ["chart", 11, 55, 34, 32],
         ["parcels", 84, 94, 27, 15],
       ],
-      backdrop: ["stars", "panes"],
+      backdrop: [wall.night, wall.casement],
       sun: true,
       wash: "#b7beae",
     },

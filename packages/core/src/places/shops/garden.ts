@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const garden = store("garden", {
   order: 5,
@@ -65,7 +66,7 @@ export const garden = store("garden", {
         ["seedlings", 48, 60, 47, 15],
       ],
       finish: "patina",
-      backdrop: ["panes"],
+      backdrop: [wall.box, wall.box, wall.box],
       sun: true,
       table: "pots",
     },
@@ -81,7 +82,7 @@ export const garden = store("garden", {
         ["seedlings", 11, 81, 39, 16],
       ],
       finish: "patina",
-      backdrop: ["panes"],
+      backdrop: [wall.box, wall.casement, wall.box],
       sun: true,
     },
   ],

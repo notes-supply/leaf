@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const ferry = store("ferry", {
   order: 11,
@@ -62,7 +63,7 @@ export const ferry = store("ferry", {
       ],
       table: "meal",
       finish: "patina",
-      backdrop: ["pans", "panes"],
+      backdrop: [wall.copper, wall.box],
     },
     {
       title: "Lookout",
@@ -73,7 +74,7 @@ export const ferry = store("ferry", {
         ["telescope", 12, 57, 38, 28],
         ["chart", 91, 91, 23, 18],
       ],
-      backdrop: ["stars", "birds"],
+      backdrop: [wall.night, wall.perch],
       sun: true,
     },
   ],

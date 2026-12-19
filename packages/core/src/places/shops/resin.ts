@@ -1,4 +1,5 @@
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const resin = store("resin", {
   order: 10,
@@ -72,7 +73,7 @@ export const resin = store("resin", {
         ["seedlings", 85, 95, 29, 13],
       ],
       table: "pots",
-      backdrop: ["flowers", "shelves"],
+      backdrop: [wall.box, wall.bookcase],
       wash: "#f8d896",
     },
     {
@@ -86,7 +87,7 @@ export const resin = store("resin", {
         ["bed", 12, 53, 35, 46],
         ["pot", 88, 88, 21, 19],
       ],
-      backdrop: ["drapes", "panes"],
+      backdrop: [wall.curtain, wall.casement, wall.curtain],
       sun: true,
       rug: [-14, 78, 36, 15],
     },
