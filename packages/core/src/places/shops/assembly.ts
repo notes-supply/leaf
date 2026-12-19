@@ -22,6 +22,122 @@ function terrace(g: Brush, x: number, y: number) {
   for (let i = 0; i < 4; i++) g.rect(x - 3 - i, y - 9 + i, 6 + i * 2, 1, i % 2 ? BARK[1] : g.CORAL);
 }
 
+function skyline(facing: number) {
+  return wall.bay(5, (g) => {
+    const { w, mid, BARK, SKY, GOLD, INK } = g;
+    g.window();
+    g.save();
+    if (facing < 0) {
+      g.translate(w, 0);
+      g.scale(-1, 1);
+    }
+    g.rect(2, -3, w - 4, 29, BARK[0]);
+    for (let x = 4; x < w - 4; x++) {
+      const d = Math.abs(2 * x - w + 1) / (w - 8);
+      const rise = Math.floor(10 * (1 - Math.sqrt(1 - d * d))) - 1;
+      g.rect(x, rise - 2, 1, 25 - rise, BARK[3]);
+      g.rect(x, rise - 1, 1, 24 - rise, INK);
+      for (let y = rise; y < 23; y++) {
+        const colour = SKY[y < 2 ? 2 : y < 6 ? 3 : y < 10 ? 4 : y < 13 ? 5 : 6];
+        g.rect(x, y, 1, 1, colour);
+      }
+      const hill = 15 + Math.round(1.7 * Math.sin(x * 0.31) + 0.75 * Math.sin(x * 0.6));
+      const bank = 19 + Math.round(Math.sin(x * 0.44 + 1));
+      g.rect(x, hill, 1, 23 - hill, SKY[2]);
+      g.rect(x, bank, 1, 23 - bank, SKY[1]);
+    }
+    for (const [x, y, len] of [
+      [6, 9, 6],
+      [9, 10, 5],
+      [w - 13, 6, 6],
+      [w - 15, 7, 5],
+    ] as const)
+      g.rect(x, y, len, 1, SKY[5]);
+    const stack = mid + 5;
+    g.rect(stack - 4, 18, 8, 5, SKY[0]);
+    for (let i = 0; i < 4; i++) g.rect(stack - i - 1, 15 + i, 2 + i * 2, 1, SKY[0]);
+    g.rect(stack + 1, 13, 2, 4, SKY[0]);
+    g.rect(stack - 2, 19, 1, 2, GOLD[1]);
+    g.rect(stack + 1, 19, 2, 2, SKY[5]);
+    for (const x of [6, 9, 12, w - 7]) {
+      const top = 15 + (x % 3);
+      for (let i = 0; i < 4; i++) g.rect(x - Math.floor(i / 2), top + i * 2, 1 + 2 * Math.floor(i / 2), 2, SKY[0]);
+    }
+    g.rect(mid - 1, -1, 2, 25, BARK[0]);
+    g.rect(mid, -1, 1, 24, BARK[3]);
+    g.rect(4, 11, w - 8, 1, BARK[1]);
+    g.rect(4, 12, w - 8, 1, "#ffcf712f");
+    g.rect(mid - 6, 3, 1, 1, GOLD[2]);
+    g.rect(mid + 3, 4, 1, 1, GOLD[2]);
+    g.rect(3, 23, w - 6, 1, BARK[4]);
+    g.restore();
+  });
+}
+
+const standard = wall.bay(3, (g) => {
+  const { mid, BARK, clay, GOLD, INK } = g;
+  g.mantle(0, -3, g.w, 4);
+  for (const x of [1, g.w - 3]) g.rect(x, -2, 2, 2, GOLD[1]);
+  for (let i = -8; i <= 8; i++) {
+    const len = 26 + Math.floor(Math.abs(i) * 0.7);
+    g.rect(mid + i, 0, 1, len + 1, INK);
+    g.rect(mid + i, 0, 1, len, Math.abs(i) === 7 ? GOLD[0] : clay[Math.abs(i) > 5 ? 0 : i < 0 ? 2 : 1]);
+    g.rect(mid + i, len - 3, 1, 1, GOLD[1]);
+  }
+  g.rect(mid - 7, 1, 15, 2, BARK[1]);
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 4; j++) {
+      const half = i + Math.floor(j / 2) + 1;
+      g.rect(mid - half, 5 + i * 3 + j, half * 2 + 1, 1, GOLD[1]);
+      g.rect(mid - half, 5 + i * 3 + j, half, 1, GOLD[2]);
+    }
+  }
+  g.rect(mid - 1, 15, 3, 4, GOLD[1]);
+  g.rect(mid - 3, 19, 7, 1, GOLD[2]);
+});
+
+const settle = fit.furnish((g, x, y, w, h) => {
+  const { BARK, clay, GOLD } = g;
+  g.rail(x, y - 8, w, 13);
+  g.rect(x + 3, y - 6, w - 6, 8, clay[0]);
+  g.rect(x + 4, y - 5, w - 8, 6, clay[1]);
+  for (let u = 6; u < w - 5; u += 6) g.rect(x + u, y - 3, 1, 1, GOLD[1]);
+  g.rail(x, y + 3, w, 6);
+  g.rect(x + 3, y + 1, w - 6, 5, clay[0]);
+  g.rect(x + 3, y + 1, w - 6, 4, clay[2]);
+  g.rect(x + 3, y + 2, w - 6, 1, clay[3]);
+  g.rect(x + 3, y + 6, w - 6, 1, GOLD[0]);
+  for (const u of [x, x + w - 4]) {
+    g.rail(u, y - 1, 4, h + 1);
+    g.rect(u, y - 2, 4, 3, BARK[0]);
+    g.rect(u + 1, y - 2, 2, 2, GOLD[0]);
+    g.rect(u + 1, y - 2, 1, 1, GOLD[2]);
+  }
+});
+
+const chart = fit.desk((g, x, y, w) => {
+  const { INK, metal, WATER, PAPER, GOLD } = g;
+  g.rect(x - 1, y - 5, w + 2, 10, INK);
+  g.rect(x, y - 5, w, 9, WATER[1]);
+  g.rect(x + 2, y - 3, 7, 5, WATER[2]);
+  g.rect(x + 3, y - 2, 5, 3, WATER[1]);
+  g.rect(x + 6, y - 2, 1, 3, WATER[3]);
+  g.rect(x + 11, y - 3, 4, 1, WATER[3]);
+  g.rect(x + 11, y, 3, 1, WATER[2]);
+  g.rect(x + 11, y + 2, 5, 1, WATER[2]);
+  for (const u of [x - 2, x + w - 1]) {
+    g.rect(u, y - 6, 3, 11, PAPER[0]);
+    g.rect(u, y - 6, 2, 10, PAPER[2]);
+    g.rect(u + 1, y + 4, 1, 1, g.BARK[0]);
+  }
+  const u = x + w - 5;
+  g.line(u, y - 6, u - 4, y + 2, metal[0], 2);
+  g.line(u, y - 6, u + 2, y + 2, GOLD[0], 2);
+  g.line(u, y - 6, u - 4, y + 2, GOLD[2]);
+  g.rect(u - 1, y - 7, 3, 3, INK);
+  g.rect(u - 1, y - 7, 2, 2, GOLD[1]);
+});
+
 const model = fit.furnish((g, x, y, w, h) => {
   g.rail(x, y, w, h);
   g.rect(x + 2, y + 2, w - 4, h - 7, g.GREEN[1]);
@@ -43,8 +159,33 @@ const model = fit.furnish((g, x, y, w, h) => {
     terrace(g, x + u, y + v);
   redwood(g, x + 31, y + 12);
   for (const u of [9, 15, 23]) redwood(g, x + u, y + 27 - (u % 3));
-  g.animation(x + 2, y + 13, w - 4, 7, 24, 4, (a, i) => {
-    const dx = Math.round((i * (w - 11)) / 23);
+  if (g.stage >= 1) terrace(g, x + 27, y + 28);
+  if (g.stage >= 2) {
+    for (const u of [6, 19, 43, 55]) {
+      g.rect(x + u, y + 10, 1, 6, g.INK);
+      g.light(x + u, y + 9, 6);
+      g.rect(x + u - 1, y + 8, 3, 3, g.GOLD[0]);
+      g.rect(x + u, y + 8, 1, 2, g.CREAM);
+    }
+  }
+  if (g.stage >= 3)
+    for (const [u, height] of [
+      [15, 18],
+      [49, 23],
+      [56, 17],
+    ] as const) {
+      const base = y + 12;
+      g.rect(x + u - 4, base - height, 8, height, g.INK);
+      g.rect(x + u - 3, base - height + 1, 6, height - 2, g.WATER[1]);
+      g.rect(x + u - 3, base - height + 1, 3, height - 2, g.WATER[2]);
+      for (let n = 4; n < height; n += 3) g.rect(x + u - 3, base - n, 6, 1, g.WATER[3]);
+    }
+  g.rect(x + w - 4, y + h - 5, 3, 3, g.INK);
+  g.rect(x + w - 3, y + h - 5, 4, 1, g.GOLD[1]);
+  g.rect(x + w, y + h - 7, 1, 3, g.GOLD[1]);
+  g.rect(x + w, y + h - 8, 3, 2, g.CORAL);
+  g.animation(x + 2, y + 13, w - 4, 7, 48, 7, (a, i) => {
+    const dx = Math.round((Math.min(i, 47 - i) * (w - 11)) / 23);
     a.rect(dx, 1, 7, 4, a.INK);
     a.rect(dx + 1, 1, 5, 3, a.BARK[3]);
     a.rect(dx + 2, 0, 3, 2, a.GOLD[1]);
@@ -177,22 +318,18 @@ export const assembly = store("assembly", {
               ],
               [
                 "What’s upstairs?",
-                () =>
-                  say(
-                    "Lenora keeps the city orders. She built a whole street on her table so we could try moving the bridge.",
-                  ),
+                () => say("Lenora keeps the city orders. Turn the crank on her model for a tour of the city."),
               ],
             ],
           ),
       ),
       furniture: [
-        [notice, 13, 47, 45, 9],
+        [notice, 13, 60, 45, 9],
         [fit.records, 67, 61, 44, 15],
         [fit.pot, 12, 95, 16, 14],
-        [fit.stool, 107, 92, 16, 9],
-        [fit.stool, 130, 92, 16, 9],
+        [settle, 108, 95, 37, 11],
       ],
-      backdrop: [wall.casement, wall.clockFace, wall.bookcase],
+      backdrop: [skyline(1), standard, skyline(-1)],
       sun: true,
       rug: [-20, 81, 40, 12],
     },
@@ -214,11 +351,10 @@ export const assembly = store("assembly", {
       services: ["orders"],
       furniture: [
         [model, 12, 60, 62, 35],
-        [fit.records, 78, 61, 36, 16],
-        [fit.basket, 130, 94, 15, 15],
+        [chart, 78, 61, 34, 16],
       ],
-      backdrop: [wall.bookcase, wall.casement, wall.box],
-      rug: [-23, 102, 46, 8],
+      backdrop: [wall.bookcase, skyline(1), wall.keys],
+      rug: [-2, 84, 38, 19],
       sun: true,
     },
   ],

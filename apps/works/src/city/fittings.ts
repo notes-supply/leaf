@@ -35,7 +35,7 @@ export function animation(p: Plan, layers: Layer[], feet: number, offset = 0): A
   };
 }
 
-export function fitting(p: Plan, layers: Layer[], f: Fixture, supper: boolean, colour: Ramp) {
+export function fitting(p: Plan, layers: Layer[], f: Fixture, supper: boolean, colour: Ramp, stage: number) {
   const { x, y, w, h } = f;
   const left = Math.max(x - 15, 0),
     top = Math.max(y - 33, 0);
@@ -46,6 +46,7 @@ export function fitting(p: Plan, layers: Layer[], f: Fixture, supper: boolean, c
     const desk: Interior = {
       ...brush(g),
       supper,
+      stage,
       colour,
       metal: STEEL,
       clay: CLAY,

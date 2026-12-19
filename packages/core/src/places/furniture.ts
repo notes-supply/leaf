@@ -8,6 +8,7 @@ export interface Interior extends Brush {
   readonly violet: readonly [...Ramp, string];
   readonly colour: Ramp;
   readonly supper: boolean;
+  readonly stage: number;
   rail(x: number, y: number, w: number, h: number): void;
   boards(x: number, y: number, w: number, h: number, wide?: number): void;
   shelves(x: number, y: number, w: number): void;

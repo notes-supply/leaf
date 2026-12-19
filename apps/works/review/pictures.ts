@@ -364,6 +364,7 @@ const scenes: Record<string, Scene> = {
   "open-road": countryView(1887, 1680, 50, 36),
   "river-bend": countryView(1317, 2232, 24),
   "guild-approach": countryView(2014, 1824, 22, 7),
+  "hall-approach": countryView(2016, 1812, 34, 14),
   "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
@@ -700,6 +701,7 @@ const scenes: Record<string, Scene> = {
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "hall-loft": hallScene,
+  "hall-model": hallScene,
   "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -810,7 +812,8 @@ const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes
 const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const followingRoad = name === "country-route" || name === "country-miles";
 const letterVisit = name === "thanks-sign" || name === "thanks-turn";
-const hallVisit = name === "town-hall" || letterVisit || name === "hall-loft";
+const loftVisit = name === "hall-loft" || name === "hall-model";
+const hallVisit = name === "town-hall" || letterVisit || loftVisit;
 const walkToHall = hallVisit && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists());
 const cityVisit =
   walkToHall ||
@@ -2606,8 +2609,21 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   : []),
                 ["wait", 460],
               ]
-            : name === "hall-loft"
-              ? [["tapAt", "worksScreenAt(2019.5,1808)"], until(ink("Downstairs"), "No city clerk"), ["wait", 680]]
+            : loftVisit
+              ? [
+                  ["tapAt", "worksScreenAt(2019.5,1808)"],
+                  until(ink("Downstairs"), "No city clerk"),
+                  ["wait", 680],
+                  ...(name === "hall-model"
+                    ? [
+                        ["tapAt", "worksScreenAt(2013.7,1809.85)"],
+                        until(ink("Turn the crank"), "The model did not start"),
+                        ...streetPress("Turn the crank"),
+                        until(ink("Walk there"), "No route from the model"),
+                        ["wait", 480],
+                      ]
+                    : []),
+                ]
               : []),
         ]
       : hallVisit && i === 0

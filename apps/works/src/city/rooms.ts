@@ -157,7 +157,7 @@ function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
   lamp(g, 12, 11);
   return panes;
 }
-export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt {
+export function room(b: Shop, floor: number, supper: boolean, age: Age, stage: number = age): RoomArt {
   const p = plan(b, floor);
   const { w, h } = p,
     mid = w / 2,
@@ -218,7 +218,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     runner(g, mid + dx, y, width, h - y - margin, r);
   } else if (!floor && !stone) runner(g, mid - 19, 84, 38, h - 99, r);
   if (spec.sun) glow(g, p, panes, age);
-  for (const item of p.fittings) fitting(p, layers, item, supper, r);
+  for (const item of p.fittings) fitting(p, layers, item, supper, r, stage);
   stair(g, p, floor + 1 < b.floors, floor > 0, r, age, spec.looseStep);
   const left = p.stairs - 21;
   const rail = detail(p, left, 0, 42, 78, (railBrush) => {
