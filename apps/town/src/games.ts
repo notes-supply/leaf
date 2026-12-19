@@ -13,6 +13,7 @@ export interface Game {
   about: string;
   waiting: (doors: Postcards) => string;
   go: string;
+  threshold?: number;
   shut: readonly [string, string];
 }
 
@@ -36,6 +37,7 @@ export const GAMES: Readonly<Record<GameId, Game>> = {
     about: "Step into Guild City or head straight to your factory yard.",
     waiting: (doors) => doors.works?.waiting ?? "The yard is quiet.",
     go: "Go in",
+    threshold: 26,
     shut: ["Door's stuck", `${WORKS_STATS.name} is not open yet.`],
   },
   table: {

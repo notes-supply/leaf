@@ -139,7 +139,7 @@ export async function play(view: Screen, input: InputDevice) {
     await press("Go in");
     await view.until(
       "town doorway",
-      `document.querySelector("iframe.door-frame")?.contentDocument?.querySelector("#corner .way-home")`,
+      `document.querySelector("iframe.door-frame:not([inert])")?.contentDocument?.querySelector("#corner .way-home")`,
       18000,
     );
     view.inside = true;
