@@ -3,6 +3,8 @@
 import { clamp } from "@sequoia-leaf/core";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { CREAM, GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { STILL } from "@sequoia-leaf/kit/press.ts";
+import { quietLeft } from "@sequoia-leaf/kit/repeat.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { prompt, promptSize } from "@sequoia-leaf/kit/signs.ts";
 import { write } from "@sequoia-leaf/kit/text.ts";
@@ -29,6 +31,7 @@ export class Targets {
   readonly hits: Hit[] = [];
   readonly #down = new Map<number, { action: Action; x: number; y: number }>();
   readonly #fallback = el("div", "", { "aria-live": "polite" });
+  #last?: { key: string | undefined; label: string; at: number; x: number; y: number };
   #stamp = "";
   #focus = -1;
   pointer: Point | null = null;
@@ -75,6 +78,14 @@ export class Targets {
   down(e: Pick<PointerEvent, "button" | "pointerId" | "clientX" | "clientY">) {
     const a = this.at(e.clientX, e.clientY);
     if (!a || e.button !== 0) return false;
+    const was = this.#last;
+    if (
+      was &&
+      quietLeft(was.at) > 0 &&
+      (was.key !== a.key || was.label !== a.label) &&
+      Math.hypot(was.x - e.clientX, was.y - e.clientY) <= STILL
+    )
+      return true;
     this.#down.set(e.pointerId, { action: a, x: e.clientX, y: e.clientY });
     a.hold?.(true);
     return true;
@@ -88,10 +99,14 @@ export class Targets {
     else if (e.type === "pointerup") {
       const current = this.at(e.clientX, e.clientY);
       const same = (choice: Action) => choice.key === a.key && choice.label === a.label;
-      if (current) {
-        if (same(current)) current.press();
-      } else if (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
-        this.hits.find((hit) => same(hit.action))?.action.press();
+      const target =
+        current ??
+        (Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6
+          ? this.hits.find((hit) => same(hit.action))?.action
+          : undefined);
+      if (target && same(target)) {
+        this.#last = { key: a.key, label: a.label, x: e.clientX, y: e.clientY, at: performance.now() };
+        target.press();
       }
     }
     return true;

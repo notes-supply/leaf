@@ -690,6 +690,8 @@ const scenes: Record<string, Scene> = {
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -720,8 +722,9 @@ const scenes: Record<string, Scene> = {
     open: () => 'document.querySelector("#corner .map-out").click()',
     visible: canvas,
   },
-  keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  keeper: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  kites: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "trade-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
   "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
   "map-home": {
@@ -774,6 +777,10 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
+const band = name === "belfry" || name === "songbird";
+const tradeWork =
+  (band || name === "keeper") &&
+  (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
 const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
@@ -785,7 +792,10 @@ const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-driv
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
+const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const cityVisit =
+  marketVisit ||
+  band ||
   name === "waypost" ||
   fieldVisit ||
   buggy ||
@@ -799,7 +809,6 @@ const cityVisit =
   name === "city-streets";
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
-const rideToSaltby = name === "keeper" || name === "kites";
 const carryingPost = name === "letter-boxes";
 const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
@@ -1184,9 +1193,7 @@ async function prepare(
     text = before.encode(before.create({ tier: 8, seed: 3 }));
   }
   await stage(base, "works", [{ text }]);
-  // Give the printer a neighbour who can reach the market in a short ride.
-  const town = world.towns.find((t) => t.name === "Saltby");
-  const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
+  const home = await placeHome(base, world, yard);
   if (carryingPost) return { at: home.id };
   if (name === "yard-gate" && (hasBook || canvasSpeech))
     return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
@@ -1255,11 +1262,8 @@ async function prepare(
       if (!("stone" in orders) || !orders.stone) throw new Error("Missing the dock sending stone");
       return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
     }
-    if (rideToSaltby) {
-      const given =
-        name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
-      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
-    }
+    if (band) await stage(base, "world", [{ built: { town: 0, sold: { glass: postGoods(13) } } }]);
+    if (marketVisit) await stage(base, "world", [{ built: { town: 0, sold: { glass: postGoods(15) } } }]);
     const road = roadViews.get(name);
     if (road) {
       const town = world.towns.find((t) => t.name === road);
@@ -1297,7 +1301,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home" || name === "yard-gate"
       ? ".c-buttons button"
-      : hallVisit || rideToSaltby || carryingPost || name === "outpost-refund"
+      : hallVisit || marketVisit || carryingPost || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
@@ -1324,6 +1328,47 @@ const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+function belfry(): Step[] {
+  const innStairs = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
+  return [
+    useInk,
+    until(ink("Talk to Nell"), "No innkeeper"),
+    ["wait", 500],
+    innStairs,
+    until(ink("Downstairs"), "No first floor"),
+    ["wait", 680],
+    innStairs,
+    until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
+    ["wait", 710],
+    ["tapAt", "worksScreenAt(1966,1806)"],
+    until(ink("Sing it for me"), "Bea did not answer"),
+    ["wait", 480],
+    ...(tradeWork
+      ? [
+          ...streetPress("Play a tune"),
+          until(ink("Do"), "The song is missing"),
+          ...streetPress("Do"),
+          ["wait", 360] as const,
+          ...streetPress("Mi"),
+          ["wait", 480] as const,
+        ]
+      : []),
+    ...(tradeWork && name === "songbird"
+      ? [
+          ...streetPress("So"),
+          ["wait", 330] as const,
+          ...streetPress("Mi"),
+          ["wait", 330] as const,
+          ...streetPress("La"),
+          ["wait", 330] as const,
+          ...streetPress("Do"),
+          ...streetPress("Take Songbird"),
+          until(ink("Hang at depot"), "Bea lost the sign"),
+          ["wait", 380] as const,
+        ]
+      : []),
+  ];
+}
 const gearButton = (text: string) =>
   `[...document.querySelectorAll("#panel button")].find(b=> b.offsetWidth&&b.innerText.trim().startsWith(${JSON.stringify(text)}))`;
 function openEquipment(): Step[] {
@@ -1694,7 +1739,8 @@ const hasOrbit =
 /** Earlier revisions stopped at the Depot or required a company. Enter the
  * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
-const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
+const hasJobs =
+  name === "keeper" && !tradeWork && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
 const officeVisit = name === "office" || name.startsWith("office-");
 const hasHall =
@@ -2129,7 +2175,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && !rideToSaltby && !hallVisit && !carryingPost);
+    (view.stage === "orders" && !marketVisit && !hallVisit && !carryingPost);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
@@ -2363,7 +2409,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ["wait", 1200],
               ]
             : []),
-          ...((name === "city-sign" || cityMarket || hasBuggy) && i === 0
+          ...((name === "city-sign" || cityMarket || marketVisit || hasBuggy) && i === 0
             ? [
                 ["tapAt", "worksScreenAt(1962.25,1816.125)"],
                 until(
@@ -2443,6 +2489,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   : [["wait", 2300]]),
               ]
             : []),
+          ...(band && i === 0 ? belfry() : []),
           ...((name === "city-inn" || name === "city-trails") && i === 0
             ? [
                 canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
@@ -2519,21 +2566,35 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 1250],
         ]
       : []),
-    ...(name === "kites" && i === 0
+    ...(marketVisit && i === 0
       ? [
-          ...boardPost,
-          until(button("Market"), "Did not arrive in Saltby"),
-          ...(hasKites ? press("Kites") : []),
-          ["wait", 1200],
-        ]
-      : []),
-    ...(name === "keeper" && i === 0
-      ? [
-          ...boardPost,
-          ...press("Market"),
-          ...(hasJobs ? press("Help out") : []),
-          until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
-          ["wait", 900],
+          ...streetPress("City orders"),
+          ...streetPress("Open the counter"),
+          until(button("Market"), "No market in the Guild City counter"),
+          ...(name === "kites"
+            ? hasKites
+              ? press("Kites")
+              : []
+            : [
+                ...press("Market"),
+                ...(hasJobs ? press("Help out") : []),
+                until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
+              ]),
+          ["wait", 810],
+          ...(name === "keeper" && tradeWork
+            ? [
+                ...press("Visit"),
+                until(ink("Talk to Ellis"), "The directions did not lead into Second Read"),
+                ["wait", 570],
+                ["tapAt", "worksScreenAt(1881.5,1775)"],
+                until(ink("Downstairs"), "No map room upstairs"),
+                ["wait", 570],
+                ["tapAt", "worksScreenAt(1884,1775.25)"],
+                ...streetPress("Run the press"),
+                until(ink("Middle"), "No printing press"),
+                ["wait", 580],
+              ]
+            : []),
         ]
       : []),
     ...(name === "fika-idle"

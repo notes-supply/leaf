@@ -7,4 +7,5 @@ export { garage, vehicles } from "./drive.ts";
 export { bells } from "./bells.ts";
 export { wayposts } from "./forks.ts";
 
+export { counters } from "./counters.ts";
 export { dispatch } from "./dispatch.ts";

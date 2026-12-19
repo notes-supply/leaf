@@ -3,6 +3,7 @@ export { PLACES, type Visit, type Hat, barrows, hostName, passing, passer } from
 export const HATS = hats;
 export interface CityOrder {
   filled: number;
+  marks?: number;
   goods?: string;
   left?: number;
 }

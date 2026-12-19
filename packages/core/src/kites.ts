@@ -2,14 +2,6 @@
  * are its only record. Nothing to advance on a clock or store for each flight. */
 import { below, mix, pick, shuffled } from "./rng.ts";
 
-const FIRST = 9;
-export function kiteBook(marks: number) {
-  const last = Math.floor(Math.sqrt(Math.floor(marks / FIRST)));
-  // Work from this square. The next one might be beyond the last exact integer.
-  const at = FIRST * last * last;
-  return { last, at, left: FIRST * (2 * last + 1) - (marks - at) };
-}
-
 export const COLUMNS = 5;
 const ROWS = 3;
 type Line = readonly [number, number];
