@@ -406,7 +406,7 @@ const scenes: Record<string, Scene> = {
   wheel: { ...lesson(11, -5), stage: "power" },
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
-  joined: joinedView(-16, -1, 48, -24, -5),
+  joined: joinedView(-16, -2, 40, -24, -5),
   "joined-near": joinedView(-24, -5, 96, -24, -5),
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
   "dock-queue": { ...lesson(-2, 0), stage: "routing" },

@@ -11,7 +11,12 @@ const WALL = 12;
 const EAVE = 5;
 export const RISE = RAISE + WALL + EAVE;
 
-const halls = new WeakMap<KindPage, Map<number, HTMLCanvasElement>>();
+export interface Hall {
+  readonly back: HTMLCanvasElement;
+  readonly front: HTMLCanvasElement;
+}
+
+const halls = new WeakMap<KindPage, Map<number, Hall>>();
 
 function vent(g: Ctx, x: number, roof: string, shade: string, lit: boolean): void {
   R(g, x - 4, 0, 9, 4, INK);
@@ -50,7 +55,7 @@ function bays(w: number): number[] {
   return at;
 }
 
-export function joinedHall(page: KindPage, w: number, h: number, grade: number, lit: boolean): HTMLCanvasElement {
+export function joinedHall(page: KindPage, w: number, h: number, grade: number, lit: boolean): Hall {
   let known = halls.get(page);
   if (!known) halls.set(page, (known = new Map()));
   const key = ((w * 4096 + h) * 4 + grade) * 2 + (lit ? 1 : 0);
@@ -101,6 +106,31 @@ export function joinedHall(page: KindPage, w: number, h: number, grade: number, 
   for (const v of vents) vent(g, 1 + Math.min(w - 1, v) * TILE + 8, roof, shade, lit);
 
   ironClad(g, grade);
-  known.set(key, c);
+  const hall = { back: c, front: frame(W, h, grade, lit) };
+  known.set(key, hall);
+  return hall;
+}
+
+function lantern(g: Ctx, x: number, y: number, lit: boolean): void {
+  R(g, x, y, 1, 2, INK);
+  R(g, x - 2, y + 2, 5, 6, INK);
+  R(g, x - 1, y + 3, 3, 4, lit ? GOLD[2] : SKY[1]);
+  R(g, x - 1, y + 3, 3, 1, lit ? GOLD[3] : SKY[2]);
+}
+
+function frame(W: number, h: number, grade: number, lit: boolean): HTMLCanvasElement {
+  const { c, g } = makeCanvas(W + 2, h * TILE + RISE);
+  const front = RISE + h * TILE - RAISE;
+  const plate = front - WALL;
+  for (const x of [0, W - 1]) {
+    R(g, x, EAVE, 3, front + RAISE - EAVE, INK);
+    R(g, x + 1, EAVE, 1, plate - EAVE, BARK[2]);
+    R(g, x + 1, plate, 1, front + RAISE - plate - 1, BARK[3]);
+    R(g, x, plate, 3, 2, INK);
+    R(g, x + 1, plate, 1, 1, BARK[4]);
+  }
+  lantern(g, 5, plate + 1, lit);
+  R(g, 2, plate + 1, 3, 1, INK);
+  ironClad(g, grade);
   return c;
 }

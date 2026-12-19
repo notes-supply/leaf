@@ -31,6 +31,11 @@ const BLOCKS: readonly Block[] = [
 export function joinedYard(): F.Yard {
   const y = F.create({ tier: 9, seed: 3 });
   for (const p of y.land.plots) if (p.ring <= 2) y.plots.push(p.plot);
+  for (let dz = -12; dz <= 8; dz++)
+    for (let dx = -36; dx <= 2; dx++) {
+      const t = F.standingTree(y, F.at(y, ...xy(dx, dz)));
+      if (t >= 0) y.felled[t] = 1;
+    }
   for (const b of BLOCKS) {
     const [x0, z0] = b.at;
     for (let dz = 0; dz < b.h; dz++)

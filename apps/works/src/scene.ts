@@ -449,7 +449,9 @@ function hall(art: Art, y: Yard, g: Joined, k: number, x: number, top: number): 
   const c = reading(y, g.i);
   const lit = c >= 0 && c % TROUBLE === WORKING && litAt(y, g.i);
   const z = top + g.h * TILE + camY;
-  put(joinedHall(page, g.w, g.h, Math.min(3, y.grade[g.i] ?? 0), lit), x - 1, top - RISE, z);
+  const { back, front } = joinedHall(page, g.w, g.h, Math.min(3, y.grade[g.i] ?? 0), lit);
+  put(back, x - 1, top - RISE, z);
+  put(front, x - 1, top - RISE, z + 0.2);
   onTile.i = g.i;
   onTile.x = x;
   onTile.top = top;
