@@ -40,6 +40,7 @@ export interface Line extends Speech {
   /** While choosing a variant, answer just that question. */
   focused?: boolean;
   object?: boolean;
+  reading?: string;
   notes?: readonly number[];
   work?: Work;
   replies?: readonly [string, () => Line][];
@@ -50,6 +51,7 @@ export interface Dialogue {
   text: string;
   above: Point;
   object?: boolean;
+  reading?: string;
   notes?: readonly number[];
   work?: Work;
   bench?: Bench;

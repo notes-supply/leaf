@@ -101,7 +101,6 @@ export class Streets {
   destination: number | null = null;
   boards: readonly CityOrder[] = [];
   order?: CityOrder;
-  hall: (() => void) | null = null;
   stage = 0;
   districts: readonly (number | undefined)[] = [undefined];
   #outlying: readonly number[] = [];
@@ -360,7 +359,6 @@ export class Walk {
   connecting = false;
   send: ((input: StreetInput) => boolean) | null = null;
   clock: (() => number) | null = null;
-  enterHall: (() => void) | null = null;
   #intent: Prompt | null = null;
   #downstairs: Point | null = null;
   #revision = 0;

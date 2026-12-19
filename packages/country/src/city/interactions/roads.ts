@@ -1,4 +1,4 @@
-import { addresses, workshop } from "@sequoia-leaf/core/places.ts";
+import { addresses, civic, workshop } from "@sequoia-leaf/core/places.ts";
 import { CITY_STAGES, REDWOOD } from "@sequoia-leaf/world/city";
 
 import { board } from "../green.ts";
@@ -7,11 +7,9 @@ import { boxesAt } from "../squares.ts";
 import { STOPS } from "../stops.ts";
 import type { Streets } from "../walk.ts";
 import { greenAt } from "./green.ts";
-import { activity, type Choice, distance, type Line, near, offset, over, route, target } from "./kind.ts";
+import { activity, type Choice, distance, type Line, offset, over, route, target } from "./kind.ts";
 
-export const stepsOfHall = { x: REDWOOD.x * 16, y: (REDWOOD.y - 10) * 16 };
-const hallAddress = "assembly";
-const toHall = (s: Streets) => route("Walk to Guild hall", hallAddress, s);
+const toHall = (s: Streets) => civic.flatMap((place) => route("Walk to " + place.name, place.id, s));
 const counter = (index: number): Choice => ({ label: "Open the counter", link: { id: "orders", index } });
 
 function orders(who: string, board: CityOrder | undefined, index: number, s: Streets): Line {
@@ -47,34 +45,11 @@ function ledger(s: Streets, atHall = false): Line {
     offers: [counter(0), ...(atHall ? [] : toHall(s))],
   };
 }
-export const hall = activity({
-  prepare({ add, streets: s }) {
-    add(
-      target(stepsOfHall, {
-        action: "hall",
-        label: "Visit Guild hall",
-        name: "Guild hall",
-        address: hallAddress,
-        glyph: offset(stepsOfHall, 0, -12),
-        above: offset(stepsOfHall, 0, -72),
-        destination: stepsOfHall,
-        hit: over(stepsOfHall, 33, 84, 1),
-        score: (w) => near(stepsOfHall, w.body, 63),
-        use: (w) => {
-          if (s.hall) return s.hall();
-          w.enterHall?.();
-          return ledger(s, true);
-        },
-      }),
-    );
-  },
-});
-
 export const signs = activity({
   prepare({ add, streets: s }) {
     const shops = (near: boolean) =>
       addresses
-        .filter((a) => a.address < 3 === near)
+        .filter((a) => !a.green && a.address < 3 === near)
         .toSorted((a, b) => a.site[0] - b.site[0])
         .flatMap((a) => route(a.name, a.id, s));
     add(
@@ -131,6 +106,10 @@ export const signs = activity({
           use: () => orders(town.name, s.boards[town.id], town.id, s),
         }),
       );
+  },
+  offer(speaker, w, line) {
+    if (!speaker.services?.includes("orders") || line.object) return;
+    return { label: "City orders", select: () => ledger(w.streets, true) };
   },
   service: {
     id: "orders",

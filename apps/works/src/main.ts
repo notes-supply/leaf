@@ -58,7 +58,6 @@ import { city } from "./city/capital.ts";
 import { streetLink } from "./city/network.ts";
 import { cityDoor } from "./city/visit.ts";
 import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
-import { enterHall } from "./country/town-hall.ts";
 import { drawCountryHud, drawDelivery, firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, parcelArrived, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
@@ -650,7 +649,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       async (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
-        await openWorldUi(world, enterHall, () => {
+        await openWorldUi(world, () => {
           country.on = false;
           camera(picture.canvas);
         });

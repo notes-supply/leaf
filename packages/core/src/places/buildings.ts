@@ -4,6 +4,12 @@ export const PLACES = { ...locations };
 export type { Store } from "./kind.ts";
 const shops = Object.values(PLACES).toSorted((a, b) => a.address - b.address);
 export const addresses = shops.filter((s) => !s.districts);
+export const civic = addresses.filter((s) => s.green);
+export const publications = new Map(
+  shops.flatMap((s) =>
+    s.rooms.flatMap((r) => r.furniture.flatMap(([kind]) => (kind.print ? [[kind.print.id, kind.print] as const] : []))),
+  ),
+);
 export const regional = shops.filter((s) => s.districts);
 export const shopsOf = (kind: string) => regional.filter((s) => !s.districts?.length || s.districts.includes(kind));
 export const STORES = addresses.toSorted((a, b) => a.order - b.order).map((s) => s.id);
@@ -38,8 +44,9 @@ const walls = {
 export type Use = Store | keyof typeof walls;
 export const frontOf = (id: Use): Front => (isStore(id) ? PLACES[id].front : walls[id]);
 export const uses: readonly Use[] = [
-  ...STORES,
+  ...STORES.filter((id) => !PLACES[id].green),
   ...(Object.keys(walls) as (keyof typeof walls)[]),
   ...regional.map((s) => s.id),
+  ...civic.map((s) => s.id),
 ];
 export const frontage = { row: "terrace", small: "cottage", tower: "tower", plant: "mill" } as const;

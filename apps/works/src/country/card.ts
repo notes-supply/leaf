@@ -4,7 +4,7 @@ import { nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
-import { type Site, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
 import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
@@ -152,8 +152,7 @@ export interface Country {
   readonly help?: { readonly pending: boolean; readonly worth: number };
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
-  /** Whether the town hall is open. */
-  readonly hall?: boolean;
+  readonly visits?: readonly { label: string; trail: number }[];
   readonly onFoot?: boolean;
   readonly traveller?: { x: number; y: number; driving: boolean; yard?: number };
 }
@@ -182,7 +181,7 @@ export type Does =
   | { readonly giveUp: number }
   | { readonly cancel: true }
   | { readonly later: true }
-  | { readonly hall: true }
+  | { readonly visit: number }
   | { readonly post: Run }
   | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
@@ -401,22 +400,6 @@ export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolea
 
 /** Tiles north of a square in which what stands fronts it: its north row of houses, and the capital's hall. */
 const FRONTING = 2;
-
-/** A stand's picture as tiles: its foot and what rises north of it (`STAND`). */
-const coverOf = (s: Stand): Size & { readonly x: number; readonly y: number } => ({
-  x: s.x,
-  y: s.y - STAND[s.kind].reach,
-  w: s.w,
-  h: s.h + STAND[s.kind].reach,
-});
-
-/** The hall itself, including its tower. The square's notice board belongs to the square. */
-export function onHall(stands: readonly Stand[], at: { readonly x: number; readonly y: number }): boolean {
-  const hall = stands.find((s) => s.kind === "hall");
-  if (hall === undefined) return false;
-  const b = coverOf(hall);
-  return at.x >= b.x && at.y >= b.y && at.x < b.x + b.w && at.y < b.y + b.h;
-}
 
 /**
  * A town's name, standing over its square's middle, above the roofs of the row fronting its north side; where that is
@@ -994,8 +977,8 @@ function townCard(c: Country, town: Town): Card {
     question: null,
     buttons: [
       ...buttons,
-      ...(town.kind === "capital" && c.hall === true
-        ? [{ label: "Town hall", does: { hall: true }, tone: "plain" } as const]
+      ...(town.kind === "capital" && c.visits
+        ? c.visits.map(({ label, trail }) => ({ label, does: { visit: trail }, tone: "plain" }) as const)
         : []),
     ],
   };

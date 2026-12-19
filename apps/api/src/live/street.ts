@@ -72,7 +72,6 @@ interface Trip {
   seq: number;
   at: number;
   sent: number;
-  hall: boolean;
   last: string;
   revision: number;
   presses: { input: StreetInput; at: number }[];
@@ -266,7 +265,6 @@ export class Street {
         seq,
         at: now,
         sent: 0,
-        hall: false,
         last: "",
         presses: [],
         revision: 0,
@@ -278,9 +276,6 @@ export class Street {
       trip.revision = 0;
       trip.presses.length = 0;
       trip.at = now;
-      trip.walk.enterHall = () => {
-        trip.hall = true;
-      };
       this.#here.set(p, trip);
       if (!old) this.#open(p, trip, input.kind === "depart" ? input.index : undefined);
       place.room.abroad(place.occupant.member.id, true);
@@ -430,7 +425,7 @@ export class Street {
       walk.parked = parked.length > NEAREST ? parked.toSorted((a, b) => d(a) - d(b)).slice(0, NEAREST) : parked;
       others.sort((a, b) => d(a) - d(b));
       if (others.length > NEAREST) others.length = NEAREST;
-      const state = report(walk, trip.seq, trip.hall, others, trip.revision, now);
+      const state = report(walk, trip.seq, others, trip.revision, now);
       if (!trip.last) {
         state.places = this.streets.places;
         state.gates = walk.gates;
@@ -453,7 +448,6 @@ export class Street {
         trip.outlying = this.streets.outlying;
         trip.revision = pauses.revision;
         trip.sent = now;
-        trip.hall = false;
       }
     }
   }

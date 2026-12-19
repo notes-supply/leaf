@@ -18,7 +18,14 @@ export interface Interior extends Brush {
   animation: Animation;
 }
 type Paint = (g: Interior, x: number, y: number, w: number, h: number) => void;
+export interface Publication {
+  id: string;
+  resource: string;
+  title: string;
+  label: string;
+}
 export interface Fitting {
+  print?: Publication;
   draw: Paint;
   interaction?: string;
 }

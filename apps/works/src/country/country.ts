@@ -62,8 +62,7 @@ export interface CountryOut {
   gift(): { readonly banner: HTMLCanvasElement; readonly trap: HTMLCanvasElement };
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
-  /** Enter the town hall. */
-  hall(): void;
+  visit(trail: number): void;
   post(run: Run): void;
   readonly market: (at: MarketAt) => void;
   follow(town: number): void;
@@ -434,7 +433,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else if ("hall" in d) out.hall();
+    else if ("visit" in d) out.visit(d.visit);
     else if ("post" in d) out.post(d.post);
     else if ("follow" in d) out.follow(d.follow);
     else if ("send" in d) out.send(d.send);
@@ -511,7 +510,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town?.post ? card.buttons.filter((b) => "hall" in b.does).map(button) : []),
+        ...(card.town?.post ? card.buttons.filter((b) => "visit" in b.does).map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -777,7 +776,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       else if (town) {
         // Going to a square and accepting its next letter have separate places. The free
         // side shows the trap and homes, including while the trap is on its way.
-        const trips = options.filter((b) => !("hall" in b.does) && !b.off);
+        const trips = options.filter((b) => !("visit" in b.does) && !b.off);
         const facts = el(
           "div",
           town.distance ? "k-col k-tight c-distance" : "k-col k-tight",

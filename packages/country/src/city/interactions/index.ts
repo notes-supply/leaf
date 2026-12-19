@@ -28,6 +28,7 @@ export function speak(speaker: Speaker, w: Walk, line: Line): Dialogue {
     ...(speaker.bench ? { bench: speaker.bench } : {}),
     ...(line.object ? { object: true } : {}),
     ...(line.notes ? { notes: line.notes } : {}),
+    ...(line.reading ? { reading: line.reading } : {}),
     ...(line.work ? { work: line.work } : {}),
   };
 }

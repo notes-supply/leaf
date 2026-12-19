@@ -20,8 +20,9 @@ export function plan(b: Shop, floor: number): Plan {
   const w = b.w * 16,
     h = b.h * 16;
   const mirror = PLACES[b.use].mirror ?? false;
-  const host = floor ? w - 63 : Math.floor((w - 37) / 2);
-  const fittings = floorAt(b.use, floor).furniture.map(([kind, x, y, w, h]) => ({ kind, x, y, w, h }));
+  const spec = floorAt(b.use, floor);
+  const host = spec.host ?? (floor ? w - 63 : Math.floor((w - 37) / 2));
+  const fittings = spec.furniture.map(([kind, x, y, w, h]) => ({ kind, x, y, w, h }));
   const made = { w, h, mirror, stairs: w - 24, host, fittings };
   floors[floor] = made;
   plans.set(b, floors);

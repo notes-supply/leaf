@@ -1,6 +1,6 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
 import { keeperJob } from "@sequoia-leaf/core/keepers.ts";
-import { isBench, isHat, isStore } from "@sequoia-leaf/core/places.ts";
+import { isBench, isHat, isStore, publications } from "@sequoia-leaf/core/places.ts";
 import { finish, type Key, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
@@ -137,6 +137,7 @@ function said(v: unknown): v is Spoken {
     typeof v.text === "string" &&
     (v.bench === undefined || isBench(v.bench)) &&
     (v.work === undefined || isWork(v.work)) &&
+    (v.reading === undefined || (typeof v.reading === "string" && publications.has(v.reading))) &&
     (v.object === undefined || typeof v.object === "boolean") &&
     (v.notes === undefined || (Array.isArray(v.notes) && v.notes.every(number))) &&
     Array.isArray(v.choices) &&
@@ -191,7 +192,6 @@ export function state(v: unknown): v is StreetState {
     hat(v.hat) &&
     typeof v.tune === "boolean" &&
     typeof v.supper === "boolean" &&
-    typeof v.hall === "boolean" &&
     (v.line === null || said(v.line)) &&
     (v.pauses === undefined ||
       (Array.isArray(v.pauses) &&
@@ -438,11 +438,6 @@ export class StreetLink {
       if (this.#line !== key || !!s.line !== !!w.conversation) {
         this.#line = key;
         w.conversation = s.line;
-      }
-      if (s.hall && w.streets.hall) {
-        this.#send({ kind: "close" });
-        w.conversation = null;
-        w.streets.hall();
       }
     }
     w.parked = s.parked ?? [];

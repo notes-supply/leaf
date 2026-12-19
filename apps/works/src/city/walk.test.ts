@@ -8,7 +8,7 @@ import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@s
 import { answering, sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
-import { type Building, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
+import { type Building, REDWOOD, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
@@ -461,13 +461,19 @@ test("walk into marsh, but stop before water, rock faces and a member’s plot",
   }
 });
 
-test("the gate shows the shared order and the walk to the hall ends on its own step", () => {
-  const net = street();
-  net.order = { filled: 2, goods: "planks", left: 17 };
-  let visits = 0;
-  net.hall = () => {
-    visits++;
+test("walk from the gate past the notices, read inside the hall, see the clerk and leave by the same door", () => {
+  const [x, y, w, h] = PLACES.assembly.site;
+  const hall: Shop = {
+    ...inn,
+    x: REDWOOD.x + x - w / 2,
+    y: REDWOOD.y + y - h,
+    w,
+    h,
+    floors: PLACES.assembly.rooms.length,
+    use: "assembly",
   };
+  const net = new Streets([inn, later, hall], { site: () => 0, ground: () => 0, stands: [] });
+  net.order = { filled: 2, goods: "planks", left: 17 };
   const walk = new Walk(net);
   walk.tap(walk.body.x - 44, walk.body.y + 9);
   play(walk);
@@ -477,11 +483,39 @@ test("the gate shows the shared order and the walk to the hall ends on its own s
   const index = walk.conversation?.choices.findIndex((c) => !!c.towards) ?? -1;
   expect(index).toBeGreaterThanOrEqual(0);
   walk.input({ kind: "reply", index });
-  expect(visits).toBe(0);
+  expect(walk.room).toBeNull();
   play(walk, 11);
-  expect(visits).toBe(1);
-  expect(walk.body.tile.x).toBe(2016);
-  expect(walk.body.tile.y).toBe(1814);
+  expect(walk.room).toBe(hall);
+  expect(walk.conversation).toBeNull();
+  const sign = plan(hall, 0).fittings.find((f) => f.kind.print) ?? expect.unreachable("no sign");
+  const xSign = hall.x * 16 + sign.x + sign.w / 2,
+    ySign = hall.y * 16 + sign.y - 10;
+  expect(walk.hit(xSign, ySign)?.action).toBe("read");
+  walk.tap(xSign, ySign);
+  play(walk);
+  expect(walk.conversation?.reading).toBe(sign.kind.print?.id);
+  expect(walk.conversation?.choices).toHaveLength(0);
+  walk.input({ kind: "close" });
+  const stair = stairs(hall);
+  walk.tap(stair.x, stair.y);
+  play(walk);
+  expect(walk.floor).toBe(1);
+  const host = hostAt(hall, 1);
+  walk.tap(host.x, host.y);
+  play(walk);
+  const order = walk.conversation?.choices.findIndex((c) => c.label === "City orders") ?? -1;
+  expect(order).toBeGreaterThanOrEqual(0);
+  walk.input({ kind: "reply", index: order });
+  expect(walk.conversation?.text).toContain("17");
+  walk.input({ kind: "close" });
+  walk.tap(stair.x, stair.y);
+  play(walk);
+  expect(walk.floor).toBe(0);
+  const door = threshold(hall);
+  walk.tap(door.x, door.y);
+  play(walk);
+  expect(walk.room).toBeNull();
+  expect(walk.body.y).toBeGreaterThan(door.y);
 });
 
 test("the hanging sign can be read from the pavement, then its invitation takes you indoors", () => {

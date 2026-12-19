@@ -1,4 +1,4 @@
-import { actorAt, PLACES, type Store, teacherAt } from "@sequoia-leaf/core/places.ts";
+import { actorAt, floorAt, PLACES, type Store, teacherAt } from "@sequoia-leaf/core/places.ts";
 import { TILE_PX as T } from "@sequoia-leaf/factory";
 import type { Point } from "@sequoia-leaf/world";
 import { type Building, door, type Shop } from "@sequoia-leaf/world/city";
@@ -112,7 +112,7 @@ export const rooms = activity({
           shop: inside,
           floor,
           bench: floor ? undefined : teacherAt(inside.use),
-          services: floor ? undefined : place.services,
+          services: floorAt(inside.use, floor).services ?? (floor ? undefined : place.services),
           destination: offset(h, 0, 33),
           priority: 1,
           hit: (p) => distance(offset(h, 0, -8), p) < 25 || (!floor && over(h, 37, 26, 26)(p)),

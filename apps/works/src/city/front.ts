@@ -5,6 +5,7 @@ import { R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { type Building, elevation, shop } from "@sequoia-leaf/world/city";
 
+import { brush } from "../art/brush.ts";
 import { ashlar, house } from "../art/country/sprites.ts";
 import { arch, planks, stones } from "../art/machines.ts";
 import { DARK, spr, type Sprite } from "../art/pal.ts";
@@ -134,7 +135,12 @@ export function front(l: Building): Sprite {
   }
   roof(g, start, y - height, end - start, height, c, seed);
   stack(g, chimney, h - peak - 9, seed);
-  if (spec.dormer) {
+  if (spec.crest) {
+    g.save();
+    g.translate(mid, y);
+    spec.crest(brush(g));
+    g.restore();
+  } else if (spec.dormer) {
     const x = mid + 5;
     planks(g, x - 12, y - 19, 24, 19, 28);
     for (const u of [x - 12, x + 9]) bar(g, u, y - 19, 3, 19);

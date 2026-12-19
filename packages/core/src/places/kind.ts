@@ -94,6 +94,7 @@ export function resident(name: string, look: Look, words: string | Person["greet
 }
 export interface Front {
   display?: (g: Brush) => void;
+  crest?: (g: Brush) => void;
   roof?: "tile" | "moss" | "slate" | "plum";
   masonry?: boolean;
   wing?: "left" | "right";
@@ -115,6 +116,8 @@ export interface Room {
   title: string;
   person: Person;
   furniture: readonly Arrangement[];
+  host?: number;
+  services?: readonly string[];
   finish?: "cobble" | "patina" | "steel";
   looseStep?: number;
   rug?: readonly [dx: number, y: number, width: number, margin: number];
@@ -127,6 +130,7 @@ export interface Shop {
   name: string;
   site: readonly [cx: number, foot: number, width: number, depth: number];
   address: number;
+  green?: boolean;
   districts?: readonly string[];
   directions?: readonly string[];
   front: Front;

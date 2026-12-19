@@ -63,7 +63,7 @@ body.on-foot .city-counter > :not(.c-dock) {
   pointer-events: auto;
 }
 /* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
-body.on-map > :not(canvas, .k-scrim, .c-root, .k-info, .t-hall) {
+body.on-map > :not(canvas, .k-scrim, .c-root, .k-info) {
   visibility: hidden !important;
   pointer-events: none !important;
 }
@@ -593,91 +593,6 @@ body.on-map.c-picking #power * {
 }
 .c-bar-n {
   white-space: nowrap;
-}
-
-/* Above the square. The same room stays in view behind the open letter. */
-.hq.t-hall {
-  z-index: 20;
-}
-.t-hall .t-floor {
-  position: absolute;
-  inset: calc(var(--top) + var(--u) * 24) 0 calc(var(--bottom) + var(--u) * 8);
-  cursor: default;
-}
-.t-hall .t-leave {
-  position: absolute;
-  top: calc(var(--top) + var(--k-row-gap));
-  left: var(--edge);
-}
-.t-sign {
-  position: absolute;
-  border: 0;
-  padding: 0;
-  background: none;
-  cursor: pointer;
-}
-.t-sign canvas {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-.t-sign:is(:hover, :focus-visible) {
-  filter: brightness(1.13);
-}
-.t-hall .t-scrim {
-  z-index: 1;
-  background: #1008199c;
-}
-.t-board {
-  width: min(100%, calc(var(--u) * 298));
-  min-width: 0;
-  max-height: calc(100dvh - var(--top) - var(--bottom) - var(--k-gutter) * 2);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding: var(--k-group-gap) var(--k-gutter);
-}
-.t-board header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--k-row-gap);
-  padding-bottom: var(--k-row-gap);
-  border-bottom: var(--u) solid #c9aa72;
-}
-.t-board h2 {
-  overflow-wrap: anywhere;
-}
-.t-wall {
-  min-height: 0;
-  overscroll-behavior: contain;
-  padding-right: var(--k-row-gap);
-}
-.t-wall p {
-  margin: var(--k-group-gap) 0 0;
-  max-inline-size: none;
-}
-.t-name {
-  font: inherit;
-  color: #69355b;
-  margin-right: var(--k-label-gap);
-}
-button.t-name {
-  border: 0;
-  background: none;
-  padding: 0;
-  max-width: 100%;
-  text-decoration: underline;
-  text-underline-offset: var(--u);
-  cursor: pointer;
-}
-button.t-name:is(:hover, :focus-visible) {
-  color: #346030;
-}
-.t-wall .t-from {
-  text-align: right;
-  font: var(--f-name);
-  padding-bottom: var(--k-row-gap);
 }
 
 .dock-shade {

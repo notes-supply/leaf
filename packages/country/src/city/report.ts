@@ -61,19 +61,11 @@ export interface StreetState extends Point {
   hat: Hat | null;
   tune: boolean;
   supper: boolean;
-  hall: boolean;
   line: Spoken | null;
   pauses?: readonly Pause[] | undefined;
   others: readonly Visitor[];
 }
-export function report(
-  w: Walk,
-  seq: number,
-  hall: boolean,
-  others: readonly Visitor[],
-  since = 0,
-  now = 0,
-): StreetState {
+export function report(w: Walk, seq: number, others: readonly Visitor[], since = 0, now = 0): StreetState {
   const { body, visit } = w;
   return {
     seq,
@@ -92,7 +84,6 @@ export function report(
     hat: visit.hat,
     tune: visit.tune,
     supper: visit.supper,
-    hall,
     line: spoken(w.conversation),
     pauses: w.streets.pauses.changes(since),
     others,
