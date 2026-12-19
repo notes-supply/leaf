@@ -105,7 +105,7 @@ function bow(file: RegionFile, half: number, p: Piece, start: boolean, end: bool
   return way.length > 1 ? way : [p];
 }
 
-export function relayRoads(
+export function regradeRoads(
   changes: readonly Diversion[],
   ground: Uint8Array,
   sites: Uint8Array,
@@ -116,14 +116,25 @@ export function relayRoads(
   const stroke = (edge: Edge, lift: boolean) => {
     const half = ROAD_HALF[edge.kind] + (lift ? 0.68 : 0.03);
     const dab = (x: number, y: number) => {
-      for (let j = Math.max(0, Math.floor(y - half)); j <= y + half && j < size; j++) {
-        for (let i = Math.max(0, Math.floor(x - half)); i <= x + half && i < size; i++) {
+      const bank = lift
+        ? half
+        : half +
+          2.45 +
+          1.15 * Math.sin((x + left) * 0.145 + (y + top) * 0.178) +
+          0.58 * Math.cos((x + left) * 0.49 - (y + top) * 0.352);
+      for (let j = Math.max(0, Math.floor(y - bank)); j <= y + bank && j < size; j++) {
+        for (let i = Math.max(0, Math.floor(x - bank)); i <= x + bank && i < size; i++) {
           const a = j * size + i;
-          if (sites[a] || (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2 > half * half) continue;
+          const gap = (i + 0.5 - x) ** 2 + (j + 0.5 - y) ** 2;
+          if (sites[a] || gap > bank * bank) continue;
           const old = ground[a] ?? 0;
           if (lift) {
             if ((old & 15) === 5) ground[a] = ROAD_UNDER[old >> 4] ?? old;
-          } else if ((old & 15) !== 5) ground[a] = 5 | (roadOver(old) << 4);
+          } else if ((old & 15) !== 5) {
+            const soil = (old & 15) === 1 || (old & 15) === 11 ? 0 : old;
+            if (gap <= half * half) ground[a] = 5 | (roadOver(soil) << 4);
+            else if (old !== soil) ground[a] = soil;
+          }
         }
       }
     };

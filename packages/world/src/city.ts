@@ -16,7 +16,7 @@ import {
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
 import { approachRoads, type HighStreet, trace } from "./high-street.ts";
-import { bends, type Diversion, relayRoads } from "./lanes.ts";
+import { bends, type Diversion, regradeRoads } from "./lanes.ts";
 import type { RegionFile } from "./regions.ts";
 import { type District, type Point, type Rect, SIZE, STAND, type Stand, type Town, TOWN_KINDS } from "./world.ts";
 
@@ -415,7 +415,7 @@ export function streetsOf(file: RegionFile): StreetPlan {
   };
 }
 export function surfaceRoads(plan: StreetPlan, ground: Uint8Array, sites: Uint8Array, size: number) {
-  relayRoads(plan.changes, ground, sites, size, plan.left, plan.top);
+  regradeRoads(plan.changes, ground, sites, size, plan.left, plan.top);
 }
 export function surfaceStreets(
   { streets, left, top }: StreetPlan,
@@ -547,7 +547,7 @@ export function layTown(
     plots.set(sites.subarray(a, b), start);
   }
   const original = land.slice();
-  relayRoads(bends(file), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
+  regradeRoads(bends(file), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   marketLanes(approachRoads(file, town), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   function protect(rect: Rect) {
     const l = AROUND + rect.x - c.x,

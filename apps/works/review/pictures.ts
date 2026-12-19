@@ -783,6 +783,7 @@ const atFork = name === "waypost" || name === "waypost-drive";
 const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-drive";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
+const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const cityVisit =
   name === "waypost" ||
   fieldVisit ||
@@ -2408,7 +2409,10 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ["wait", 520] as const,
                 ...(signedFork
                   ? [
-                      ["tapAt", "worksScreenAt(2011.3125,1786.625)"] as const,
+                      [
+                        "tapAt",
+                        bentRoads ? "worksScreenAt(2007.5625,1788.9375)" : "worksScreenAt(2011.3125,1786.625)",
+                      ] as const,
                       until(ink("East · Fair Close"), "No directions at the Fair Close fork"),
                       ["wait", 850] as const,
                     ]
