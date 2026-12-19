@@ -73,7 +73,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, insideGate, leavingGate, relative, walkOut, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, relative, releaseSteering, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -135,6 +135,7 @@ import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
 import { landmarks, waypoint } from "./landmarks.ts";
+import { traceTrip } from "./lines.ts";
 import type { MarketAt } from "./market.ts";
 import { drawMarks, type Hatching, marksMoved, sendMarks, type SiteMark } from "./marks.ts";
 import {
@@ -769,7 +770,7 @@ export function toMap(): void {
   }
   leaveMarket();
   if (!mapShown()) on.beforeMap = zoomSteps();
-  halt();
+  releaseSteering();
   closePanel();
   setTool(null);
   takeTo(furthestStep(), () => ({ x: worldBox.x + worldBox.w / 2, y: worldBox.y + worldBox.h / 2 }));
@@ -1243,7 +1244,10 @@ export async function openWorldUi(
       },
     );
   };
-  joined.under = drawWay;
+  joined.under = (p, project, unit) => {
+    if (picking()) drawWay(p, project, unit);
+    else if (city.walk?.map && (city.walk.body.going || city.walk.drive.goal)) traceTrip(p, project, unit, city.walk);
+  };
   // The marks painted into the country's kept tiles below 8 pixels a tile, the same as drawn over it, at the page's
   // pixels (the hatching's are the device's); before each frame, the tiles of any whose mark changed are made again.
   joined.bake = {

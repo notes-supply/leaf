@@ -713,6 +713,8 @@ const scenes: Record<string, Scene> = {
     visible: canvas,
   },
   waypost: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "country-route": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "country-miles": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "country-pin": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-map": {
     page: "works",
@@ -798,7 +800,9 @@ const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
+const followingRoad = name === "country-route" || name === "country-miles";
 const cityVisit =
+  followingRoad ||
   marketVisit ||
   band ||
   name === "waypost" ||
@@ -1306,7 +1310,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home" || name === "yard-gate"
       ? ".c-buttons button"
-      : hallVisit || marketVisit || carryingPost || name === "outpost-refund"
+      : hallVisit || marketVisit || followingRoad || carryingPost || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
@@ -2406,7 +2410,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
               ]
             : []),
           ...(i === 0 && fieldVisit && canvasSpeech ? openEquipment() : hasBook && i === 0 ? readFieldBook() : []),
-          ...((name === "city-map" || name === "country-pin") && i === 0
+          ...((name === "city-map" || name === "country-pin" || followingRoad) && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
                 until(
@@ -2414,6 +2418,21 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   "The town and home are not on the same map",
                 ),
                 ["wait", 2100] as const,
+              ]
+            : []),
+          ...(followingRoad && i === 0
+            ? [
+                ["tapAt", "worksSigns().find(s => s.of.town === 1)"] as const,
+                ...press("Walk there"),
+                until('!document.body.classList.contains("on-map")', "Still on the map"),
+                ["wait", 3300] as const,
+                ...(name === "country-route"
+                  ? [
+                      tapElement('document.querySelector("#corner .map-out")'),
+                      until('document.body.classList.contains("on-map")', "Did not return to the map"),
+                      ["wait", 2350] as const,
+                    ]
+                  : []),
               ]
             : []),
           ...(name === "country-pin" && i === 0

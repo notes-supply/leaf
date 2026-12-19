@@ -32,7 +32,7 @@ import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } fr
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
-import { halt, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
+import { halt, releaseSteering, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
@@ -680,12 +680,14 @@ function dropPresses(): void {
 export function stepInput(dt: number): void {
   const { dx, dy } = wayHeld();
   const walking = city.walk;
-  if (last.visitor !== walking || walking?.connecting || walking?.map)
+  const reading = walking?.map || city.controls?.busy || S.inInterior;
+  if (walking && last.visitor === walking && reading && (last.dx || last.dy)) releaseSteering();
+  if (last.visitor !== walking || walking?.connecting || reading)
     Object.assign(last, { visitor: walking, dx: 0, dy: 0, wheel: false });
   if (walking) {
     if (walking.map) {
       if (dx || dy) pan(-dx * dt * 620, -dy * dt * 620);
-    } else if (!walking.connecting && !city.controls?.busy && !S.inInterior) {
+    } else if (!walking.connecting && !reading) {
       const touch = [...downs.values()].some((d) => d.steer && (d.steer.held.dx || d.steer.held.dy));
       city.controls?.move(dx, dy);
       if (dx || dy) holdView(false);
@@ -708,6 +710,7 @@ export function stepInput(dt: number): void {
     track(dt);
     lap("follow");
   } else {
+    if (you()?.going && stepYou(dt)) keepAim(true);
     if (dx !== 0 || dy !== 0) pan(-dx * dt * 620, -dy * dt * 620);
     lap("input");
   }
