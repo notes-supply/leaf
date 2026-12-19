@@ -1,10 +1,9 @@
-import { addresses, civic, workshop } from "@sequoia-leaf/core/places.ts";
+import { addresses, civic, STOPS, workshop } from "@sequoia-leaf/core/places.ts";
 import { CITY_STAGES, REDWOOD } from "@sequoia-leaf/world/city";
 
 import { board } from "../green.ts";
 import type { CityOrder } from "../neighbours.ts";
 import { boxesAt } from "../squares.ts";
-import { STOPS } from "../stops.ts";
 import type { Streets } from "../walk.ts";
 import { greenAt } from "./green.ts";
 import { activity, type Choice, distance, type Line, offset, over, route, target } from "./kind.ts";
@@ -121,7 +120,7 @@ export const publicWork = activity({
     if (a.kind !== "workplace") return;
     const stop = STOPS[a.look];
     if (!stop) return;
-    const town = a.look + 1,
+    const town = stop.town,
       who = stop.hand;
     const [text, question, answer] = stop.story;
     add(

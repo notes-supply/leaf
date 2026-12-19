@@ -1,0 +1,9 @@
+{
+  "id": "stall-light-position",
+  "at": "2026-12-19T08:54Z",
+  "title": "Stall lights sit on the stall post",
+  "lines": [
+    "The glow at the three Guild Green stalls used to follow the person standing beside them. One sat eight pixels outside the awning.",
+    "Light and flame now come from the left post of each stall."
+  ]
+}

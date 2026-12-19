@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { STOPS } from "@sequoia-leaf/core/places.ts";
 import { errands } from "@sequoia-leaf/country/city/errands.ts";
 import { stopsFor, wearAtStops } from "@sequoia-leaf/country/city/stops.ts";
 import { Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
@@ -65,6 +66,26 @@ test("what a square holds stands on it, off the tile grid, apart, and off the pa
   }
 });
 
+test("the lights stay on the left posts of the stalls whichever side the seller stands on", () => {
+  const stands = townStands(world).filter((s) => s.kind === "pavilion");
+  const streets = new Streets([], { site: () => 0, ground: () => 0, stands, towns: world.towns });
+  streets.actions.survey([]);
+  const offsets = new Set<number>();
+  for (const stall of stands) {
+    const x = (stall.x + stall.w / 2) * 16;
+    const y = (stall.y + stall.h) * 16;
+    const seller =
+      streets.actions.outdoors.find((a) => a.x === x && a.y === y && a.trader)?.trader ?? expect.unreachable();
+    const flame = seller.light ?? expect.unreachable();
+    offsets.add(Math.sign(seller.at.x - x));
+    expect(flame.x).toBeGreaterThan(stall.x * 16);
+    expect(flame.x).toBeLessThan(stall.x * 16 + stall.w * 4);
+    expect(flame.y).toBeLessThan(stall.y * 16);
+    expect(flame.y).toBeGreaterThan((stall.y - STAND.pavilion.reach) * 16);
+  }
+  expect(offsets.size).toBeGreaterThan(1);
+});
+
 test("the market still has art for every stand after the hall becomes a building", () => {
   const close = standInCanvases(new FakeCard());
   try {
@@ -93,7 +114,7 @@ test("townsfolk pass behind the whole redwood and come out in front of it", () =
   expect(hidden({ x, y: tree.y + tree.h + 0.3 })).toBe(false);
 });
 
-test("six roadside trades stay clear of all the plots and cart tracks", () => {
+test("roadside trades stay clear of all the plots and cart tracks", () => {
   const ways = waysThrough(world);
   const goods = new Set<number>();
   for (const { front, town } of squaresOf(world)) {
@@ -106,7 +127,7 @@ test("six roadside trades stay clear of all the plots and cart tracks", () => {
       expect(world.sites.some((o) => b.x < o.x + o.w && b.x + b.w > o.x && b.y < o.y + o.h && b.y + b.h > o.y)).toBe(
         false,
       );
-      if (s.kind === "stock" && s.look >= 6) continue;
+      if (s.kind === "stock" && !STOPS[s.look]) continue;
       const half = s.kind === "grove" ? 0.65 : s.w / 2;
       expect(
         traffic.some(
@@ -115,7 +136,7 @@ test("six roadside trades stay clear of all the plots and cart tracks", () => {
       ).toBe(false);
     }
   }
-  expect(goods.size).toBe(6);
+  expect(goods.size).toBe(STOPS.length);
   const stops = stopsFor(world.towns.filter((t) => t.kind !== "capital"));
   const ground = new Uint8Array(SIZE * SIZE),
     sites = new Uint8Array(SIZE * SIZE);

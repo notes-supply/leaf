@@ -6,6 +6,7 @@ import {
   hawkers,
   type Look,
   PLACES,
+  STOPS,
   workshop,
 } from "@sequoia-leaf/core/places.ts";
 import { POSE } from "@sequoia-leaf/core/poses.ts";
@@ -16,7 +17,6 @@ import { benches, board, lamps, trees, well as water } from "@sequoia-leaf/count
 import { type Hat, passer } from "@sequoia-leaf/country/city/neighbours.ts";
 import { type Clearing, enterClearing, near } from "@sequoia-leaf/country/city/range.ts";
 import type { Visitor } from "@sequoia-leaf/country/city/report.ts";
-import { STOPS } from "@sequoia-leaf/country/city/stops.ts";
 import { hostAt, type Streets, threshold, type Walk } from "@sequoia-leaf/country/city/walk.ts";
 import {
   dressed as wearing,

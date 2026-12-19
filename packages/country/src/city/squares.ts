@@ -1,5 +1,5 @@
 import { POST } from "@sequoia-leaf/core";
-import { booths, hawkers } from "@sequoia-leaf/core/places.ts";
+import { barrows, booths, hawkers } from "@sequoia-leaf/core/places.ts";
 /**
  * Each town's square as the page lays it out, from the town's own number, the same on every page: a market of
  * stalls (one or two loose clusters, a stall turned or set back) and carts, crates in clumps beside them, the
@@ -165,11 +165,8 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
       const { w, h } = STAND[kind];
       stands.push({ kind, look, x: REDWOOD.x + x - w / 2, y: REDWOOD.y + y - h, w, h });
     };
-    // Two neighbouring canopies under the lime, and the bookseller across the green.
     putAt("board", 0, 3.875, -7.75);
-    putAt("pavilion", 0, -11.25, -2.5);
-    putAt("pavilion", 1, -6.25, -5.75);
-    putAt("pavilion", 2, 7.625, -4.75);
+    for (const [index, seller] of barrows.entries()) putAt("pavilion", index, seller.x, seller.y);
     putAt("cart", 0, 11.875, -6.75);
     putAt("crates", 0, 12.25, -4.125);
     putAt("trough", 0, 11.375, 2.25);

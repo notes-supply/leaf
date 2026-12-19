@@ -169,34 +169,3 @@ export function passing(id: Neighbour, visit: Visit) {
   const c = callers[id];
   return { who: c.name, text: c.speak(visit), place: c.place };
 }
-export const barrows = [
-  {
-    who: "Pearl",
-    offset: -16,
-    look: { top: "#3b7340", trim: "#e6cf9c", detail: "apron", style: "short", sleeves: "short", hair: "#8a4a30" },
-    place: "garden",
-    text: "Those are winter pears. Rue keeps the tree under glass up the hill.",
-  },
-  {
-    who: "Sid",
-    offset: 16,
-    look: { top: "#965240", trim: "#f8e6bd", detail: "apron", style: "cap", sleeves: "short", hair: "#542a1f" },
-    place: "bakery",
-    text: "Sold the last rye loaf to a cart driver. Fern will be taking another batch out at First Loaf.",
-  },
-  {
-    who: "May",
-    offset: 16,
-    look: {
-      top: "#634467",
-      trim: "#f5b95e",
-      detail: "buttons",
-      style: "short",
-      sleeves: "short",
-      hair: "#542a1f",
-      glasses: true,
-    },
-    place: "books",
-    text: "Every book here has a map tucked inside. Finn draws them upstairs at Second Read.",
-  },
-] as const;

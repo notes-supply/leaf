@@ -1,5 +1,5 @@
 import { clamp, type StreetInput } from "@sequoia-leaf/core";
-import { type Bench, benches as teachers } from "@sequoia-leaf/core/places.ts";
+import { type Bench, benches as teachers, type Stop, STOPS } from "@sequoia-leaf/core/places.ts";
 import { type Solid, TILE_PX as T } from "@sequoia-leaf/factory";
 import { startingGear } from "@sequoia-leaf/factory/field.ts";
 import { type Point, type Rect, SIZE, type Stand, type Town, type World } from "@sequoia-leaf/world";
@@ -37,7 +37,6 @@ import { type CityOrder, PLACES, type Visit } from "./neighbours.ts";
 import { plan, wall } from "./plan.ts";
 import { type Clearing, type Gate, near } from "./range.ts";
 import type { Visitor } from "./report.ts";
-import type { Stop } from "./stops.ts";
 export { hostAt, stairs, threshold, shopTrail } from "./interactions/houses.ts";
 import { safeWay, Trails } from "./trails.ts";
 
@@ -173,7 +172,7 @@ export class Streets {
         this.#stands.add(Math.floor(a.x + a.w / 2) + Math.floor(a.y + a.h - 0.25) * 65536);
         continue;
       }
-      if (a.kind === "stock" && a.look >= 6) continue;
+      if (a.kind === "stock" && !STOPS[a.look]) continue;
       // The public square lays stalls between tiles. Use their painted feet, including the offset.
       for (let y = Math.round(a.y); y < Math.round(a.y) + a.h; y++)
         for (let x = Math.round(a.x); x < Math.round(a.x) + a.w; x++) this.#stands.add(x + y * 65536);

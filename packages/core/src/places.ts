@@ -4,6 +4,7 @@ export * from "./places/people.ts";
 export type { Wall } from "./places/walls.ts";
 export type { Fitting, Interior } from "./places/furniture.ts";
 export * from "./places/market.ts";
+export * from "./places/roadside.ts";
 export {
   hats,
   hatIds,
