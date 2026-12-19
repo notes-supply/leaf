@@ -356,10 +356,6 @@ vec3 countryAt(int x, int y, float high) {
     float along = north ? fy : fx;
     float across = north ? fx : fy;
     float bend = vnoise(along/65.0,across/42.0,75);
-    int u = int(floor(across + (bend-0.5)*12.0 + g2*1.6));
-    int row = u / 7;
-    float seed = hash(row,int(along)>>2,76);
-    float peak = float(u-row*7) + seed - 0.5;
     float leaf = vnoise(fx/8.0,fy/6.0,83);
     vec3 soil = mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
     float cropCover = coverAt(vec2(jx,jy), true);
@@ -369,22 +365,38 @@ vec3 countryAt(int x, int y, float high) {
       if (edge < 0.57) return grass;
       if (edge < 0.82) return sprig(x,y,0.85,mix(grass,soil,smoothstep(0.57,0.88,edge)));
     }
-    if (peak < 1.4 && g2 < 0.8) return soil;
     uint crop = (d >> 1) & 3u;
-    float light = clamp(leaf*0.55 + seed*0.23 + g2*0.19 + (peak>3.0?0.12:-0.17),0.0,1.0);
+    vec2 shift = vec2((bend-0.5)*13.0,(leaf-0.5)*2.1);
+    ivec2 at = ivec2(floor(vec2(fx,fy) + (north ? shift : shift.yx)));
+    int row = int(floor(float(at.y) / 7.0));
+    at.x += int(hashU(row,0,85) & 7u);
+    int clump = int(floor(float(at.x)/6.0));
+    uint seed = hashU(clump,row,76);
+    int dx = at.x - clump*6 - 2 - int(seed&1u);
+    int dy = at.y - row*7 - 5 - int((seed>>1u)&1u);
+    if ((seed & 4u) == 0u) dx = -dx;
+    float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
     if (crop == 3u) {
-      if (seed>0.86 && peak>3.5 && g2>0.46) return GREEN[2];
-      if (seed>0.67 && peak>2.0 && peak<4.2 && leaf>0.45) {
-        if (f>0.77) return mix(GOLD[1],EARTH[2],0.48);
-        if (g2>0.63) return EARTH[0];
+      if ((seed & 384u) == 0u) {
+        if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.54);
+        if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
       }
+      if (leaf>0.63 && f>0.76) return GREEN[1];
       return f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
     }
-    if (seed<0.09 && leaf<0.44) return soil;
     vec3 straw = mix(GOLD[0],GOLD[1],light);
-    vec3 stalk = mix(GREEN[1],GREEN[3],light);
-    if (peak>3.5 && g2>0.89) return crop==2u ? GREEN[3] : GOLD[2];
-    return crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
+    vec3 stalk = mix(GREEN[1],GREEN[4],light);
+    vec3 head = crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
+    float bed = across + shift.x;
+    float ridge = smoothstep(0.0,0.5,fract(bed/(north ? 6.0 : 7.0)));
+    vec3 base = mix(soil,head,0.12 + light*0.43 + ridge*0.22);
+    if (light<0.24 || dy>0) return base;
+    int height = 3 + int((seed>>7u)%3u);
+    if (dy == 0 && abs(dx)<=1) return mix(base,EARTH[0],0.65);
+    if ((dx == 0 && dy == -height) || (dx == 1 && dy == 1-height))
+      return crop == 2u ? GREEN[4] : mix(head,GOLD[2],0.67);
+    if ((dx==0 && dy>=-height) || (dx==1 && dy==-2) || (dx==-1 && dy==-3)) return head;
+    return base;
   }
   if (k == 12u) return greenAt(x, y);
   return grassAt(x, y, d);
