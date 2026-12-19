@@ -1,6 +1,6 @@
 # Patch notes
 
-Each file here (`<id>.json`) is one entry in the in-game News tab. For new features, major changes, gifts and urgent notices, include `"post": "now"` so Discord gets the full note as soon as the release is live. This includes opening a feature that was previously hidden. Leave it out for small fixes so Discord can group them. Never delete an old note.
+Each file here (`<id>.json`) is one entry in the in-game News tab. Only a break, a gift or something every player must act on gets `"post": "now"`, which sends Discord the full note as soon as the release is live. Leave it out for everything else, new features included, so Discord can group them. Never delete an old note.
 
 Notes follow the game's own rules for words too (`docs/game-text.md`).
 
@@ -10,6 +10,7 @@ A note is a guildmate posting in the Discord, not a company. CI's note writer re
 
 - Lower case is fine. Keep it short.
 - A title names the thing and what changed. Make sense to someone who reads only that line.
+- Write for a member who has never opened this part of the game. Say where it is and how to get there before what changed. Leave out names the game has not shown them yet.
 - Keep jokes in the body. One dry aside at most, and none when nothing is funny.
 - The facts stay exact: what changed, the key or button as the game names it, prices as numbers.
 - A fix may own up lightly ("our bad"), but not every fix, and never as a sign-off line tacked on the end.
