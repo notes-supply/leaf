@@ -73,11 +73,13 @@ const tunnelVisit = process.env.LEAF_JOURNEY_PART === "tunnel";
 const powerLines = process.env.LEAF_JOURNEY_PART === "power";
 const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
+const hallVisit = process.env.LEAF_JOURNEY_PART === "hall";
 const phone = phoneVisit
   ? 360
   : Number(
       process.env.LEAF_JOURNEY_PHONE ??
-        (crateVisit ||
+        (hallVisit ||
+        crateVisit ||
         plotsVisit ||
         sideOrdersVisit ||
         commissionsVisit ||
@@ -105,7 +107,7 @@ const phone = phoneVisit
 const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
 const huntVisit = process.env.LEAF_JOURNEY_PART === "hunt";
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
-const neighbours = framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
+const neighbours = hallVisit ? 2 : framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -119,7 +121,7 @@ async function enter(j: Journey): Promise<void> {
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
   await door(j);
-  if (cityVisit || huntVisit) return;
+  if (cityVisit || huntVisit || hallVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit || joiningVisit)
@@ -152,7 +154,7 @@ async function door(j: Journey): Promise<void> {
   );
   j.inside = true;
   await j.until("Guild City through the lobby door", "!!" + ink("Enter The Nightjar"));
-  if (!cityVisit && !huntVisit) await j.press("My yard", button("My yard", "#corner .way-home"));
+  if (!cityVisit && !huntVisit && !hallVisit) await j.press("My yard", button("My yard", "#corner .way-home"));
 }
 
 async function cityWalk(j: Journey): Promise<void> {
@@ -636,32 +638,53 @@ async function townSign(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
 }
 
+let signed: Awaited<ReturnType<typeof stageThanks>> | undefined;
 async function hallSign(j: Journey): Promise<void> {
+  if (!signed) throw Error("No staged sign");
+  const { title, plaques, from, secondSite } = signed;
+  const site = testWorld.sites.find((s) => s.id === secondSite);
+  if (!site || plaques.length !== 9) throw Error("Missing staged neighbour");
   const capital = testWorld.towns.find((t) => t.kind === "capital");
   if (!capital) throw Error("No capital");
+  await j.press("Map", button("Map", "#corner .map-out"));
   const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
   await j.until("Guild City on the map", sign);
+  await steadyCamera(j, "Guild City on the map");
   await j.tap(capital.name, await j.point(sign));
-  await j.press("Town hall", button("Town hall", ".c-dock button"));
-  await j.until(
-    "inside the hall before reading",
-    'document.querySelector(".t-sign")?.offsetWidth && !document.querySelector(".t-board")',
-  );
+  await j.press("Guild hall", button("Guild hall", ".c-dock button"));
+  const atSign = "!!" + ink("Read the sign");
+  const text = 'document.querySelector("#words [aria-live]")?.firstChild?.textContent';
+  await j.until("through the door to the sign", atSign, 30000);
+  await steadyCamera(j, "in Guild hall");
   await j.picture("town-hall");
-  await j.press("Read the sign");
-  await j.until(
-    "one signed sheet",
-    'document.querySelectorAll(".t-board .t-name").length === 9 && document.querySelector(".t-from")',
-  );
-  await j.picture("thanks-sign");
+  await j.input("key", "e");
+  for (const [i, plaque] of plaques.entries()) {
+    if (i) await streetChoice(j, "Next");
+    const page = [i === 0 ? title : null, plaque.name, plaque.text, i === plaques.length - 1 ? from : null]
+      .filter(Boolean)
+      .join("\n");
+    await j.until("the full inscription on sheet " + (i + 1), text + "===" + JSON.stringify(page));
+    if (i === 1) await j.picture("thanks-sign");
+    const link = !!(await j.read("!!" + ink("See their yard")));
+    if (link !== !!plaque.player) throw Error("Wrong yard link on sheet " + (i + 1));
+  }
+  await j.until("end of the signed letter", "!" + ink("Next"));
   await j.input("key", "Escape");
-  await j.until("still in the hall", 'document.querySelector(".t-hall") && !document.querySelector(".t-board")');
-  await j.press("Leave", button("Leave", ".t-hall button"));
+  await j.until("still at the stand", atSign);
+  await j.input("key", "e");
+  await streetChoice(j, "Next");
+  await streetChoice(j, "See their yard");
   await j.until(
-    "outside at the capital",
-    `!document.querySelector(".t-hall") && ${button("Town hall", ".c-dock button")}`,
+    "the second neighbour's yard card",
+    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)}) && ${centre(button("Back", "#corner .map-out"))}`,
   );
+  await steadyCamera(j, "the linked yard");
   await j.press("Close", button("Close", ".c-dock button"));
+  await j.press("Back", button("Back", "#corner .map-out"));
+  await j.until("back at the same sign", atSign);
+  await steadyCamera(j, "back at the sign");
+  await j.tap("Walk back outside", await j.point("win.worksScreenAt(2016,1812.875)"));
+  await j.until("outside at the capital", "!!" + ink("Enter Guild hall"));
 }
 
 /** A member without docks can volunteer the depot's spares for just this order. */
@@ -2923,6 +2946,8 @@ const visits = {
     huntVisit
       ? j.rows([["Follow a trail and take a burr to a maker for Research", () => firstHunt(j)]])
       : Promise.resolve(),
+  hall: (j: Journey) =>
+    hallVisit ? j.rows([["Step inside Guild City’s hall and read the sign", () => hallSign(j)]]) : Promise.resolve(),
   city: (j: Journey) =>
     cityVisit
       ? j.rows([["Walk into the Nightjar, talk, climb the stairs and go home", () => cityWalk(j)]])
@@ -3042,7 +3067,6 @@ const visits = {
       ["Yard", () => returnToYard(j)],
       ["The map again, as it first opens", () => map(j)],
       ["Press the middle of a town's sign", () => townSign(j)],
-      ["Step inside Guild City’s hall and read the sign", () => hallSign(j)],
       ["Back to the yard from the map", () => returnToYard(j)],
       ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
@@ -3253,14 +3277,13 @@ if (import.meta.main) {
   const visiting = process.env.LEAF_JOURNEY_ROLL === "visit";
   const tmp = process.env.LEAF_JOURNEY_ROLL ? mkdtempSync(join(tmpdir(), "works-change-")) : null;
   const writer = tmp ? { port: freePort(), database: join(tmp, "play.db") } : undefined;
-  const hall = !part || part === "map";
   const start = () =>
     serve(
       repo,
       site,
       "/play/town/",
-      hall
-        ? ["--admin"]
+      hallVisit
+        ? ["--admin", "--crowd", String(neighbours)]
         : neighbours
           ? ["--crowd", String(neighbours)]
           : visiting || part === "keel"
@@ -3376,7 +3399,7 @@ if (import.meta.main) {
     const tier =
       part === "tenth"
         ? 9
-        : cityVisit || huntVisit
+        : cityVisit || huntVisit || hallVisit
           ? 8
           : part === "outposts"
             ? 5
@@ -3434,7 +3457,6 @@ if (import.meta.main) {
     if (cityVisit) supplied(yard, "buggy");
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
-    if (hall) await stageThanks(base);
     if (neighbours) {
       const yards = [yard, staged("mid"), staged("small")].map((y) => ({ y, text: F.encode(y) }));
       const free = { ...world, sites: world.sites.filter((s) => s.id !== home.id) };
@@ -3447,6 +3469,7 @@ if (import.meta.main) {
         starting(`placed home ${n + 1} of ${neighbours}`);
       }
     }
+    if (hallVisit) signed = await stageThanks(base);
     if (
       (part === "headquarters" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME)) &&
       !(await stage(base, "company", []))

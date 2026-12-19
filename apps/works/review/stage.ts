@@ -123,35 +123,42 @@ export async function serve(
 }
 
 /** Synthetic copy for the town hall, with two neighbours whose names lead to their yards. */
-export async function stageThanks(base: string): Promise<void> {
+export async function stageThanks(base: string) {
   const seen: unknown = await (
     await fetch(`${base}/v1/game/world`, { headers: { cookie: "seq_session=tester" } })
   ).json();
   const claims =
     typeof seen === "object" && seen !== null && "claims" in seen && Array.isArray(seen.claims) ? seen.claims : [];
   const mine = typeof seen === "object" && seen !== null && "mine" in seen ? seen.mine : null;
-  const others: string[] = claims.flatMap((c: unknown) =>
-    typeof c === "object" && c !== null && "player" in c && "site" in c && c.site !== mine ? [String(c.player)] : [],
+  const others = claims.flatMap((c: unknown) =>
+    isRecord(c) && typeof c.player === "string" && typeof c.site === "number" && c.site !== mine
+      ? [{ player: c.player, site: c.site }]
+      : [],
   );
-  const plaques = [
-    ["Ash", "That drawing of the backwards belt finally helped me work out what was going on."],
-    ["Birchwood", "You found the missing carts. All of them. In one shed."],
-    ["Clover", "Thanks for trying the map on your old phone on the train."],
-    ["Ember", "You drew me a much better furnace on the back of a receipt."],
-    ["Moss", "The windmill in the corner of your yard was the first one I ever saw running."],
-    ["Fern", "Thanks for sitting with the new players until everyone got a belt moving."],
-    ["Rowan", "I still have your sketch of the bridge over the river."],
-    ["Willow", "You found a way to get a whole train into a one-cart siding."],
-    ["Pip", "The cat got a basket because you asked where he slept."],
-  ].map(([name, text], i) => ({ name, text, player: i % 3 ? others[(i % 3) - 1] : undefined }));
+  const title = "Thanks for testing Leaf",
+    from = "Poppy";
+  const plaques = (
+    [
+      ["Ash", "That drawing of the backwards belt finally helped me work out what was going on."],
+      ["Birchwood", "You found the missing carts. All of them. In one shed."],
+      ["Clover", "Thanks for trying the map on your old phone on the train."],
+      ["Ember", "You drew me a much better furnace on the back of a receipt."],
+      ["Moss", "The windmill in the corner of your yard was the first one I ever saw running."],
+      ["Fern", "Thanks for sitting with the new players until everyone got a belt moving."],
+      ["Rowan", "I still have your sketch of the bridge over the river."],
+      ["Willow", "You found a way to get a whole train into a one-cart siding."],
+      ["Pip", "The cat got a basket because you asked where he slept."],
+    ] as const
+  ).map(([name, text], i) => ({ name, text, player: i % 3 ? others[(i % 3) - 1]?.player : undefined }));
   const res = await fetch(`${base}/v1/game/admin/tuning/thanks`, {
     method: "PUT",
     headers: { authorization: "Bearer staff", "content-type": "application/json", origin: base },
     body: JSON.stringify({
-      title: "Thanks for testing Leaf",
-      from: "Poppy",
+      title,
+      from,
       plaques,
     }),
   });
   if (!res.ok) throw Error(`Could not stage the sign: ${res.status}`);
+  return { title, from, plaques, secondSite: others[0]?.site };
 }
