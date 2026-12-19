@@ -1,30 +1,10 @@
 /** A shop is one address, one sign and a stack of occupied floors.
  * The surveyor, the artists and the people all see the same floor plans. */
 import type { Brush } from "../craft.ts";
+import type { Fitting } from "./furniture.ts";
 import type * as shops from "./shops/list.ts";
+import type { Bay } from "./walls.ts";
 export type Store = keyof typeof shops;
-export type Fitting =
-  | "desk"
-  | "bed"
-  | "organ"
-  | "pendulum"
-  | "loom"
-  | "rack"
-  | "stove"
-  | "table"
-  | "bookcase"
-  | "chart"
-  | "tree"
-  | "seedlings"
-  | "flour"
-  | "bread"
-  | "gears"
-  | "bells"
-  | "roost"
-  | "telescope"
-  | "stool"
-  | "pot"
-  | "parcels";
 export interface Fixture {
   kind: Fitting;
   x: number;
@@ -136,24 +116,11 @@ export interface Room {
   person: Person;
   furniture: readonly Arrangement[];
   finish?: "cobble" | "patina" | "steel";
+  looseStep?: number;
   rug?: readonly [dx: number, y: number, width: number, margin: number];
   wash?: string;
   sun?: boolean;
-  table?: "keys" | "cloth" | "meal" | "pots" | "dial" | "ledger";
-  backdrop: readonly (
-    | "hearth"
-    | "drapes"
-    | "stars"
-    | "bolts"
-    | "pans"
-    | "loaves"
-    | "flowers"
-    | "lintel"
-    | "shelves"
-    | "panes"
-    | "weights"
-    | "birds"
-  )[];
+  backdrop: readonly Bay[];
 }
 export interface Shop {
   order: number;

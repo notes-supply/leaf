@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const resin = store("resin", {
   order: 10,
@@ -67,13 +69,12 @@ export const resin = store("resin", {
         ),
       ),
       furniture: [
-        ["desk", 13, 60, 65, 16],
-        ["pot", 14, 88, 20, 16],
-        ["seedlings", 85, 95, 29, 13],
+        [fit.candleBench, 13, 60, 65, 16],
+        [fit.pot, 14, 88, 20, 16],
+        [fit.rack, 93, 94, 21, 17],
       ],
-      table: "pots",
-      backdrop: ["flowers", "shelves"],
-      wash: "#f8d896",
+      backdrop: [wall.box, wall.rolls],
+      wash: "#b2673575",
     },
     {
       title: "Waxed linen",
@@ -83,12 +84,12 @@ export const resin = store("resin", {
         ]),
       ),
       furniture: [
-        ["bed", 12, 53, 35, 46],
-        ["pot", 88, 88, 21, 19],
+        [fit.bed, 12, 53, 35, 46],
+        [fit.pot, 88, 88, 21, 19],
       ],
-      backdrop: ["drapes", "panes"],
+      backdrop: [wall.curtain, wall.casement, wall.curtain],
       sun: true,
-      rug: [0, 72, 48, 13],
+      rug: [-14, 78, 36, 15],
     },
   ],
 });

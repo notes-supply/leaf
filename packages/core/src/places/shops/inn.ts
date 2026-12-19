@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const inn = store("inn", {
   order: 0,
@@ -88,11 +90,11 @@ export const inn = store("inn", {
         },
       ),
       furniture: [
-        ["desk", 29, 60, 67, 16],
-        ["stool", 12, 88, 23, 17],
+        [fit.reception, 29, 60, 67, 16],
+        [fit.stool, 12, 88, 23, 17],
       ],
-      backdrop: ["hearth"],
-      table: "keys",
+      backdrop: [wall.hearth, wall.keys, wall.casement],
+      looseStep: 3,
       wash: "#54202683",
     },
     {
@@ -103,11 +105,11 @@ export const inn = store("inn", {
         "I mend the stairs. Nell says that third board still squeaks. I left it that way. You can hear breakfast coming.",
       ),
       furniture: [
-        ["bed", 12, 42, 45, 43],
-        ["pot", 14, 95, 16, 12],
+        [fit.bed, 12, 42, 45, 43],
+        [fit.pot, 14, 95, 16, 12],
       ],
-      backdrop: ["drapes"],
-      rug: [-15, 66, 36, 85],
+      backdrop: [wall.curtain, wall.bookcase, wall.curtain],
+      rug: [-15, 66, 36, 19],
       sun: true,
       wash: "#54202683",
     },
@@ -127,9 +129,9 @@ export const inn = store("inn", {
           ],
         );
       }),
-      furniture: [["organ", 13, 52, 47, 19]],
-      backdrop: ["stars"],
-      rug: [-27, 81, 48, 99],
+      furniture: [[fit.organ, 13, 52, 47, 19]],
+      backdrop: [wall.night],
+      rug: [-27, 81, 48, 18],
       sun: true,
       wash: "#54202683",
     },

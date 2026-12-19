@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const loft = store("loft", {
   order: 6,
@@ -48,12 +50,11 @@ export const loft = store("loft", {
         return say("Those specks above the High Common are ours. By dusk they'll be back on the sill.");
       }),
       furniture: [
-        ["desk", 38, 60, 57, 15],
-        ["parcels", 12, 61, 23, 37],
+        [fit.records, 38, 60, 57, 15],
+        [fit.parcels, 12, 61, 23, 37],
       ],
-      backdrop: ["birds"],
+      backdrop: [wall.perch, wall.casement, wall.perch],
       sun: true,
-      table: "ledger",
     },
     {
       title: "Pigeon loft",
@@ -62,8 +63,11 @@ export const loft = store("loft", {
         { style: "hood", top: "#613d52", detail: "belt" },
         "That grey hen could find this loft in a snowstorm. Took her three days to find her own nest.",
       ),
-      furniture: [["roost", 13, 51, 50, 35]],
-      backdrop: ["birds"],
+      furniture: [
+        [fit.roost, 13, 51, 50, 35],
+        [fit.basket, 108, 95, 32, 14],
+      ],
+      backdrop: [wall.perch, wall.perch],
       sun: true,
     },
     {
@@ -73,9 +77,13 @@ export const loft = store("loft", {
         { style: "short", top: "#3e3650", detail: "scarf" },
         "From up here the hedges look like seams in a quilt.",
       ),
-      furniture: [["telescope", 18, 59, 39, 26]],
-      backdrop: ["birds"],
-      sun: true,
+      furniture: [
+        [fit.telescope, 18, 59, 39, 26],
+        [fit.starMap, 109, 89, 34, 25],
+      ],
+      backdrop: [wall.perch, wall.night],
+      wash: "#272146ad",
+      rug: [-16, 73, 36, 18],
     },
   ],
 });
