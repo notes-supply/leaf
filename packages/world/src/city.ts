@@ -347,6 +347,33 @@ const ROAD = 5;
 const paving = [ROAD, SETTS, PAVEMENT, VERGE, 0] as const;
 const middleOf = ({ square: q }: Town): Point => ({ x: q.x + Math.floor(q.w / 2), y: q.y + Math.floor(q.h / 2) });
 
+function meadowEdges(
+  land: Uint8Array,
+  plots: Uint8Array,
+  stride: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const edges: number[] = [];
+  for (let y = Math.max(3, y0); y < y1 && y < stride - 3; y++)
+    for (let x = Math.max(3, x0); x < x1 && x < stride - 3; x++) {
+      const k = x + y * stride;
+      if (plots[k] || groundKind(land[k]) !== 1) continue;
+      let woods = 0,
+        edge = false;
+      for (let b = -3; b <= 3; b++)
+        for (let a = -3; a <= 3; a++) {
+          const t = land[k + a + b * stride];
+          if (groundKind(t) === 1) woods++;
+          if (t === PAVEMENT || t === VERGE || t === SETTS || groundKind(t) === ROAD) edge = true;
+        }
+      if (edge && woods < 28) edges.push(k);
+    }
+  for (const k of edges) land[k] = 0;
+}
+
 export function marketLanes(
   street: HighStreet,
   ground: Uint8Array,
@@ -395,6 +422,9 @@ export function marketLanes(
     if (wear < 1.17) ground[i] = SETTS;
     else if (wear < 1.85 && g !== SETTS) ground[i] = PAVEMENT;
   });
+  const x = c.x - left,
+    y = c.y - top;
+  if (stride === SIZE) meadowEdges(ground, sites, stride, x - rx - 7, y - ry - 7, x + rx + 7, y + ry + 7);
 }
 
 export interface StreetPlan {
@@ -560,21 +590,7 @@ export function layTown(
   for (const stand of file.stands) if (!replacedStand(town, stand)) protect(stand);
   for (const feature of file.features) if (feature.kind === "pond") protect(feature);
   const lots = plan(land, plots, seed, town);
-  const shade = land.slice();
-  for (let y = 5; y < ACROSS - 5; y++)
-    for (let x = 5; x < ACROSS - 5; x++) {
-      const k = x + y * ACROSS;
-      if (plots[k] || groundKind(shade[k]) !== 1) continue;
-      let woods = 0,
-        edge = false;
-      for (let b = -3; b <= 3; b++)
-        for (let a = -3; a <= 3; a++) {
-          const t = shade[k + a + b * ACROSS];
-          if (groundKind(t) === 1) woods++;
-          if (t === PAVEMENT || t === VERGE || t === SETTS) edge = true;
-        }
-      if (edge && woods < 28) land[k] = 0;
-    }
+  meadowEdges(land, plots, ACROSS, 5, 5, ACROSS - 5, ACROSS - 5);
   const paths: number[] = [];
   const visible = (i: number) => land[i] !== original[i] || (land[i] !== 0 && !plots[i]);
   for (let y = 1; y < ACROSS - 1; y++)
