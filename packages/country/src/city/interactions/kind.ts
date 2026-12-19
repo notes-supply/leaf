@@ -8,6 +8,7 @@ import type { Point, Stand } from "@sequoia-leaf/world";
 import type { Shop } from "@sequoia-leaf/world/city";
 
 import type { Key } from "../buggy.ts";
+import type { Fixture as Furniture } from "../plan.ts";
 import type { Clearing } from "../range.ts";
 import type { Stop } from "../stops.ts";
 import type { Streets, Walk } from "../walk.ts";
@@ -111,6 +112,7 @@ export interface Interaction {
   prepare?: (places: Places) => void;
   stand?: (places: Places, stand: Stand, foot: Point) => void;
   building?: (places: Places, shop: Shop) => void;
+  fitting?: (places: Places, shop: Shop, floor: number, fixture: Furniture, foot: Point) => void;
   clearing?: (places: Places, trail: Clearing) => void;
   moving?: (w: Walk) => Prompt | null;
   offer?: (speaker: Speaker, w: Walk, words: Line) => Choice | undefined;

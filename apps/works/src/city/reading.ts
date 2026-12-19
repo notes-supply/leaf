@@ -67,13 +67,13 @@ function paper(
       signature = row.kind === "from",
       name = row.kind === "name";
     const text = row.words.replace(/[\r\n]+$/u, "");
-    const dx = title ? (width * px) / 2 : signature ? (width - 10) * px - widthOf(g, text, px) : 10 * px;
+    const ink = title || signature ? widthOf(g, text.trimEnd(), px, title) : 0;
+    const dx = title ? (width * px - ink) / 2 : signature ? (width - 10) * px - ink : 10 * px;
     write(g, text, x + dx, y + (8 + 12 * i) * px, {
       px,
       bold: title || name,
       colour: name ? BARK[2] : INK,
       shadow: false,
-      align: title ? "center" : "left",
     });
   }
   if (number)

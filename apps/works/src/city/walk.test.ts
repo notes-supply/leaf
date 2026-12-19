@@ -461,9 +461,9 @@ test("walk into marsh, but stop before water, rock faces and a member’s plot",
   }
 });
 
-test("walk from the gate past the notices, read inside the hall, see the clerk and leave by the same door", () => {
+function councilHall(): Shop {
   const [x, y, w, h] = PLACES.assembly.site;
-  const hall: Shop = {
+  return {
     ...inn,
     x: REDWOOD.x + x - w / 2,
     y: REDWOOD.y + y - h,
@@ -472,6 +472,38 @@ test("walk from the gate past the notices, read inside the hall, see the clerk a
     floors: PLACES.assembly.rooms.length,
     use: "assembly",
   };
+}
+test("the model’s crank cycles through actual, open doors and leads down the stairs and across town", () => {
+  const hall = councilHall();
+  const books: Shop = { ...inn, use: "books", x: inn.x - 20 };
+  const walk = new Walk(new Streets([hall, inn, books, later], { site: () => 0, ground: () => 0, stands: [] }));
+  walk.input({ kind: "track", index: shopTrail(hall.use) });
+  play(walk, 11);
+  const stair = stairs(hall);
+  walk.tap(stair.x, stair.y);
+  play(walk);
+  expect(walk.floor).toBe(1);
+  const model = plan(hall, 1).fittings.find((f) => f.kind.interaction === "model") ?? expect.unreachable("no model");
+  const x = hall.x * 16 + model.x + model.w / 2,
+    y = hall.y * 16 + model.y + model.h / 2;
+  walk.visit.met.add(PLACES.inn.host);
+  walk.tap(x, y);
+  play(walk);
+  const towards = () => walk.conversation?.choices.find((c) => c.towards)?.towards;
+  expect(towards()).toEqual(threshold(books));
+  const turn = walk.conversation?.choices.findIndex((c) => !c.towards) ?? -1;
+  expect(turn).toBeGreaterThanOrEqual(0);
+  walk.input({ kind: "reply", index: turn });
+  expect(towards()).toEqual(threshold(inn));
+  walk.input({ kind: "reply", index: walk.conversation?.choices.findIndex((c) => !!c.towards) ?? -1 });
+  expect(walk.floor).toBe(1);
+  play(walk, 16);
+  expect(walk.floor).toBe(0);
+  expect(walk.room).toBe(inn);
+});
+
+test("walk from the gate past the notices, read inside the hall, see the clerk and leave by the same door", () => {
+  const hall = councilHall();
   const net = new Streets([inn, later, hall], { site: () => 0, ground: () => 0, stands: [] });
   net.order = { filled: 2, goods: "planks", left: 17 };
   const walk = new Walk(net);

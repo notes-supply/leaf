@@ -44,7 +44,7 @@ function linesOf(words: string, bold: boolean, fits: Fits) {
       row = "";
       continue;
     }
-    if (fits(row + token, bold)) {
+    if (fits(row + token, bold) || (row && /^\s+$/u.test(token))) {
       row += token;
       continue;
     }

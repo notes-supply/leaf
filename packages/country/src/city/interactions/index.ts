@@ -1,13 +1,16 @@
 import { teachers } from "@sequoia-leaf/core/places.ts";
+import { TILE_PX as T } from "@sequoia-leaf/factory";
 import type { Point } from "@sequoia-leaf/world";
 import type { Shop } from "@sequoia-leaf/world/city";
 
+import { along, plan } from "../plan.ts";
 import type { Clearing } from "../range.ts";
 import type { Streets, Walk } from "../walk.ts";
 import type { Choice, Dialogue, Fixture, Line, Prompt, Speaker, Trader } from "./kind.ts";
 import * as list from "./list.ts";
 
 const interactions = Object.values(list);
+const furnishings = interactions.flatMap((i) => (i.fitting ? [i.fitting] : []));
 export const services = new Map(
   interactions.flatMap((i) => (i.service ? [[i.service.id, i.service.open] as const] : [])),
 );
@@ -65,6 +68,15 @@ export class Actions {
       if (i.stand) for (const a of streets.furniture) i.stand(map, a, { x: (a.x + a.w / 2) * 16, y: (a.y + a.h) * 16 });
       if (i.building) for (const b of streets.shops) i.building(map, b);
       if (i.clearing) for (const p of places) i.clearing(map, p);
+    }
+    for (const shop of streets.shops) {
+      for (let floor = 0; floor < shop.floors; floor++) {
+        const p = plan(shop, floor);
+        for (const f of p.fittings) {
+          const at = { x: shop.x * T + along(p, f.x + f.w / 2), y: shop.y * T + f.y + f.h };
+          for (const apply of furnishings) apply(map, shop, floor, f, at);
+        }
+      }
     }
   }
   #add(p: Prompt) {

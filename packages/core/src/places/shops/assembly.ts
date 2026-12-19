@@ -50,7 +50,7 @@ const model = fit.furnish((g, x, y, w, h) => {
     a.rect(dx + 2, 0, 3, 2, a.GOLD[1]);
     for (const n of [1, 4]) a.rect(dx + n, 5, 2, 1, a.INK);
   });
-});
+}, "model");
 
 const notice: fit.Fitting = {
   print: { id: "thanks", resource: "/v1/game/world/thanks", title: "Guild hall", label: "Read the sign" },

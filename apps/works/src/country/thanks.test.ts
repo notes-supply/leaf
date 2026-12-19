@@ -32,9 +32,19 @@ test("preserve every line and the order of the sign, including after resizing", 
       expect(
         lines.every((l) => !l.words.startsWith("\u0301") && !l.words.startsWith("‍") && !l.words.endsWith("‍")),
       ).toBeTrue();
-      expect(lines.every((l) => l.words.replace(/[\n\r]/g, "").length <= width)).toBeTrue();
+      expect(lines.every((l) => l.words.trimEnd().length <= width)).toBeTrue();
     }
   }
+});
+test("a full line wraps on the space, keeping the separator on the first row and deliberate indents intact", () => {
+  const text = "Twine ropes and hooks.\n  Signed in red.";
+  const letters = sheets({ ...board, plaques: [{ name: "Iris", text, site: null }] }, 0, 3, (s) => s.length <= 11);
+  const rows = letters
+    .flat()
+    .filter((l) => l.kind === "text")
+    .map((l) => l.words);
+  expect(rows).toEqual(["Twine ropes ", "and hooks.\n", "  Signed in ", "red."]);
+  expect(rows.join("")).toBe(text);
 });
 test("a full board keeps all long inscriptions and both ends of a signed letter", () => {
   const full = {
