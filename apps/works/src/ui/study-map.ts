@@ -114,7 +114,7 @@ interface Actions {
 
 export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   const rail = el("div", "road-bands");
-  const plane = el("div", "study-paper");
+  const plane = el("div", "study-paper", { hidden: true });
   const chart = el("div", "study-chart", {}, plane);
   const closed = el("span", "study-lock", {}, icon("lock"));
   const steps = new Map<Goal, Stamp>();
@@ -182,6 +182,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
   function paint(still = false) {
     const c = current;
     if (!c || !lens) return;
+    if (plane.hidden) plane.hidden = false;
     const { x, y, pitch } = c;
     // Keep the camera precise, but land the composited paper on pixels.
     // Half a pixel at the centre of an odd-height window blurs every name.

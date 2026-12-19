@@ -7,6 +7,7 @@ import { give, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readForPlay } from "./catch-up.ts";
 import { gateOf, prepareGate, siteSolid, tellGate } from "./figure/gate.ts";
 import { doorTile, type Gate, type Lane, laneFor, laneMoved, laneTd, makeLane } from "./lane.ts";
+import { playCopy } from "./layout-revision.ts";
 import { layout, layoutSteps } from "./layout.ts";
 import { atOnce } from "./steps.ts";
 
@@ -371,6 +372,28 @@ describe("the yard's gate", () => {
       expect(layoutSteps(y).next().done).toBe(true);
       expect(layout(y).lane).toEqual(makeLane(y, gateIn(y)));
     }
+  });
+
+  test("editing the study queue keeps the lane ready and a new machine still changes the layout", () => {
+    const y = F.create({ land: bareLand(32, 22, [], [28, 18]), tier: 5, seed: 3 });
+    const research = F.ALL_GOALS.find((g) => F.studyRefusal(y, g) === null);
+    if (research === undefined) throw Error("No study is ready");
+    const before = layout(y);
+    const rev = y.rev;
+    const queue = (action: "study" | "unstudy") => playCopy(y, { do: action, research, tick: y.tick });
+    expect("refused" in queue("study")).toBe(false);
+    expect(y.line).toContain(research);
+    expect(layoutSteps(y).next().done).toBe(true);
+    expect("refused" in queue("study")).toBe(true);
+    expect("refused" in queue("unstudy")).toBe(false);
+    expect(y.line).not.toContain(research);
+    expect(y.rev).toBe(rev + 2);
+    expect(layoutSteps(y).next().done).toBe(true);
+    const build = F.readCommand({ do: "build", kind: "bench", x: 8, y: 9, dir: 0, tick: y.tick });
+    if (!build) throw Error("Missing build");
+    expect("refused" in playCopy(y, build)).toBe(false);
+    expect(layout(y).built).toBe(before.built + 1);
+    expect(layout(y).lane).toEqual(makeLane(y, gateIn(y)));
   });
 
   test("a site supplied after opening leaves the same picture as a site known from the start", () => {

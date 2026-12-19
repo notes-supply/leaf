@@ -103,7 +103,6 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     isNode(g) || done ? null : wantsWorth(machineRef(STUDY), researchWorth(g).of, () => researchWorth(g).have, locked),
   );
   reading.replaceChildren();
-  reading.scrollTop = 0;
   const first = S.world.line[0] === g;
   const [only, more] = rewards;
   const facts = only && !more ? el("div", "k-read k-dim", { text: only.says }) : null;
@@ -328,6 +327,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   }
 
   function select(g: Goal, move: boolean): void {
+    if (selected !== g) reading.scrollTop = 0;
     selected = g;
     tier = tierOf(g);
     level.value = String(tier);

@@ -97,6 +97,7 @@ const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" ? "stress" : Number(values.world);
 const scene = values.scene;
+const profileTrip = values.profile && scene === "door-study" ? scene : "";
 const pieces = Number(values.pieces ?? 0);
 const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
@@ -259,7 +260,7 @@ function steps(visit: string, country: boolean): unknown[][] {
   if (!door) call(`ready(${settle})`);
   const shot = (name: string) => {
     if (values.shots) list.push(["shot", "ui-" + name]);
-    if (values.profile) list.push(["profile", name, ms]);
+    if (values.profile && !profileTrip) list.push(["profile", name, ms]);
   };
   if (pieces) {
     ev("window.startTick = works.state().tick");
@@ -804,7 +805,7 @@ async function drive(visit: string, country: boolean): Promise<void> {
       DRIVE_CORES: machine === "swiftshader" ? "6" : "",
       COST_DPR: values.dpr,
       DRIVE_INIT: script,
-      DRIVE_PROFILE: values.profile && scene === "door-study" ? scene : "",
+      DRIVE_PROFILE: profileTrip,
     },
     stdout: "pipe",
     stderr: "pipe",
