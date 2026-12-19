@@ -1,6 +1,6 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
 import { isBench, isHat, isStore } from "@sequoia-leaf/core/places.ts";
-import { finish, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
+import { finish, type Key, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
 import { services } from "@sequoia-leaf/country/city/interactions/index.ts";
 import type { Hat } from "@sequoia-leaf/country/city/neighbours.ts";
@@ -131,7 +131,9 @@ function said(v: unknown): v is Spoken {
     v.choices.every(offered)
   );
 }
-const wheels = (v: unknown) => isRecord(v) && isVehicle(v.model) && finish(v.paint) && number(v.angle);
+const key = (v: unknown) => isRecord(v) && isVehicle(v.model) && finish(v.paint);
+const keyRing = (v: unknown): v is Key[] => Array.isArray(v) && v.every(key);
+const wheels = (v: unknown) => isRecord(v) && key(v) && number(v.angle);
 const car = (v: unknown): v is Motor =>
   isRecord(v) && point(v) && wheels(v) && number(v.speed) && number(v.turn) && typeof v.driving === "boolean";
 function visitor(v: unknown): v is Visitor {
@@ -164,6 +166,7 @@ export function state(v: unknown): v is StreetState {
     (v.goal === null || point(v.goal)) &&
     (v.seat === null || point(v.seat)) &&
     (v.car === undefined || car(v.car)) &&
+    (v.keys === undefined || keyRing(v.keys)) &&
     (v.movingAt === undefined || number(v.movingAt)) &&
     (v.parked === undefined ||
       (Array.isArray(v.parked) && v.parked.length <= NEAREST && v.parked.every((c) => point(c) && wheels(c)))) &&
@@ -207,6 +210,7 @@ function animate<T extends Point>(f: Moving<T>, dt: number) {
 export class StreetLink {
   places: readonly Clearing[] = [];
   parked: Motor | null = null;
+  keys: readonly Key[] = [];
   #room: Connection | null = null;
   #walk: Walk | null = null;
   #seq = 0;
@@ -229,6 +233,7 @@ export class StreetLink {
     if (!room) {
       this.#wear?.(null);
       this.parked = null;
+      this.keys = [];
     }
     if (room?.state().at === "in") this.welcome();
   }
@@ -349,6 +354,7 @@ export class StreetLink {
       }
       if (isRecord(value) && isRecord(value.closet) && hat(value.closet.hat) && isBook(value.closet.book)) {
         this.parked = car(value.closet.car) ? motor(value.closet.car) : null;
+        this.keys = keyRing(value.closet.keys) ? value.closet.keys : [];
         this.#wear?.({ hat: value.closet.hat, book: value.closet.book });
       }
 
@@ -357,6 +363,7 @@ export class StreetLink {
     if (!state(value) || value.seq < this.#since) return;
     const s = value;
     this.parked = s.car ?? null;
+    if (s.keys) this.keys = s.keys;
     if (s.places) w.streets.mark(s.places);
     if (s.gates) w.gates = s.gates;
     if (s.held) w.streets.boundaries(s.held);

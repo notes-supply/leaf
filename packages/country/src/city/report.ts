@@ -3,7 +3,7 @@ import type { FieldBook } from "@sequoia-leaf/factory/field.ts";
 import type { Point } from "@sequoia-leaf/world";
 import type { Store } from "@sequoia-leaf/world/city";
 
-import type { Motor, Parking, Wheels } from "./buggy.ts";
+import type { Key, Motor, Parking, Wheels } from "./buggy.ts";
 import type { Dressed, FieldState } from "./combat.ts";
 import type { Pause } from "./errands.ts";
 import type { Dialogue, Response } from "./interactions/kind.ts";
@@ -54,6 +54,7 @@ export interface StreetState extends Point {
   goal: Point | null;
   seat: Point | null;
   car?: Motor;
+  keys?: readonly Key[];
   movingAt?: number;
   parked?: readonly Parking[];
   stage: number;

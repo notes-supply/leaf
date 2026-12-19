@@ -64,6 +64,7 @@ interface Trip {
   fighter: Fighter;
   saved: string;
   sentBook: number;
+  sentKeys?: number;
   sentNotes: number;
   ready: boolean;
   held?: readonly number[] | undefined;
@@ -245,7 +246,7 @@ export class Street {
               t: "street",
               state: {
                 places: this.streets.places,
-                closet: { book: entry.journal.book, hat: entry.journal.hat, car: garage(this.streets, entry).car },
+                closet: { book: entry.journal.book, hat: entry.journal.hat, ...garage(this.streets, entry) },
               },
             }),
           );
@@ -437,6 +438,7 @@ export class Street {
       }
       if (this.streets.held && (!trip.last || this.streets.held !== trip.held)) state.held = this.streets.held;
       if (!trip.last || this.streets.outlying !== trip.outlying) state.outlying = this.streets.outlying;
+      if (!trip.last || trip.sentKeys !== walk.keys.length) state.keys = walk.keys;
       if (trip.sentBook !== trip.fighter.revision) state.book = trip.fighter.book;
       state.field = this.#field.view(
         trip.fighter,
@@ -447,6 +449,7 @@ export class Street {
       if (p.send(frame)) {
         trip.last = frame;
         trip.sentBook = trip.fighter.revision;
+        trip.sentKeys = walk.keys.length;
         trip.held = this.streets.held;
         trip.outlying = this.streets.outlying;
         trip.revision = pauses.revision;
