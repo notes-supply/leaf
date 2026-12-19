@@ -1,0 +1,9 @@
+{
+  "id": "town-names-clear-buttons",
+  "at": "2026-12-19T05:20Z",
+  "title": "Town names stay clear of the Works buttons at street zoom",
+  "lines": [
+    "Stonecrag's name used to slide under two of the book buttons when you were zoomed in on the street.",
+    "Signs now keep out from behind the buttons, so you can read the whole name."
+  ]
+}
