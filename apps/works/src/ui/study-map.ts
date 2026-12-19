@@ -397,7 +397,11 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     }
     stages = layout;
     tree = layout.flatMap((stage) => stage.steps);
-    if (turn) current = null;
+    if (turn) {
+      current = null;
+      lens = null;
+      avoid = undefined;
+    }
     paper = paperFor(stages, stages.length < TIERS.length, upright.matches);
     view.classList.toggle("vertical", paper.vertical);
     paths = connections(paper, tree);

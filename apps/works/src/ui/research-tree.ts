@@ -195,7 +195,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   const reading = el("div", "study-reading k-scroll");
   const cue = scrollCue();
   function edges() {
-    if (side.classList.contains("expanded")) markScroll(reading);
+    if (map.upright.matches && side.classList.contains("expanded")) markScroll(reading);
   }
   life.observe(reading, "size", edges);
   life.on(reading, "scroll", edges);
@@ -270,7 +270,6 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   }
   function arrange() {
     menu(false);
-    expand(false);
     reading.classList.toggle("k-info-mid", map.upright.matches);
     if (map.upright.matches) {
       switcher?.before(nav);
@@ -286,7 +285,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   }
   body.replaceChildren(row, tracks);
   arrange();
-  if (map.upright.matches && initial !== undefined && GOALS[initial]?.equipment) expand(true);
+  expand(initial !== undefined && !!GOALS[initial]?.equipment);
   life.on(map.upright, "change", arrange);
   life.hold(() => {
     nav.remove();
