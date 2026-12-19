@@ -639,17 +639,14 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     font: var(--f-small);
   }
   .study-work {
-    position: relative;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(0, 1fr) var(--study-bar);
     gap: var(--k-inline-gap);
   }
-  /* The summary and the Study / Take out action never trade places.
-     The reading pane opens above them, over the bottom of the map. */
+  .study-work:has(.study-detail.expanded) {
+    grid-template-rows: minmax(0, 1fr) 56%;
+  }
   .study-detail.goal {
-    position: absolute;
-    bottom: 0;
-    inset-inline: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: var(--study-bar);
@@ -686,7 +683,6 @@ body:has(> #panel[data-panel="research"]:not([hidden])):has(> .k-info.pinned)::a
     display: none;
   }
   .study-detail.expanded {
-    height: 56%;
     box-sizing: border-box;
     grid-template-rows: auto minmax(0, 1fr) auto var(--study-bar);
     padding-top: var(--k-inline-gap);

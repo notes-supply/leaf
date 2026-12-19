@@ -700,6 +700,7 @@ const scenes: Record<string, Scene> = {
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-drawing": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "hall-loft": hallScene,
   "hall-model": hallScene,
@@ -981,7 +982,7 @@ async function prepare(
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
   const gateTier = name === "callers" ? 8 : name === "outpost" ? 5 : name === "tenth-gate" ? 9 : 7;
-  const equipped = buggy || volley;
+  const equipped = buggy || volley || name === "field-drawing";
   const studyTier = equipped
     ? 8
     : scene?.commission
@@ -1410,6 +1411,18 @@ function openEquipment(): Step[] {
     ["wait", 300],
   ];
   if (name === "field-book") return steps;
+  if (name === "field-drawing") {
+    const plan =
+      '[...document.querySelectorAll("#panel .k-card.goal")].find(b=>b.innerText.includes("Ridge buggy"))?.querySelector("button")';
+    return [
+      ...steps,
+      tapElement(gearButton("Rides")),
+      until(plan, "No vehicle drawing"),
+      tapElement(plan),
+      until('document.querySelector(".study-step[aria-pressed=true]")?.offsetHeight', "No selected study"),
+      ["wait", 440],
+    ];
+  }
   if (name === "field-rides")
     return [...steps, tapElement(gearButton("Rides") + " ?? " + gearButton("Places")), ["wait", 300]];
   steps.push(tapElement(gearButton("Hunts")), until(gearButton("Briar Hollow"), "No trail to Briar Hollow"));

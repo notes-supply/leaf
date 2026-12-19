@@ -90,6 +90,7 @@ export async function play(view: Screen, input: InputDevice) {
     await pause(470);
   }
   const study = button("Study", ".study-detail button");
+  const price = () => view.until("the research price", 'document.querySelector(".study-price")?.offsetHeight', 3000);
   async function build(name: string, machine: string, prefix: string) {
     const show = (step: string, wait?: number) => look(prefix + step, wait);
     const drawing = `[...document.querySelectorAll('#panel .k-card.goal')].find(e=>e.innerText.includes(${JSON.stringify(name)}))?.querySelector("button")`;
@@ -97,8 +98,7 @@ export async function play(view: Screen, input: InputDevice) {
     await show("drawing");
     await press("Research " + name, drawing);
     await show("tree");
-    if (phone && !(await view.read(centre(study))))
-      await press("Study details", 'document.querySelector(".study-more")');
+    await price();
     await press("Study", study);
     await show("studying", 1400);
     await view.until(
@@ -108,8 +108,6 @@ export async function play(view: Screen, input: InputDevice) {
     );
     await pause(500);
     const find = button("Find " + machine, ".study-detail button");
-    if (phone && !(await view.read(centre(find))))
-      await press("Study details", 'document.querySelector(".study-more")');
     await show("finished");
     await press("Find " + machine, find);
     await show(machine);
@@ -200,7 +198,7 @@ export async function play(view: Screen, input: InputDevice) {
     await look("sketches");
     const studyCoat = button("Research · Canvas coat", "#panel button");
     await press("Research Canvas coat", studyCoat);
-    if (phone) await press("Study details", 'document.querySelector(".study-more")');
+    await price();
     await look("credit", 1140);
     await press("Study", study);
     await view.until("Ida's contribution", `document.querySelector(".study-price")?.innerText.includes("1 / 4")`, 6000);

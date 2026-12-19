@@ -1,9 +1,19 @@
 import { expect, test } from "bun:test";
 
-import { ALL_GOALS, goal, isNode, TIERS } from "@sequoia-leaf/factory";
+import { ALL_GOALS, goal, GOALS, isNode, TIERS } from "@sequoia-leaf/factory";
 
 import { roadTo } from "./branches.ts";
-import { elbows, fitPaper, lensFor, look, paperAt, paperFor, type Point, screenAt } from "./study-space.ts";
+import {
+  elbows,
+  fitPaper,
+  frameDrawing,
+  lensFor,
+  look,
+  paperAt,
+  paperFor,
+  type Point,
+  screenAt,
+} from "./study-space.ts";
 
 const studies = ALL_GOALS.filter((g) => !isNode(g));
 const all = roadTo(TIERS.length - 1, studies);
@@ -47,6 +57,40 @@ test("zoom keeps the road under a stationary cursor or the moving middle of two 
       expect(p.x).toBeCloseTo(next.x);
       expect(p.y).toBeCloseTo(next.y);
       at = next;
+    }
+  }
+});
+
+test("a drawing opened from a card stays whole and shows its branch back to the middle when both fit", () => {
+  for (const vertical of [false, true]) {
+    const paper = paperFor(all, false, vertical);
+    const room = vertical ? { width: 286, height: 228 } : { width: 955, height: 590 };
+    const lens = lensFor(paper, room, 2, vertical);
+    const scale = vertical ? 50 / lens.near.height : 1;
+    const axis = vertical ? "x" : "y";
+    const side = vertical ? "width" : "height";
+    for (const [g, p] of paper.places) {
+      if (!GOALS[g]?.equipment) continue;
+      const camera = frameDrawing(lens, scale, p, vertical);
+      const here = screenAt(camera, p);
+      const middle = screenAt(camera, { ...p, [axis]: paper[side] / 2 });
+      const half = camera.pitch[side] / 2;
+      if (!vertical) {
+        const label = Math.min(camera.pitch.width / 76, camera.pitch.height / 50);
+        expect(label).toBeGreaterThanOrEqual(1.35 - 0.001);
+        if (label > 1.35 + 0.001) {
+          expect(middle.y).toBeGreaterThanOrEqual(half - 0.01);
+          expect(middle.y).toBeLessThanOrEqual(room.height - half + 0.01);
+        }
+      }
+      expect(here[axis]).toBeGreaterThanOrEqual(half - 0.01);
+      expect(here[axis]).toBeLessThanOrEqual(room[side] - half + 0.01);
+      if (Math.abs(middle[axis] - here[axis]) <= room[side] - 2 * half) {
+        expect(middle[axis]).toBeGreaterThanOrEqual(half - 0.01);
+        expect(middle[axis]).toBeLessThanOrEqual(room[side] - half + 0.01);
+      } else {
+        expect(Math.abs(middle[axis] - room[side] / 2)).toBeLessThan(Math.abs(middle[axis] - here[axis]));
+      }
     }
   }
 });
