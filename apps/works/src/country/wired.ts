@@ -93,6 +93,7 @@ import { S, toPage } from "../state.ts";
 import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
+import { coverBoxes } from "../ui/covers.ts";
 import { coinsFrom, feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
@@ -1417,13 +1418,16 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // #corner is display:contents in the phone column. Keep signs clear of the actual buttons.
   const rail = Array.from(document.querySelectorAll<HTMLElement>("#corner > *, #purse, #power"));
   joined.clear = () => {
-    const rects = on.ui?.clear() ?? [];
-    if (mapShown())
+    const panels = on.ui?.clear() ?? [];
+    const map = mapShown();
+    if (map)
       for (const e of rail) {
         const r = e.getBoundingClientRect();
-        if (r.width) rects.push(r);
+        if (r.width) panels.push(r);
       }
-    return rects;
+    const rects = panels.map((r) => ({ x: r.left, y: r.top, w: r.width, h: r.height }));
+    if (map) return rects;
+    return rects.length ? [...coverBoxes(), ...rects] : coverBoxes();
   };
   // Each site's land as a first yard would stand on it, made in a worker: the card says so till it comes.
   const sited = siteLands(w, life, draw, countrySiteIn);

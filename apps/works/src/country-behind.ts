@@ -8,6 +8,7 @@
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
+import type { Cover } from "@sequoia-leaf/kit/place.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, SIZE, type World } from "@sequoia-leaf/world";
@@ -79,7 +80,7 @@ export const joined: {
   top: (p: Painter, corner: Pt) => void;
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
   labels: (world: World) => readonly Label[];
-  clear: () => readonly DOMRect[];
+  clear: () => readonly Cover[];
   /** What a site's signpost says, whether somebody holds it (its gate is drawn over the yard), and whether a founder does. */
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
   posts: ReadonlyMap<number, PostScene>;
@@ -502,12 +503,7 @@ function names(p: Painter, corner: Pt): void {
   const panels = joined.clear();
   const page = panels.length ? measure() : null;
   const clear = page
-    ? panels.map((r): Box => [
-        (r.left - page.left) * page.kx,
-        (r.top - page.top) * page.ky,
-        r.width * page.kx,
-        r.height * page.ky,
-      ])
+    ? panels.map((r): Box => [(r.x - page.left) * page.kx, (r.y - page.top) * page.ky, r.w * page.kx, r.h * page.ky])
     : [];
   const pole = signPost();
   // As the whole sign stands (`gateSign`): its board, then its post down to the foot; a board of its own on the same post.
