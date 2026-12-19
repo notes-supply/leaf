@@ -30,6 +30,7 @@ import {
   hopReach,
   isFilled,
   isItem,
+  type Joined,
   type Kind,
   LEAPFROG,
   LINED,
@@ -39,6 +40,7 @@ import {
   NONE,
   pickupForHop,
   type Plot,
+  RECIPE,
   power as powerOf,
   REACH,
   REACHES,
@@ -59,13 +61,13 @@ import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
-import { joinedRoof } from "./art/joined.ts";
+import { joinedHall, RAISE, RISE } from "./art/joined.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
 import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
-import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, middle, pointersOn } from "./big.ts";
+import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
 import { city, cityLights } from "./city/capital.ts";
 import {
@@ -396,7 +398,8 @@ function piece(
   const page = pageOf(k);
   // A piece of more than one tile standing is drawn once, from its own tile, over every tile it covers.
   if (!page?.draw || (real && !drawnFrom(y, i))) return;
-  const c = real ? reading(y, i) : -1;
+  const group = real ? y.joined.get(i) : undefined;
+  const c = real ? reading(y, group ? group.i : i) : -1;
   onTile.i = i;
   onTile.d = d;
   onTile.grade = grade;
@@ -404,12 +407,8 @@ function piece(
   onTile.span = span;
   onTile.open = open;
   boxIn(onTile, k, d, x, top);
-  const group = real ? y.joined.get(i) : undefined;
-  if (group) {
-    onTile.cx = x + group.w * 8;
-    onTile.foot = top + group.h * 8 + 8;
-  }
-  onTile.z = group ? top + group.h * TILE + camY + 0.1 : onTile.foot + camY;
+  if (group) onTile.foot -= RAISE;
+  onTile.z = group ? top + (group.h - Math.floor((i - group.i) / y.land.w)) * TILE + camY + 0.1 : onTile.foot + camY;
   onTile.a = ghost > 0 ? ghost : 1;
   onTile.real = real;
   onTile.ghost = ghost;
@@ -417,18 +416,50 @@ function piece(
   onTile.still = stillNow.of?.d.runs === false;
   onTile.half = S.view.z <= HALF_YARD && !y.inside;
   onTile.own = stillNow.of === null;
-  onTile.powered = !real || litAt(y, i);
-  onTile.working = c >= 0 && c % TROUBLE === WORKING;
+  onTile.powered = !real || (group ? litOf(y)[i] === 1 : litAt(y, i));
+  onTile.working = c >= 0 && c % TROUBLE === WORKING && onTile.powered;
   heldIn(onTile, y, real ? machineRow(y, i) : -1);
   onTile.t = S.t;
+  if (group) apart(onTile);
   onTile.pace = now.pace;
   onTile.lead = now.lead;
   onTile.seenX = camX;
   onTile.seenY = camY;
   onTile.mem = mem;
   const head = page.draw(art, y, onTile);
-  if (head === null) return;
-  wear(art, page, k, c, head, !!group);
+  if (head === null || group) return;
+  wear(art, page, k, c, head, false);
+}
+
+/** The joined buildings already listed in this frame. */
+const halled = new Set<Joined>();
+
+/** Each machine of a joined building keeps its own beat, so a row of them never moves as one. */
+function apart(at: Drawn): void {
+  const lag = (at.i * 0.618_034) % 1;
+  at.t += lag;
+  const work = RECIPE[at.making]?.work;
+  if (work) at.work = (at.work + lag * work) % work;
+}
+
+/** A joined building's floor, back wall and roof, once a frame from whichever of its tiles is listed first, and the mark of trouble over its roof. */
+function hall(art: Art, y: Yard, g: Joined, k: number, x: number, top: number): void {
+  const page = pageOf(k);
+  if (!page) return;
+  const c = reading(y, g.i);
+  const lit = c >= 0 && c % TROUBLE === WORKING && litAt(y, g.i);
+  const z = top + g.h * TILE + camY;
+  put(joinedHall(page, g.w, g.h, Math.min(3, y.grade[g.i] ?? 0), lit), x - 1, top - RISE, z);
+  onTile.i = g.i;
+  onTile.x = x;
+  onTile.top = top;
+  onTile.cx = x + g.w * 8;
+  onTile.z = z + 0.1;
+  onTile.a = 1;
+  onTile.real = true;
+  onTile.ghost = 0;
+  onTile.powered = litAt(y, g.i);
+  wear(art, page, k, c, top - RISE + 2, true);
 }
 
 /**
@@ -990,6 +1021,7 @@ const homeSign = () => (S.visiting ? visitingSign(S.visiting.id) : (shelf.signs?
 function listYard(f: Frame, trunks: () => void): void {
   const { art, now, W, H, cx, cy, w, L, tx0, ty0, tx1, ty1 } = f;
   const { land } = w;
+  halled.clear();
   const lz = camY - cy;
   // An Arm beyond the usual 2-tile margin can swing a load into view.
   const pad = L.longHops ? 3 : 0;
@@ -1003,27 +1035,9 @@ function listYard(f: Frame, trunks: () => void): void {
     const x = tx * TILE - cx;
     const y = ((i - tx) / land.w) * TILE - cy;
     const group = w.joined.size ? w.joined.get(i) : undefined;
-    if (group) {
-      const dx = (i - group.i) % land.w;
-      const dy = Math.floor((i - group.i) / land.w);
-      const page = pageOf(k);
-      if (page) put(joinedRoof(page, group, dx, dy), x, y, y + (group.h - dy) * TILE + camY);
-      if (i === middle(group, land.w))
-        piece(
-          art,
-          w,
-          group.i,
-          k,
-          dirAt(w, group.i),
-          w.grade[group.i] ?? 0,
-          0,
-          true,
-          x - dx * TILE,
-          y - dy * TILE,
-          now,
-          0,
-        );
-      continue;
+    if (group && !halled.has(group)) {
+      halled.add(group);
+      hall(art, w, group, k, x - ((i - group.i) % land.w) * TILE, y - Math.floor((i - group.i) / land.w) * TILE);
     }
     piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
   }
