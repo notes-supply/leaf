@@ -129,7 +129,7 @@ import {
   type Trap,
   type View,
 } from "./card.ts";
-import { cartsShown, drawCarts, heardAll, ownCarts } from "./carts.ts";
+import { cartsShown, heardAll, ownCarts, passingCarts } from "./carts.ts";
 import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
 import { giftPictures } from "./gift.ts";
@@ -1129,11 +1129,6 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 function top(p: Painter, corner: Pt): void {
   const w = on.world;
   if (w === null) return;
-  // Everyone's carts on the roads, under the traps; then other members' traps, yours over them. The running state's own
-  // (yours, or in a visit its owner's) from the state as it runs, from the sites its yards stand on.
-  const running = runningHome(w)?.id ?? null;
-  const sites = running === null ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
-  drawCarts(p, corner, Date.now(), running === null ? [] : ownCarts(S.home, running), sites);
   drawRiders(p, corner, clock(), aheadUntil(on.began));
   if (city.walk || (!followingPost() && !("ride" in on.trap) && city.streets && yardSite(w))) return;
   const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
@@ -1190,6 +1185,12 @@ export async function openWorldUi(
     (!!city.walk || mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.top = top;
+  joined.traffic = (win) => {
+    const running = runningHome(w)?.id;
+    const sites =
+      running === undefined ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
+    return passingCarts(win, Date.now(), running === undefined ? [] : ownCarts(S.home, running), sites);
+  };
   // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
   // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
   joined.labels = (world) => {

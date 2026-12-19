@@ -18,6 +18,7 @@ import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-s
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
 import { city, drawCapital, makeCapital, overCapital } from "./city/capital.ts";
+import type { Traffic } from "./city/street.ts";
 import {
   type Box,
   type Label,
@@ -72,6 +73,7 @@ export const joined: {
   /** The home whose orders the page shows, even when building at an outpost or visiting. */
   home: () => Site | undefined;
   behind: () => boolean;
+  traffic?: Traffic;
   over: (p: Painter, corner: Pt) => void;
   /** Drawn last of the frame, over the yard and the names (the trap). */
   top: (p: Painter, corner: Pt) => void;
@@ -248,7 +250,7 @@ export function drawCountry(p: Painter, corner: Pt): void {
 }
 
 export function drawStreets(p: Painter, corner: Pt): void {
-  if (countryShown()) drawCapital(p, corner);
+  if (countryShown()) drawCapital(p, corner, joined.traffic);
 }
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */

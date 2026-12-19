@@ -67,6 +67,29 @@ export interface Window {
   k: number;
   dpr?: number;
 }
+export interface StreetSprite {
+  x: number;
+  y: number;
+  art: Sprite;
+  marker: number | undefined;
+}
+
+export type Traffic = (win: Window) => readonly StreetSprite[];
+
+function project(p: Surface, win: Window) {
+  const { left, top, k } = win;
+  return (s: Sprite, x: number, y: number, a = 1, scale = 1) => {
+    const u = Math.round((x - left - s.ax * scale) * k),
+      v = Math.round((y - top - s.ay * scale) * k);
+    p.stretch(s.c, u, v, s.c.width * k * scale, s.c.height * k * scale, a);
+  };
+}
+
+export function paintRoad(p: Surface, win: Window, traffic: readonly StreetSprite[]) {
+  const put = project(p, win);
+  for (const { x, y, art, marker } of traffic) put(art, x, y, 1, marker);
+}
+
 interface Item {
   readonly y: number;
   readonly draw: () => void;
@@ -466,12 +489,7 @@ export class CityPaint {
   }
   #scene(p: Surface, win: Window, walk: Walk | null, t: number) {
     const now = (walk?.clock?.() ?? t) * 1000;
-    const { left, top, k } = win;
-    const put = (s: Sprite, x: number, y: number, a = 1, scale = 1) => {
-      const u = Math.round((x - left - s.ax * scale) * k),
-        v = Math.round((y - top - s.ay * scale) * k);
-      p.stretch(s.c, u, v, s.c.width * k * scale, s.c.height * k * scale, a);
-    };
+    const put = project(p, win);
     const person = (
       name: string,
       x: number,
@@ -515,7 +533,14 @@ export class CityPaint {
     };
     return { put, person, visitor };
   }
-  draw(p: Surface, win: Window, t: number, walk: Walk | null, parked?: Parking | null): void {
+  draw(
+    p: Surface,
+    win: Window,
+    t: number,
+    walk: Walk | null,
+    parked?: Parking | null,
+    traffic: readonly StreetSprite[] = [],
+  ): void {
     const { left, top, w, h, k } = win,
       right = left + w / k,
       bottom = top + h / k;
@@ -593,6 +618,16 @@ export class CityPaint {
           ),
       });
     };
+    for (const { x, y, art, marker } of traffic) {
+      const covered =
+        body &&
+        !marker &&
+        body.drawY < y &&
+        body.drawY > y - art.ay - 2 &&
+        body.drawX > x - art.ax - 5 &&
+        body.drawX < x + art.c.width - art.ax + 5;
+      actors.push({ y: marker ? Infinity : y, draw: () => put(art, x, y, covered ? 0.36 : 1, marker) });
+    }
     const light = close ? walk?.reveal : null;
     if (!light && k >= 0.25)
       for (const { x, y, art } of this.#streets.actions.fixtures) {
@@ -850,7 +885,7 @@ export class CityPaint {
             ),
         });
     }
-    for (const actor of actors.toSorted((one, other) => one.y - other.y)) actor.draw();
+    for (const actor of actors.sort((one, other) => one.y - other.y)) actor.draw();
   }
 
   /** Room walls, the people indoors and their lights share one exposure, independent of the street's dusk. */
