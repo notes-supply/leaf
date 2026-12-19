@@ -1,0 +1,10 @@
+{
+  "id": "map-keeps-route",
+  "at": "2026-12-19T03:34Z",
+  "title": "Opening the map no longer cancels your walk or drive, and the road ahead is shown",
+  "lines": [
+    "Opening Map or Equipment during a trip used to clear your destination and cancel directions at the wheel. Now the route stays and you keep going.",
+    "On the map, gold dashes follow the turns still to come. The distance left in tiles counts down beside the place name on the street."
+  ],
+  "post": "now"
+}
