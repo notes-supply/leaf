@@ -446,8 +446,8 @@ async function boot(): Promise<void> {
   }
 
   function frame(_now: number, step: number): void {
-    const covered = screen.at === "inside" && (canvas.hidden || screen.visit.state() !== "knocking");
-    if (covered || collectionOpen() || crittersOpen()) {
+    const behindGame = screen.at === "inside" && (canvas.hidden || screen.visit.state() !== "knocking");
+    if (behindGame || collectionOpen() || crittersOpen()) {
       loop.stop();
       return;
     }
