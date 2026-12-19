@@ -178,7 +178,7 @@ const control = (name: string, text: string, run: () => void) => {
   return b;
 };
 
-export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
+export function researchTree(body: HTMLElement, life: Scope, actions: Actions, initial?: Goal) {
   const level = picker("Research tier", "study-tier");
   const available = picker("Find research ready to study", "study-ready");
   const find = el("input", "study-find", {
@@ -295,7 +295,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions) {
     tools.remove();
   });
   let tier = tierOfYard();
-  let selected: Goal | null = null;
+  let selected: Goal | null = initial ?? null;
   let all: Goal[] = [];
   let stages: Stage[] = [];
   let findable: Goal[] = [];

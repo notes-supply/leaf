@@ -384,9 +384,18 @@ function steps(visit: string, country: boolean): unknown[][] {
         1150,
       );
       press("Study", button("Study", ".study-detail button"), 2600);
+      ev(`(() => {
+        const step = ${room}.document.querySelector('.study-step[aria-pressed=true]');
+        if (!step?.getAttribute("aria-label")?.includes("Known")) throw Error("Research did not finish");
+        return true;
+      })()`);
       if (values.phone) press("Study details", 'document.querySelector(".study-more")');
       press("Find workshop", button("Find workshop", ".study-detail button"), 1130);
       press("Make one · Ridge buggy");
+      ev(`(() => {
+        if (!${room}.document.querySelector('[aria-label="Making · Ridge buggy"]')) throw Error("The workshop did not take the order");
+        return true;
+      })()`);
       press("Close");
       ev(`(async () => {
         const sample = await window.studySample;

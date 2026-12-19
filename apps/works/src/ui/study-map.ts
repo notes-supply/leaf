@@ -29,13 +29,13 @@ import {
 export const titleOf = (g: Goal): string => GOALS[g]?.title ?? "";
 
 /** The little stamp stays legible when the names are small, and never relies on colour alone. */
-function seal(g: Goal): { mark: () => Node; status: string; tone: string } {
+function seal(g: Goal): { mark: () => Node; status: string; tone: string; position?: number } {
   const { open, line, hand } = S.world;
   const n = line.indexOf(g);
   if (open.done[g] === 1) return { mark: () => icon("check"), status: isNode(g) ? "Done" : "Known", tone: "known" };
   if (n === 0 || hand === g)
     return { mark: () => icon("play"), status: isNode(g) ? "In hand" : "Studying", tone: "current" };
-  if (n > 0) return { mark: () => el("b", "", { text: n + 1 }), status: `In line · ${n + 1}`, tone: "queued" };
+  if (n > 0) return { mark: () => el("b", "", { text: n + 1 }), status: "In line", tone: "queued", position: n + 1 };
   if (!ready(open, g)) return { mark: () => icon("lock"), status: "Locked", tone: "waiting" };
   return { mark: () => el("i", "study-dot"), status: "Ready", tone: "ready" };
 }
@@ -71,7 +71,7 @@ function stamp(g: Goal, choose: (g: Goal) => void) {
     const purpose = studyPurpose(S.world.land, S.world.open, g, rewards);
     const unlocks = rewards.map((u) => u.name).join(", ");
     const only = rewards.length === 1 && rewards[0]?.name === title ? rewards[0] : null;
-    const label = [title, where, next.status, unlocks, purpose].filter(Boolean).join(". ");
+    const label = [title, where, next.status, next.position, unlocks, purpose].filter(Boolean).join(". ");
     const detail = only?.says || (unlocks ? `Unlocks ${unlocks}.` : next.status);
     const key = label + "\n" + detail;
     if (key === description) return;
@@ -242,8 +242,8 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
       node.style.transform = `translate(${pixel(p.x * pitch.width) / density}px,${pixel(p.y * pitch.height) / density}px) translate(-50%, -50%) scale(${width}, ${height})`;
     }
     for (const [g, p] of paper.places) {
-      const node = steps.get(g);
-      if (node) place(node.node, p);
+      const step = steps.get(g);
+      if (step) place(step.node, p);
     }
     if (paper.lock) {
       // Unlike the bars at phone Fit, the lock must stay square.
@@ -354,15 +354,11 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     }
     const x = from.left + from.width / 2;
     const y = from.top + from.height / 2;
-    const r = chart.getBoundingClientRect();
-    if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) {
-      const hit = [...steps.values()]
-        .map(({ node }) => node.getBoundingClientRect())
-        .find((n) => x >= n.left && x <= n.right && y >= n.top && y <= n.bottom);
-      if (hit) {
-        const by = y - hit.top < hit.bottom - y ? y - hit.top + 4 : y - hit.bottom - 4;
-        apply(look(lens, current.zoom, paperAt(current, { x: 0, y: 0 }), { x: 0, y: by }), false, true);
-      }
+    const step = document.elementFromPoint(x, y)?.closest(".study-step");
+    if (step && chart.contains(step)) {
+      const hit = step.getBoundingClientRect();
+      const by = y - hit.top < hit.bottom - y ? y - hit.top + 4 : y - hit.bottom - 4;
+      apply(look(lens, current.zoom, paperAt(current, { x: 0, y: 0 }), { x: 0, y: by }), false, true);
     }
     avoid = from;
   }

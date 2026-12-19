@@ -550,17 +550,13 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
 // ---------- opening and closing ----------
 
 /** Each panel's builder: from its body and what it holds while it is open (`life`), how to bring it up to date. */
-type Book = (art: Art, body: HTMLElement, life: Scope) => () => void;
+type Book = (art: Art, body: HTMLElement, life: Scope, initial?: Goal) => () => void;
 function equipPage(art: Art, body: HTMLElement, first: PackPage) {
   return equipment(
     art,
     body,
     first,
-    (g, from) => {
-      const at = from.getBoundingClientRect();
-      openPanel("research");
-      researchHooks.show?.(g, at);
-    },
+    (g, from) => openPanel("research", g, from.getBoundingClientRect()),
     closePanel,
     findMaker,
   );
@@ -572,7 +568,7 @@ const BUILD: Record<PanelId, Book> = {
   board,
   orbit: (_art, body, life) => orbit(body, life),
   tier: (_art, body) => tierScreen(body),
-  research: (_art, body, life) => researchScreen(body, life, findMaker),
+  research: (_art, body, life, initial) => researchScreen(body, life, findMaker, initial),
   depot: (art, body) => sheet(art, body),
   power: powerBook,
 };
@@ -609,12 +605,17 @@ export function initPanels(art: Art): void {
   researchHooks.changed = (): void => panelHooks.changed();
 }
 
-export function openPanel(id: PanelId): void {
+export function openPanel(id: PanelId, goal?: Goal, from?: DOMRect): void {
+  if (S.panel === id) {
+    if (id === "research" && (goal !== undefined || from)) researchHooks.show?.(goal, from);
+    return;
+  }
   // A panel is there only once it has something to say.
   if (id === "orbit" && !inOrbit()) return;
-  if (S.panel === id || !theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
+  if (!theArt || (id === "tier" && !tierOpen()) || (id === "research" && !researchOpen())) return;
   const art = theArt;
-  presentPanel(id, TITLES[id](), HEAD[id](), FULL.has(id), (body, life) => BUILD[id](art, body, life));
+  presentPanel(id, TITLES[id](), HEAD[id](), FULL.has(id), (body, life) => BUILD[id](art, body, life, goal));
+  if (id === "research" && from) researchHooks.show?.(undefined, from);
 }
 
 /** The Works has one open book, including when a building supplies its pages. */
