@@ -1,0 +1,9 @@
+{
+  "id": "first-tap-opens-links",
+  "at": "2026-12-19T09:23Z",
+  "title": "The first tap on a link in a machine card works on phones",
+  "lines": [
+    "On a phone, the first tap on a link in a running machine's card sometimes did nothing. The card redrew before the tap landed.",
+    "The card now holds still until the tap finishes, so the link opens the first time."
+  ]
+}
