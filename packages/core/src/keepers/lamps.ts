@@ -49,7 +49,7 @@ export const lamps: Trade = {
     const lights = [0, 1, 2, 3, 4].map((i) => switches.filter((m) => Math.abs(m - i) <= 1).length % 2 === 0);
     return {
       task: "Light all 5 lamps.",
-      status: "Each switch flips its neighbours too.",
+      status: "Neighbours flip too.",
       keys: lights.map((down, i) => ({ label: String(i + 1), down, cycle: 2 })),
       night: true,
       solved: lights.every(Boolean),

@@ -2,12 +2,14 @@
 // for what is picked. The map draws itself and says what was pressed (`select`); this never measures it. Its look is `country.css`.
 import { POST_RUNS, whole } from "@sequoia-leaf/core";
 import { sameSign, shopsAt } from "@sequoia-leaf/core/keepers.ts";
+import { workplace } from "@sequoia-leaf/country/city/interactions/counters.ts";
 import { type Item, ITEM_INFO, itemNamed, STUDY, TOWN_ORDERS } from "@sequoia-leaf/factory";
 import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
+import { city } from "../city/state.ts";
 import { freightRows } from "../outposts/freight-card.ts";
 import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
@@ -682,16 +684,19 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               flight = makeFlight(here, kite);
             } else flight.sync(kite);
           }
-          const trade =
-            typeof at === "number" && shelf.signs && at < shopsAt(town.post.marks)
+          const chosen =
+            typeof at === "number" && at < shopsAt(town.post.marks)
               ? { town: s.world.towns.indexOf(here), shop: at }
               : null;
+          const address = chosen && s.onFoot && city.streets ? workplace(city.streets, chosen) : undefined;
+          const trade = !address && shelf.signs ? chosen : null;
           if (trade && helping) {
             if (!counter || !sameSign(counter.sign, trade)) counter = makeCounter(trade, here);
             else counter.sync();
           }
           market = {
             at,
+            address,
             flight: at === "kites" ? flight : null,
             stamp: s.stamp ?? null,
             counter: trade && helping ? counter : null,
@@ -713,6 +718,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
         town.post && away === 0,
         market?.at,
         !!market?.help,
+        market?.address,
         market?.counter?.sign,
         market?.at != null && market.sent,
       ]);

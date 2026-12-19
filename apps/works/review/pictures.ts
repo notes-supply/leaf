@@ -724,7 +724,6 @@ const scenes: Record<string, Scene> = {
   },
   keeper: { page: "works", stage: "orders", open: () => "", visible: canvas },
   kites: { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "trade-press": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "trade-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
   "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
@@ -780,7 +779,7 @@ if (name === "--list") {
 }
 const band = name === "belfry" || name === "songbird";
 const tradeWork =
-  (band || name === "trade-press") &&
+  (band || name === "keeper") &&
   (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
@@ -793,7 +792,7 @@ const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-driv
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
-const marketVisit = name === "trade-press" || name === "trade-book" || name === "keeper" || name === "kites";
+const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
 const cityVisit =
   marketVisit ||
   band ||
@@ -1740,7 +1739,8 @@ const hasOrbit =
 /** Earlier revisions stopped at the Depot or required a company. Enter the
  * first available room once and let it adapt as the screen changes size. */
 const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
-const hasJobs = name === "keeper" && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
+const hasJobs =
+  name === "keeper" && !tradeWork && (await Bun.file(join(tree, "apps/works/src/country/keeper.ts")).exists());
 const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
 const officeVisit = name === "office" || name.startsWith("office-");
 const hasHall =
@@ -2581,7 +2581,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
               ]),
           ["wait", 810],
-          ...(name === "trade-press" && tradeWork
+          ...(name === "keeper" && tradeWork
             ? [
                 ...press("Visit"),
                 until(ink("Talk to Ellis"), "The directions did not lead into Second Read"),

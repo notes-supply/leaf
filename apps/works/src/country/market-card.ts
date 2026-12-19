@@ -8,9 +8,7 @@ import { printStamp } from "../art/stamps.ts";
 import { city } from "../city/state.ts";
 import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
 
-function address(shop: (typeof SHOPS)[number], town: number) {
-  const s = city.streets;
-  const found = shop.where.find(([id]) => s?.shops.some((b) => b.use === id && (b.town ?? 0) === town && s.active(b)));
+function address(shop: (typeof SHOPS)[number], town: number, found: MarketView["address"]) {
   const badge = pic(enamelSign({ town, shop: shop.shop }));
   const counter = found && PLACES[found[0]];
   const room = found && counter?.rooms[found[1]];
@@ -31,7 +29,7 @@ function address(shop: (typeof SHOPS)[number], town: number) {
         el("div", "k-s", {}, room ? room.title + " · " + room.person.name : "Help out to earn this depot sign."),
       ),
     ),
-    counter && city.walk
+    counter
       ? el(
           "button",
           "k-btn sm wood",
@@ -86,7 +84,7 @@ export function marketRows(market: MarketView, marks: number, town: number): HTM
   }
   return [
     front,
-    ...(shop ? [address(shop, town)] : []),
+    ...(shop ? [address(shop, town, market.address)] : []),
     el(
       "div",
       "c-pair k-s",

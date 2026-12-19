@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { apron, BAY } from "@sequoia-leaf/country/city/buggy.ts";
-import { trailTo } from "@sequoia-leaf/country/city/walk.ts";
+import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
 import { create, FACTORY, goal, item, study } from "@sequoia-leaf/factory";
 import { lessonKey, patterns, pieces, unmarkedModel, vehicles } from "@sequoia-leaf/factory/field.ts";
 import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
@@ -131,7 +131,7 @@ test("a vacant site stays walkable until another yard takes it, then the travell
   }
 });
 
-test("a keeper recognises the person actually at the counter, on foot and without a post ride", async () => {
+test("a printer checks the whole job upstairs, even when the walker has a previous postal receipt", async () => {
   const { one, two, press, pass, leaf, close } = await pair();
   const finish = (player: typeof first, town: number, shop: number, moves: number[]) =>
     leaf.run(
@@ -159,6 +159,24 @@ test("a keeper recognises the person actually at the counter, on foot and withou
     const run = [0, 0, 1, 2, 2];
     expect(await finish(second, 0, 0, run)).toEqual({ refused: "away" });
     expect(await finish(first, 1, 0, [0, 1, 2, 2])).toEqual({ refused: "away" });
+    await leaf.query((sql) => sql`INSERT INTO market_stop(player_id,town,arrives_at) VALUES(${first},0,0)`);
+    expect(await finish(first, 0, 0, run)).toEqual({ refused: "away" });
+    press(one, { kind: "track", index: shopTrail("books") });
+    await pass(23000);
+    expect(last(one)).toMatchObject({ room: "books", floor: 0 });
+    press(one, { kind: "tap", x: 1881.5 * 16, y: 1775 * 16 });
+    await pass(1700);
+    expect(last(one)).toMatchObject({ room: "books", floor: 1 });
+    press(one, { kind: "tap", x: 1884 * 16, y: 1775.25 * 16 });
+    await pass(1900);
+    expect(last(one)).toMatchObject({ line: { who: "Finn", choices: [{ label: "Run the press" }] } });
+    press(one, { kind: "reply", index: 0 });
+    await pass(200);
+    expect(last(one)).toMatchObject({ line: { work: { town: 0, shop: 0, moves: [] } } });
+    expect(await finish(first, 0, 0, run)).toEqual({ refused: "away" });
+    for (const index of run) press(one, { kind: "reply", index });
+    await pass(320);
+    expect(last(one)).toMatchObject({ line: { work: { town: 0, shop: 0, moves: run } } });
     expect(await finish(first, 0, 0, run)).toEqual({ earned: [{ town: 0, shop: 0 }], hung: null });
     press(one, { kind: "close" });
     await pass(250);

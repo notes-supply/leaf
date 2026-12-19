@@ -11,7 +11,7 @@ import {
   SERVER_HZ,
   type ToClient,
 } from "@sequoia-leaf/core";
-import type { Link } from "@sequoia-leaf/country/city/interactions/kind.ts";
+import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import {
   Cause,
   Clock,
@@ -208,7 +208,7 @@ export class Live extends Context.Service<
       session: Effect.Effect<boolean>,
       page?: Page,
     ) => Effect.Effect<Opened, never, Scope.Scope>;
-    readonly offers: (player: PlayerId, link: Link) => boolean;
+    readonly onFoot: (player: PlayerId, check: (walk: Walk) => boolean) => boolean | undefined;
     readonly census: Effect.Effect<Census>;
     readonly refused: (code: string) => Effect.Effect<void>;
     readonly line: Effect.Effect<LiveLine>;
@@ -567,9 +567,9 @@ export class Live extends Context.Service<
 
       return Live.of({
         open,
-        offers: (player, link) => {
+        onFoot: (player, check) => {
           const p = players.get(player);
-          return p?.link.state === "open" && !!city?.offers(p, link);
+          return p?.link.state === "open" ? city?.onFoot(p, check) : undefined;
         },
         census: Effect.sync(censusNow),
         refused: (code) => counts.refused(code),

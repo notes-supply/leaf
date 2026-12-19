@@ -1,10 +1,19 @@
 import { hostedAt, keeperJob, SHOPS, type ShopSign, turn, type Work } from "@sequoia-leaf/core/keepers.ts";
 import { PLACES } from "@sequoia-leaf/core/places.ts";
 
+import type { Streets, Walk } from "../walk.ts";
 import { shopAddress } from "./houses.ts";
 import { activity, type Choice, type Line, route } from "./kind.ts";
 
 export const prize = ({ town, shop }: ShopSign) => ({ id: "sign", index: town, value: String(shop) });
+
+export function workplace(s: Streets, { town, shop }: ShopSign) {
+  return SHOPS[shop]?.where.find(([id]) => s.shops.some((b) => b.use === id && (b.town ?? 0) === town && s.active(b)));
+}
+
+export function atCounter(w: Walk, sign: ShopSign) {
+  return w.offers(prize(sign)) || (w.offers({ id: "orders", index: sign.town }) && !workplace(w.streets, sign));
+}
 
 function help(who: string, sign: ShopSign, moves: number[], hint?: string): Line | undefined {
   const job = keeperJob(sign, moves);
@@ -24,8 +33,7 @@ function help(who: string, sign: ShopSign, moves: number[], hint?: string): Line
     select: () => help(who, sign, turn(job, moves, key)) ?? help(who, sign, moves, job.hint),
   }));
   const intro = !moves.length && !hint ? trade.words + " " : "";
-  const progress = job.onSheet ? "" : " " + job.status;
-  return { who, work, focused: true, text: intro + (hint ?? job.task) + progress, offers };
+  return { who, work, focused: true, text: intro + (hint ?? job.task), offers };
 }
 
 export const counters = activity({

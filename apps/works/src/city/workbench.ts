@@ -1,7 +1,9 @@
 import { keeperJob, sameSign, SHOPS, turn, type Work } from "@sequoia-leaf/core/keepers.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
-import { GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { GOLD, INK } from "@sequoia-leaf/kit/palette.ts";
+import { wrap } from "@sequoia-leaf/kit/signs.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
+import { write } from "@sequoia-leaf/kit/text.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
 import { paintJob } from "../art/counter.ts";
@@ -16,7 +18,18 @@ export function workbench(w: Walk, work: Work | undefined) {
   const job = keeperJob(work, work.moves);
   if (!trade || !town || !job) return;
   const { g, c } = makeCanvas(144, 48, true);
+  const lines = job.onSheet || job.solved ? [] : wrap(g, job.status, c.width - 10);
+  if (lines.length) {
+    c.height += 11 * lines.length;
+    g.imageSmoothingEnabled = false;
+  }
   paintJob(g, town, job);
+  for (const [i, text] of lines.entries()) {
+    const y = 48 + i * 11;
+    g.fillStyle = INK;
+    g.fillRect(0, y, 144, 11);
+    write(g, text, 72, y, { align: "center", colour: GOLD[2], shadow: false });
+  }
   let answer: string | undefined;
   let busy = false;
   let finished = job.solved && shelf.signs?.earned.some((s) => sameSign(s, work));
@@ -48,7 +61,7 @@ export function workbench(w: Walk, work: Work | undefined) {
     take: () => void take(),
     actions,
     text: () => answer,
-    read: job.onSheet ? job.status : "",
+    read: job.solved ? "" : job.status,
     icon: job.solved ? enamelSign(sign) : undefined,
     glow: (key: number) => (job.keys[key]?.down ? GOLD[2] : undefined),
     press(key: number) {

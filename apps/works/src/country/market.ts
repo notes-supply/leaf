@@ -1,4 +1,5 @@
 import { POST_RUNS } from "@sequoia-leaf/core";
+import type { workplace } from "@sequoia-leaf/country/city/interactions/counters.ts";
 import type { Town } from "@sequoia-leaf/world";
 
 import type { KitePage } from "./flight.ts";
@@ -11,6 +12,7 @@ export const stampInk = (sent: number) => (sent >= POST_RUNS ? "gold" : sent > 0
 export type MarketAt = number | "kites" | null;
 export interface MarketView {
   readonly at: MarketAt;
+  readonly address: ReturnType<typeof workplace>;
   readonly flight: KitePage | null;
   readonly stamp: number | null;
   readonly towns: readonly Town[];
