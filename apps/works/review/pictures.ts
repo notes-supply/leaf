@@ -362,7 +362,7 @@ const scenes: Record<string, Scene> = {
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
   "island-bridge": countryView(1104.5, 1648.5, 24, 12),
   "open-road": countryView(1887, 1680, 50, 36),
-  "field-verge": countryView(1978.5, 1732.5, 56, 32),
+  "crop-edge": countryView(1978.5, 1732.5, 56, 32),
   "river-bend": countryView(1317, 2232, 24),
   "guild-approach": countryView(2014, 1824, 22, 7),
   "hall-approach": countryView(2016, 1812, 34, 14),
