@@ -1,6 +1,6 @@
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
-import type { GameId } from "./games.ts";
+import { type GameId, GAMES } from "./games.ts";
 
 export type Place = "town" | "camp" | "grove";
 
@@ -47,6 +47,13 @@ export const darkOf = (s: Screen<{ readonly place: Place }, unknown>): number =>
 
 export const openOf = (s: Screen<{ readonly place: Place }, unknown>): number =>
   s.at === "closing" || s.at === "opening" ? s.open : s.at === "inside" ? 0 : 1;
+
+export function irisRadius(s: Screen<{ readonly place: Place }, unknown>, far: number, scale: number): number {
+  if (s.at !== "closing" && s.at !== "inside" && s.at !== "opening") return far;
+  const radius = Math.min(far, (GAMES[s.game].threshold ?? 0) * scale);
+  const open = openOf(s);
+  return radius + (far - radius) * open * open;
+}
 
 export const inGame = (s: Screen<{ readonly place: Place }, unknown>): boolean =>
   s.at === "closing" || s.at === "inside";

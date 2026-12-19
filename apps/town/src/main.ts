@@ -36,7 +36,7 @@ import { here, keepTold, onTown, openCamp, town as kept, troubleCard, visiting, 
 import { nameMembers } from "./members.ts";
 import { leafNow, onStage } from "./players.ts";
 import { lookFromOutside } from "./review.ts";
-import { darkOf, inGame, mayAct, next, openOf, type Place, placeOf, takesWalk } from "./screen.ts";
+import { darkOf, inGame, irisRadius, mayAct, next, type Place, placeOf, takesWalk } from "./screen.ts";
 import { startSettings } from "./settings.ts";
 import { makeSpritesSliced, type Sprites } from "./sprites.ts";
 import type { Bound, Hover, Scene, Stage, Steer, Stood } from "./stage.ts";
@@ -240,7 +240,7 @@ async function boot(): Promise<void> {
     guild.here(at, at === "camp" ? whoseCamp() : null);
     if (game !== inGame(was)) here();
     onStage(at);
-    canvas.hidden = now.at === "inside";
+    canvas.hidden = now.at === "inside" && !GAMES[now.game].threshold;
     if (now.at === "inside" && was.at !== "inside") {
       keys.clear();
       press.letGo();
@@ -438,17 +438,16 @@ async function boot(): Promise<void> {
     const on = scene();
     small = on.draw();
     showPicture(ctx, small);
-    on.words(ctx, wordPx);
+    if ((screen.at !== "closing" && screen.at !== "inside") || !GAMES[screen.game].threshold) on.words(ctx, wordPx);
     if (screen.at !== "closing" && screen.at !== "inside" && screen.at !== "opening") return;
-    const open = openOf(screen);
     const { x, y } = canvasAt(screen.door.x, screen.door.y);
     const far = Math.hypot(Math.max(x, canvas.width - x), Math.max(y, canvas.height - y));
-    drawIris(ctx, x, y, far * open * open, G.view.z);
+    drawIris(ctx, x, y, irisRadius(screen, far, G.view.z), G.view.z);
   }
 
   function frame(_now: number, step: number): void {
-    // Inside a game, or under the collection or Critters, nothing of the town is seen: it rests until it is.
-    if (screen.at === "inside" || collectionOpen() || crittersOpen()) {
+    const behindGame = screen.at === "inside" && (canvas.hidden || screen.visit.state() !== "knocking");
+    if (behindGame || collectionOpen() || crittersOpen()) {
       loop.stop();
       return;
     }

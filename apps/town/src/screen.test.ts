@@ -7,6 +7,7 @@ import {
   darkOf,
   DAYBREAK,
   inGame,
+  irisRadius,
   LEAD,
   mayAct,
   next,
@@ -124,6 +125,30 @@ describe("through a game's door and back", () => {
     expect(opening).toMatchObject({ at: "opening", open: 0, onward: null });
     expect(inGame(opening)).toBe(false);
     expect(wait(opening, CLOSE_IN + 0.05)).toEqual(town);
+  });
+
+  test("the Works keeps the lit arch in view right through a slow handoff and opens out from the same spot", () => {
+    for (const [far, scale] of [
+      [884, 5],
+      [772, 4],
+    ] as const) {
+      let s = next(town, door);
+      let r: number = far;
+      for (let frame = 0; frame < 60; frame++) {
+        const radius = irisRadius(s, far, scale);
+        expect(radius).toBeLessThanOrEqual(r);
+        expect(radius).toBeGreaterThanOrEqual(22 * scale);
+        r = radius;
+        s = next(s, tick(1 / 60));
+      }
+      expect(s.at).toBe("inside");
+      expect(r).toBeLessThan(far / 4);
+      expect(irisRadius(wait(s, 9), far, scale)).toBe(r);
+      expect(irisRadius(next(s, back), far, scale)).toBe(r);
+      expect(irisRadius(wait(next(s, back), CLOSE_IN + 0.1), far, scale)).toBe(far);
+    }
+    const table = next(town, { ...door, game: "table" });
+    expect(irisRadius(wait(table, 1), 884, 5)).toBe(0);
   });
 
   test("a game put away before the view has quite closed opens out from where it had got to", () => {

@@ -52,11 +52,11 @@ export function goIn(game: Game, asks: Asks): Visit {
   closeCard();
   const root = must(document.getElementById("door"), "door");
   const frame = el("iframe", "door-frame", { title: game.name, src: withLaunch(game.url, location.href), inert: true });
-  const sign = el("div", "door-sign k-over", { text: "Knocking..." });
-  root.replaceChildren(frame, sign);
+  const sign = game.threshold ? null : el("div", "door-sign k-over", { text: "Knocking...", hidden: true });
+  root.replaceChildren(frame);
+  if (sign) root.append(sign);
   root.hidden = false;
   root.classList.remove("dark");
-  sign.hidden = true;
 
   let state: ReturnType<Visit["state"]> = "knocking";
   let ready = false;
@@ -79,10 +79,11 @@ export function goIn(game: Game, asks: Asks): Visit {
     if ((state !== "knocking" && state !== "shut") || !spot || !ready) return;
     state = "inside";
     clearWaiting();
-    sign.hidden = true;
+    if (sign) sign.hidden = true;
     root.querySelector(".door-note")?.remove();
     frame.inert = false;
     const at = spot;
+    if (game.threshold) root.classList.remove("dark");
     frame.animate([{ clipPath: clip(0, at) }, { clipPath: clip(reach(at), at) }], {
       duration: OPENING,
       easing: "cubic-bezier(0.3, 0, 0.2, 1)",
@@ -94,8 +95,9 @@ export function goIn(game: Game, asks: Asks): Visit {
     hopeless = true;
     if (state !== "knocking" || !spot || ready) return;
     state = "shut";
+    root.classList.add("dark");
     window.clearTimeout(signIn);
-    sign.hidden = true;
+    if (sign) sign.hidden = true;
     sfx.knock();
     const back = el("button", "k-btn wide", { type: "button", onclick: leave }, icon("back"), "Back to town");
     const note = el(
@@ -148,7 +150,6 @@ export function goIn(game: Game, asks: Asks): Visit {
       // Keep the door over Town until the destination itself has a picture.
       if (arriving || state !== "knocking" || ready) return;
       arriving = true;
-      sign.textContent = "Guild City…";
       waitForDoor(READY_WAIT * 2);
     } else if (msg.town === "ready") {
       ready = true;
@@ -167,13 +168,13 @@ export function goIn(game: Game, asks: Asks): Visit {
     arrived(at) {
       if (spot) return;
       spot = at;
-      root.classList.add("dark");
+      if (sign) root.classList.add("dark");
       if (ready) open();
       else if (hopeless) shut();
       else
         signIn = window.setTimeout(() => {
           if (state !== "knocking") return;
-          sign.hidden = false;
+          if (sign) sign.hidden = false;
           csfx.knockKnock();
         }, 500);
     },

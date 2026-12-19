@@ -538,6 +538,12 @@ function drawDoor(g: Ctx, sx: number, sy: number): void {
   if (half > 2) {
     R(g, sx + Math.max(16, 29 - half - 2), sy - 98 + 68, 2, 30, BARK[1]);
     R(g, sx + Math.min(40, 29 + half), sy - 98 + 68, 2, 30, BARK[1]);
+    for (let i = 0; i < 5; i++) {
+      const rise = (G.t * 0.62 + i * 0.41) % 1;
+      const x = sx + 29 + Math.round((i % 2 ? 1 : -1) * (half + 3 + Math.sin(i + rise * 5) * 2));
+      const y = sy - 2 - Math.floor(31 * rise);
+      R(g, x, y, 1, rise > 0.35 && rise < 0.6 ? 2 : 1, rise > 0.7 ? GOLD[0] : GOLD[2]);
+    }
   }
 }
 

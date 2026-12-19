@@ -393,7 +393,7 @@ async function record(name: string, during: number | (() => Promise<void>)): Pro
     await Promise.all(writes);
     const list = shown.map(
       (s, i) =>
-        `file '${s.file}'\noption framerate 1000\nduration ${Math.max(0.001, (shown[i + 1]?.at ?? s.at + 0.05) - s.at).toFixed(3)}`,
+        `file '${s.file}'\noption framerate 1000\nduration ${Math.max(0.001, (shown[i + 1]?.at ?? s.at + 0.05) - s.at).toFixed(6)}`,
     );
     await Bun.write(`${dir}/frames.txt`, `${list.join("\n")}\n`);
     console.log(`${dir}: ${shown.length} frames`);

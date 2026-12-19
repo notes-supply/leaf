@@ -1132,13 +1132,13 @@
       }
       .inside #top,
       .inside #corner {
-        translate: 0 calc(var(--u) * -40);
+        translate: 0 calc(-100% - var(--top) - var(--u) * 3);
       }
       .inside #dock {
         translate: -50% calc(var(--u) * 50);
       }
       .inside #feed {
-        translate: 0 calc(var(--u) * 50);
+        translate: 0 calc(100% + var(--dock) + var(--u) * 4);
       }
       .inside #panel,
       .inside #card,
