@@ -3,19 +3,20 @@ import { type Counter, follow, type Trade } from "./kind.ts";
 const notes = ["Do", "Mi", "So", "La"];
 
 function music(g: Counter, want: readonly number[], done: number) {
-  const { INK, PAPER, GREEN, CLAY, LILAC, GOLD } = g;
+  const { INK, PAPER, GREEN, CLAY, LILAC, GOLD, LEAF } = g;
   g.rect(11, 7, 122, 29, INK);
   g.rect(12, 8, 120, 27, PAPER[2]);
-  for (let y = 13; y <= 27; y += 3) g.rect(15, y, 114, 1, PAPER[0]);
+  g.rect(12, 35, 120, 11, INK);
+  for (let y = 14; y <= 26; y += 3) g.rect(15, y, 114, 1, PAPER[0]);
   for (const [i, key] of want.entries()) {
     const x = 22 + i * 20;
-    const y = 26 - key * 4;
+    const y = 26 - key * 3;
     const ink = i < done ? GREEN[2] : i === done ? CLAY[1] : LILAC[1];
     g.oval(x, y, 4, 3, ink);
     g.rect(x + 2, y - 8, 2, 9, ink);
     g.rect(x + 4, y - 8, 3, 2, ink);
-    g.label(notes[key] ?? "", x + 1, 36, i === done ? GOLD[2] : i < done ? GREEN[4] : PAPER[2]);
-    if (i === done) g.rect(x - 7, 32, 16, 1, GOLD[0]);
+    g.label(notes[key] ?? "", x + 1, 36, i === done ? GOLD[2] : i < done ? LEAF : PAPER[2]);
+    if (i === done) g.rect(x - 7, 32, 16, 2, GOLD[0]);
   }
 }
 
