@@ -1,4 +1,4 @@
-import { barrows, booths, passing, PLACES } from "@sequoia-leaf/core/places.ts";
+import { barrowLamp, barrows, booths, passing, PLACES } from "@sequoia-leaf/core/places.ts";
 import { beasts } from "@sequoia-leaf/factory/field.ts";
 
 import type { Errand } from "../errands.ts";
@@ -69,7 +69,7 @@ export const traders = activity({
         trader: {
           who,
           at: offset(foot, seller.offset, 3),
-          light: { ...offset(foot, seller.offset - 24, -27), radius: 55 },
+          light: { ...offset(foot, barrowLamp.x, barrowLamp.y), radius: barrowLamp.radius },
         },
         use: () => ({ who, text, offers: route("Walk to " + PLACES[place].name, place, streets) }),
       }),

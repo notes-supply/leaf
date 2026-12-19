@@ -1,136 +1,10 @@
-/** The roads in the first region come to a place of work in each direction.
- * The trade addresses are permanent. The next regions hold the outlying towns.
- */
+import { type Stop, STOPS } from "@sequoia-leaf/core/places.ts";
 import { SIZE, STAND, type Stand, type Town, type World } from "@sequoia-leaf/world";
 import { PAVEMENT, REDWOOD, SETTS, VERGE } from "@sequoia-leaf/world/city";
 
-export const STOPS = [
-  {
-    name: "Saltby",
-    trade: "Wharf",
-    hand: "Ada",
-    side: -1,
-    look: {
-      top: "#3a5263",
-      trim: "#c57642",
-      detail: "scarf",
-      sleeves: "short",
-      hair: "#542a1f",
-      light: "#a35d3b",
-      style: "cap",
-    },
-    story: [
-      "You’ve got dry boots. Stand on the coil of rope while I haul this in, would you?",
-      "What’s in the net?",
-      "Two perch and the same blue glove I threw back on Tuesday.",
-    ],
-  },
-  {
-    name: "Stonebridge",
-    trade: "Mason's yard",
-    hand: "Otis",
-    side: 1,
-    look: {
-      top: "#60443a",
-      trim: "#f5b95e",
-      detail: "belt",
-      sleeves: "short",
-      hair: "#542a1f",
-      light: "#a35d3b",
-      style: "short",
-    },
-    story: [
-      "Rest your hand on that block. You can feel the chisel before you hear it.",
-      "Where’s the stone going?",
-      "Guild hall. See the tiny leaf under the arch next time you go in? My mum carved the first one.",
-    ],
-  },
-  {
-    name: "Windhill",
-    trade: "Windmill",
-    hand: "Marley",
-    side: -1,
-    look: {
-      top: "#455778",
-      trim: "#f8e6bd",
-      detail: "apron",
-      sleeves: "short",
-      hair: "#542a1f",
-      light: "#a35d3b",
-      style: "cap",
-    },
-    story: [
-      "Mind the flour. I was wearing a blue shirt when I came in this morning.",
-      "Who gets the first sack?",
-      "Fern at First Loaf. I send a sack to Guild City, she sends back a loaf with both ends missing.",
-    ],
-  },
-  {
-    name: "Birchley",
-    trade: "Sawmill",
-    hand: "Rowan",
-    side: 1,
-    look: {
-      top: "#7f4036",
-      trim: "#cc8949",
-      detail: "belt",
-      sleeves: "short",
-      hair: "#542a1f",
-      light: "#a35d3b",
-      style: "short",
-    },
-    story: [
-      "We cut a plank for every step at the Nightjar. One of them came back.",
-      "The squeaky one?",
-      "Nell wanted it back by supper. Said nobody had come down for breakfast.",
-    ],
-  },
-  {
-    name: "Cornton",
-    trade: "Granary",
-    hand: "Ira",
-    side: 1,
-    look: {
-      top: "#62653e",
-      trim: "#f5b95e",
-      detail: "scarf",
-      sleeves: "short",
-      hair: "#8a4a30",
-      light: "#a35d3b",
-      style: "short",
-    },
-    story: [
-      "Put your ear to the boards. Sounds like rain, doesn’t it?",
-      "Is it leaking?",
-      "That’s the grain settling. When it goes quiet we’ve got room for another cart.",
-    ],
-  },
-  {
-    name: "Wheatley",
-    trade: "Bakehouse",
-    hand: "Alba",
-    side: -1,
-    look: {
-      top: "#79384c",
-      trim: "#f8e6bd",
-      detail: "apron",
-      sleeves: "short",
-      hair: "#542a1f",
-      light: "#a35d3b",
-      style: "short",
-    },
-    story: [
-      "The little rolls go in last. They’re for the drivers waiting outside.",
-      "How do you tell them apart?",
-      "A pinch of salt for the wharf. Two cuts for the sawmill. The burnt one’s mine.",
-    ],
-  },
-] as const;
-export type Stop = (typeof STOPS)[number];
-
-/** Only the six original groups of nine houses. A new town with a similar name remains a town. */
+export const undergrowth = [6, 7, 8] as const;
 export function stopAt(t: Town): Stop | undefined {
-  const stop = STOPS[t.id - 1];
+  const stop = STOPS.find((s) => s.town === t.id);
   return stop && stop.name === t.name && t.square.w === 20 && t.square.h === 14 ? stop : undefined;
 }
 
@@ -192,7 +66,7 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
     const top = cy + Math.round(y * 16) / 16 - h;
     if (world.sites.some((s) => left < s.x + s.w && left + w > s.x && top - reach < s.y + s.h && top + h > s.y)) return;
     const part = { kind, look, x: left, y: top, w, h };
-    if (kind === "stock" && look < 6 && blocksRoad(part)) return;
+    if (kind === "stock" && STOPS[look] && blocksRoad(part)) return;
     built.push(part);
   };
   const side = stop.side;
@@ -203,7 +77,7 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
   // Broad drifts of trees leave a clear view of the trading floor and a path to the post.
   let n = 513 * t.id;
   const r = () => (n = (Math.imul(n, 1664525) + 1013904223) >>> 0) / 4294967296;
-  const mixed = stop.trade === "Sawmill" || stop.trade === "Windmill";
+
   for (const [a, b] of [
     [-13, -8],
     [13, -7],
@@ -230,8 +104,8 @@ export function frontage(t: Town, stop: Stop, world: World, traffic: readonly { 
         )
       )
         continue;
-      if (i % 4 === 2) put("stock", 6 + Math.floor(r() * 3), x, y);
-      else put("grove", Math.floor(r() * 4) + (mixed ? 2 : 0), x, y);
+      if (i % 4 === 2) put("stock", STOPS.length + Math.floor(r() * undergrowth.length), x, y);
+      else put("grove", Math.floor(r() * 4) + (stop.mixedWood ? 2 : 0), x, y);
     }
   }
   return { old, built };

@@ -3,7 +3,7 @@
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Stand, Town, World } from "@sequoia-leaf/world";
 
-import { lanterns, sails } from "../art/country/workplaces.ts";
+import { workplaces } from "../art/country/workplaces.ts";
 import { postArt } from "../art/post.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
@@ -105,16 +105,17 @@ export function townLife(
       const foot = onPage(w.x, w.y + w.h);
       const x = seen(foot.x) - view.x,
         y = seen(foot.y) - view.y;
-      if (w.look === 2) {
-        const wheel = sails(still ? 0 : t);
-        put(wheel, x + 44 - wheel.width / 2, y - 65 - wheel.height / 2, foot.y + 0.2);
-      }
-      const fixture = lanterns[w.look];
-      if (fixture) light(x + fixture[0], y + fixture[1] - 109, 52, 0.94);
-      if (w.look === 5) light(x + 87, y - 20, 34, 0.76);
-      if (!still && (w.look === 3 || w.look === 5) && t >= (puffs.get(w) ?? 0)) {
-        puffs.set(w, t + PUFF[0] + Math.random() * PUFF[1]);
-        smoke(foot.x + 90, foot.y - 101, SMOKE, 2);
+      const art = workplaces[w.look]?.();
+      if (art) {
+        for (const animate of art.moving) {
+          const { c, ax, ay } = animate(still ? 0 : t);
+          put(c, x - ax, y - ay, foot.y + 0.2);
+        }
+        for (const glow of art.lights) light(x + glow.x, y + glow.y, glow.radius, glow.power);
+        if (!still && art.vents.length && t >= (puffs.get(w) ?? 0)) {
+          puffs.set(w, t + PUFF[0] + Math.random() * PUFF[1]);
+          for (const vent of art.vents) smoke(foot.x + vent.x, foot.y + vent.y, SMOKE, 2);
+        }
       }
     }
     const post = posts.get(town.id);

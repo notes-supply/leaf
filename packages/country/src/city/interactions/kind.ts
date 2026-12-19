@@ -2,7 +2,7 @@
  * use. Keyboard, touch, the map and the country server all use that target. */
 import type { Brush } from "@sequoia-leaf/core/craft.ts";
 import type { Work } from "@sequoia-leaf/core/keepers.ts";
-import type { Bench, Speech } from "@sequoia-leaf/core/places.ts";
+import type { Bench, Speech, Stop } from "@sequoia-leaf/core/places.ts";
 import type { Beast } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Stand } from "@sequoia-leaf/world";
 import type { Shop } from "@sequoia-leaf/world/city";
@@ -10,7 +10,6 @@ import type { Shop } from "@sequoia-leaf/world/city";
 import type { Key } from "../buggy.ts";
 import type { Fixture as Furniture } from "../plan.ts";
 import type { Clearing } from "../range.ts";
-import type { Stop } from "../stops.ts";
 import type { Streets, Walk } from "../walk.ts";
 
 export interface Speaker {
