@@ -698,6 +698,8 @@ const scenes: Record<string, Scene> = {
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-dodge": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-return": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-sketches": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "field-home": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-made": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "yard-gate": { page: "works", stage: "mid", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
   "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -1391,7 +1393,7 @@ function openEquipment(): Step[] {
     ...streetPress("Enter clearing"),
     until(ink("Strike"), "Outside the flags"),
   );
-  if (name === "field-made" || name === "field-return") {
+  if (name === "field-made" || name === "field-return" || name === "field-sketches" || name === "field-home") {
     const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
     steps.push(["keyDown", "f"], until(home, "Did not win a sample"), ["keyUp", "f"]);
     if (name === "field-return") return steps;
@@ -1401,6 +1403,19 @@ function openEquipment(): Step[] {
       ...streetPress("Burr shell"),
       until(ink("View sketches"), "No sketch offered"),
     );
+    if (name === "field-sketches" || name === "field-home") {
+      steps.push(
+        ...streetPress("View sketches"),
+        until('document.querySelector("#panel").innerText.includes("Sketches sent")', "Ida's drawings never arrived"),
+        ["wait", 330],
+      );
+      if (name === "field-home")
+        steps.push(
+          tapElement('document.querySelector(".way-home")'),
+          until('!document.body.classList.contains("on-foot")', "Still in the shop"),
+          ["wait", 600],
+        );
+    }
   }
   return steps;
 }
