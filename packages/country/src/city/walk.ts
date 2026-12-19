@@ -423,12 +423,31 @@ export class Walk {
       y: street + (clamp(y - 11, centre - dy, centre + dy) - street) * t,
     });
   }
+  tilesLeft(visit?: (p: Point) => void) {
+    const moving = this.car?.driving ? this.drive : this.body;
+    const start: Point = this.car?.driving ? this.car : this.body;
+    let last = start;
+    let length = 0;
+    moving.traceAhead((at) => {
+      length += Math.hypot(at.x - last.x, at.y - last.y);
+      last = at;
+      visit?.(at);
+    });
+    if (last === start && (this.car?.driving ? this.drive.goal : this.body.going)) return null;
+    return Math.ceil(length / T);
+  }
   get destination(): string {
     const goal = this.car?.driving ? this.drive.goal : (this.#downstairs ?? this.body.goingTo);
     if (!goal) return "";
     if (this.#intent?.name) return this.#intent.name;
     const here = (p: Point) => Math.abs(p.x - goal.x) < 1 && Math.abs(p.y - goal.y) < 1;
-    return this.streets.places.find((p) => here(p.post))?.name ?? this.gates.find(here)?.name ?? "";
+    if (here(feet(WEST_GATE.x, WEST_GATE.y))) return "West Gate";
+    return (
+      this.streets.places.find((p) => here(p.post))?.name ??
+      this.gates.find(here)?.name ??
+      this.streets.towns.find(({ square: q }) => here(feet(q.x + q.w / 2, q.y + q.h / 2)))?.name ??
+      ""
+    );
   }
   get roadside(): Stop | undefined {
     const { x, y } = this.body;

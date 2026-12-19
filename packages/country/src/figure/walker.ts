@@ -150,6 +150,13 @@ export class Walker extends Figure {
   get standing(): boolean {
     return !this.going && !this.steered && !this.moving;
   }
+  traceAhead(visit: (p: Place) => void) {
+    const path = this.#going;
+    if (!path) return;
+    path.course.traceAhead(visit);
+    if (!path.whole) visit(path.to);
+    for (const stop of path.beyond) visit(stop);
+  }
   get whole(): boolean {
     return this.#going?.whole ?? false;
   }

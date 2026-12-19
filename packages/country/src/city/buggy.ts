@@ -71,6 +71,10 @@ export class Drive {
   goal: Point | null = null;
   parking = false;
   bumps = 0;
+  traceAhead(visit: (p: Point) => void) {
+    if (this.#directions) this.#directions.traceAhead(visit);
+    else if (this.goal) visit(this.goal);
+  }
   clear(): void {
     this.#directions = undefined;
     this.#bearing = null;

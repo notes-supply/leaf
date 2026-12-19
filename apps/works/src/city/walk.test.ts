@@ -5,6 +5,7 @@ import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { answering, sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
@@ -13,6 +14,8 @@ import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
 import { placeLabels } from "../country/card.ts";
 import { landmarks, waypoint } from "../country/landmarks.ts";
+import { halt, releaseSteering } from "../figure/you.ts";
+import { city } from "./state.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -94,6 +97,91 @@ test("the inn board stays clear of the walker and still leads to the door at str
   } finally {
     restore();
   }
+});
+
+test("reading the map leaves the route open, steering still lets go and a real halt still stops", () => {
+  const away = city.walk;
+  try {
+    const w = (city.walk = new Walk(street()));
+    const d = threshold(inn);
+    w.go({ x: d.x, y: d.y - 20 });
+    play(w, 0.1);
+    releaseSteering();
+    expect(w.body.going).toBeTrue();
+    play(w);
+    expect(w.room).toBe(inn);
+    w.steer(0, 1);
+    play(w, 0.1);
+    releaseSteering();
+    play(w, 0.3);
+    expect(w.body.standing).toBeTrue();
+    w.go(d);
+    halt();
+    expect(w.body.going).toBeFalse();
+  } finally {
+    city.walk = away;
+  }
+});
+
+test("checking the map while driving keeps a course but releases a held accelerator", () => {
+  const away = city.walk;
+  try {
+    const w = (city.walk = new Walk(street()));
+    const car = (w.car = motor(apron(unmarkedModel(), "Juniper")));
+    car.driving = true;
+    const goal = { x: car.x + 450, y: car.y };
+    w.input({ kind: "travel", ...goal });
+    expect(w.tilesLeft()).toBeNull();
+    play(w, 0.15);
+    releaseSteering();
+    expect(w.drive.goal).toEqual(goal);
+    expect(w.tilesLeft()).toBeGreaterThan(23);
+    play(w, 4);
+    expect(Math.abs(car.x - goal.x)).toBeLessThan(12);
+    expect(w.tilesLeft()).toBe(0);
+    w.input({ kind: "wheel", x: 0, y: -1 });
+    play(w, 0.2);
+    expect(car.speed).toBeGreaterThan(0);
+    releaseSteering();
+    play(w, 0.1);
+    expect(car.speed).toBe(0);
+  } finally {
+    city.walk = away;
+  }
+});
+
+test("the map waits for the detour around the inn and sheds each bend behind your feet", () => {
+  const w = new Walk(street());
+  const destination = { x: threshold(inn).x, y: (inn.y - 2) * 16 };
+  const straight = Math.ceil(Math.hypot(w.body.x - destination.x, w.body.y - destination.y) / 16);
+  const ahead: { x: number; y: number }[] = [];
+  w.go(destination);
+  const delay = answering.after;
+  try {
+    answering.after = 2;
+    for (let frame = 0; frame < 3; frame++) {
+      expect(w.body.goingTo).toEqual(destination);
+      expect(w.tilesLeft((p) => ahead.push(p))).toBeNull();
+      expect(ahead).toHaveLength(0);
+      sliceBegins(Infinity);
+      w.step(1 / 60, true);
+    }
+  } finally {
+    answering.after = delay;
+    sliceBegins();
+  }
+  const left = w.tilesLeft((p) => ahead.push(p));
+  if (left === null) throw Error("No distance for a known course");
+  expect(left).toBeGreaterThan(straight);
+  expect(ahead.at(-1)).toEqual(destination);
+  expect(ahead.length).toBeGreaterThan(1);
+  play(w, 1.6);
+  expect(w.tilesLeft()).toBeLessThan(left);
+  const turns: typeof ahead = [];
+  w.tilesLeft((p) => turns.push(p));
+  expect(turns).not.toContainEqual(ahead[0]);
+  w.steer(1, 0);
+  expect(w.tilesLeft()).toBe(0);
 });
 
 test("a person walks freely in the country, through a real door, back out and round the walls", () => {

@@ -15,6 +15,7 @@ import {
   onPicture,
   restAt,
   restsShown,
+  travellingView,
   zoomSteps,
 } from "../camera.ts";
 import { walkingSign } from "../country-behind.ts";
@@ -100,7 +101,7 @@ export function cityDoor(life: Scope, canvas: HTMLCanvasElement, fromTown: boole
         ),
       );
     visit.on(window, "resize", () => {
-      if (walk.room) frameAt(indoor(walk.room), street());
+      if (walk.room && !walk.map && !travellingView()) frameAt(indoor(walk.room), street());
     });
     const atGate = (range?: number) => (!walk.car?.driving ? walk.gateNearby(range) : undefined);
     const throughGate = () => {
@@ -169,7 +170,7 @@ export function cityDoor(life: Scope, canvas: HTMLCanvasElement, fromTown: boole
         if (heard("kit.notes"))
           for (const [i, n] of [0, 7, 3, 0].entries()) tone(note(n), 0.86, { vol: 0.065, type: "sine", at: i * 0.32 });
       }
-      if (walk.room !== room) {
+      if (walk.room !== room && !walk.map && !travellingView()) {
         holdView(true);
         room = walk.room;
         const b = walk.room;

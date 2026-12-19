@@ -4,6 +4,7 @@ import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
+import { tilesText } from "@sequoia-leaf/kit/say.ts";
 import { widthOf } from "@sequoia-leaf/kit/text.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Point } from "@sequoia-leaf/world";
@@ -131,20 +132,26 @@ export function controls(targets: Targets, w: Walk, actions: Actions) {
           district = here;
           until = S.t + 2.6;
         }
+        const destination = w.destination;
+        const remaining = !w.room && (w.body.going || w.drive.goal) ? (w.tilesLeft() ?? 0) : 0;
+        const underway = destination || remaining > 10;
         if (
           !gate &&
           w.field?.place === undefined &&
           !w.field?.challenge &&
           !w.field?.notice &&
-          (S.t < until || w.destination || w.car?.driving)
+          (S.t < until || underway || w.car?.driving)
         ) {
-          const text = w.destination
-            ? "To " + w.destination
+          const to = destination ? "To " + destination : "";
+          const road = to && remaining > 2 ? to + " · " + tilesText(remaining) : to || tilesText(remaining);
+          const text = underway
+            ? widthOf(g, road, px, true) <= f.width
+              ? road
+              : destination
             : w.car?.driving && w.car.speed < 0
               ? here + " · Reverse"
               : here;
-          g.globalAlpha =
-            lessMotion() || w.destination || w.car?.driving ? 1 : Math.min(1, Math.max(0, (until - S.t) * 3));
+          g.globalAlpha = lessMotion() || underway || w.car?.driving ? 1 : Math.min(1, Math.max(0, (until - S.t) * 3));
           f.caption(text, f.centre, f.bottom - 14 * px);
           g.globalAlpha = 1;
         }

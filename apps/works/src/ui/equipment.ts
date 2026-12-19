@@ -87,7 +87,6 @@ export function equipment(
   let subject: Beast = beasts.find((b) => b === first) ?? firstBeast;
   let selected: Piece | undefined;
   let start = S.t;
-  if (walk && !walk.conversation && !walk.seat && !walk.car?.driving) walk.input({ kind: "stop" });
   streetLink.refreshGear();
 
   function choose(to: PackPage) {
