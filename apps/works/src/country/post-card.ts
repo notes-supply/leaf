@@ -63,7 +63,7 @@ export function postRows(
     if (!route.carrying && here) words = passenger.words;
     const letter = postArt().letters[route.box];
     const box = `${POST.boxes[route.box] ?? ""}\u00a0box`;
-    const action = route.carrying && here ? `Tap the ${box} in the square.` : `${route.to} · ${box}`;
+    const action = route.carrying && here ? `Tap the ${box}.` : `${route.to} · ${box}`;
     const name = passenger.number === undefined ? PASSENGERS.name : `${PASSENGERS.name} No. ${whole(passenger.number)}`;
     body.append(
       el(
