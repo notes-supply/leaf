@@ -16,6 +16,7 @@ import {
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
 import { approachRoads, type HighStreet, trace } from "./high-street.ts";
+import { bends, type Diversion, relayRoads } from "./lanes.ts";
 import type { RegionFile } from "./regions.ts";
 import { type District, type Point, type Rect, SIZE, STAND, type Stand, type Town, TOWN_KINDS } from "./world.ts";
 
@@ -396,21 +397,34 @@ export function marketLanes(
   });
 }
 
-export interface StreetPlan extends HighStreet {
+export interface StreetPlan {
   left: number;
   top: number;
+  changes: readonly Diversion[];
+  streets: readonly HighStreet[];
 }
-export function streetsOf(file: RegionFile): StreetPlan[] {
-  return file.towns.map((town) => ({
+export function streetsOf(file: RegionFile): StreetPlan {
+  return {
     left: file.at[0],
     top: file.at[1],
-    town,
-    lanes: town.district ? [] : approachRoads(file, town).lanes,
-  }));
+    changes: bends(file),
+    streets: file.towns.map((town) => ({
+      town,
+      lanes: town.district ? [] : approachRoads(file, town).lanes,
+    })),
+  };
 }
-export function surfaceStreets(routes: readonly StreetPlan[], ground: Uint8Array, sites: Uint8Array, size: number) {
-  for (const street of routes) {
-    const { town, left, top } = street;
+export function surfaceRoads(plan: StreetPlan, ground: Uint8Array, sites: Uint8Array, size: number) {
+  relayRoads(plan.changes, ground, sites, size, plan.left, plan.top);
+}
+export function surfaceStreets(
+  { streets, left, top }: StreetPlan,
+  ground: Uint8Array,
+  sites: Uint8Array,
+  size: number,
+) {
+  for (const street of streets) {
+    const { town } = street;
     if (!town.district) marketLanes(street, ground, sites, size, left, top);
     else
       paveTown(town, (x, y, code) => {
@@ -533,6 +547,7 @@ export function layTown(
     plots.set(sites.subarray(a, b), start);
   }
   const original = land.slice();
+  relayRoads(bends(file), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   marketLanes(approachRoads(file, town), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   function protect(rect: Rect) {
     const l = AROUND + rect.x - c.x,

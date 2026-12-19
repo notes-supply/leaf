@@ -135,12 +135,16 @@ export function ranges(streets: Streets, first = 0): Clearing[] {
             y: cy,
             post: { x: 0, y: 0 },
           };
-          const away = rim(clearing, angle) + 44;
-          clearing.post = { x: Math.round(cx + away * Math.cos(angle)), y: Math.round(cy + away * Math.sin(angle)) };
-          const road = streets.trails?.closest(clearing.post);
-          if (road && Math.hypot(road.at.x - clearing.post.x, road.at.y - clearing.post.y) > 72 * 16) continue;
-          out.push(clearing);
-          return;
+          for (let turn = 0; turn < 17; turn++) {
+            const by = angle + (Math.ceil(turn / 2) * (turn % 2 ? -1 : 1) * Math.PI) / 24;
+            const away = rim(clearing, by) + 44;
+            const post = { x: Math.round(cx + away * Math.cos(by)), y: Math.round(cy + away * Math.sin(by)) };
+            if (!openLand(streets, post)) continue;
+            const road = streets.trails?.closest(post);
+            if (road && Math.hypot(road.at.x - post.x, road.at.y - post.y) > 72 * 16) continue;
+            out.push({ ...clearing, post });
+            return;
+          }
         }
       }
     }
