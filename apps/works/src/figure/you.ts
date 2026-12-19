@@ -212,6 +212,11 @@ export function walkTo(x: number, y: number): boolean {
   return here.you?.character.goTo(solidOf(S.world), x, y, squaresOf(land.w, land.h)) ?? false;
 }
 
+export function releaseSteering(): void {
+  if (city.walk?.drive.goal || you()?.going) city.controls?.clear();
+  else halt();
+}
+
 /** You stop where you were going: the yard is put away behind the settings menu, or the window lost the focus. */
 export function halt(): void {
   if (city.walk) {

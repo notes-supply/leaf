@@ -13,6 +13,8 @@ import { signBounds } from "../art/gate-sign.ts";
 import { named, placedUnder, walkerBounds } from "../country-behind.ts";
 import { placeLabels } from "../country/card.ts";
 import { landmarks, waypoint } from "../country/landmarks.ts";
+import { halt, releaseSteering } from "../figure/you.ts";
+import { city } from "./state.ts";
 
 const inn: Shop = {
   x: WEST_GATE.x - 5,
@@ -93,6 +95,54 @@ test("the inn board stays clear of the walker and still leads to the door at str
     }
   } finally {
     restore();
+  }
+});
+
+test("reading the map leaves the route open, steering still lets go and a real halt still stops", () => {
+  const away = city.walk;
+  try {
+    const w = (city.walk = new Walk(street()));
+    const d = threshold(inn);
+    w.go({ x: d.x, y: d.y - 20 });
+    play(w, 0.1);
+    releaseSteering();
+    expect(w.body.going).toBeTrue();
+    play(w);
+    expect(w.room).toBe(inn);
+    w.steer(0, 1);
+    play(w, 0.1);
+    releaseSteering();
+    play(w, 0.3);
+    expect(w.body.standing).toBeTrue();
+    w.go(d);
+    halt();
+    expect(w.body.going).toBeFalse();
+  } finally {
+    city.walk = away;
+  }
+});
+
+test("checking the map while driving keeps a course but releases a held accelerator", () => {
+  const away = city.walk;
+  try {
+    const w = (city.walk = new Walk(street()));
+    const car = (w.car = motor(apron(unmarkedModel(), "Juniper")));
+    car.driving = true;
+    const goal = { x: car.x + 450, y: car.y };
+    w.input({ kind: "travel", ...goal });
+    play(w, 0.15);
+    releaseSteering();
+    expect(w.drive.goal).toEqual(goal);
+    play(w, 4);
+    expect(Math.abs(car.x - goal.x)).toBeLessThan(12);
+    w.input({ kind: "wheel", x: 0, y: -1 });
+    play(w, 0.2);
+    expect(car.speed).toBeGreaterThan(0);
+    releaseSteering();
+    play(w, 0.1);
+    expect(car.speed).toBe(0);
+  } finally {
+    city.walk = away;
   }
 });
 

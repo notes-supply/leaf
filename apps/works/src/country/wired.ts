@@ -73,7 +73,7 @@ import {
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
 import { SKINS } from "../figure/skins.ts";
-import { halt, insideGate, leavingGate, relative, walkOut, youAt } from "../figure/you.ts";
+import { halt, insideGate, leavingGate, relative, releaseSteering, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -769,7 +769,7 @@ export function toMap(): void {
   }
   leaveMarket();
   if (!mapShown()) on.beforeMap = zoomSteps();
-  halt();
+  releaseSteering();
   closePanel();
   setTool(null);
   takeTo(furthestStep(), () => ({ x: worldBox.x + worldBox.w / 2, y: worldBox.y + worldBox.h / 2 }));

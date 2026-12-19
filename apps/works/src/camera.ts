@@ -107,6 +107,7 @@ const eased: {
   y: number;
   pending: (() => void) | null;
 } = { from: 1, to: 1, t: 1, over: ZOOM_EASE, x: 0, y: 0, pending: null };
+export const travellingView = () => taken.now !== null;
 export const zooming = (): boolean => eased.t < 1;
 /**
  * With the country, the view being taken to the zoom step `step` over a point of the yard (`at`, asked each step: a

@@ -68,6 +68,15 @@ export async function play(view: Screen, input: InputDevice) {
     if (phone && !(await view.read(centre(button(title))))) await press("More");
     await press(title);
   }
+  async function checkRoute(name: string) {
+    await press("Map", button("Map", "#corner .map-out"));
+    await look(name + "-route", 1800);
+    if (phone) await drag(87, 472, 157, 444, 420);
+    else await drag(381, 619, 514, 546, 490);
+    await look(name + "-pan", 760);
+    await press("Back", button("Back", "#corner .map-out"));
+    await look(name + "-back", 1960);
+  }
   const ink = (text: string) =>
     `[...document.querySelectorAll('#words button')].find(e=>e.textContent.includes(${JSON.stringify(text)}))`;
   async function choose(label: string, x: number, y: number) {
@@ -158,6 +167,7 @@ export async function play(view: Screen, input: InputDevice) {
     await press("Briar Hollow", hollow);
     await look("towards-gate", 2700);
     await look("road", 11200);
+    await checkRoute("walk");
     await look("country", 10400);
     await view.until(
       "Briar Hollow sign",
@@ -235,6 +245,7 @@ export async function play(view: Screen, input: InputDevice) {
     await press("Drive there");
     await look("turn", 1900);
     await look("on-road", 11400);
+    await checkRoute("drive");
     await view.until("Back at my own gate", ink("Park at Windy Field"), 110000);
     await look("drive-end", 880);
     await choose("Park at Windy Field", 209, 332);
