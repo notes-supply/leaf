@@ -51,6 +51,7 @@ export class Directions {
     }
   }
   traceAhead(visit: (p: Point) => void) {
+    if (!this.#course.length) return;
     this.#course.traceAhead(visit);
     const first = this.#search.pending ? this.#next - 1 : this.#next;
     for (let i = first; i < this.#stops.length; i++) {

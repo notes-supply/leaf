@@ -5,6 +5,7 @@ import { apron, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { Errand } from "@sequoia-leaf/country/city/errands.ts";
 import { along, plan } from "@sequoia-leaf/country/city/plan.ts";
 import { hostAt, shopTrail, stairs, Streets, threshold, trailTo, Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { answering, sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { firstBeast, unmarkedModel } from "@sequoia-leaf/factory/field.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
 import { type Building, type Shop, WEST_GATE } from "@sequoia-leaf/world/city";
@@ -130,6 +131,7 @@ test("checking the map while driving keeps a course but releases a held accelera
     car.driving = true;
     const goal = { x: car.x + 450, y: car.y };
     w.input({ kind: "travel", ...goal });
+    expect(w.tilesLeft()).toBeNull();
     play(w, 0.15);
     releaseSteering();
     expect(w.drive.goal).toEqual(goal);
@@ -148,14 +150,28 @@ test("checking the map while driving keeps a course but releases a held accelera
   }
 });
 
-test("the map counts the detour around the inn, then sheds the bends behind your feet", () => {
+test("the map waits for the detour around the inn and sheds each bend behind your feet", () => {
   const w = new Walk(street());
   const destination = { x: threshold(inn).x, y: (inn.y - 2) * 16 };
   const straight = Math.ceil(Math.hypot(w.body.x - destination.x, w.body.y - destination.y) / 16);
-  w.go(destination);
-  play(w, 0.1);
   const ahead: { x: number; y: number }[] = [];
+  w.go(destination);
+  const delay = answering.after;
+  try {
+    answering.after = 2;
+    for (let frame = 0; frame < 3; frame++) {
+      expect(w.body.goingTo).toEqual(destination);
+      expect(w.tilesLeft((p) => ahead.push(p))).toBeNull();
+      expect(ahead).toHaveLength(0);
+      sliceBegins(Infinity);
+      w.step(1 / 60, true);
+    }
+  } finally {
+    answering.after = delay;
+    sliceBegins();
+  }
   const left = w.tilesLeft((p) => ahead.push(p));
+  if (left === null) throw Error("No distance for a known course");
   expect(left).toBeGreaterThan(straight);
   expect(ahead.at(-1)).toEqual(destination);
   expect(ahead.length).toBeGreaterThan(1);

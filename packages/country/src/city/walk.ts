@@ -425,13 +425,15 @@ export class Walk {
   }
   tilesLeft(visit?: (p: Point) => void) {
     const moving = this.car?.driving ? this.drive : this.body;
-    let last: Point = this.car?.driving ? this.car : this.body;
+    const start: Point = this.car?.driving ? this.car : this.body;
+    let last = start;
     let length = 0;
     moving.traceAhead((at) => {
       length += Math.hypot(at.x - last.x, at.y - last.y);
       last = at;
       visit?.(at);
     });
+    if (last === start && (this.car?.driving ? this.drive.goal : this.body.going)) return null;
     return Math.ceil(length / T);
   }
   get destination(): string {

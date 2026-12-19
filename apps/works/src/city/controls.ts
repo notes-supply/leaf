@@ -133,7 +133,7 @@ export function controls(targets: Targets, w: Walk, actions: Actions) {
           until = S.t + 2.6;
         }
         const destination = w.destination;
-        const remaining = !w.room && (w.body.going || w.drive.goal) ? w.tilesLeft() : 0;
+        const remaining = !w.room && (w.body.going || w.drive.goal) ? (w.tilesLeft() ?? 0) : 0;
         const underway = destination || remaining > 10;
         if (
           !gate &&
