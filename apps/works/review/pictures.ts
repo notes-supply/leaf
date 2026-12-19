@@ -342,35 +342,21 @@ const outerTown = (region: number, zoom: number): Scene => ({
     worksCountryAt(q.x+q.w/2,q.y+q.h/2);`,
   visible: canvas,
 });
+const countryView = (x: number, y: number, desktop: number, mobile = desktop): Scene => ({
+  page: "tour",
+  stage: "orders",
+  open: (phone) => `works.close();
+    const stops = worksRests();
+    works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? mobile : desktop}) - stops.length + 1);
+    worksCountryAt(${x},${y});`,
+  visible: canvas,
+});
 const scenes: Record<string, Scene> = {
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
-  "island-bridge": {
-    page: "tour",
-    stage: "orders",
-    open: (phone) => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 12 : 24}) - stops.length + 1);
-      worksCountryAt(1104.5, 1648.5);`,
-    visible: canvas,
-  },
-  "open-road": {
-    page: "tour",
-    stage: "orders",
-    open: (phone) => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 36 : 50}) - stops.length + 1);
-      worksCountryAt(1887, 1680);`,
-    visible: canvas,
-  },
-  "river-bend": {
-    page: "tour",
-    stage: "orders",
-    open: () => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=24) - stops.length + 1);
-      worksCountryAt(1317, 2232);`,
-    visible: canvas,
-  },
+  "island-bridge": countryView(1104.5, 1648.5, 24, 12),
+  "open-road": countryView(1887, 1680, 50, 36),
+  "river-bend": countryView(1317, 2232, 24),
+  "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
       k,
