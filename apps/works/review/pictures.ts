@@ -342,35 +342,22 @@ const outerTown = (region: number, zoom: number): Scene => ({
     worksCountryAt(q.x+q.w/2,q.y+q.h/2);`,
   visible: canvas,
 });
+const countryView = (x: number, y: number, desktop: number, mobile = desktop): Scene => ({
+  page: "tour",
+  stage: "orders",
+  open: (phone) => `works.close();
+    const stops = worksRests();
+    works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? mobile : desktop}) - stops.length + 1);
+    worksCountryAt(${x},${y});`,
+  visible: canvas,
+});
 const scenes: Record<string, Scene> = {
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
-  "island-bridge": {
-    page: "tour",
-    stage: "orders",
-    open: (phone) => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 12 : 24}) - stops.length + 1);
-      worksCountryAt(1104.5, 1648.5);`,
-    visible: canvas,
-  },
-  "open-road": {
-    page: "tour",
-    stage: "orders",
-    open: (phone) => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? 36 : 50}) - stops.length + 1);
-      worksCountryAt(1887, 1680);`,
-    visible: canvas,
-  },
-  "river-bend": {
-    page: "tour",
-    stage: "orders",
-    open: () => `works.close();
-      const stops = worksRests();
-      works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=24) - stops.length + 1);
-      worksCountryAt(1317, 2232);`,
-    visible: canvas,
-  },
+  "island-bridge": countryView(1104.5, 1648.5, 24, 12),
+  "open-road": countryView(1887, 1680, 50, 36),
+  "river-bend": countryView(1317, 2232, 24),
+  "guild-approach": countryView(2014, 1824, 22, 7),
+  "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
     [...roadViews.keys()].map((k) => [
       k,
@@ -801,6 +788,7 @@ const atFork = name === "waypost" || name === "waypost-drive";
 const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-drive";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
+const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
 const cityVisit =
   band ||
   name === "waypost" ||
@@ -2474,7 +2462,10 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 ["wait", 520] as const,
                 ...(signedFork
                   ? [
-                      ["tapAt", "worksScreenAt(2011.3125,1786.625)"] as const,
+                      [
+                        "tapAt",
+                        bentRoads ? "worksScreenAt(2007.5625,1788.9375)" : "worksScreenAt(2011.3125,1786.625)",
+                      ] as const,
                       until(ink("East · Fair Close"), "No directions at the Fair Close fork"),
                       ["wait", 850] as const,
                     ]

@@ -3,6 +3,7 @@
 // edges, towns, sites, features and stands, numbered on from those of the regions made before it (`from`), so the
 // world's lists are the regions' one after another and nothing a region holds is ever numbered again.
 import { type HighStreet, throughTowns } from "./high-street.ts";
+import { bends } from "./lanes.ts";
 import { type Edge, type Piece, SIZE, type World, type WorldFile } from "./world.ts";
 
 /** The seed the first region was made from (`data/`, `make.test.ts`): every region grows from it, and the wild land past them. */
@@ -51,7 +52,16 @@ export interface Grown extends World {
   readonly highStreets?: readonly HighStreet[];
 }
 
-export const joinCountry = (files: readonly RegionFile[]) => throughTowns(joinRegions(files));
+export function joinCountry(files: readonly RegionFile[]): Grown {
+  const way = throughTowns(joinRegions(files));
+  const edges = [...way.edges];
+  for (const file of files)
+    for (const { index, before, after } of bends(file)) {
+      const i = file.from.edges + index;
+      if (edges[i] === before) edges[i] = after;
+    }
+  return { ...way, edges };
+}
 
 const LISTS: readonly (keyof From)[] = ["nodes", "edges", "towns", "sites", "features", "stands"];
 const NONE: From = { nodes: 0, edges: 0, towns: 0, sites: 0, features: 0, stands: 0 };

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { readGrey } from "../tools/png.ts";
 import { door, layTown, paveTown, replacedStand, shop, townLots } from "./city.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
+import { bends, regradeRoads } from "./lanes.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinCountry, joinRegions, REGION } from "./regions.ts";
 import {
@@ -84,6 +85,30 @@ describe("the world grown past the first region", () => {
       const after = roadLengths(current, s.node),
         before = roadLengths(world, s.node);
       for (const town of current.towns) expect(after(town.node)).toBe(before(town.node));
+    }
+  });
+  it("curves the country lanes without moving a junction or changing the ground inside any estate", () => {
+    for (const { file, ground, sites } of made) {
+      const changes = bends(file);
+      expect(changes.length).toBeGreaterThan(0);
+      for (const { before, after } of changes) {
+        expect([after.a, after.b]).toEqual([before.a, before.b]);
+        for (const end of [0, 1]) {
+          const p = along(before, end * edgeLength(before));
+          const q = along(after, end * edgeLength(after));
+          expect(q.x).toBeCloseTo(p.x, 5);
+          expect(q.y).toBeCloseTo(p.y, 5);
+        }
+      }
+      const land = ground.slice();
+      regradeRoads(changes, land, sites, file.size, ...file.at);
+      let changed = 0;
+      for (let i = 0; i < land.length; i++)
+        if (land[i] !== ground[i]) {
+          if (sites[i]) throw Error("Road disturbed a plot");
+          changed++;
+        }
+      expect(changed).toBeGreaterThan(0);
     }
   });
   it("raises homes along the roads of each outer town without obstructing the new routes or entering any site", () => {

@@ -59,6 +59,39 @@ test("yard tools follow the last tile out of view, and come back on the first ti
   }
 });
 
+test("a corner of the site box over open country leaves the view clear until the first plot tile", async () => {
+  await opened();
+  const { framing } = await import("./view/camera.ts");
+  const { NONE, TILE_PX } = await import("@sequoia-leaf/factory");
+  const cam = { ...S.cam },
+    yard = S.world,
+    was = framing.map;
+  const { w, h } = yard.land;
+  const plot = new Uint8Array(w * h).fill(NONE);
+  const x = Math.floor(w / 2),
+    y = Math.floor(h / 2);
+  plot[y * w + x] = 0;
+  try {
+    framing.map = true;
+    S.world = { ...yard, land: { ...yard.land, plot } };
+    Object.assign(S.cam, { x: x * TILE_PX - S.view.w, y: y * TILE_PX - S.view.h });
+    expect(pastFence()).toBe(true);
+    S.cam.x += 1;
+    expect(pastFence()).toBe(true);
+    S.cam.y += 1;
+    expect(pastFence()).toBe(false);
+    Object.assign(S.cam, { x: (x + 1) * TILE_PX, y: (y + 1) * TILE_PX });
+    expect(pastFence()).toBe(true);
+    S.cam.x -= 1;
+    S.cam.y -= 1;
+    expect(pastFence()).toBe(false);
+  } finally {
+    S.world = yard;
+    Object.assign(S.cam, cam);
+    framing.map = was;
+  }
+});
+
 test("a distant arrival settles in the gap between the bars before taps start holding tiles still", async () => {
   await opened();
   const { placeYou, doorOf, leave } = await import("./figure/you.ts");
