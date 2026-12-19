@@ -366,7 +366,6 @@ function steps(visit: string, country: boolean): unknown[][] {
           ["wait", wait],
         );
       };
-      press("My yard", button("My yard", "#corner .way-home"), 1900);
       ev(`(() => {
         const w = ${room};
         if (w.document.body.classList.contains("on-foot")) throw Error("No yard");
@@ -791,7 +790,9 @@ async function drive(visit: string, country: boolean): Promise<void> {
   });
   if (!init.success || !init.outputs[0]) throw new AggregateError(init.logs, "Preload failed");
   const script = join(out, "init.js");
-  await Bun.write(script, init.outputs[0]);
+  const street = scene === "door-city" || scene === "door-lap" || scene === "door-hunt";
+  const link = 'if (location.pathname === "/play/works/index.html") history.replaceState(null, "", "?at=city");';
+  await Bun.write(script, street ? link + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
   const cmd =
     machine === "firefox"
       ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, String(Math.max(ms, settle) / 1000), out]
