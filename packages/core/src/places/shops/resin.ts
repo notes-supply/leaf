@@ -71,10 +71,10 @@ export const resin = store("resin", {
       furniture: [
         [fit.candleBench, 13, 60, 65, 16],
         [fit.pot, 14, 88, 20, 16],
-        [fit.seedlings, 85, 95, 29, 13],
+        [fit.rack, 93, 94, 21, 17],
       ],
-      backdrop: [wall.box, wall.bookcase],
-      wash: "#f8d896",
+      backdrop: [wall.box, wall.rolls],
+      wash: "#b2673575",
     },
     {
       title: "Waxed linen",

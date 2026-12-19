@@ -69,12 +69,12 @@ export const foundry = store("foundry", {
           ),
       ),
       furniture: [
-        [fit.gears, 13, 60, 69, 16],
-        [fit.stove, 12, 93, 23, 18],
+        [fit.anvil, 13, 60, 69, 16],
+        [fit.coals, 12, 93, 23, 18],
       ],
       backdrop: [wall.hearth, wall.weights],
       finish: "steel",
-      wash: "#f8a365",
+      wash: "#8b524d88",
     },
     {
       title: "Griddle room",
@@ -95,9 +95,10 @@ export const foundry = store("foundry", {
       furniture: [
         [fit.table, 13, 59, 34, 28],
         [fit.pot, 93, 92, 17, 14],
+        [fit.basket, 12, 99, 29, 14],
       ],
       backdrop: [wall.copper, wall.curtain],
-      wash: "#fab466",
+      wash: "#8844345c",
     },
   ],
 });

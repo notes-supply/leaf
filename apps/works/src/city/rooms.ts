@@ -28,29 +28,102 @@ import {
 
 function runner(g: Ctx, x: number, y: number, w: number, h: number, r: Ramp): void {
   R(g, x - 1, y + 1, w + 2, h + 1, WOOD[1]);
-  R(g, x, y, w, h, r[1]);
-  R(g, x + 2, y + 2, w - 4, h - 4, PAPER[0]);
-  R(g, x + 3, y + 3, w - 6, h - 6, r[0]);
+  R(g, x, y, w, h, r[0]);
+  R(g, x + 1, y + 1, w - 2, h - 2, r[2]);
+  R(g, x + 3, y + 3, w - 6, h - 6, PAPER[0]);
+  R(g, x + 4, y + 4, w - 8, h - 8, r[1]);
   R(g, x + 5, y + 5, w - 10, h - 10, r[2]);
   for (let i = 1; i < w; i += 3) {
     R(g, x + i, y - 2, 1, 2, PAPER[0]);
     R(g, x + i, y + h, 1, 2, PAPER[0]);
+    R(g, x + i, y + 1, 1, 2, r[0]);
+    R(g, x + i, y + h - 3, 1, 2, r[0]);
+    R(g, x + i, y + 5, 1, h - 10, "#21092114");
   }
-  for (const d of [-1, 1]) {
-    const a = x + w / 2 + d * 11,
-      b = y + Math.floor(h / 2);
-    line(g, x + w / 2, b - 9, a, b, r[3], 2);
-    line(g, x + w / 2, b + 9, a, b, r[3], 2);
-    ell(g, x + w / 2, b, 4, 3, r[1]);
-    R(g, x + w / 2 - 1, b - 1, 3, 3, GOLD[1]);
+  for (let i = 4; i < h - 4; i += 4) {
+    R(g, x + 1, y + i, 2, 1, r[3]);
+    R(g, x + w - 3, y + i, 2, 1, r[3]);
   }
+  const u = x + Math.floor(w / 2),
+    v = y + Math.floor(h / 2);
+  const a = Math.min(12, Math.floor(w / 2) - 7),
+    b = Math.min(11, Math.floor(h / 2) - 7);
+  for (const s of [-1, 1]) {
+    for (const d of [-1, 1]) {
+      line(g, u, v + d * b, u + s * a, v, r[0], 2);
+      line(g, u, v + d * (b - 2), u + s * (a - 2), v, r[3]);
+      R(g, u + s * (a - 3), v + d * (b - 2), 2, 2, r[1]);
+      R(g, u + s * 3, v + d * 2, 2, 1, PAPER[0]);
+    }
+  }
+  if (h > w) {
+    for (let i = 0; i < 5; i++) {
+      const t = ((i + 1) * Math.PI * 2) / 5;
+      ell(g, u + Math.round(Math.sin(t) * 3), v + Math.round(Math.cos(t) * 3), 2, 2, r[3]);
+    }
+  } else {
+    ell(g, u, v, 3, 3, r[1]);
+    R(g, u - 5, v, 11, 1, r[3]);
+    R(g, u, v - 4, 1, 9, r[3]);
+  }
+  R(g, u - 1, v - 1, 3, 3, GOLD[1]);
+  R(g, u, v, 1, 1, GOLD[3]);
 }
 
+function glow(g: Ctx, p: Plan, panes: readonly [number, number][], age: Age) {
+  const skew = p.mirror ? -0.37 : 0.37;
+  const cool = age > 1;
+  for (const [at, width] of panes) {
+    const lens = Math.max(3, Math.floor((width - 8) / 2));
+    for (let i = 0; i < 68; i++) {
+      if (i === 28 || i === 29) continue;
+      const shift = Math.round(skew * i);
+      g.globalAlpha = 0.13 * (1 - i / 68);
+      for (const left of [at + 3, at + 5 + lens]) {
+        const x = Math.max(7, left + shift);
+        const edge = Math.min(left + shift + lens, i < 34 ? p.stairs - 19 : p.w - 8);
+        if (edge > x) R(g, x, 41 + i, edge - x, 1, cool ? HULL[4] : GOLD[2]);
+      }
+    }
+  }
+  g.globalAlpha = 1;
+}
+function flooring(g: Ctx, p: Plan, age: Age) {
+  const { w, h } = p;
+  if (age > 1) {
+    const trim = age === 3 ? HULL : STEEL;
+    for (let y = 41; y < h - 12; y += 18) {
+      const size = Math.min(18, h - 11 - y);
+      for (let x = 6; x < w - 7; x += 23) {
+        const span = Math.min(23, w - 6 - x);
+        R(g, x, y, span, size, trim[0]);
+        R(g, x, y, span - 1, size - 1, trim[1]);
+        R(g, x + 1, y, span - 2, 1, trim[2]);
+        R(g, x + 1, y + 1, 1, 1, trim[0]);
+        if (span > 10) R(g, x + span - 4, y + 2, 2, 1, trim[0]);
+      }
+    }
+    R(g, 6, 40, w - 12, h - 50, age === 3 ? "#2423464c" : "#27162b69");
+    if (age === 3) {
+      R(g, 7, 40, w - 50, 2, TEAL);
+      for (const x of [7, w - 10]) {
+        R(g, x, 41, 2, h - 55, trim[3]);
+        for (let i = 0; i < 5; i++) R(g, x, 41 + i * 14, 2, 9, TEAL);
+      }
+    }
+  }
+  R(g, 6, 40, w - 12, 5, "#220d2852");
+  R(g, 6, 40, 4, h - 47, "#220d2835");
+  R(g, w - 10, 40, 4, h - 47, "#220d2835");
+  R(g, 6, h - 15, w - 12, 7, "#180b2435");
+  for (const x of [13, p.w - 49]) pool(g, x, 37, 29);
+}
 function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
   const end = p.w - 44;
   bar(g, end - 2, -9, 5, 46);
   bar(g, 10, -9, 5, 46);
   const span = spec.backdrop.reduce((total, d) => total + d.span, 0);
+  const panes: [number, number][] = [];
   let columns = 0;
   const edge = () => 16 + Math.round(((end - 23) * columns) / span);
   for (const display of spec.backdrop) {
@@ -69,7 +142,10 @@ function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
       books: () => bookshelf(g, 1, -2, w - 2),
       clock: () => dial(g, mid, 14),
       mantle: (x, y, w, h) => bar(g, x, y, w, h),
-      window: () => windowPane(g, 3, -2, w - 6, 27, false),
+      window: () => {
+        windowPane(g, 3, -2, w - 6, 27, false);
+        panes.push([x, w]);
+      },
       plants: (x, y, w) => planter(g, x, y, w),
       light: (x, y, r) => pool(g, x, y, r),
       animation: animation(p, layers, 35, x),
@@ -79,6 +155,7 @@ function rear(g: Ctx, spec: Room, p: Plan, layers: Layer[]) {
   }
   lamp(g, end - 5, 10);
   lamp(g, 12, 11);
+  return panes;
 }
 export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt {
   const p = plan(b, floor);
@@ -113,8 +190,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
     R(g, 6, 33, w - 12, h - 33, "#311b2a57");
   }
   R(g, 5, -11, w - 10, 46, spec.wash ?? r[0] + "b0");
-  R(g, 5, 34, w - 10, 11, "#220d2852");
-  R(g, 5, 40, 9, h - 42, "#220d2835");
+  flooring(g, p, age);
   for (const x of [1, w - 7]) {
     bar(g, x, -12, 6, h + 13);
     R(g, x + 1, -9, 2, h + 8, WOOD[4]);
@@ -122,23 +198,13 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
   }
   bar(g, 5, 34, w - 10, 6);
   const layers: Layer[] = [];
-  rear(g, spec, p, layers);
+  const panes = rear(g, spec, p, layers);
   bar(g, 0, -13, w, 7);
   if (spec.rug) {
     const [dx, y, width, margin] = spec.rug;
     runner(g, mid + dx, y, width, h - y - margin, r);
   } else if (!floor && !stone) runner(g, mid - 19, 84, 38, h - 99, r);
-  if (spec.sun) {
-    // Reflected sky falls across the floor in the shape of the panes.
-    for (let j = 0; j < 68; j++) {
-      const offset = 14 + Math.floor(j * 0.52);
-      const alpha = 0.11 * (1 - j / 68);
-      for (const x of [0, 20, 46, 66]) {
-        if (x + offset > w - 42 || j === 30 || j === 31) continue;
-        R(g, x + offset, 41 + j, 17, 1, "rgba(255,230,173," + alpha + ")");
-      }
-    }
-  }
+  if (spec.sun) glow(g, p, panes, age);
   for (const item of p.fittings) fitting(p, layers, item, supper, r);
   stair(g, p, floor + 1 < b.floors, floor > 0, r, age, spec.looseStep);
   const left = p.stairs - 21;
@@ -148,7 +214,6 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
   });
   layers.push({ feet: 75, hz: 0, frames: [rail] });
   if (age > 0) {
-    // Retrofit the stair and mullions, keeping the useful old furniture and the view.
     const trim = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
     const glow = age === 3 ? TEAL : GOLD[1];
     const end = w - 44;
@@ -167,7 +232,16 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): RoomArt
         pool(g, u + 8, -2, 18);
       }
     }
-    if (age === 3 && floor === 2) planter(g, 10, h - 20, 31);
+    if (age === 1) {
+      for (const x of [3, w - 4]) {
+        R(g, x, 1, 2, h - 15, WOOD[1]);
+        R(g, x, 1, 1, h - 15, GOLD[0]);
+        for (let j = 7; j < h - 13; j += 23) {
+          R(g, x - 1, j, 4, 4, WOOD[0]);
+          R(g, x - 1, j, 4, 2, GOLD[1]);
+        }
+      }
+    }
   }
   if (!floor) {
     for (const d of [-1, 1]) {

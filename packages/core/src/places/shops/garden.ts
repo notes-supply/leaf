@@ -65,6 +65,7 @@ export const garden = store("garden", {
       furniture: [
         [fit.tree, 13, 52, 22, 22],
         [fit.seedlings, 48, 60, 47, 15],
+        [fit.pot, 111, 97, 25, 15],
       ],
       finish: "patina",
       backdrop: [wall.box, wall.box, wall.box],
@@ -80,6 +81,7 @@ export const garden = store("garden", {
       furniture: [
         [fit.seedlings, 11, 47, 46, 16],
         [fit.seedlings, 11, 81, 39, 16],
+        [fit.tree, 116, 91, 23, 19],
       ],
       finish: "patina",
       backdrop: [wall.box, wall.casement, wall.box],

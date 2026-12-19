@@ -66,7 +66,10 @@ export const bakery = store("bakery", {
         { style: "cap", top: "#7c463f", detail: "buttons" },
         "The flour comes up in that basket. Sometimes Fern sends a warm roll up with it.",
       ),
-      furniture: [[fit.flour, 12, 55, 33, 30]],
+      furniture: [
+        [fit.flour, 12, 55, 33, 30],
+        [fit.basket, 87, 96, 31, 16],
+      ],
       backdrop: [wall.casement, wall.breads],
     },
   ],

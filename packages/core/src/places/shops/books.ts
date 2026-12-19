@@ -77,7 +77,10 @@ export const books = store("books", {
         { style: "cap", top: "#38505f", detail: "scarf" },
         "I draw maps. Every time I finish one, somebody builds another street.",
       ),
-      furniture: [[fit.chart, 14, 50, 53, 35]],
+      furniture: [
+        [fit.chart, 14, 50, 53, 35],
+        [fit.records, 13, 96, 55, 16],
+      ],
       backdrop: [wall.bookcase, wall.casement, wall.bookcase],
       rug: [-8, 63, 34, 17],
     },

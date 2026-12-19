@@ -81,7 +81,10 @@ export const kitchen = store("kitchen", {
         { style: "long", top: "#7a4048", detail: "scarf", trim: "#e6cf9c" },
         "I keep this table for the night shift. The last train driver in gets the heel of the loaf.",
       ),
-      furniture: [[fit.table, 12, 47, 35, 55]],
+      furniture: [
+        [fit.table, 12, 47, 35, 55],
+        [fit.bread, 55, 98, 61, 15],
+      ],
       backdrop: [wall.curtain, wall.box],
     },
   ],

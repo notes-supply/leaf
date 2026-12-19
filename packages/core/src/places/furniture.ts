@@ -56,17 +56,22 @@ export function loaf(g: Brush, x: number, y: number): void {
   g.oval(x, y - 2, 7, 4, g.GOLD[0]);
   for (let i = -4; i <= 4; i += 4) g.line(x + i - 1, y - 4, x + i + 1, y - 2, g.PAPER[1], 1);
 }
-function gear(g: Interior, x: number, y: number, r: number): void {
-  for (let a = 0; a < 6.28; a += Math.PI / 6) {
+function gear(g: Brush, x: number, y: number, r: number, phase: number): void {
+  for (let i = 0; i < 12; i++) {
+    const a = phase + (i * Math.PI) / 6;
     const u = Math.round(Math.cos(a) * r),
       v = Math.round(Math.sin(a) * r);
     g.rect(x + u - 2, y + v - 2, 5, 5, g.GOLD[0]);
-    if (u > 0 || v > 0) g.line(x - u, y - v, x + u, y + v, g.GOLD[0], 2);
   }
   g.oval(x, y, r, r, g.BARK[1]);
   g.oval(x, y, r - 2, r - 2, g.GOLD[1]);
-  g.oval(x, y, r - 4, r - 4, g.iron[1]);
-  g.rect(x - 1, y - 1, 3, 3, g.iron[4]);
+  g.oval(x, y, r - 4, r - 4, g.INK);
+  for (let i = 0; i < 4; i++) {
+    const a = phase + (i * Math.PI) / 2;
+    g.line(x, y, x + Math.round(Math.cos(a) * (r - 3)), y + Math.round(Math.sin(a) * (r - 3)), g.GOLD[0]);
+  }
+  g.oval(x, y, 2, 2, g.PAPER[0]);
+  g.rect(x, y, 1, 1, g.BARK[0]);
 }
 function sack(g: Interior, x: number, y: number): void {
   g.oval(x, y - 5, 8, 8, g.BARK[1]);
@@ -237,7 +242,15 @@ export const stove = furnish((g, x, y, w) => {
   g.oval(x + 13, y - 3, 9, 4, g.iron[0]);
   g.oval(x + 13, y - 2, 8, 3, g.clay[1]);
   g.line(x + 13, y - 2, x + 18, y - 12, g.BARK[4], 2);
-  meal(g, x + 39, y + 4);
+  meal(g, x + w - 18, y + 4);
+  g.animation(x + 6, y - 23, 14, 21, 10, 5, (b, t) => {
+    for (let i = 0; i < 3; i++) {
+      const n = (t + 3 * i) % 10;
+      const a = i * 4 + Math.round(1.5 * Math.sin(n * 0.56));
+      b.oval(a + 2, 18 - n * 2, 1 + Math.floor(n / 4), 2, "#f9dfc02c");
+      b.rect(a + 2, 18 - n * 2, 1, 2, "#fff4d85c");
+    }
+  });
 });
 export const table = furnish((g, x, y, w, h) => {
   const a = x + Math.floor(w / 2);
@@ -259,13 +272,24 @@ export const chart = furnish((g, x, y, w, h) => {
   g.rail(x, y - 1, w, h);
   g.rect(x + 2, y + 1, w - 4, h - 6, g.PAPER[0]);
   g.rect(x + 5, y + 3, w - 10, h - 10, g.PAPER[1]);
-  for (let i = 0; i < w - 11; i++) {
-    const j = y + 10 + Math.round(Math.sin(i / 8) * 4);
-    g.rect(x + i + 5, j, 1, 3, g.metal[2]);
-    if (i % 4 === 0) g.rect(x + i + 5, j + 7, 2, 2, g.clay[0]);
+  const length = w - 12,
+    height = h - 10;
+  for (let i = 0; i < length; i++) {
+    const mid = y + 3 + Math.floor((0.47 + 0.22 * Math.sin(i / 6)) * height);
+    g.rect(x + 6 + i, mid, 1, 2, g.metal[2]);
+    if (i % 6 === 0 && height > 10) g.rect(x + 6 + i, mid + 4, 2, 1, g.clay[1]);
+    if (i % 11 === 5 && height > 12) g.oval(x + 6 + i, mid - 3, 2, 1, g.GREEN[2]);
   }
-  g.rect(x + 6, y + 3, 4, h - 9, g.CREAM);
-  g.rect(x + w - 10, y + 3, 4, h - 9, g.CREAM);
+  for (const u of [x + 3, x + w - 6]) {
+    g.rect(u, y + 2, 3, h - 8, g.PAPER[0]);
+    g.rect(u + 1, y + 1, 2, h - 8, g.CREAM);
+  }
+  if (w > 28) {
+    g.oval(x + w - 9, y + 7, 5, 4, g.BARK[0]);
+    g.oval(x + w - 9, y + 7, 4, 3, g.GOLD[0]);
+    g.oval(x + w - 9, y + 7, 3, 2, g.PAPER[2]);
+    g.line(x + w - 11, y + 9, x + w - 7, y + 5, g.clay[1]);
+  }
 });
 const plant = (tree: boolean) =>
   furnish((g, x, y, w, h) => {
@@ -310,17 +334,23 @@ export const bread = furnish((g, x, y, w) => {
 export const pendulum = furnish((g, x, y, w) => {
   const a = x + Math.floor(w / 2);
   g.rail(x, y - 17, w, 33);
-  g.rect(a - 3, y - 7, 7, 19, g.INK);
-  g.rect(a, y - 6, 1, 13, g.GOLD[0]);
-  g.oval(a, y + 6, 3, 3, g.GOLD[1]);
+  g.rect(a - 6, y - 7, 13, 20, g.INK);
   g.clock(a, y - 14);
+  g.animation(a - 6, y - 1, 13, 15, 12, 8, (b, t) => {
+    const dx = Math.round(3 * Math.sin((t * Math.PI) / 6));
+    b.line(6, 0, 6 + dx, 8, b.GOLD[0]);
+    b.oval(6 + dx, 8, 3, 3, b.GOLD[1]);
+    b.rect(5 + dx, 6, 2, 2, b.GOLD[3]);
+  });
 });
 export const gears = furnish((g, x, y, w, h) => {
   const a = x + Math.floor(w / 2);
   g.rail(x, y, w, h);
   g.rect(x + 3, y + 3, w - 6, h - 6, g.iron[1]);
-  gear(g, a - 5, y + 6, 10);
-  gear(g, a + 7, y + 20, 7);
+  g.animation(a - 18, y - 6, 36, 37, 12, 6, (b, t) => {
+    gear(b, 13, 12, 10, (t * Math.PI) / 24);
+    gear(b, 25, 26, 7, (-t * Math.PI) / 24);
+  });
 });
 export const bells = furnish((g, x, y, w, h) => {
   for (let i = 0; i < 3; i++) {
@@ -364,5 +394,131 @@ export const parcels = furnish((g, x, y, w, h) => {
     g.rect(x + 6, j + 1, 3, 13, g.PAPER[0]);
     g.rect(x + 2, j + 6, w - 4, 2, g.PAPER[0]);
     g.rect(x + 14, j + 2, 6, 5, g.CREAM);
+    g.rect(x + 15, j + 3, 4, 1, g.BARK[3]);
+    g.rect(x + 16, j + 5, 3, 1, g.PAPER[0]);
+    g.oval(x + 7, j + 6, 2, 2, g.clay[1]);
   }
+});
+export const anvil = furnish((g, x, y, w, h) => {
+  const { metal, iron, INK, GOLD, CORAL, CREAM, BARK } = g;
+  bench(g, x, y, w);
+  const a = x + Math.floor(w / 2),
+    v = y + h;
+  for (let i = 0; i < 4; i++) {
+    const u = x + 4 + i * 4;
+    g.rect(u, y - 1 - i, 3, 7 + i, iron[0]);
+    g.rect(u, y - 2 - i, 2, 7 + i, metal[1]);
+    g.rect(u, y - 2 - i, 2, 1, metal[3]);
+  }
+  g.rect(a - 10, v - 11, 21, 11, BARK[0]);
+  for (let i = 0; i < 5; i++) g.rect(a - 9 + i * 4, v - 9, 3, 8, i % 2 ? BARK[2] : BARK[3]);
+  g.rect(a - 10, v - 6, 21, 2, iron[1]);
+  g.rect(a - 11, y + 4, 23, 4, iron[0]);
+  g.rect(a - 7, y, 14, 6, iron[0]);
+  g.rect(a - 6, y, 10, 5, metal[0]);
+  g.rect(a - 10, y - 4, 21, 5, INK);
+  for (let i = 0; i < 5; i++) g.rect(a + 10, y - 5 + i, 8 - i * 2, 1, metal[1]);
+  g.rect(a - 9, y - 4, 19, 3, metal[1]);
+  g.rect(a - 11, y - 6, 29, 2, metal[2]);
+  g.rect(a - 10, y - 6, 12, 1, metal[3]);
+  g.line(a - 15, y - 7, a + 2, y - 8, INK, 2);
+  g.line(a - 6, y - 9, a + 5, y - 8, CORAL, 2);
+  g.line(a + 2, y - 9, a + 9, y - 7, GOLD[1], 2);
+  g.rect(a + 4, y - 8, 4, 1, CREAM);
+  g.light(a + 5, y - 8, 17);
+  g.line(a + 18, y + 3, x + w - 5, y - 8, BARK[0], 3);
+  g.line(a + 18, y + 3, x + w - 5, y - 8, BARK[4]);
+  g.rect(x + w - 10, y - 10, 9, 6, iron[0]);
+  g.rect(x + w - 9, y - 9, 7, 4, metal[1]);
+  g.rect(x + w - 8, y - 9, 5, 1, metal[3]);
+});
+export const coals = furnish((g, x, y, w, h) => {
+  const { metal, iron, GOLD, CORAL } = g;
+  g.rect(x, y - 2, w, h + 2, iron[0]);
+  g.rect(x + 1, y - 1, w - 2, h, metal[0]);
+  g.rect(x + 1, y - 1, w - 2, 2, metal[2]);
+  g.rect(x + 3, y + 1, w - 6, h - 6, iron[0]);
+  for (let u = 4; u < w - 5; u += 4) {
+    g.rect(x + u, y + 3 + (u % 3), 3, 3, GOLD[u % 3] ?? CORAL);
+    g.rect(x + u - 1, y + 7, 4, 3, CORAL);
+    g.rect(x + u - 1, y + 5, 3, 3, iron[1]);
+  }
+  g.line(x + 3, y + h - 5, x + w - 3, y + 1, metal[2], 2);
+  g.line(x + 6, y + h - 4, x + w - 4, y + 2, metal[1]);
+  g.light(x + Math.floor(w / 2), y + 5, 20);
+  g.animation(x + 4, y - 12, w - 8, 20, 10, 7, (b, i) => {
+    const u = ((i % 5) * 2) % 8;
+    b.oval(u + 2, 17, 2, 1, b.GOLD[2]);
+    b.rect(3 + Math.round(Math.sin(i)), 16 - i * 2, 1, 1, i < 3 ? b.GOLD[2] : b.CORAL);
+    b.rect(9 + Math.round(Math.cos(i)), 19 - i, 1, 1, b.GOLD[1]);
+  });
+});
+export const basket = furnish((g, x, y, w, h) => {
+  const { BARK, GOLD, PAPER } = g;
+  const a = x + Math.floor(w / 2),
+    v = y + h;
+  g.rect(x, y, w, h, BARK[0]);
+  g.rect(x + 2, y + 2, w - 4, h - 4, g.INK);
+  for (const u of [x + 1, x + w - 4]) {
+    g.rail(u, y - 18, 4, h + 18);
+    g.line(u + 1, y - 15, a, y - 5, PAPER[0]);
+  }
+  g.rail(x, y - 19, w, 4);
+  g.oval(a, y - 16, 4, 4, BARK[0]);
+  g.oval(a, y - 16, 3, 3, GOLD[0]);
+  g.oval(a, y - 16, 1, 1, g.INK);
+  g.rect(a, y - 13, 1, 9, PAPER[1]);
+  g.line(a, y - 5, x + 4, y + 1, PAPER[0]);
+  g.line(a, y - 5, x + w - 5, y + 1, PAPER[0]);
+  loaf(g, a, y + 2);
+  for (let row = 0; row < 4; row++) {
+    const y0 = v - 14 + 3 * row;
+    const inset = 3 + row;
+    g.rect(x + inset, y0, w - 2 * inset, 3, BARK[1]);
+    for (let i = inset + (row % 2); i < w - inset - 1; i += 3) g.rect(x + i, y0, 2, 2, row % 2 ? GOLD[0] : BARK[4]);
+  }
+  g.rect(x + 2, v - 14, w - 4, 2, PAPER[0]);
+});
+export const hatStand = furnish((g, x, y, w, h) => {
+  const { BARK, clay, CREAM, INK, PAPER } = g;
+  const a = x + Math.floor(w / 2),
+    v = y + h;
+  g.oval(a, v - 3, 9, 4, INK);
+  g.oval(a, v - 4, 8, 3, BARK[2]);
+  g.rail(a - 2, y - 15, 5, h + 11);
+  g.oval(a, y - 14, 6, 6, BARK[1]);
+  g.oval(a, y - 15, 5, 5, PAPER[0]);
+  g.oval(a, y - 17, 10, 3, BARK[0]);
+  g.oval(a, y - 18, 10, 3, PAPER[0]);
+  g.oval(a, y - 22, 5, 4, PAPER[1]);
+  g.rect(a - 5, y - 21, 11, 3, clay[1]);
+  g.rect(a + 2, y - 22, 3, 3, CREAM);
+  g.rail(a - 8, y - 8, 17, 4);
+  g.rect(a - 6, y - 6, 4, h - 1, clay[0]);
+  g.rect(a - 5, y - 6, 2, h - 2, clay[2]);
+  g.rect(a - 6, v - 10, 4, 2, PAPER[1]);
+  g.rect(a + 4, y - 7, 3, 9, g.colour[3]);
+});
+export const starMap = furnish((g, x, y, w, h) => {
+  const { PAPER, GOLD, metal } = g;
+  const a = x + Math.floor(w / 2),
+    v = y + Math.floor(h / 2) - 1;
+  g.rail(x, y - 3, w, h + 3);
+  g.rect(x + 2, y - 1, w - 4, h - 4, metal[0]);
+  g.oval(a, v, 10, 9, g.INK);
+  g.oval(a, v, 9, 8, metal[1]);
+  g.oval(a, v, 8, 7, g.INK);
+  for (let i = 0; i < 3; i++) {
+    const u = a + i * 3 - 5,
+      b = v + i * 2 - 3;
+    g.line(u, b, u + 3, b + 2, metal[2]);
+    g.rect(u - 1, b - 1, 2, 2, PAPER[1]);
+  }
+  g.oval(a + 5, v - 3, 2, 2, GOLD[1]);
+  g.oval(a + 6, v - 4, 2, 2, g.INK);
+  g.animation(a - 4, v - 7, 9, 8, 6, 2, (b, i) => {
+    const r = i === 1 ? 1 : i === 2 ? 2 : 0;
+    b.rect(4 - r, 3, r * 2 + 1, 1, b.GOLD[2]);
+    b.rect(4, 3 - r, 1, 2 * r + 1, b.CREAM);
+  });
 });

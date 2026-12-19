@@ -88,7 +88,7 @@ export const exchange = store("exchange", {
       ],
       backdrop: [wall.night, wall.casement],
       sun: true,
-      wash: "#b7beae",
+      wash: "#7a817975",
     },
   ],
 });

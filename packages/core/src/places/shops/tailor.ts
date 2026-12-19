@@ -90,8 +90,14 @@ export const tailor = store("tailor", {
         { style: "cap", top: "#524265", detail: "buttons", trim: "#b84d84" },
         "I sew a little pocket inside every sleeve. Just big enough for a house key.",
       ),
-      furniture: [[fit.loom, 10, 48, 36, 32]],
+      furniture: [
+        [fit.loom, 10, 48, 36, 32],
+        [fit.hatStand, 92, 93, 21, 18],
+        [fit.rack, 12, 97, 22, 17],
+      ],
       backdrop: [wall.rolls, wall.casement],
+      rug: [-16, 68, 33, 18],
+      sun: true,
     },
   ],
 });

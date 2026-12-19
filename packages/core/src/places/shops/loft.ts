@@ -63,7 +63,10 @@ export const loft = store("loft", {
         { style: "hood", top: "#613d52", detail: "belt" },
         "That grey hen could find this loft in a snowstorm. Took her three days to find her own nest.",
       ),
-      furniture: [[fit.roost, 13, 51, 50, 35]],
+      furniture: [
+        [fit.roost, 13, 51, 50, 35],
+        [fit.basket, 108, 95, 32, 14],
+      ],
       backdrop: [wall.perch, wall.perch],
       sun: true,
     },
@@ -74,9 +77,13 @@ export const loft = store("loft", {
         { style: "short", top: "#3e3650", detail: "scarf" },
         "From up here the hedges look like seams in a quilt.",
       ),
-      furniture: [[fit.telescope, 18, 59, 39, 26]],
+      furniture: [
+        [fit.telescope, 18, 59, 39, 26],
+        [fit.starMap, 109, 89, 34, 25],
+      ],
       backdrop: [wall.perch, wall.night],
-      sun: true,
+      wash: "#272146ad",
+      rug: [-16, 73, 36, 18],
     },
   ],
 });
