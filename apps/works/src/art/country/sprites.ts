@@ -1,69 +1,11 @@
-/**
- * The pictures of what stands on the country's land (`standing.ts`), drawn by code once when asked
- * for (`countryPictures`): trees of four kinds and young ones, reeds, boulders and fallen trunks, and
- * a town's houses, well, signpost, notice board, lamp and crates, and the capital's town hall. Where the Works has a
- * picture it is the Works' own: its bushes and ferns are the undergrowth, its workshop a shed, its crates the crates
- * and its lantern the lamp's. The rest are Outworks' (`art/nature.ts`,
- * `art/town.ts` at `eff89a0`), drawn as the Works draws: its palette, its dark edge, its shingles.
- */
-
 import { booths } from "@sequoia-leaf/core/places.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { ell, outlined, R, shingles } from "@sequoia-leaf/kit/pix.ts";
-import { type Ctx, hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
+import { ell, R, shingles } from "@sequoia-leaf/kit/pix.ts";
+import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { atOnce } from "../../steps.ts";
 import { brush } from "../brush.ts";
 import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
-import { rock } from "../nature.ts";
-import { CLAY, DARK, DEEP, spr, type Sprite } from "../pal.ts";
-import { tree, woodPictures } from "../woods.ts";
-import type { Stand, StandList } from "./standing.ts";
-
-/** A clump of reeds at the water's edge: stems of several heights, a few with brown heads. */
-function reeds(seed: number): Sprite {
-  const w = 9 + Math.floor(hash(seed, 1, 3) * 4);
-  const h = 11 + Math.floor(hash(seed, 2, 3) * 4);
-  const { c, g } = makeCanvas(w, h);
-  for (let x = 1; x < w - 1; x++) {
-    if (hash(x, seed, 4) < 0.35) continue;
-    const top = Math.floor(hash(x, seed, 5) * (h * 0.55)) + (Math.abs(x - w / 2) > w / 3 ? 3 : 0);
-    const lean = hash(x, seed, 6) < 0.5 ? 0 : x < w / 2 ? -1 : 1;
-    for (let y = top; y < h; y++) R(g, x + (y < top + 3 ? lean : 0), y, 1, 1, (x + y) % 4 === 0 ? GREEN[2] : GREEN[3]);
-    if (hash(x, seed, 7) < 0.3) R(g, x + lean, top, 1, 3, BARK[2]);
-  }
-  return { c: outlined(c, DEEP[1]), ax: Math.round(w / 2) + 1, ay: h };
-}
-
-/** A boulder, lit from the upper left, moss on its top now and then. */
-function boulder(w: number, h: number, seed: number): Sprite {
-  const c = rock(w, h, seed);
-  const g = c.getContext("2d");
-  if (g && hash(seed, 9, 1) < 0.5) {
-    const solid = g.getImageData(0, 0, w, h).data;
-    for (let x = 0; x < w; x++)
-      for (let y = 0; y < Math.ceil(h * 0.4); y++)
-        if ((solid[(y * w + x) * 4 + 3] ?? 0) !== 0 && vnoise(x / 2, y / 2, seed + 3) > 0.55)
-          R(g, x, y, 1, 1, GREEN[1]);
-  }
-  return spr(c, Math.round(w / 2), h);
-}
-
-/** A fallen trunk lying in the wood, its cut end pale; its spot its middle. */
-function fallen(seed: number): Sprite {
-  const w = 14 + Math.floor(hash(seed, 1, 1) * 8);
-  const { c, g } = makeCanvas(w, 5);
-  R(g, 0, 1, w, 3, BARK[2]);
-  R(g, 0, 1, w, 1, BARK[3]);
-  R(g, 0, 3, w, 1, BARK[1]);
-  for (let x = 2; x < w - 2; x += 3 + Math.floor(hash(x, seed, 2) * 3)) R(g, x, 2, 1, 1, BARK[1]);
-  if (hash(seed, 2, 1) < 0.6)
-    for (let x = 1; x < w - 3; x++) if (vnoise(x / 3, 0, seed) > 0.62) R(g, x, 1, 1, 1, GREEN[1]);
-  R(g, w - 2, 1, 2, 3, PAPER[0]);
-  R(g, w - 1, 2, 1, 1, BARK[2]);
-  const edged = outlined(c, INK);
-  return { c: edged, ax: edged.width >> 1, ay: edged.height >> 1 };
-}
+import { CLAY, DARK, spr, type Sprite } from "../pal.ts";
 
 /** The roofs a house may have: the town's purple, fired clay, and moss. */
 export const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
@@ -112,115 +54,6 @@ export function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed:
       R(g, x0, by, x1 - x0, 1, pale ? PAPER[2] : PAPER[1]);
     }
   }
-}
-
-/** A banner hung from a rod: the town's red with a gold band and leaf, its foot cut in two tails. */
-function banner(g: Ctx, x: number, y: number, h: number): void {
-  R(g, x - 1, y, 7, 1, BARK[0]);
-  for (const end of [x - 1, x + 5]) R(g, end, y, 1, 1, GOLD[1]);
-  R(g, x, y + 1, 5, h - 2, CLAY[0]);
-  R(g, x, y + 1, 1, h - 2, CLAY[1]);
-  R(g, x, y + 3, 5, 1, GOLD[0]);
-  R(g, x + 2, y + 6, 1, 4, GOLD[1]);
-  R(g, x + 1, y + 7, 3, 2, GOLD[1]);
-  R(g, x, y + h - 1, 2, 1, CLAY[0]);
-  R(g, x + 3, y + h - 1, 2, 1, CLAY[0]);
-}
-
-/**
- * Guild Town's hall, the largest building on its square: sandstone walls on a stone plinth under the town's purple
- * shingles, a porch of two columns under a pediment and the doors standing open on the light inside, tall lit windows,
- * a banner either side, and on the ridge a clock tower with its bell in an open belfry, a pennant flying from its spire.
- */
-function townHall(): Sprite {
-  const { c, g } = makeCanvas(64, 96);
-  // The tower first, the roof's ridge over its foot: the clock, the belfry and its bell, the spire and its pennant.
-  ashlar(g, 25, 24, 14, 14, 221);
-  ell(g, 32, 30, 5, 5, GOLD[0]);
-  ell(g, 32, 30, 4, 4, CREAM);
-  R(g, 31, 27, 1, 4, INK);
-  R(g, 32, 30, 3, 1, INK);
-  R(g, 24, 22, 16, 2, PAPER[2]);
-  R(g, 24, 23, 16, 1, EARTH[0]);
-  for (const x of [26, 36]) {
-    R(g, x, 13, 2, 9, PAPER[1]);
-    R(g, x, 13, 1, 9, PAPER[2]);
-  }
-  arch(g, 28, 13, 8, 9, DARK);
-  R(g, 31, 15, 2, 1, GOLD[0]);
-  R(g, 30, 16, 4, 3, GOLD[0]);
-  R(g, 29, 19, 6, 1, GOLD[0]);
-  R(g, 28, 20, 8, 1, GOLD[1]);
-  R(g, 30, 16, 1, 3, GOLD[2]);
-  R(g, 31, 21, 2, 1, BARK[0]);
-  for (let y = 3; y < 13; y++) {
-    const half = 1 + Math.round(((y - 3) * 7) / 9);
-    R(g, 32 - half, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[2]);
-    R(g, 32, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[1]);
-  }
-  R(g, 23, 12, 18, 1, BARK[1]);
-  R(g, 31, 0, 1, 3, BARK[0]);
-  R(g, 32, 0, 6, 1, CLAY[1]);
-  R(g, 32, 1, 4, 1, CLAY[0]);
-  R(g, 32, 2, 2, 1, CLAY[0]);
-  // The roof, its ridge, and under its eave a cornice along the walls.
-  shingles(g, 0, 36, 64, 20, (r) => Math.round((20 - r) * 0.5), PURPLE, 213);
-  R(g, 9, 34, 46, 2, BARK[1]);
-  R(g, 9, 34, 46, 1, BARK[3]);
-  ashlar(g, 3, 57, 58, 30, 211);
-  R(g, 1, 55, 62, 2, PAPER[2]);
-  R(g, 1, 57, 62, 1, EARTH[0]);
-  for (const x of [3, 59]) for (let y = 58; y < 86; y += 4) R(g, x, y, 2, 3, PAPER[2]);
-  // Tall arched windows, lit, and a banner either side.
-  for (const x of [11, 46]) {
-    arch(g, x - 1, 63, 9, 17, EARTH[0]);
-    arch(g, x, 64, 7, 15, GOLD[1]);
-    R(g, x, 64, 7, 5, GOLD[2]);
-    R(g, x + 3, 64, 1, 15, BARK[1]);
-    R(g, x, 71, 7, 1, BARK[1]);
-    R(g, x - 1, 79, 9, 1, PAPER[2]);
-  }
-  banner(g, 4, 58, 19);
-  banner(g, 55, 58, 19);
-  // The porch: a pediment on two columns, the doors standing open on the warm light inside.
-  for (let y = 45; y < 60; y++) {
-    const half = y - 44;
-    R(g, 32 - half, y, half * 2, 1, PAPER[0]);
-    R(g, 32 - half, y, 1, 1, PAPER[2]);
-    R(g, 31 + half, y, 1, 1, EARTH[2]);
-  }
-  R(g, 16, 59, 32, 2, PAPER[2]);
-  R(g, 16, 61, 32, 1, EARTH[0]);
-  // A leaf cut into the stone over the hall doors.
-  R(g, 29, 51, 6, 4, EARTH[1]);
-  R(g, 31, 50, 5, 3, GREEN[1]);
-  R(g, 29, 52, 5, 3, GREEN[2]);
-  for (let i = 0; i < 5; i++) R(g, 29 + i, 56 - i, 2, 1, GOLD[1]);
-  arch(g, 25, 66, 14, 21, PAPER[2]);
-  arch(g, 26, 67, 12, 20, "#3a1a1f");
-  R(g, 27, 74, 10, 13, CLAY[0]);
-  R(g, 27, 79, 10, 8, SKY[5]);
-  R(g, 28, 83, 8, 4, GOLD[1]);
-  R(g, 29, 86, 6, 1, GOLD[2]);
-  for (const x of [26, 36]) R(g, x, 70, 2, 17, BARK[2]);
-  for (const x of [19, 41]) {
-    R(g, x - 1, 62, 6, 2, PAPER[2]);
-    R(g, x, 64, 4, 23, PAPER[1]);
-    R(g, x, 64, 1, 23, PAPER[2]);
-    R(g, x + 3, 64, 1, 23, EARTH[2]);
-    R(g, x - 1, 85, 6, 2, PAPER[1]);
-  }
-  // The plinth, and the steps up to the doors.
-  stones(g, 1, 87, 62, 9, 217);
-  for (const [y, inset] of [
-    [87, 6],
-    [90, 4],
-    [93, 2],
-  ] as const) {
-    R(g, 18 + inset, y, 28 - inset * 2, 3, STONE[2]);
-    R(g, 18 + inset, y, 28 - inset * 2, 1, STONE[3]);
-  }
-  return spr(c, 32, 96);
 }
 
 /** The well: a ring of stone with a little roof over its rope. */
@@ -427,59 +260,16 @@ function trough(): Sprite {
   return spr(c, 15, 13);
 }
 
-/** Each list's pictures, in its order. */
-export type Pictures = Readonly<Record<StandList, readonly Sprite[]>>;
-
-/** Every picture of what stands on the country's land, drawn now. */
-export function countryPictures(): Pictures {
-  return {
-    ...woodPictures(),
-    saplings: [10, 11, 9].map((size, i) => tree(size, 601 + i * 13)),
-    reeds: [0, 1, 2].map((i) => reeds(701 + i * 3)),
-    boulders: [
-      [14, 10],
-      [11, 8],
-      [17, 12],
-      [9, 7],
-    ].map(([w = 10, h = 8], i) => boulder(w, h, 731 + i * 5)),
-    fallen: [0, 1].map((i) => fallen(791 + i)),
-    ...atOnce(townPictures()),
-  };
-}
-
-/** A town atlas uses only the buildings and market. The trees have an atlas of their own. */
-export function* townPictures() {
-  const hall = [townHall()];
-  yield;
-  const houses = [];
-  for (let i = 0; i < 3; i++) {
-    houses.push(house(i));
-    yield;
-  }
-  const fittings = {
-    shed: [workshop(true, 0)],
-    lamp: [lamp()],
-    crates: [crates()],
-    well: [well()],
-    sign: [sign()],
-    board: [board()],
-  };
-  yield;
-  const stalls = booths.map(stall);
-  yield;
-  return {
-    hall,
-    house: houses,
-    ...fittings,
-    stall: stalls,
-    cart: [0, 1].map(cart),
-    bench: [bench(), benchBack(), benchSide(true), benchSide(false)],
-    trough: [trough()],
-  };
-}
-
-/** A thing's picture. */
-export const pictureOf = (pics: Pictures, s: Stand): Sprite | undefined => {
-  const list = pics[s.list];
-  return list[s.n % list.length];
+export const townPictures = {
+  house: [0, 1, 2].map((look) => () => house(look)),
+  shed: [() => workshop(true, 0)],
+  lamp: [lamp],
+  crates: [crates],
+  well: [well],
+  sign: [sign],
+  board: [board],
+  stall: booths.map((booth, i) => () => stall(booth, i)),
+  cart: [() => cart(0), () => cart(1)],
+  bench: [bench, benchBack, () => benchSide(true), () => benchSide(false)],
+  trough: [trough],
 };

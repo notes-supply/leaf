@@ -1,8 +1,7 @@
 /**
  * The trees of the country's woods, drawn by code (Outworks' at `eff89a0`, in the Works' palette): a
  * round crown on a short trunk, a pine, a birch or alder of the wet woods, and a great old tree. The
- * country's ground draws them over its woods (`view/country.ts`), and the old country's stands
- * (`art/country/sprites.ts`).
+ * country's ground draws them over its woods (`view/country.ts`).
  */
 
 import { BARK, GREEN, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";

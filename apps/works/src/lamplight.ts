@@ -1,8 +1,7 @@
 /**
  * The dusk the yard is drawn under, and its lamps and fires: the dusk laid on a layer of its own with
  * every pool of light cut out of it, then each fire's warm glow added (`lamplight`). The yard's scene
- * lights its own lamps by it (`scene.ts`), and so does what else stands under the same dusk (the
- * country's lamps and windows, `art/country/standing.ts`).
+ * lights its own lamps by it (`scene.ts`), and so does what else stands under the same dusk.
  */
 
 import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
