@@ -21,7 +21,7 @@ import {
   postTo,
   PURSE_HEADER,
 } from "@sequoia-leaf/core";
-import { marksAt } from "@sequoia-leaf/core/keepers.ts";
+import { marksAt, SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Schema } from "effect";
@@ -355,12 +355,14 @@ describe("the shopkeepers", () => {
         (sql) =>
           sql`UPDATE town_gifts SET given = ${JSON.stringify({ glass })}, counted = ${glass} WHERE town=1 AND n=1`,
       );
-    const toOpen = postGoods(26) - (postGoods(2) - 10);
+    const opening = SHOPS[dye.shop]?.at;
+    if (!opening) throw Error("Missing dye counter");
+    const toOpen = postGoods(opening - 1) - (postGoods(2) - 10);
     await credit(toOpen - 1);
-    expect(await marks()).toBe(26);
+    expect(await marks()).toBe(opening - 1);
     expect(await code(await job(dye))).toEqual([400, "shop_shut"]);
     await credit(toOpen);
-    expect(await marks()).toBe(27);
+    expect(await marks()).toBe(opening);
     expect((await job(dye)).status).toBe(200);
   });
 

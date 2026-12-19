@@ -1268,9 +1268,14 @@ async function prepare(
       return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
     }
     if (rideToSaltby) {
+      const { SHOPS }: typeof import("@sequoia-leaf/core/keepers.ts") = await import(
+        join(tree, "packages/core/src/keepers.ts")
+      );
+      const last = SHOPS.at(-1);
+      if (!last) throw Error("No trades");
       const given =
         name === "kites" && "onArrival" in orders && typeof orders.onArrival === "number" ? orders.onArrival : 0;
-      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(2187) - given } } }]);
+      await stage(base, "world", [{ built: { town: orders.saltby, sold: { glass: postGoods(last.at) - given } } }]);
     }
     const road = roadViews.get(name);
     if (road) {

@@ -240,11 +240,14 @@ describe("what the card offers", () => {
         post: { sent: [POST_RUNS], received: [received], riding: null },
         receipt: { town: 0, paid: POST_PAY, marks },
       })?.town?.post;
-    expect(after(8, 8)).toMatchObject({ kite: null });
-    expect(after(9, 8)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true });
-    expect(after(9, 10)).toMatchObject({ newKite: true });
+    expect(after(0, 0)).toMatchObject({ kite: null, newKite: false });
+    expect(after(1, 0)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true });
+    expect(after(9, 8)).toMatchObject({ kite: { n: 9 }, newKite: true });
+    expect(after(9, 10)).toMatchObject({ kite: { n: 10 }, newKite: false });
     expect(after(8, 9)).toMatchObject({ newKite: false });
-    expect(after(9, 36)).toMatchObject({ kite: { n: 2 }, newKite: false });
+    expect(after(9, 36)).toMatchObject({ kite: { n: 36 }, newKite: false });
+    expect(after(2187, 2187)).toMatchObject({ kite: { n: 2187 }, newKite: true });
+    expect(after(0, Number.MAX_SAFE_INTEGER)).toMatchObject({ kite: { n: Number.MAX_SAFE_INTEGER } });
   });
 
   test("a town: its free home sites of all, and Ride there, greyed where the trap is", () => {
@@ -345,9 +348,9 @@ describe("what the card offers", () => {
         post: { sent: [0], received: [letters], riding: null },
         boards: [{ ...board, town: 0, filled: 0, orderGoods: orders, built: { all: { glass: building }, yours: {} } }],
       })?.town?.post?.kite;
-    expect(given(0, 0, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Paper" });
-    expect(given(0, 7291, 9)).toMatchObject({ cut: "Owl", n: 1, tail: "Brass" });
-    expect(given(70_000, 7291, 9)).toMatchObject({ cut: "Owl", n: 2, tail: "Glass" });
+    expect(given(0, 0, 9)).toMatchObject({ cut: "Owl", n: 9, tail: "Paper" });
+    expect(given(0, 7291, 9)).toMatchObject({ cut: "Owl", n: 18, tail: "Brass" });
+    expect(given(70_000, 7291, 9)).toMatchObject({ cut: "Owl", n: 37, tail: "Glass" });
   });
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {

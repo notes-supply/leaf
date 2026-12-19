@@ -5,19 +5,21 @@ import { postGoods, postMarks } from "./post.ts";
 export const SHOPS = [
   { at: 1, name: "Print shop", sign: "Sealed letter", job: "press", words: "Please stop licking the window." },
   { at: 3, name: "Bakery", sign: "Golden loaf", job: "flour", words: "I left a pie out to cool. Have you seen a cat?" },
-  { at: 9, name: "Clock shop", sign: "Brass clock", job: "clocks", words: "All my clocks agree twice a day." },
-  { at: 27, name: "Dye shop", sign: "Purple duck", job: "dye", words: "We had a small spill. Mind the purple ducks." },
-  { at: 81, name: "Seed shop", sign: "Little redwood", job: "trees", words: "That redwood came in a very small bag." },
-  { at: 243, name: "Lamp shop", sign: "Last light", job: "lamps", words: "I leave one on for the last cart." },
-  { at: 729, name: "Music shop", sign: "Songbird", job: "song", words: "The town band is a cat and a tin." },
+  { at: 5, name: "Clock shop", sign: "Brass clock", job: "clocks", words: "All my clocks agree twice a day." },
+  { at: 7, name: "Dye shop", sign: "Purple duck", job: "dye", words: "We had a small spill. Mind the purple ducks." },
+  { at: 9, name: "Seed shop", sign: "Little redwood", job: "trees", words: "That redwood came in a very small bag." },
+  { at: 11, name: "Lamp shop", sign: "Last light", job: "lamps", words: "I leave one on for the last cart." },
+  { at: 13, name: "Music shop", sign: "Songbird", job: "song", words: "The town band is a cat and a tin." },
   {
-    at: 2187,
+    at: 15,
     name: "Ice cream",
     sign: "Triple scoop",
     job: "cone",
     words: "We tried a cone of every flavour. Send help.",
   },
 ] as const;
+
+export const FULL_STREET = SHOPS[SHOPS.length - 1]?.at ?? 0;
 
 export interface ShopSign {
   readonly town: number;

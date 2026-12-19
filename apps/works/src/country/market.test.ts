@@ -12,9 +12,14 @@ describe("Town trades", () => {
     expect(shopsAt(postMarks(1, 0))).toBe(1);
     expect(shopsAt(postMarks(0, 10))).toBe(1);
     expect(shopsAt(postMarks(1, postGoods(2)))).toBe(2);
-    expect(shopsAt(postMarks(0, postGoods(81)))).toBe(5);
-    expect(shopsAt(postMarks(0, postGoods(9)))).toBe(3);
-    expect(shopsAt(2186)).toBe(7);
+    for (let shop = 0; shop < 8; shop++) {
+      const threshold = 1 + 2 * shop;
+      expect(shopsAt(postMarks(0, postGoods(threshold) - 1))).toBe(shop);
+      expect(shopsAt(postMarks(0, postGoods(threshold)))).toBe(shop + 1);
+      expect(shopsAt(postMarks(1, postGoods(threshold - 1)))).toBe(shop + 1);
+    }
+    expect(shopsAt(14)).toBe(7);
+    expect(shopsAt(15)).toBe(8);
     expect(shopsAt(2187)).toBe(8);
   });
   test("a half load counts towards the next door, together with letters and sales to the building", () => {
@@ -23,7 +28,7 @@ describe("Town trades", () => {
     expect(marksAt(trade, 1)).toBe(2);
     const kept = { ...trade, streetCredit: postGoods(5) - 20 };
     expect(marksAt(kept, 1)).toBe(6);
-    expect(shopsAt(marksAt(kept, 1))).toBe(2);
+    expect(shopsAt(marksAt(kept, 1))).toBe(3);
   });
   test("every square gives every passenger a turn before one rides again", () => {
     const count = PASSENGERS.letters.length;
