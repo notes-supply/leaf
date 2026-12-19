@@ -1,5 +1,6 @@
 import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
+import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { heard, note, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 
@@ -20,6 +21,7 @@ import { walkingSign } from "../country-behind.ts";
 import { relative, youAt } from "../figure/you.ts";
 import { S, toPage, toYard } from "../state.ts";
 import { refreshHud } from "../ui/hud.ts";
+import { closePanel } from "../ui/panels.ts";
 import { place } from "../view/camera.ts";
 import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
@@ -184,6 +186,8 @@ export function cityDoor(life: Scope, canvas: HTMLCanvasElement, fromTown: boole
     city.tick(0);
     visit.hold(() => {
       city.dismiss?.();
+      closeCards();
+      closePanel();
       streetLink.leave();
       if (feet) feet.dust.bits.length = 0;
       city.walk = null;

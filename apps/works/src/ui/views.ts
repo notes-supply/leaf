@@ -107,16 +107,11 @@ const narrow = (): boolean => window.matchMedia(SMALL).matches;
 
 // ---------- going to a place ----------
 
-/**
- * Brings a tile to the middle of the view at once, and with `card` pins the card of what stands there,
- * whose mark then closes in on it. On a phone the card would cover the piece: any card is put away,
- * and the piece is marked with none; a tap on it opens it.
- */
 function goTo(i: number, card: boolean, drawing?: Item): void {
   const [x, y] = [i % S.world.land.w, Math.floor(i / S.world.land.w)];
   viewHooks.look(x * TILE + TILE / 2, y * TILE + TILE / 2);
   if (!card) return;
-  const opens = !narrow();
+  const opens = drawing !== undefined || !narrow();
   // Pinning the card that is already pinned would put it away.
   S.brought = { tile: i, at: S.t, card: opens, ...(drawing !== undefined ? { drawing } : {}) };
   if (!opens) closeCard();

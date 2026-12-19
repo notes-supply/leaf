@@ -299,7 +299,7 @@ export function parcelArrived(id: Product): void {
   yardSfx.ready();
   feed(
     product.name +
-      ("vehicle" in product ? " delivered. Pick a paint at the garage." : " delivered. Open Equipment to try it on."),
+      ("vehicle" in product ? " delivered. See Rides in Equipment." : " delivered. Check your gear in Equipment."),
     "gold",
   );
 }

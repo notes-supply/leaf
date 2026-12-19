@@ -1,8 +1,10 @@
 /** A large, playable plant made entirely from test stock. Keep the centre
  * free for the walk from the depot to the gate and the working bench. */
 import * as F from "@sequoia-leaf/factory";
+import { gearName } from "@sequoia-leaf/factory/field.ts";
 import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
-import { crate, put } from "@sequoia-leaf/factory/test/launch.ts";
+import { crate, fill, put } from "@sequoia-leaf/factory/test/launch.ts";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import type { World } from "@sequoia-leaf/world";
 
 import { placeHome, stage } from "./stage.ts";
@@ -51,7 +53,13 @@ export function estateSize(y: F.Yard) {
 export function estate(): F.Yard {
   const y = F.create({ tier: 8, seed: 3 });
   const [dx, dz] = y.land.depot;
-  supplied(y, "buggy");
+  const mz = dz - 4;
+  crate(y, [dx - 1, mz], 0, F.item("engine"), 2);
+  crate(y, [dx + 1, mz], 2, F.item("lattice"), 1);
+  crate(y, [dx, mz - 1], 1, F.item("sleeper"), 2);
+  put(y, "workshop", [dx, mz], 1);
+  put(y, "belt", [dx, mz + 1], 1);
+  put(y, "belt", [dx, mz + 2], 1);
   y.plots = y.land.plots.map((p) => p.plot);
   // This line supplies depot research. The other two crates feed one
   // order only, through normal intake, after the player selects the drawing.
@@ -113,6 +121,15 @@ export function estate(): F.Yard {
       const kind = (x + z) % 6 === 1 ? F.kind("pylon") : banks[(x * 17 + z * 13) % 4];
       if (kind !== undefined) F.build(y, kind, x, z, 0, Infinity);
     }
+  let needed = F.GOALS[F.goal(gearName("buggy"))]?.want[F.item("star")] ?? 0;
+  for (let i = 0; needed > 0 && i < y.kind.length; i++) {
+    if (y.kind[i] !== F.STUDY || !F.litAt(y, i)) continue;
+    must(y, { do: "studyGoods", x: i % w, y: Math.floor(i / w), on: true });
+    const n = Math.min(needed, F.studyHolds(1));
+    fill(y, i, F.item("star"), n);
+    needed -= n;
+  }
+  if (needed) throw Error("No space to shelve the last " + needed + " Star folios");
   keep(5);
   const size = estateSize(y);
   if (size.occupied < 9802 || size.pieces < 7198 || size.carriers < 5133 || size.bytes < 313198)
@@ -120,8 +137,9 @@ export function estate(): F.Yard {
   return y;
 }
 
-export async function stageEstate(base: string, world: World) {
+export async function stageEstate(base: string, world: World, buggy = false) {
   const yard = estate();
+  if (buggy) supplied(yard, "buggy");
   console.log("Home", estateSize(yard));
   await stage(base, "works", [{ text: F.encode(yard) }]);
   const home = await placeHome(base, world, yard);

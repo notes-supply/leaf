@@ -6,7 +6,7 @@ import type { controls } from "./controls.ts";
 import type { CityPaint } from "./street.ts";
 import type { Targets } from "./words.ts";
 
-export type PackPage = "equipment" | "places" | "trails" | Beast | Bench;
+export type PackPage = "equipment" | "rides" | "places" | "trails" | Beast | Bench;
 interface Capital {
   route: (input: StreetInput) => void;
   pack: (page: PackPage) => void;

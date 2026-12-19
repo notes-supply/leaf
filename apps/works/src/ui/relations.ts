@@ -46,6 +46,7 @@ import {
   kindsMaking,
   KIT,
   type Land,
+  litAt,
   loadHolds,
   LOADING,
   locked,
@@ -724,18 +725,33 @@ export function itemRows(land: Land, open: Open, n: Item, shown: readonly Mentio
 }
 
 export function makerTile(y: Yard, product: Item): number {
+  const recipe = RECIPE[product];
+  if (!recipe) return -1;
   let first = -1,
-    empty = -1;
+    best = -1,
+    connections = -1,
+    parts = -1;
   for (const k of kindsMaking(product)) {
     for (let i = y.kind.indexOf(k); i >= 0; i = y.kind.indexOf(k, i + 1)) {
       if (pieceOf(y, i) !== i) continue;
       if (first < 0) first = i;
-      if (y.set[i] === product) return i;
-      if (y.set[i] !== NONE) continue;
       const row = holderOf(y, i);
-      if (row >= 0 && (y.holders.out[row] === product || y.holders.making[row] === product)) return i;
-      if (empty < 0 && row >= 0 && y.holders.making[row] === NONE && hasRoomForOrder(y, i, product)) empty = i;
+      if (y.set[i] === product || (row >= 0 && (y.holders.out[row] === product || y.holders.making[row] === product)))
+        return i;
+      if (row < 0 || y.set[i] !== NONE || y.holders.making[row] !== NONE || !hasRoomForOrder(y, i, product)) continue;
+      const connected = Number(litAt(y, i)) + Number(outletTile(y, i, product) !== null);
+      if (connected < connections) continue;
+      let ready = 0;
+      if (y.holders.count[row]) {
+        for (const [index, n] of recipe.from.entries())
+          ready += Math.min(KIT.held(y.holders, row, n), recipe.need[index] ?? 0);
+      }
+      if (connected > connections || ready > parts) {
+        best = i;
+        parts = ready;
+        connections = connected;
+      }
     }
   }
-  return empty >= 0 ? empty : first;
+  return best >= 0 ? best : first;
 }

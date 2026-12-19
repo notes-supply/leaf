@@ -22,6 +22,7 @@ import {
   kind,
   KIND_INFO,
   LAND,
+  litAt,
   NODES,
   RECIPE,
   ROCKETS_N,
@@ -31,7 +32,9 @@ import {
   unlockedBy,
   UNPACKER,
 } from "@sequoia-leaf/factory";
+import { gearName } from "@sequoia-leaf/factory/field.ts";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
+import { fill } from "@sequoia-leaf/factory/test/launch.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
@@ -62,6 +65,34 @@ test("a drawing points to the machine set up for it before a free one, leaving b
   expect(makerTile(w, product)).toBe(at(w, 10, 9));
   expect(w.set[at(w, 10, 9)]).toBe(product);
   expect(makerTile(w, item("ingot"))).toBe(-1);
+});
+
+test("the drawing points at the powered workshop with parts and a way out", () => {
+  const w = create({ land: bareLand(32, 22, [], [17, 12]), tier: 8, seed: 3 });
+  const product = item(gearName("buggy"));
+  const recipe = RECIPE[product];
+  if (!recipe) throw Error("No design");
+  for (const [x, y] of [
+    [2, 2],
+    [13, 11],
+    [13, 12],
+    [13, 13],
+  ] as const) {
+    expect(build(w, recipe.by, x, y, 0, Infinity).ok).toBe(true);
+    if (y === 11) continue;
+    expect(build(w, BELT, x + 1, y, 0, Infinity).ok).toBe(true);
+  }
+  const empty = at(w, 13, 12),
+    ready = at(w, 13, 13);
+  expect(litAt(w, at(w, 2, 2))).toBe(false);
+  expect(litAt(w, empty)).toBe(true);
+  expect(makerTile(w, product)).toBe(empty);
+  const component = recipe.from[1];
+  if (component === undefined) throw Error("Missing part");
+  fill(w, ready, component, 1);
+  expect(makerTile(w, product)).toBe(ready);
+  fill(w, empty, item("plank"), 1);
+  expect(makerTile(w, product)).toBe(ready);
 });
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
