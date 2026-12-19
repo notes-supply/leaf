@@ -31,7 +31,12 @@ export const clocks: Trade = {
   at: 5,
   name: "Clock shop",
   sign: "Brass clock",
-  words: "All my clocks agree twice a day.",
+  where: [
+    ["clock", 1],
+    ["foundry", 1],
+  ],
+  invitation: "Set the clocks",
+  words: "One loses a minute, one gains it. Let’s start them together.",
   badge: [
     "...yyyyyy...",
     "..yYwwwwYy..",

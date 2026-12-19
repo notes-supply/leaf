@@ -30,7 +30,9 @@ export const cone: Trade = {
   at: 15,
   name: "Ice cream",
   sign: "Triple scoop",
-  words: "We tried a cone of every flavour. Send help.",
+  where: [["kitchen", 1]],
+  invitation: "Stack a cone",
+  words: "The night shift ordered the triple. They’re very particular about the layers.",
   badge: [
     ".....rrr.....",
     "....rqqqr....",

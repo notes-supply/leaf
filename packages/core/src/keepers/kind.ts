@@ -1,4 +1,5 @@
 import type { Brush } from "../craft.ts";
+import type { Store } from "../places/kind.ts";
 
 export interface Counter extends Brush {
   CLAY: readonly [string, string, string, string];
@@ -40,6 +41,8 @@ export interface KeeperJob {
 }
 
 export interface Trade {
+  where: readonly (readonly [Store, number])[];
+  invitation: string;
   shop: number;
   at: number;
   name: string;

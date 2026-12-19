@@ -1,4 +1,5 @@
 import { NEAREST, type StreetInput } from "@sequoia-leaf/core";
+import { keeperJob } from "@sequoia-leaf/core/keepers.ts";
 import { isBench, isHat, isStore } from "@sequoia-leaf/core/places.ts";
 import { finish, type Motor, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import type { Creature, Projectile } from "@sequoia-leaf/country/city/combat.ts";
@@ -118,6 +119,16 @@ function offered(v: unknown) {
       maybe(link.index))
   );
 }
+function isWork(v: unknown) {
+  return (
+    isRecord(v) &&
+    number(v.town) &&
+    number(v.shop) &&
+    Array.isArray(v.moves) &&
+    v.moves.every(number) &&
+    !!keeperJob({ town: v.town, shop: v.shop }, v.moves)
+  );
+}
 function said(v: unknown): v is Spoken {
   return (
     isRecord(v) &&
@@ -125,6 +136,7 @@ function said(v: unknown): v is Spoken {
     typeof v.who === "string" &&
     typeof v.text === "string" &&
     (v.bench === undefined || isBench(v.bench)) &&
+    (v.work === undefined || isWork(v.work)) &&
     (v.object === undefined || typeof v.object === "boolean") &&
     (v.notes === undefined || (Array.isArray(v.notes) && v.notes.every(number))) &&
     Array.isArray(v.choices) &&

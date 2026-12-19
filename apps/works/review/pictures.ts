@@ -703,6 +703,8 @@ const scenes: Record<string, Scene> = {
   "buggy-kit": { page: "works", stage: "mid", open: () => "", visible: canvas },
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-hunt": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -787,6 +789,8 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
+const band = name === "belfry" || name === "songbird";
+const tradeWork = band && (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
 const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
@@ -798,6 +802,7 @@ const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-driv
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const cityVisit =
+  band ||
   name === "waypost" ||
   fieldVisit ||
   buggy ||
@@ -1267,6 +1272,7 @@ async function prepare(
       if (!("stone" in orders) || !orders.stone) throw new Error("Missing the dock sending stone");
       return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
     }
+    if (band) await stage(base, "world", [{ built: { town: 0, sold: { glass: postGoods(13) } } }]);
     if (rideToSaltby) {
       const { SHOPS }: typeof import("@sequoia-leaf/core/keepers.ts") = await import(
         join(tree, "packages/core/src/keepers.ts")
@@ -1341,6 +1347,47 @@ const streetPress = (label: string): Step[] => {
   const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
   return [until(target, "No " + label), ["wait", 560], tapElement(target)];
 };
+function belfry(): Step[] {
+  const landing = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
+  return [
+    useInk,
+    until(ink("Talk to Nell"), "No innkeeper"),
+    ["wait", 500],
+    landing,
+    until(ink("Downstairs"), "No first floor"),
+    ["wait", 680],
+    landing,
+    until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
+    ["wait", 710],
+    ["tapAt", "worksScreenAt(1966,1806)"],
+    until(ink("Sing it for me"), "Bea did not answer"),
+    ["wait", 480],
+    ...(tradeWork
+      ? [
+          ...streetPress("Play a tune"),
+          until(ink("Do"), "The song is missing"),
+          ...streetPress("Do"),
+          ["wait", 360] as const,
+          ...streetPress("Mi"),
+          ["wait", 480] as const,
+        ]
+      : []),
+    ...(tradeWork && name === "songbird"
+      ? [
+          ...streetPress("So"),
+          ["wait", 330] as const,
+          ...streetPress("Mi"),
+          ["wait", 330] as const,
+          ...streetPress("La"),
+          ["wait", 330] as const,
+          ...streetPress("Do"),
+          ...streetPress("Take Songbird"),
+          until(ink("Hang at depot"), "Bea lost the sign"),
+          ["wait", 380] as const,
+        ]
+      : []),
+  ];
+}
 const gearButton = (text: string) =>
   `[...document.querySelectorAll("#panel button")].find(b=> b.offsetWidth&&b.innerText.trim().startsWith(${JSON.stringify(text)}))`;
 function openEquipment(): Step[] {
@@ -2457,6 +2504,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                   : [["wait", 2300]]),
               ]
             : []),
+          ...(band && i === 0 ? belfry() : []),
           ...((name === "city-inn" || name === "city-trails") && i === 0
             ? [
                 canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),

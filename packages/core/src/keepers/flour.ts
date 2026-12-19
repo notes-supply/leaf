@@ -65,7 +65,12 @@ export const flour: Trade = {
   at: 3,
   name: "Bakery",
   sign: "Golden loaf",
-  words: "I left a pie out to cool. Have you seen a cat?",
+  where: [
+    ["bakery", 1],
+    ["ferry", 1],
+  ],
+  invitation: "Weigh the flour",
+  words: "A cat slept on my scales. Can you check this batch for me?",
   badge: [
     "...w..c..w...",
     "....c..w..c..",
@@ -78,7 +83,7 @@ export const flour: Trade = {
     "oyyyoooooooon",
     ".ooooooooonn.",
   ],
-  thanks: "Good. This pie goes on a higher shelf.",
+  thanks: "Just right. I’ll put the pie on a higher shelf.",
   play(town, moves) {
     const weights = [1, 2, 4, 8];
     const want = 9 + (town % 6);

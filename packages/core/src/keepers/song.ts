@@ -21,7 +21,9 @@ export const song: Trade = {
   at: 13,
   name: "Music shop",
   sign: "Songbird",
-  words: "The town band is a cat and a tin.",
+  where: [["inn", 2]],
+  invitation: "Play a tune",
+  words: "The night shift asked us for a tune. Start on my cue.",
   badge: [
     "........yyy..",
     "..UUU...y....",

@@ -27,7 +27,9 @@ export const dye: Trade = {
   at: 7,
   name: "Dye shop",
   sign: "Purple duck",
-  words: "We had a small spill. Mind the purple ducks.",
+  where: [["tailor", 1]],
+  invitation: "Mix the dyes",
+  words: "Cloth’s expensive. We test every bath on a wooden duck.",
   badge: [
     ".......wwww..",
     "......wPPkPP.",
@@ -40,7 +42,7 @@ export const dye: Trade = {
     "..OOOHHOOO...",
     "...HHHHHH....",
   ],
-  thanks: "I said dye the cloth.",
+  thanks: "Just the shades I wanted. Keep the purple one.",
   play(town, moves) {
     const primary = ["Red", "Blue", "Yellow"],
       mixes = ["Purple", "Orange", "Green"];

@@ -2,6 +2,7 @@
  * is a separate, reversible choice. Neither operation reads or rewrites a factory save. */
 import type { PlayerId } from "@sequoia-leaf/core";
 import { keeperJob, sameSign, shopsAt, type ShopSign, type Signs } from "@sequoia-leaf/core/keepers.ts";
+import { prize } from "@sequoia-leaf/country/city/interactions/counters.ts";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -63,7 +64,7 @@ export const keepers = Effect.gen(function* () {
             const { town, shop } = job;
             if (!regions.now()?.world.towns[town] || !keeperJob(job, job.moves)?.solved)
               return { refused: "unfinished" as const };
-            if (!live.offers(player, { id: "orders", index: town })) {
+            if (!live.offers(player, { id: "orders", index: town }) && !live.offers(player, prize(job))) {
               const here = Option.getOrNull(yield* stop(player));
               if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
             }

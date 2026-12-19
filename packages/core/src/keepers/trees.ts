@@ -23,7 +23,12 @@ export const trees: Trade = {
   at: 9,
   name: "Seed shop",
   sign: "Little redwood",
-  words: "That redwood came in a very small bag.",
+  where: [
+    ["garden", 1],
+    ["resin", 1],
+  ],
+  invitation: "Plant saplings",
+  words: "That redwood outside the hall once fitted in the palm of my hand.",
   badge: [
     "......l......",
     ".....lGl.....",
@@ -39,7 +44,7 @@ export const trees: Trade = {
     "..lGGGGgggg..",
     ".....NBn.....",
   ],
-  thanks: "Mind the roof in about 80 years.",
+  thanks: "Mind the roof in about eighty years.",
   play(town, moves) {
     const heights = [2, 4, 1, 3].map((h) => 1 + ((h + town - 1) % 4));
     if (moves.some((m, i) => heights[m] !== i + 1)) return null;

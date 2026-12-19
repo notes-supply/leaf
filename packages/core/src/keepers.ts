@@ -1,5 +1,6 @@
 import type { KeeperJob, Trade } from "./keepers/kind.ts";
 import * as trades from "./keepers/list.ts";
+import type { Store } from "./places/kind.ts";
 import { postGoods, postMarks } from "./post.ts";
 
 export { type KeeperJob, turn } from "./keepers/kind.ts";
@@ -16,6 +17,12 @@ export interface ShopSign {
   readonly shop: number;
 }
 
+export interface Work extends ShopSign {
+  readonly moves: readonly number[];
+}
+export function hostedAt(store: Store, floor: number) {
+  return SHOPS.find((t) => t.where.some(([place, level]) => place === store && level === floor));
+}
 export interface Signs {
   readonly earned: readonly ShopSign[];
   readonly hung: ShopSign | null;

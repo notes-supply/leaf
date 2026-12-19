@@ -33,7 +33,12 @@ export const press: Trade = {
   at: 1,
   name: "Print shop",
   sign: "Sealed letter",
-  words: "Please stop licking the window.",
+  where: [
+    ["books", 1],
+    ["exchange", 1],
+  ],
+  invitation: "Run the press",
+  words: "The last tram took our stamps with it. Can you print a fresh sheet?",
   badge: [
     "wwwwwwwwwwwww",
     "cwwwwwwwwwwwc",
@@ -46,7 +51,7 @@ export const press: Trade = {
     "cwwwwwwwwwwwc",
     "ccccccccccccc",
   ],
-  thanks: "That one’s for the window.",
+  thanks: "Nice and sharp. Here, take the first impression.",
   play(town, moves) {
     const rolls = [0, 1, 2].map((i) => (1 + (((town >> i) ^ i) & 1) + uses(moves, i)) % 3);
     return {

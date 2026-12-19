@@ -1,6 +1,7 @@
 /** A target has one place to stand, one footprint to press and one
  * use. Keyboard, touch, the map and the country server all use that target. */
 import type { Brush } from "@sequoia-leaf/core/craft.ts";
+import type { Work } from "@sequoia-leaf/core/keepers.ts";
 import type { Bench, Speech } from "@sequoia-leaf/core/places.ts";
 import type { Beast } from "@sequoia-leaf/factory/field.ts";
 import type { Point, Stand } from "@sequoia-leaf/world";
@@ -40,6 +41,7 @@ export interface Line extends Speech {
   focused?: boolean;
   object?: boolean;
   notes?: readonly number[];
+  work?: Work;
   replies?: readonly [string, () => Line][];
   offers?: readonly Choice[];
 }
@@ -49,11 +51,14 @@ export interface Dialogue {
   above: Point;
   object?: boolean;
   notes?: readonly number[];
+  work?: Work;
   bench?: Bench;
   choices: readonly Choice[];
 }
 export interface Pages {
   streets: Streets;
+  work?: Work | undefined;
+  take: (work: Work) => void;
   pack: (id: Bench | Beast | "trails") => void;
 }
 export interface Trader {

@@ -26,7 +26,9 @@ export const lamps: Trade = {
   at: 11,
   name: "Lamp shop",
   sign: "Last light",
-  words: "I leave one on for the last cart.",
+  where: [["loft", 2]],
+  invitation: "Light the way",
+  words: "I keep the lamps burning until the last cart’s over the ridge.",
   badge: [
     ".....yy.....",
     "....y..y....",
@@ -41,7 +43,7 @@ export const lamps: Trade = {
     "..ooyyyyoo..",
     "..nnnnnnnn..",
   ],
-  thanks: "There’s the last cart now.",
+  thanks: "There it is, on the bend. All the way home now.",
   play(town, moves) {
     const switches = [town % 5, (town + 1) % 5, (town + 3) % 5, ...moves];
     const lights = [0, 1, 2, 3, 4].map((i) => switches.filter((m) => Math.abs(m - i) <= 1).length % 2 === 0);

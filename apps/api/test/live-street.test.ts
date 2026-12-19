@@ -168,6 +168,57 @@ test("a keeper recognises the person actually at the counter, on foot and withou
   }
 });
 
+test("the inn band checks each note upstairs, then awards just its own sign to the player who played", async () => {
+  const { one, two, press, pass, leaf, close } = await pair();
+  const tune = [0, 1, 2, 1, 3, 0];
+  const claim = (player: typeof first, shop = 6, moves = tune) =>
+    leaf.run(
+      Effect.flatMap(keepers, ({ change }) =>
+        change(player, { action: "finish", town: 0, shop, moves }, Date.UTC(2026, 10, 5)),
+      ),
+    );
+  const reply = async (index: number) => {
+    press(one, { kind: "reply", index });
+    await pass(160);
+  };
+  try {
+    await leaf.query(
+      (sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0),(1,${second},0)`,
+    );
+    await leaf.query((sql) => sql`INSERT INTO post_received(town,received) VALUES(0,13)`);
+    await one.join(visitRoom("works", first));
+    await two.join(visitRoom("works", second));
+    for (const user of [one, two]) press(user, { kind: "begin" });
+    await pass(250);
+    press(one, { kind: "use" });
+    await pass(2100);
+    for (const floor of [1, 2]) {
+      press(one, { kind: "tap", x: 1968.3 * 16, y: 1805.5 * 16 });
+      await pass(1900);
+      expect(last(one)).toMatchObject({ room: "inn", floor });
+    }
+    press(one, { kind: "tap", x: 1966 * 16, y: 1806 * 16 });
+    await pass(1900);
+    expect(last(one)).toMatchObject({
+      line: { who: "Bea", choices: expect.arrayContaining([{ label: "Play a tune" }]) },
+    });
+    await reply(2);
+    expect(last(one)).toMatchObject({ line: { work: { town: 0, shop: 6, moves: [] } } });
+    await reply(1);
+    expect(last(one)).toMatchObject({ line: { work: { moves: [] } } });
+    expect(await claim(first)).toEqual({ refused: "away" });
+    for (const n of tune) await reply(n);
+    expect(last(one)).toMatchObject({ line: { work: { town: 0, shop: 6, moves: tune } } });
+    expect(last(two)).toMatchObject({ line: null });
+    expect(await claim(second)).toEqual({ refused: "away" });
+    expect(await claim(first, 1, [3, 0])).toEqual({ refused: "away" });
+    expect(await claim(first, 6, [0])).toEqual({ refused: "unfinished" });
+    expect(await claim(first)).toEqual({ earned: [{ town: 0, shop: 6 }], hung: null });
+  } finally {
+    await close();
+  }
+});
+
 test("two Works links meet on the street and on the same inn floor, with private conversations", async () => {
   const { one, two, pass, press, close } = await pair();
   try {
