@@ -34,7 +34,7 @@ import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
 type Size = readonly [number, number, number];
-type Page = "factory" | "clock" | "shares" | "tour" | "works";
+type Page = "inns" | "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly frame?: "#hand" | "#panel";
@@ -352,6 +352,7 @@ const countryView = (x: number, y: number, desktop: number, mobile = desktop): S
   visible: canvas,
 });
 const scenes: Record<string, Scene> = {
+  "shop-floors": { page: "inns", open: () => "", visible: "#shop-floors" },
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
   "island-bridge": countryView(1104.5, 1648.5, 24, 12),
   "open-road": countryView(1887, 1680, 50, 36),
@@ -820,7 +821,7 @@ const widths: Size[] = sizes.split(",").map((size) => {
   return [w, h, dpr];
 });
 const entry = scene.page;
-const standalone = entry === "factory" || entry === "clock" || entry === "shares";
+const standalone = entry === "inns" || entry === "factory" || entry === "clock" || entry === "shares";
 const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
 
 function build(): void {
@@ -2133,15 +2134,18 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : null;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
-  const ready = standalone
-    ? `window.${entry} && window.works`
-    : entry === "tour"
-      ? focus
-        ? "window.works && window.worksCountryAt"
-        : "window.works"
-      : view.visible === canvas
-        ? "true"
-        : "window.worksCountryAt";
+  const ready =
+    entry === "inns"
+      ? 'document.getElementById("shop-floors")'
+      : standalone
+        ? `window.${entry} && window.works`
+        : entry === "tour"
+          ? focus
+            ? "window.works && window.worksCountryAt"
+            : "window.works"
+          : view.visible === canvas
+            ? "true"
+            : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
@@ -3152,6 +3156,10 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   }
 }
 
+if (entry === "inns") {
+  const gallery = join(tree, "apps/works/review/inns.ts");
+  if (!(await Bun.file(gallery).exists())) await Bun.write(gallery, Bun.file(join(import.meta.dir, "inns.ts")));
+}
 const page = standalone ? await servePage(entry, site, join(tree, "apps/works")) : null;
 try {
   if (!preview && !page) build();
