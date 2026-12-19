@@ -81,7 +81,7 @@ export async function play(view: Screen, input: InputDevice) {
     await pause(470);
   }
   const study = button("Study", ".study-detail button");
-  async function build(name: string, machine: string, prefix: string, delivery: number) {
+  async function build(name: string, machine: string, prefix: string) {
     const show = (step: string, wait?: number) => look(prefix + step, wait);
     const drawing = `[...document.querySelectorAll('#panel .k-card.goal')].find(e=>e.innerText.includes(${JSON.stringify(name)}))?.querySelector("button")`;
     await rollTo(drawing);
@@ -103,10 +103,6 @@ export async function play(view: Screen, input: InputDevice) {
       await press("Study details", 'document.querySelector(".study-more")');
     await show("finished");
     await press("Find " + machine, find);
-    if (phone) {
-      await show("after-study");
-      await tap(machine, 195, 349);
-    }
     await show(machine);
     const recipe = button("Make one · " + name);
     if (phone && !(await view.read(centre(recipe)))) {
@@ -116,7 +112,12 @@ export async function play(view: Screen, input: InputDevice) {
     await press("Make a " + name, recipe);
     await show("order", 570);
     await press("Close");
-    await show("dispatch", delivery);
+    await view.until(
+      name + " delivered",
+      `document.querySelector("#feed")?.innerText.includes(${JSON.stringify(name + " delivered")})`,
+      15000,
+    );
+    await show("dispatch", 1150);
   }
   try {
     say(phone ? "Phone" : "Desktop");
@@ -142,12 +143,12 @@ export async function play(view: Screen, input: InputDevice) {
     await look("pack");
     await press("Rides");
     await look("plans");
-    await build("Ridge buggy", "workshop", "buggy-", 6500);
+    await build("Ridge buggy", "workshop", "buggy-");
     await book("Equipment");
     await press("Rides");
     await look("depot");
     await press("Gear");
-    await build("Twin bore", "bench", "", 2100);
+    await build("Twin bore", "bench", "");
     await book("Equipment");
     await look("equipped", 1100);
     await press("Hunts");
