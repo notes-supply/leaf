@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const foundry = store("foundry", {
   order: 9,
@@ -67,13 +69,12 @@ export const foundry = store("foundry", {
           ),
       ),
       furniture: [
-        ["gears", 13, 60, 69, 16],
-        ["stove", 12, 93, 23, 18],
+        [fit.anvil, 13, 60, 69, 16],
+        [fit.coals, 12, 93, 23, 18],
       ],
-      backdrop: ["hearth", "weights"],
+      backdrop: [wall.hearth, wall.weights],
       finish: "steel",
-      table: "dial",
-      wash: "#f8a365",
+      wash: "#8b524d88",
     },
     {
       title: "Griddle room",
@@ -92,11 +93,12 @@ export const foundry = store("foundry", {
         ),
       ),
       furniture: [
-        ["table", 13, 59, 34, 28],
-        ["pot", 93, 92, 17, 14],
+        [fit.table, 13, 59, 34, 28],
+        [fit.pot, 93, 92, 17, 14],
+        [fit.basket, 12, 99, 29, 14],
       ],
-      backdrop: ["pans", "drapes"],
-      wash: "#fab466",
+      backdrop: [wall.copper, wall.curtain],
+      wash: "#8844345c",
     },
   ],
 });

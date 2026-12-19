@@ -34,7 +34,7 @@ import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
 type Size = readonly [number, number, number];
-type Page = "factory" | "clock" | "shares" | "tour" | "works";
+type Page = "inns" | "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly frame?: "#hand" | "#panel";
@@ -352,6 +352,7 @@ const countryView = (x: number, y: number, desktop: number, mobile = desktop): S
   visible: canvas,
 });
 const scenes: Record<string, Scene> = {
+  "shop-floors": { page: "inns", open: () => "", visible: "#shop-floors" },
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
   "island-bridge": countryView(1104.5, 1648.5, 24, 12),
   "open-road": countryView(1887, 1680, 50, 36),
@@ -691,6 +692,7 @@ const scenes: Record<string, Scene> = {
   "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-rides": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "field-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
   belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
   songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-trails": { page: "works", stage: "orders", open: () => "", visible: canvas },
@@ -780,7 +782,7 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-const band = name === "belfry" || name === "songbird";
+const band = name === "belfry" || name === "songbird" || name === "inn-stairs";
 const tradeWork =
   (band || name === "keeper") &&
   (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
@@ -823,7 +825,7 @@ const widths: Size[] = sizes.split(",").map((size) => {
   return [w, h, dpr];
 });
 const entry = scene.page;
-const standalone = entry === "factory" || entry === "clock" || entry === "shares";
+const standalone = entry === "inns" || entry === "factory" || entry === "clock" || entry === "shares";
 const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
 
 function build(): void {
@@ -1333,13 +1335,17 @@ const streetPress = (label: string): Step[] => {
 };
 function belfry(): Step[] {
   const innStairs = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
-  return [
+  const first: Step[] = [
     useInk,
     until(ink("Talk to Nell"), "No innkeeper"),
     ["wait", 500],
     innStairs,
     until(ink("Downstairs"), "No first floor"),
     ["wait", 680],
+  ];
+  if (name === "inn-stairs") return first;
+  return [
+    ...first,
     innStairs,
     until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
     ["wait", 710],
@@ -2151,15 +2157,18 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : null;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
-  const ready = standalone
-    ? `window.${entry} && window.works`
-    : entry === "tour"
-      ? focus
-        ? "window.works && window.worksCountryAt"
-        : "window.works"
-      : view.visible === canvas
-        ? "true"
-        : "window.worksCountryAt";
+  const ready =
+    entry === "inns"
+      ? 'document.getElementById("shop-floors")'
+      : standalone
+        ? `window.${entry} && window.works`
+        : entry === "tour"
+          ? focus
+            ? "window.works && window.worksCountryAt"
+            : "window.works"
+          : view.visible === canvas
+            ? "true"
+            : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
@@ -3170,6 +3179,10 @@ async function shoot(browser: string, view: Scene, url?: string): Promise<void> 
   }
 }
 
+if (entry === "inns") {
+  const gallery = join(tree, "apps/works/review/inns.ts");
+  if (!(await Bun.file(gallery).exists())) await Bun.write(gallery, Bun.file(join(import.meta.dir, "inns.ts")));
+}
 const page = standalone ? await servePage(entry, site, join(tree, "apps/works")) : null;
 try {
   if (!preview && !page) build();

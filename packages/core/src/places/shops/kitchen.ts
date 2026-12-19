@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const kitchen = store("kitchen", {
   order: 2,
@@ -66,12 +68,11 @@ export const kitchen = store("kitchen", {
         );
       }),
       furniture: [
-        ["stove", 11, 60, 63, 16],
-        ["table", 10, 89, 29, 18],
+        [fit.stove, 11, 60, 63, 16],
+        [fit.table, 10, 89, 29, 18],
       ],
       finish: "cobble",
-      backdrop: ["pans"],
-      table: "meal",
+      backdrop: [wall.copper, wall.hearth],
     },
     {
       title: "The long table",
@@ -80,8 +81,11 @@ export const kitchen = store("kitchen", {
         { style: "long", top: "#7a4048", detail: "scarf", trim: "#e6cf9c" },
         "I keep this table for the night shift. The last train driver in gets the heel of the loaf.",
       ),
-      furniture: [["table", 12, 47, 35, 55]],
-      backdrop: ["flowers"],
+      furniture: [
+        [fit.table, 12, 47, 35, 55],
+        [fit.bread, 55, 98, 61, 15],
+      ],
+      backdrop: [wall.curtain, wall.box],
     },
   ],
 });

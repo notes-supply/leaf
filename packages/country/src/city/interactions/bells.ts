@@ -14,7 +14,7 @@ export const bells = activity({
     for (let floor = 0; floor < inside.floors; floor++) {
       const p = plan(inside, floor);
       for (const fixture of p.fittings) {
-        if (fixture.kind !== "bells") continue;
+        if (fixture.kind.interaction !== "bells") continue;
         const at = { x: inside.x * 16 + along(p, fixture.x + fixture.w / 2), y: inside.y * 16 + fixture.y + fixture.h };
         add(
           target(at, {

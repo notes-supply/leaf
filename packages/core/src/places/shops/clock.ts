@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { resident, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const clock = store("clock", {
   order: 4,
@@ -69,12 +71,11 @@ export const clock = store("clock", {
         },
       ),
       furniture: [
-        ["desk", 16, 60, 57, 15],
-        ["pendulum", 10, 88, 18, 18],
+        [fit.watch, 16, 60, 57, 15],
+        [fit.pendulum, 10, 88, 18, 18],
       ],
       finish: "steel",
-      backdrop: ["weights"],
-      table: "dial",
+      backdrop: [wall.weights, wall.clockFace, wall.weights],
     },
     {
       title: "Clockworks",
@@ -83,9 +84,12 @@ export const clock = store("clock", {
         { style: "cap", top: "#5e5276", detail: "buttons" },
         "If you can hear the clock from here, the gears need oil. Hold still a moment.",
       ),
-      furniture: [["gears", 10, 48, 35, 30]],
+      furniture: [
+        [fit.gears, 10, 48, 35, 30],
+        [fit.watch, 11, 96, 56, 16],
+      ],
       finish: "steel",
-      backdrop: ["weights"],
+      backdrop: [wall.clockFace, wall.weights, wall.casement],
     },
     {
       title: "Bell chamber",
@@ -96,9 +100,12 @@ export const clock = store("clock", {
             : "Take a rope. I'll count. Long, short, red, long. Mind the knot!",
         ),
       ),
-      furniture: [["bells", 11, 49, 32, 28]],
+      furniture: [
+        [fit.bells, 11, 49, 32, 28],
+        [fit.starMap, 86, 89, 30, 22],
+      ],
       finish: "steel",
-      backdrop: ["weights"],
+      backdrop: [wall.weights, wall.night, wall.weights],
     },
   ],
 });

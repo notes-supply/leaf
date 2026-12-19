@@ -1,3 +1,4 @@
+import { floorAt } from "@sequoia-leaf/core/places.ts";
 import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { fighting, patterns, type VehicleId } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
@@ -7,6 +8,7 @@ import { noise, sfx, tone, within } from "@sequoia-leaf/kit/sound.ts";
 import { bridged, groundOf } from "@sequoia-leaf/world";
 
 import { Dust } from "../figure/dust.ts";
+import { onFlight } from "./stairs.ts";
 import type { Surface, Window } from "./street.ts";
 
 type GroundAt = (x: number, y: number) => number | undefined;
@@ -41,6 +43,7 @@ export class Footsteps {
   #driving: VehicleId | null = null;
   #beat = 0;
   #bumps = 0;
+  #landing = 1;
   #throttle = 0;
   constructor(ground: GroundAt) {
     this.#ground = (x, y) => ground(Math.floor(x / 16), Math.floor(y / 16));
@@ -53,7 +56,9 @@ export class Footsteps {
     if (w.map || w.connecting || w.car?.driving) return;
     const { x, y } = w.body;
     const kind = w.room
-      ? "wood"
+      ? floorAt(w.room.use, w.floor).finish
+        ? "stone"
+        : "wood"
       : (footing(this.#ground(x, y)) ?? (w.streets.trails?.bed.covers(x / 16, y / 16) ? "wood" : null));
     this.#left = !this.#left;
     if (!kind || kind === "earth" || kind === "sand") {
@@ -129,6 +134,11 @@ export class Footsteps {
   }
   tick(w: Walk, dt: number) {
     this.#wheels(w, dt);
+    if (w.room && !w.map && !w.connecting && w.landing < this.#landing) {
+      const low = Math.min(w.floor, w.fromFloor);
+      onFlight(w.floor > w.fromFloor, floorAt(w.room.use, low).looseStep);
+    }
+    this.#landing = w.landing;
     this.dust.step(dt);
     const m = w.field?.self.motion;
     if (m?.kind !== "roll" || m.at === this.#last) return;

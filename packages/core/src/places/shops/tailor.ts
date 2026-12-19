@@ -1,4 +1,6 @@
+import * as fit from "../furniture.ts";
 import { hatIds, hats, resident, type Speech, store } from "../kind.ts";
+import * as wall from "../walls.ts";
 
 export const tailor = store("tailor", {
   order: 1,
@@ -76,11 +78,10 @@ export const tailor = store("tailor", {
         },
       ),
       furniture: [
-        ["desk", 18, 60, 57, 15],
-        ["rack", 11, 90, 22, 17],
+        [fit.cloth, 18, 60, 57, 15],
+        [fit.rack, 11, 90, 22, 17],
       ],
-      backdrop: ["bolts"],
-      table: "cloth",
+      backdrop: [wall.rolls],
     },
     {
       title: "Cutting room",
@@ -89,8 +90,14 @@ export const tailor = store("tailor", {
         { style: "cap", top: "#524265", detail: "buttons", trim: "#b84d84" },
         "I sew a little pocket inside every sleeve. Just big enough for a house key.",
       ),
-      furniture: [["loom", 10, 48, 36, 32]],
-      backdrop: ["bolts"],
+      furniture: [
+        [fit.loom, 10, 48, 36, 32],
+        [fit.hatStand, 91, 102, 21, 14],
+        [fit.rack, 12, 97, 22, 17],
+      ],
+      backdrop: [wall.rolls, wall.casement],
+      rug: [-16, 68, 33, 18],
+      sun: true,
     },
   ],
 });
