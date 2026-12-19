@@ -725,6 +725,12 @@ const scenes: Record<string, Scene> = {
     visible: canvas,
   },
   square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "letter-boxes": {
+    page: "works",
+    stage: "orders",
+    open: () => 'document.querySelector("#corner .map-out").click()',
+    visible: canvas,
+  },
   keeper: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   kites: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
@@ -801,6 +807,7 @@ const cityVisit =
 const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
 const hallVisit = name === "town-hall" || name === "thanks-sign";
 const rideToSaltby = name === "keeper" || name === "kites";
+const carryingPost = name === "letter-boxes";
 const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
 if (!Object.hasOwn(scenes, name) || !scene) throw new Error("Unknown view");
@@ -1187,6 +1194,7 @@ async function prepare(
   // Give the printer a neighbour who can reach the market in a short ride.
   const town = world.towns.find((t) => t.name === "Saltby");
   const home = await placeHome(base, rideToSaltby && town ? { ...world, towns: [town] } : world, yard);
+  if (carryingPost) return { at: home.id };
   if (name === "yard-gate" && (hasBook || canvasSpeech))
     return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
@@ -1296,7 +1304,7 @@ const button = (label: string) => {
   const selector =
     name === "take-home" || name === "yard-gate"
       ? ".c-buttons button"
-      : hallVisit || rideToSaltby || name === "outpost-refund"
+      : hallVisit || rideToSaltby || carryingPost || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
@@ -1396,6 +1404,8 @@ function readFieldBook(): Step[] {
   }
   return steps;
 }
+const boardCart = `${button("Ride there")} ?? ${button("Go to the square")}`;
+const boardPost: Step[] = [until(`(${boardCart})`, "No ride to the post"), tapElement(boardCart)];
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -2126,7 +2136,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && !rideToSaltby && !hallVisit);
+    (view.stage === "orders" && !rideToSaltby && !hallVisit && !carryingPost);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
@@ -2137,6 +2147,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       view.lesson ||
       hallVisit ||
       cityVisit ||
+      carryingPost ||
       name === "goods-buyer" ||
       name === "sale-sign" ||
       name === "mill-aim" ||
@@ -2483,9 +2494,25 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 400],
         ]
       : []),
+    ...(carryingPost
+      ? [
+          ...(i === 0
+            ? [
+                until('document.querySelector(".c-mail button")', "No post in the map bar"),
+                tapElement('document.querySelector(".c-mail button")'),
+                ...boardPost,
+                ...press("Ride to Saltby"),
+                ["wait", 4400],
+              ]
+            : []),
+          ...press("Show boxes"),
+          until(`(${ink("Sun box")} || document.querySelector(".c-box"))`, "No post boxes on screen"),
+          ["wait", 1250],
+        ]
+      : []),
     ...(name === "kites" && i === 0
       ? [
-          ...press("Go to the square"),
+          ...boardPost,
           until(button("Market"), "Did not arrive in Saltby"),
           ...(hasKites ? press("Kites") : []),
           ["wait", 1200],
@@ -2493,7 +2520,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : []),
     ...(name === "keeper" && i === 0
       ? [
-          ...press("Go to the square"),
+          ...boardPost,
           ...press("Market"),
           ...(hasJobs ? press("Help out") : []),
           until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),

@@ -1,4 +1,3 @@
-import { must } from "@sequoia-leaf/core";
 import { approach } from "@sequoia-leaf/country/city/range.ts";
 import { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
@@ -26,6 +25,7 @@ import { city } from "./capital.ts";
 import { controls } from "./controls.ts";
 import { foley } from "./field-sound.ts";
 import { streetLink } from "./network.ts";
+import { Targets } from "./words.ts";
 
 const fit = (want: number, minimum = 16) => {
   const stops = restsShown();
@@ -44,7 +44,12 @@ const fit = (want: number, minimum = 16) => {
 };
 
 /** Town uncovers the first picture of the street, or the yard if the map couldn't open. */
-export function cityDoor(life: Scope, fromTown: boolean) {
+export function cityDoor(life: Scope, canvas: HTMLCanvasElement, fromTown: boolean) {
+  const targets = new Targets(life, canvas);
+  city.targets = targets;
+  life.hold(() => {
+    city.targets = null;
+  });
   city.waiting = fromTown;
   const cancel = () => {
     city.waiting = false;
@@ -78,7 +83,6 @@ export function cityDoor(life: Scope, fromTown: boolean) {
     let seated = false;
 
     document.body.classList.add("on-foot");
-    const words = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
     refreshHud();
     cameraHooks.remeasure();
     const street = () => relative(walk.focus(S.view.w, S.view.h));
@@ -110,7 +114,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       const p = toYard(x, y);
       return { x: p.x + place.x * 16, y: p.y + place.y * 16 };
     };
-    city.controls = controls(visit, words, walk, {
+    city.controls = controls(targets, walk, {
       byGate: atGate,
       throughGate,
       tap: (u, v) => {
@@ -184,6 +188,7 @@ export function cityDoor(life: Scope, fromTown: boolean) {
       city.walk = null;
       city.tick = () => {};
       city.end = () => {};
+      targets.dismiss();
       city.controls = null;
       document.body.classList.remove("on-foot");
       refreshHud();

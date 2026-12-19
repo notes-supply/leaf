@@ -656,7 +656,17 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     if (card?.town) {
       // A ride changes just the travel stat. Replacing the Next links would close a good's open card.
       const { away, riding, distance, ...town } = card.town;
-      const label = distance ? "" : s.onFoot ? "On foot" : away === 0 ? "Your trap" : riding ? "On the way" : "Away";
+      const label = distance
+        ? ""
+        : s.onFoot
+          ? "On foot"
+          : away === 0
+            ? town.post
+              ? "Post cart"
+              : "Your trap"
+            : riding
+              ? "On the way"
+              : "Away";
       const time = distance ?? (away === null ? "" : away === 0 ? "Here" : `${whole(away)} s`);
       if (travelLabel.textContent !== label) travelLabel.textContent = label;
       if (travelTime.textContent !== time) travelTime.textContent = time;

@@ -59,7 +59,7 @@ import { streetLink } from "./city/network.ts";
 import { cityDoor } from "./city/visit.ts";
 import { askCountry, countryFor, countryShown, fetchCountry, linkTerrain } from "./country-behind.ts";
 import { enterHall } from "./country/town-hall.ts";
-import { drawCountryHud, firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
+import { drawCountryHud, drawDelivery, firstHome, homeless, openWorldUi, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, parcelArrived, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
 import { onTheWay } from "./figure/you.ts";
@@ -640,6 +640,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // The country failing to open leaves the yard as it is without it, and says so.
   const arrival = cityDoor(
     held,
+    canvas,
     country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside,
   );
   if (terrain)
@@ -905,7 +906,11 @@ async function boot(): Promise<Page | null> {
       if (city.controls) {
         forgetWords();
         city.controls.draw(ctx, wordPx);
-      } else drawWords(ctx, wordPx, inset.top * S.view.dpr);
+      } else if (drawDelivery(ctx, wordPx)) forgetWords();
+      else {
+        if (city.targets?.hits.length) city.targets.dismiss();
+        drawWords(ctx, wordPx, inset.top * S.view.dpr);
+      }
       lap("words");
     }
     drawCountryHud();
