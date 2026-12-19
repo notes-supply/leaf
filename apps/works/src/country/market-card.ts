@@ -8,7 +8,6 @@ import { printStamp } from "../art/stamps.ts";
 import { city } from "../city/state.ts";
 import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
 
-/** The book belongs to the rider. Shops belong to everybody who delivers here. */
 function address(shop: (typeof SHOPS)[number], town: number) {
   const s = city.streets;
   const found = shop.where.find(([id]) => s?.shops.some((b) => b.use === id && (b.town ?? 0) === town && s.active(b)));
@@ -17,15 +16,20 @@ function address(shop: (typeof SHOPS)[number], town: number) {
   const room = found && counter?.rooms[found[1]];
   return el(
     "div",
-    "k-row",
+    "c-pair",
     {},
-    badge,
     el(
       "div",
-      "k-s",
+      "k-row",
       {},
-      el("strong", "k-gold", {}, shop.sign),
-      el("div", "", {}, room ? room.title + " · " + room.person.name : "Help out to earn this depot sign."),
+      badge,
+      el(
+        "div",
+        "",
+        {},
+        el("strong", "k-read k-gold", {}, counter?.name ?? shop.sign),
+        el("div", "k-s", {}, room ? room.title + " · " + room.person.name : "Help out to earn this depot sign."),
+      ),
     ),
     counter && city.walk
       ? el(
@@ -33,12 +37,13 @@ function address(shop: (typeof SHOPS)[number], town: number) {
           "k-btn sm wood",
           {
             type: "button",
+            title: "Visit " + counter.name,
             onclick: () => {
               city.dismiss?.();
               city.route({ kind: "track", index: shopTrail(counter.id, town || undefined) });
             },
           },
-          "Go to " + counter.name,
+          "Visit",
         )
       : null,
   );

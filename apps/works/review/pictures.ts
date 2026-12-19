@@ -724,6 +724,7 @@ const scenes: Record<string, Scene> = {
   },
   keeper: { page: "works", stage: "orders", open: () => "", visible: canvas },
   kites: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  "trade-press": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "trade-book": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
   "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
@@ -778,7 +779,9 @@ if (name === "--list") {
   process.exit(0);
 }
 const band = name === "belfry" || name === "songbird";
-const tradeWork = band && (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
+const tradeWork =
+  (band || name === "trade-press") &&
+  (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
 const cityMarket = name === "city-market";
 const fieldVisit = name.startsWith("field-");
 const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
@@ -790,7 +793,7 @@ const buggy = name === "buggy" || name === "buggy-kit" || name === "waypost-driv
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
 const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
-const marketVisit = name === "trade-book" || name === "keeper" || name === "kites";
+const marketVisit = name === "trade-press" || name === "trade-book" || name === "keeper" || name === "kites";
 const cityVisit =
   marketVisit ||
   band ||
@@ -2578,6 +2581,20 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
                 until(`document.querySelector('${hasJobs ? ".c-work" : ".c-album"}')`, "Printer did not open"),
               ]),
           ["wait", 810],
+          ...(name === "trade-press" && tradeWork
+            ? [
+                ...press("Visit"),
+                until(ink("Talk to Ellis"), "The directions did not lead into Second Read"),
+                ["wait", 570],
+                ["tapAt", "worksScreenAt(1881.5,1775)"],
+                until(ink("Downstairs"), "No map room upstairs"),
+                ["wait", 570],
+                ["tapAt", "worksScreenAt(1884,1775.25)"],
+                ...streetPress("Run the press"),
+                until(ink("Middle"), "No printing press"),
+                ["wait", 580],
+              ]
+            : []),
         ]
       : []),
     ...(name === "fika-idle"
