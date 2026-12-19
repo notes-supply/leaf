@@ -1,14 +1,4 @@
-import {
-  along,
-  edgeLength,
-  edgesAt,
-  type Point,
-  reach,
-  ROAD_HALF,
-  type Site,
-  siteAt,
-  type Town,
-} from "@sequoia-leaf/world";
+import { along, edgeLength, type Point, ROAD_HALF, signposts, type Site, siteAt, type Town } from "@sequoia-leaf/world";
 import { facadeBounds, WEST_GATE } from "@sequoia-leaf/world/city";
 
 import { approach } from "../range.ts";
@@ -26,6 +16,7 @@ interface Fork {
   arms: Arm[];
 }
 
+const bearing = (angle: number) => (Math.round((angle * 4) / Math.PI) + 8) % 8;
 const compass = ["East", "South-east", "South", "South-west", "West", "North-west", "North", "North-east"] as const;
 const px = ({ x, y }: Point) => ({ x: Math.round(x * 16), y: Math.round(y * 16) });
 const posts = new WeakMap<Trails, Fork[]>();
@@ -34,20 +25,24 @@ function forks(trails: Trails, streets: Streets) {
   const world = trails.roads;
   const known = posts.get(trails);
   if (known) return known;
-  const towns = world.towns.flatMap((t) => {
-    const p = world.nodes[t.node];
-    return p ? [{ ...reach(world, t.node), town: t, at: p }] : [];
-  });
-  const gates = new Map(world.sites.map((s) => [s.node, s]));
+  const gate = trails.closest(px(WEST_GATE));
+  const towns = world.towns.map((t) => (t.kind === "capital" && gate ? { ...t, node: gate.id } : t));
   const placed: Fork[] = [];
   const roofs = streets.lots.map(facadeBounds);
-  for (const [id, roads] of edgesAt(world).entries()) {
+  for (const [id, names] of signposts(world, towns)) {
     const at = world.nodes[id];
-    if (!at || roads.length < 3 || gates.has(id) || towns.some((t) => distance(at, t.at) < 30)) continue;
+    if (
+      !at ||
+      world.towns.some((t) => {
+        const p = world.nodes[t.node];
+        return p && distance(at, p) < 30;
+      })
+    )
+      continue;
     const arms: Arm[] = [];
     const angles: number[] = [];
     let width = 0;
-    for (const i of roads) {
+    for (const [i, to] of names) {
       const edge = world.edges[i];
       if (!edge) continue;
       const forward = edge.a === id;
@@ -57,17 +52,9 @@ function forks(trails: Trails, streets: Streets) {
       const p = along(edge, forward ? look : span - look);
       const heading = Math.atan2(p.y - at.y, p.x - at.x);
       angles.push(heading);
-      let to: Town | Site | undefined = gates.get(forward ? edge.b : edge.a);
-      let best = Infinity;
-      for (const t of towns) {
-        const seconds = t.seconds[id] ?? Infinity;
-        if (t.via[id] !== i || seconds >= best) continue;
-        to = t.town;
-        best = seconds;
-      }
-      if (to) arms.push({ to, heading });
+      arms.push({ to, heading });
     }
-    if (arms.length < 2) continue;
+    arms.sort((a, b) => bearing(a.heading) - bearing(b.heading));
     angles.sort((a, b) => a - b);
     const road = px(at);
     const gaps = angles.map((a, i) => {
@@ -105,37 +92,54 @@ function forks(trails: Trails, streets: Streets) {
 }
 
 function timber(arms: Arm[]): Fixture {
-  const panels = arms.map(({ to, heading }) => ({ left: Math.cos(heading) < 0, town: "square" in to }));
-  const key = panels.map((p) => (p.left ? "w" : "e") + (p.town ? "t" : "h")).join("");
+  const panels = arms.map(({ to, heading }) => ({ side: bearing(heading), town: "square" in to }));
+  const key = panels.map((p) => p.side + (p.town ? "t" : "h")).join("");
+  const top = -22 - panels.length * 8;
   return {
     key: "pointer/" + key,
     w: 40,
-    h: 49,
+    h: 5 - top,
     light: { x: -7, y: -10, radius: 28 },
     paint(g) {
       const { INK, BARK, GOLD, PAPER, WATER, GREEN, CREAM } = g;
       g.oval(1, 0, 9, 2, BARK[0]);
-      g.rect(-3, -42, 6, 43, INK);
-      g.rect(-2, -41, 4, 40, BARK[1]);
-      g.rect(-2, -39, 1, 37, BARK[4]);
-      g.rect(-3, -42, 6, 3, BARK[3]);
-      g.rect(-2, -43, 4, 2, GOLD[1]);
-      g.rect(-1, -38, 3, 2, GOLD[0]);
+      g.rect(-3, top, 6, 1 - top, INK);
+      g.rect(-2, top + 1, 4, -top - 2, BARK[1]);
+      g.rect(-2, top + 3, 1, -top - 5, BARK[4]);
+      g.rect(-4, top, 8, 3, INK);
+      g.rect(-3, top, 6, 2, BARK[3]);
+      g.rect(-2, top - 1, 4, 2, GOLD[1]);
       for (const [n, p] of panels.entries()) {
-        const y = -36 + n * 6;
-        const fill = p.town ? GOLD[1] : WATER[3];
+        const y = top + 5 + n * 8;
+        const tint = p.town ? GOLD[1] : WATER[3];
+        const dx = Math.round(Math.cos((p.side * Math.PI) / 4)),
+          dy = Math.round(Math.sin((p.side * Math.PI) / 4));
         g.save();
-        if (p.left) g.scale(-1, 1);
-        g.rect(-4, y, 18, 6, INK);
-        g.rect(-3, y + 1, 17, 4, p.town ? BARK[3] : WATER[0]);
-        for (let i = 0; i < 3; i++) {
-          g.rect(14 + i, y + i, 1, 6 - i * 2, INK);
-          if (i < 2) g.rect(14 + i, y + i + 1, 1, 4 - i * 2, fill);
+        if (dx < 0) g.scale(-1, 1);
+        const x = dx ? -4 : -7;
+        g.rect(x, y, dx ? 19 : 15, 8, INK);
+        g.rect(x + 1, y + 1, dx ? 17 : 13, 6, p.town ? BARK[2] : WATER[0]);
+        if (dx) {
+          for (let i = 0; i < 3; i++) {
+            g.rect(15 + i, y + i + 1, 1, 6 - i * 2, INK);
+            if (i < 2) g.rect(14 + i, y + i + 2, 1, 4 - i * 2, tint);
+          }
+          g.rect(0, y + 3, 2, 2, PAPER[2]);
+          g.rect(3, y + 4, 3, 1, tint);
+        } else {
+          g.rect(-5, y + 4, 2, 1, tint);
+          g.rect(4, y + 4, 2, 1, tint);
         }
-        g.rect(-3, y + 1, 17, 1, fill);
-        g.rect(0, y + 3, 1, 1, PAPER[2]);
-        g.rect(5, y + 3, 5, 1, fill);
-        g.rect(11, y + 3, 2, 1, fill);
+        g.rect(x + 1, y + 1, dx ? 17 : 13, 1, tint);
+        const u = Math.abs(dx),
+          v = dy,
+          endX = u * 12,
+          endY = y + 4 + v * 2;
+        g.line(endX - u * 4, endY - v * 4, endX, endY, CREAM);
+        for (const side of [-1, 1]) {
+          const len = u && v ? 1 : 2;
+          g.line(endX, endY, endX + len * (-u + v * side), endY + len * (-v - u * side), CREAM);
+        }
         g.restore();
       }
       g.rect(-10, -16, 10, 2, INK);
@@ -144,6 +148,10 @@ function timber(arms: Arm[]): Fixture {
       g.rect(-10, -13, 6, 8, INK);
       g.rect(-9, -12, 4, 6, GOLD[0]);
       g.rect(-8, -11, 2, 4, CREAM);
+      g.rect(-6, -4, 12, 5, INK);
+      g.rect(-5, -4, 10, 4, g.SKY[2]);
+      g.rect(-4, -4, 7, 1, g.SKY[4]);
+      g.rect(2, -3, 3, 3, g.SKY[1]);
       for (const x of [-14, -12, 6, 9, 12]) {
         g.rect(x, -3, 1, 3, GREEN[1]);
         g.rect(x - 1, -4 + (x & 1), 2, 2, GREEN[3]);
@@ -157,10 +165,10 @@ function directions(w: Walk, arms: Arm[]) {
   for (const { to, heading } of arms) {
     const node = w.streets.trails?.roads.nodes[to.node];
     if (!node) continue;
-    const goal = "gate" in to ? approach(w.streets, to) : px(to.kind === "capital" ? WEST_GATE : node);
+    const goal = "gate" in to ? approach(w.streets, to) : px(node);
     if (!goal) continue;
     const point = { x: goal.x, y: goal.y };
-    const direction = compass[(Math.round((heading * 4) / Math.PI) + 8) % 8];
+    const direction = compass[bearing(heading)];
     offers.push({ label: direction + " · " + to.name, towards: point, select: (visitor) => visitor.go(point) });
   }
   return offers;
@@ -171,24 +179,31 @@ export const wayposts = activity({
     if (!streets.trails) return;
     for (const { foot, road, arms } of forks(streets.trails, streets)) {
       const reachBy = distance(foot, road) + 12;
-      const who = "Waypost";
+      const fixture = timber(arms);
+      const above = offset(foot, 0, -fixture.h + 2);
+      const towns = arms.filter(({ to }) => "square" in to).length;
+      const text = !towns
+        ? "Blue points to the gates."
+        : towns === arms.length
+          ? "Gold points to the towns."
+          : "Gold for the towns. Blue for the gates.";
       add(
         target(foot, {
           action: "directions",
           label: "Read the waypost",
           caption: "Directions",
-          fixture: timber(arms),
+          fixture,
           destination: road,
           fromSeat: true,
-          hit: over(foot, 18, 43),
-          above: offset(foot, 0, -46),
-          glyph: offset(foot, 0, -46),
+          hit: over(foot, 18, fixture.h - 4),
+          above,
+          glyph: above,
           score: (w) => near(foot, w.body, reachBy),
           arrived: (w) => distance(foot, w.body) < reachBy,
           use: (w) => ({
-            who,
+            who: "Waypost",
             object: true,
-            text: "Gold for the towns. Blue for the gates.",
+            text,
             offers: directions(w, arms),
           }),
         }),

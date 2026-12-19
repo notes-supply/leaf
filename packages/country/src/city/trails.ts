@@ -55,8 +55,8 @@ export class Trails {
    * and the nearest crossing can be across a river. Follow that spur first. */
   #join(p: Point) {
     const gate = this.#gates.find((g) => dist(p, g.at) < 16 * 12);
-    if (gate) return gate;
     const first = this.closest(p);
+    if (gate && (!first || dist(p, gate.at) < dist(p, first.at))) return gate;
     if (!first || !this.#separated(p, first.at)) return first;
     const nearest = this.#junctions.map((node) => ({ node, d: dist(p, node.at) })).toSorted((a, b) => a.d - b.d);
     const tried = new Map<number, number>();
@@ -79,10 +79,12 @@ export class Trails {
     return path;
   }
   #mainland(from: Point, to: Point): Point[] {
-    if (dist(from, to) < 120 * 16 && !this.#separated(from, to)) return [to];
+    const local = dist(from, to) < 120 * 16 && !this.#separated(from, to);
+    if (local && !this.bed.covers(from.x / 16, from.y / 16)) return [to];
     const a = this.#join(from),
       b = this.#join(to);
     if (!a || !b) return [to];
+    if (local && (dist(from, a.at) > 2 * 16 || dist(to, b.at) > 3 * 16)) return [to];
     if (a === b) return this.#separated(from, to) ? [a.at, to] : [to];
     const edges = route(this.roads, a.id, b.id);
     if (!edges) return [to];

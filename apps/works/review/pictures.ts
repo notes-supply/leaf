@@ -717,6 +717,7 @@ const scenes: Record<string, Scene> = {
     open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
     visible: canvas,
   },
+  waypost: { page: "works", stage: "orders", open: () => "", visible: canvas },
   "country-pin": { page: "works", stage: "orders", open: () => "", visible: canvas },
   "city-map": {
     page: "works",
@@ -793,7 +794,10 @@ const hasBook =
 const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
 const buggy = name === "buggy" || name === "buggy-kit";
 const hasBuggy = buggy && (await Bun.file(join(tree, "apps/works/src/city/buggy.ts")).exists());
+const signedFork =
+  name === "waypost" && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
 const cityVisit =
+  name === "waypost" ||
   fieldVisit ||
   buggy ||
   cityMarket ||
@@ -2340,6 +2344,19 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
               ]
             : []),
           ...(i === 0 && fieldVisit && canvasSpeech ? openEquipment() : hasBook && i === 0 ? readFieldBook() : []),
+          ...(i === 0 && name === "waypost"
+            ? [
+                ["eval", "(worksCountryAt(2010,1789),true)"] as const,
+                ["wait", 520] as const,
+                ...(signedFork
+                  ? [
+                      ["tapAt", "worksScreenAt(2011.3125,1786.625)"] as const,
+                      until(ink("East · Fair Close"), "No directions at the Fair Close fork"),
+                      ["wait", 850] as const,
+                    ]
+                  : []),
+              ]
+            : []),
           ...((name === "city-map" || name === "country-pin") && i === 0
             ? [
                 tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),

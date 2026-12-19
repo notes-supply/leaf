@@ -222,7 +222,7 @@ export function along(e: Edge, s: number): Point & { readonly heading: number } 
 export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28, square: 20 };
 
 /** The edges at each node, by index. */
-export function edgesAt(w: World): number[][] {
+function edgesAt(w: World): number[][] {
   const at: number[][] = w.nodes.map(() => []);
   w.edges.forEach((e, i) => {
     at[e.a]?.push(i);
@@ -249,12 +249,19 @@ export function reach(w: World, from: number): { readonly seconds: Float64Array;
   return search(w, from, edgesAt(w));
 }
 
-function search(w: World, from: number, at: number[][], times?: number[]) {
+function search(
+  w: World,
+  from: number,
+  at: number[][],
+  times?: number[],
+  done?: (node: number, via: Int32Array) => boolean,
+) {
   const seconds = new Float64Array(w.nodes.length).fill(Infinity);
   const via = new Int32Array(w.nodes.length).fill(-1);
   const pending: number[] = [];
   seconds[from] = 0;
   for (let n = from; n >= 0; n = soonest(seconds, pending)) {
+    if (done?.(n, via)) break;
     const here = seconds[n] ?? 0;
     for (const i of at[n] ?? []) {
       const e = w.edges[i];
@@ -268,6 +275,37 @@ function search(w: World, from: number, at: number[][], times?: number[]) {
     }
   }
   return { seconds, via };
+}
+
+export function signposts(w: World, towns: readonly Town[]) {
+  const at = edgesAt(w);
+  const times = w.edges.map((e) => edgeLength(e) / PACE[e.kind]);
+  const paths = towns.map((town) => ({ ...search(w, town.node, at, times), town }));
+  const gates = new Map(w.sites.map((s) => [s.node, s]));
+  const signs = new Map<number, Map<number, Town | Site>>();
+  for (const [id, roads] of at.entries()) {
+    if (roads.length < 3 || gates.has(id)) continue;
+    const names = new Map<number, Town | Site>();
+    for (const t of paths.toSorted((a, b) => (a.seconds[id] ?? Infinity) - (b.seconds[id] ?? Infinity))) {
+      const by = t.via[id] ?? -1;
+      if (by >= 0 && !names.has(by)) names.set(by, t.town);
+    }
+    if (names.size < roads.length)
+      search(w, id, at, times, (node, via) => {
+        const home = gates.get(node);
+        if (!home) return false;
+        while (node !== id) {
+          const by = via[node] ?? -1;
+          const edge = w.edges[by];
+          if (!edge) break;
+          node = edge.a === node ? edge.b : edge.a;
+          if (node === id && !names.has(by)) names.set(by, home);
+        }
+        return names.size === roads.length;
+      });
+    if (names.size >= 2) signs.set(id, names);
+  }
+  return signs;
 }
 
 /** The quickest way from node `from` to node `to`, as edge indices in order; null where there is none. */
