@@ -133,7 +133,7 @@ describe("through a game's door and back", () => {
       [772, 4],
     ] as const) {
       let s = next(town, door);
-      let r = far;
+      let r: number = far;
       for (let frame = 0; frame < 60; frame++) {
         const radius = irisRadius(s, far, scale);
         expect(radius).toBeLessThanOrEqual(r);
