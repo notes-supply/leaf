@@ -73,7 +73,7 @@ function drawings(p: StandingPrint, hands?: Hands, art?: Art): Block[] {
     cards.push(
       el(
         "div",
-        "k-col k-tight",
+        n === p.drawing ? "k-col k-tight together from-top" : "k-col k-tight",
         {},
         el("div", "k-row k-wrap", {}, name, action),
         el("span", "k-d", {
