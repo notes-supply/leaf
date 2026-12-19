@@ -24,6 +24,20 @@ const BLOCKS: readonly Block[] = [
   { kind: "mill", at: [-16, -2], w: 6, h: 6, make: "plank", joined: true, fed: "crates" },
   { kind: "mill", at: [-8, -4], w: 1, h: 8, make: "oil", joined: true, fed: "crates" },
   { kind: "mill", at: [-5, -4], w: 2, h: 4, make: "brick", joined: true, fed: "idle" },
+  { kind: "mill", at: [-30, 2], w: 8, h: 1, make: "oil", joined: true, fed: "crates" },
+  { kind: "mill", at: [-30, 4], w: 8, h: 1, make: "plank", joined: true, fed: "idle" },
+  { kind: "mill", at: [-19, 0], w: 1, h: 8, make: "plank", joined: true, fed: "crates" },
+];
+
+const BELTS: readonly (readonly [number, number, number])[] = [
+  [-21, -4, 1],
+  [-28, -4, 3],
+  [-28, -5, 2],
+  [-29, -5, 2],
+  [-30, -5, 2],
+  [-13, -3, 1],
+  [-11, -3, 3],
+  [-11, -4, 3],
 ];
 
 export function joinedYard(): F.Yard {
@@ -63,12 +77,15 @@ export function joinedYard(): F.Yard {
     [-27, -5],
     [-31, -5],
     [-9, 5],
-    [-17, 5],
+    [-21, 6],
     [-3, 3],
   ] as const) {
     const [x, z] = xy(dx, dz);
     must(y, { do: "build", kind: "pylon", x, y: z, dir: 0 });
   }
+  crate(y, xy(-21, -5), 1, F.item("stone"), 4000);
+  crate(y, xy(-13, -4), 1, F.item("deadfall"), 4000);
+  for (const [dx, dz, dir] of BELTS) put(y, "belt", xy(dx, dz), dir);
   until(y, y.tick + 40);
   y.history = [];
   y.seen = F.here(y);

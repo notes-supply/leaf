@@ -61,7 +61,7 @@ import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
-import { joinedHall, RAISE, RISE, SIDE } from "./art/joined.ts";
+import { type Hall, joinedHall, RAISE, RISE, SIDE } from "./art/joined.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
@@ -440,13 +440,41 @@ function apart(at: Drawn): void {
   if (work) at.work = (at.work + lag * work) % work;
 }
 
+interface Built {
+  readonly open: Uint8Array;
+  grade: number;
+  lit: Hall | null;
+  dark: Hall | null;
+}
+const built = new WeakMap<Joined, Built>();
+
+function hallFor(page: KindPage, y: Yard, g: Joined, lit: boolean): Hall {
+  let b = built.get(g);
+  if (!b) built.set(g, (b = { open: new Uint8Array(g.w), grade: -1, lit: null, dark: null }));
+  const W = y.land.w;
+  const grade = Math.min(3, y.grade[g.i] ?? 0);
+  let same = grade === b.grade;
+  for (let x = 0; x < g.w; x++) {
+    const n = g.i - W + x;
+    const open = n >= 0 && (y.kind[n] ?? NONE) !== NONE ? 1 : 0;
+    if (b.open[x] !== open) same = false;
+    b.open[x] = open;
+  }
+  if (!same) {
+    b.grade = grade;
+    b.lit = b.dark = null;
+  }
+  const o = { w: g.w, h: g.h, seed: g.i, grade, open: b.open };
+  return lit ? (b.lit ??= joinedHall(page, { ...o, lit })) : (b.dark ??= joinedHall(page, { ...o, lit }));
+}
+
 function hall(art: Art, y: Yard, g: Joined, k: number, x: number, top: number): void {
   const page = pageOf(k);
   if (!page) return;
   const c = reading(y, g.i);
   const lit = c >= 0 && c % TROUBLE === WORKING && litAt(y, g.i);
   const z = top + g.h * TILE + camY;
-  const { back, front } = joinedHall(page, g.w, g.h, Math.min(3, y.grade[g.i] ?? 0), lit);
+  const { back, front } = hallFor(page, y, g, lit);
   put(back, x - SIDE, top - RISE, z);
   put(front, x - SIDE, top - RISE, z + 0.2);
   onTile.i = g.i;

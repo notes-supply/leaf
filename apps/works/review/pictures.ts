@@ -407,6 +407,7 @@ const scenes: Record<string, Scene> = {
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
   joined: joinedView(-16, -2, 40, -24, -5),
   "joined-near": joinedView(-24, -5, 96, -24, -5),
+  "joined-far": joinedView(-16, -1, 8, -16, -1),
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
   "dock-queue": { ...lesson(-2, 0), stage: "routing" },
   "grower-line": { ...lesson(3, -2), stage: "routing" },
