@@ -383,6 +383,7 @@ function steps(visit: string, country: boolean): unknown[][] {
         '[...document.querySelectorAll("#panel .k-card.goal")].find(b=>b.innerText.includes("Ridge buggy"))?.querySelector("button")',
         1150,
       );
+      shot("drawing");
       press("Study", button("Study", ".study-detail button"), 2600);
       ev(`(() => {
         const step = ${room}.document.querySelector('.study-step[aria-pressed=true]');
@@ -390,8 +391,11 @@ function steps(visit: string, country: boolean): unknown[][] {
         return true;
       })()`);
       if (values.phone) press("Study details", 'document.querySelector(".study-more")');
+      shot("known");
       press("Find workshop", button("Find workshop", ".study-detail button"), 1130);
+      shot("workshop");
       press("Make one · Ridge buggy");
+      shot("order");
       ev(`(() => {
         if (!${room}.document.querySelector('[aria-label="Making · Ridge buggy"]')) throw Error("The workshop did not take the order");
         return true;
