@@ -455,6 +455,8 @@ export class CityPaint {
       }
     }
     if (walk && !walk.map) for (const { x, y } of this.#people) glow(x - left, y - top - 14, 17, 0.22);
+    for (const { x, y, art } of this.#streets.actions.fixtures)
+      if (art.light) glow(x - left + art.light.x, y - top + art.light.y, art.light.radius, 0.8);
     for (const seller of this.#streets.actions.traders)
       if (seller.light) glow(seller.light.x - left, seller.light.y - top, seller.light.radius, 1);
     glow(REDWOOD.x * 16 - left, (REDWOOD.y - 11) * 16 - top - 20, 62, 0.93);
@@ -590,6 +592,19 @@ export class CityPaint {
       });
     };
     const light = close ? walk?.reveal : null;
+    if (!light && k >= 0.25)
+      for (const { x, y, art } of this.#streets.actions.fixtures) {
+        if (!seen(x, y, Math.max(art.w, art.h))) continue;
+        const pic = this.#keep("fixture/" + art.key, () => {
+          const { c, g } = makeCanvas(art.w, art.h);
+          const ax = art.w >> 1,
+            ay = art.h - 3;
+          g.translate(ax, ay);
+          art.paint(brush(g));
+          return { c, ax, ay };
+        });
+        actors.push({ y, draw: () => put(pic, x, y) });
+      }
     const roadside = (x: number, y: number, stage = this.#streets.stage) =>
       object("post/" + stage, () => streetLamp(stage), x, y);
     for (const l of this.#nearby(left, top, right, bottom)) {

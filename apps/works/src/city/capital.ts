@@ -54,6 +54,10 @@ export function drawCapital(p: Painter, corner: Pt): void {
       top > streets.centre.y + streets.size.y * 8 + 32 ||
       left + w / k < streets.centre.x - streets.size.x * 8 - 32 ||
       top + h / k < streets.centre.y - streets.size.y * 8 - 220) &&
+    (k < 0.25 ||
+      !streets.actions.fixtures.some(
+        ({ x, y, art }) => x + art.w >= left && x - art.w <= left + w / k && y >= top && y - art.h <= top + h / k,
+      )) &&
     !streets.towns.some(({ square: q, district }) => {
       const margin = district ? 128 * 16 : 32;
       return (

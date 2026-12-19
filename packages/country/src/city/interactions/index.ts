@@ -4,7 +4,7 @@ import type { Shop } from "@sequoia-leaf/world/city";
 
 import type { Clearing } from "../range.ts";
 import type { Streets, Walk } from "../walk.ts";
-import type { Choice, Dialogue, Line, Prompt, Speaker, Trader } from "./kind.ts";
+import type { Choice, Dialogue, Fixture, Line, Prompt, Speaker, Trader } from "./kind.ts";
 import * as list from "./list.ts";
 
 const interactions = Object.values(list);
@@ -39,6 +39,7 @@ export class Actions {
   readonly guides = new Map<number, Prompt>();
   readonly byAddress = new Map<string, Prompt>();
   readonly traders: Trader[] = [];
+  readonly fixtures: (Point & { art: Fixture })[] = [];
   readonly outdoors: Prompt[] = [];
   readonly #cells = new Map<number, Prompt[]>();
   readonly #rooms = new Map<Shop, Prompt[][]>();
@@ -51,6 +52,7 @@ export class Actions {
     this.byAddress.clear();
     this.guides.clear();
     this.traders.length = 0;
+    this.fixtures.length = 0;
     this.outdoors.length = 0;
     this.#cells.clear();
     this.#rooms.clear();
@@ -75,6 +77,7 @@ export class Actions {
       return;
     }
     this.outdoors.push(p);
+    if (p.fixture) this.fixtures.push({ x: p.x, y: p.y, art: p.fixture });
     const r = p.footprint ?? 112;
     for (let y = cell(p.y - r); y <= cell(p.y + r); y++)
       for (let x = cell(p.x - r); x <= cell(p.x + r); x++) {
@@ -103,7 +106,7 @@ export class Actions {
         const p = live(w);
         if (p) consider(p);
       }
-    if (!w.car?.driving && row) for (const p of row) consider(p);
+    if (row) for (const p of row) if (!w.car?.driving || (point && p.fromSeat)) consider(p);
     return best;
   }
 }
