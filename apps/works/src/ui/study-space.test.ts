@@ -75,6 +75,14 @@ test("a drawing opened from a card stays whole and shows its branch back to the 
       const here = screenAt(camera, p);
       const middle = screenAt(camera, { ...p, [axis]: paper[side] / 2 });
       const half = camera.pitch[side] / 2;
+      if (!vertical) {
+        const label = Math.min(camera.pitch.width / 76, camera.pitch.height / 50);
+        expect(label).toBeGreaterThanOrEqual(1.35 - 0.001);
+        if (label > 1.35 + 0.001) {
+          expect(middle.y).toBeGreaterThanOrEqual(half - 0.01);
+          expect(middle.y).toBeLessThanOrEqual(room.height - half + 0.01);
+        }
+      }
       expect(here[axis]).toBeGreaterThanOrEqual(half - 0.01);
       expect(here[axis]).toBeLessThanOrEqual(room[side] - half + 0.01);
       if (Math.abs(middle[axis] - here[axis]) <= room[side] - 2 * half) {

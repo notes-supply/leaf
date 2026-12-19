@@ -21,10 +21,12 @@ import {
   lensFor,
   look,
   middleOf,
+  nameScale,
   paperAt,
   paperFor,
   type Point,
   screenAt,
+  studyTile,
 } from "./study-space.ts";
 
 export const titleOf = (g: Goal): string => GOALS[g]?.title ?? "";
@@ -214,9 +216,9 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     // Ascending through a picture, a labelled tile and a full card changes
     // only the type and the marks. Their centres stay on the same grid.
     const full = Math.min(pitch.width / 121, pitch.height / 70);
-    const tile = Math.min(pitch.width / 76, pitch.height / 50);
+    const tile = Math.min(pitch.width / studyTile.width, pitch.height / studyTile.height);
     const small = Math.min(pitch.width / 59, pitch.height / 46);
-    const mode = full >= 1.35 ? "named" : tile >= 0.95 ? "compact" : small >= 0.8 ? "compact small" : "distant";
+    const mode = full >= nameScale ? "named" : tile >= 0.95 ? "compact" : small >= 0.8 ? "compact small" : "distant";
     const close = full >= 2.4;
     const tiny = Math.min(pitch.width, pitch.height) < 14;
     const scale =
@@ -309,7 +311,7 @@ export function studyMap(view: HTMLElement, life: Scope, actions: Actions) {
     if (!lens) return;
     let at = middleOf(lens.window);
     // At 50 px per row the labelled tile is a full 44 px touch target.
-    const reading = paper.vertical ? 50 / lens.near.height : 2 / unit;
+    const reading = paper.vertical ? studyTile.height / lens.near.height : 2 / unit;
     if (!event && picked !== null && GOALS[picked]?.equipment)
       return apply(frameDrawing(lens, reading, p, paper.vertical), false, true);
     if (event instanceof MouseEvent && event.detail) {
