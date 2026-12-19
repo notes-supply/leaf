@@ -365,6 +365,7 @@ const scenes: Record<string, Scene> = {
   "crop-edge": countryView(1978.5, 1732.5, 56, 32),
   "river-bend": countryView(1317, 2232, 24),
   "guild-approach": countryView(2014, 1824, 22, 7),
+  "green-stalls": countryView(2007.25, 1818.25, 64, 30),
   "hall-approach": countryView(2016, 1812, 34, 14),
   "saltby-road": countryView(2168, 2640, 9, 6),
   ...Object.fromEntries(
