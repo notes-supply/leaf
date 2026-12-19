@@ -14,7 +14,7 @@ import { framing, place } from "../view/camera.ts";
 import { Footsteps } from "./footsteps.ts";
 import { streetLink } from "./network.ts";
 import { city } from "./state.ts";
-import { CityPaint } from "./street.ts";
+import { CityPaint, paintRoad, type Traffic } from "./street.ts";
 
 export { city };
 export async function makeCapital(country: Country, held: Scope): Promise<void> {
@@ -37,15 +37,17 @@ export async function makeCapital(country: Country, held: Scope): Promise<void> 
   streets.mark(streetLink.places);
   city.streets = streets;
 }
-export function drawCapital(p: Painter, corner: Pt): void {
+export function drawCapital(p: Painter, corner: Pt, traffic?: Traffic): void {
   const { paint, streets, walk } = city;
-  if (!paint || !streets) return;
-  if (streets.order && !walk?.send) streets.filled(streets.order.filled, walk?.body);
   const k = framing.k;
   const left = corner.x + place.x * 16,
     top = corner.y + place.y * 16;
-  const w = p.canvas.width,
-    h = p.canvas.height;
+  const w = p.canvas.width / p.scale,
+    h = p.canvas.height / p.scale;
+  const win = { left, top, w, h, k };
+  const passing = traffic?.(win) ?? [];
+  if (!paint || !streets) return paintRoad(p, win, passing);
+  if (streets.order && !walk?.send) streets.filled(streets.order.filled, walk?.body);
   const car = streetLink.parked;
   if (
     !walk &&
@@ -68,8 +70,8 @@ export function drawCapital(p: Painter, corner: Pt): void {
       );
     })
   )
-    return;
-  paint.draw(p, { left, top, w, h, k }, performance.now() / 1000, walk, car);
+    return paintRoad(p, win, passing);
+  paint.draw(p, win, performance.now() / 1000, walk, car, passing);
 }
 
 export function cityLights(

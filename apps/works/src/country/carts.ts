@@ -1,25 +1,16 @@
-// Everyone's carts on the roads, through the world's camera. Leaf lists every member's routes as their yards last said
-// them (`/v1/game/world/carts`: a held site, a town or another site of theirs, the road's length, the carts and when they
-// began); your own are read from your state as it runs, so a route sent a moment ago is on the road at once. Each cart is
-// where the rules' timetable puts it at Leaf's clock (`cartAtTime`), that share of the way along the world's quickest
-// road from the site's gate to the town's square or the other site's gate (`route`, the way Leaf measured the route on):
-// loaded going out, empty coming back, standing at the far end while its load comes off, and in a line by the gate waiting for its next. Close
-// in, the yard's own cart (`art/cart.ts`), facing the nearest of eight ways and trotting; further out, a dot. Asked of
-// Leaf every half minute, never a frame; a frame makes nothing new.
-
 import { CART_PACE, cartAtTime, type CartPlace, type Route, routeSince, type Yard } from "@sequoia-leaf/factory";
-import type { Painter } from "@sequoia-leaf/kit/painter.ts";
+import { BARK, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
+import { R } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { along, cartRoads, type Edge, edgeLength, type World } from "@sequoia-leaf/world";
 
 import { TILE } from "../art/belts.ts";
 import { cartLook } from "../art/cart.ts";
+import type { Sprite } from "../art/pal.ts";
 import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
+import type { StreetSprite, Window } from "../city/street.ts";
 import { faceOf } from "../figure/trap-face.ts";
 import { S } from "../state.ts";
-import { type Camera, inWorld, toScreen } from "../view/camera.ts";
-import { INPUTS, program as link, uniforms } from "../view/program.ts";
-import { storage } from "../view/storage.ts";
 import { artReads } from "./trap.ts";
 
 /** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
@@ -182,103 +173,6 @@ export function heardAll(w: World, body: unknown): void {
   held.world = w;
 }
 
-// ---------- drawing ----------
-
-/** The atlas: every face, moment and load, a cell each, eight across; and each picture's size and spot in its cell. */
-const CELLS = 8 * 3 * 2;
-const ACROSS = 8;
-interface Atlas {
-  readonly canvas: HTMLCanvasElement;
-  readonly cw: number;
-  readonly ch: number;
-  readonly sizes: readonly { readonly w: number; readonly h: number; readonly ax: number; readonly ay: number }[];
-}
-const cellOf = (face: number, moment: number, loaded: boolean): number => (face * 3 + moment) * 2 + (loaded ? 1 : 0);
-const made: { atlas: Atlas | null } = { atlas: null };
-function atlas(): Atlas {
-  if (made.atlas !== null) return made.atlas;
-  const look = cartLook();
-  const all = look.frames.flatMap((byMoment) => byMoment.flatMap((pair) => [pair[0], pair[1]]));
-  const cw = Math.max(...all.map((s) => s.c.width));
-  const ch = Math.max(...all.map((s) => s.c.height));
-  const { c, g } = makeCanvas(cw * ACROSS, ch * Math.ceil(CELLS / ACROSS));
-  const sizes = all.map((s, k) => {
-    g.drawImage(s.c, (k % ACROSS) * cw, Math.floor(k / ACROSS) * ch);
-    return { w: s.c.width, h: s.c.height, ax: s.ax, ay: s.ay };
-  });
-  made.atlas = { canvas: c, cw, ch, sizes };
-  return made.atlas;
-}
-
-const VS = `#version 300 es
-in vec2 corner;
-uniform vec4 rect;
-uniform vec2 size;
-out vec2 at;
-void main() {
-  at = corner;
-  vec2 p = rect.xy + corner * rect.zw;
-  gl_Position = vec4(p.x / size.x * 2.0 - 1.0, 1.0 - p.y / size.y * 2.0, 0.0, 1.0);
-}`;
-const FS = `#version 300 es
-precision highp float;
-in vec2 at;
-uniform sampler2D art;
-uniform vec4 cell;
-uniform int mode;
-out vec4 colour;
-void main() {
-  if (mode == 0) {
-    vec4 c = texture(art, cell.xy + at * cell.zw);
-    // The yard's dusk over the art, as the trap has it: half its light, a deep violet under.
-    colour = vec4(c.rgb * 0.498 + vec3(16.0, 7.0, 25.0) / 255.0 * c.a, c.a);
-  } else {
-    // Far out, a dot: the cart's wood with a dark rim.
-    float d = length((at - 0.5) * 2.0);
-    if (d > 1.0) discard;
-    colour = vec4(d > 0.62 ? vec3(0.1, 0.06, 0.12) : vec3(0.78, 0.55, 0.32), 1.0);
-  }
-}`;
-
-interface OnCard {
-  readonly program: WebGLProgram;
-  readonly quad: WebGLVertexArrayObject;
-  readonly art: WebGLTexture;
-  readonly at: (name: string) => WebGLUniformLocation | null;
-}
-const cards = new WeakMap<WebGL2RenderingContext, OnCard>();
-/** Made on each card the first time a cart is drawn on it (a card lost and restored is a new context). */
-function onCard(gl: WebGL2RenderingContext): OnCard {
-  const kept = cards.get(gl);
-  if (kept !== undefined) return kept;
-  const program = link(gl, VS, FS);
-  const quad = gl.createVertexArray();
-  gl.bindVertexArray(quad);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const corner = INPUTS.indexOf("corner");
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  gl.bindVertexArray(null);
-  const art = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, art);
-  const premultiplied = gl.getParameter(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL) === true;
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-  const image = atlas().canvas;
-  if (gl.getProgramParameter(program, gl.LINK_STATUS) !== true) throw new Error(gl.getProgramInfoLog(program) ?? "");
-  storage(gl).buffers.carts = 32;
-  storage(gl).textures.carts = image.width * image.height * 4;
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-  const ready: OnCard = { program, quad, art, at: uniforms(gl, program) };
-  cards.set(gl, ready);
-  return ready;
-}
-
-/** The nearest carts this frame, and the order they are drawn in: kept between frames, so a frame makes nothing new. */
 const placed: Placed[] = Array.from({ length: DRAWN }, () => ({
   x: 0,
   y: 0,
@@ -287,16 +181,8 @@ const placed: Placed[] = Array.from({ length: DRAWN }, () => ({
   loaded: false,
   near: 0,
 }));
-const order = new Int32Array(DRAWN);
-const frame: { count: number; drawn: number } = { count: 0, drawn: 0 };
-/** How far from the middle of the view the cart `k`th in the order is, squared. */
-const near = (k: number): number => placed[order[k] ?? 0]?.near ?? 0;
-
-/**
- * Every route's carts at Leaf's moment `nowMs`, the `DRAWN` nearest the middle of the view kept, whichever route they
- * ride: a nearer one takes the place of the furthest kept. Then the kept in order, the nearest first.
- */
-function place(w: World, routes: readonly CartRoute[], cam: Camera, nowMs: number): void {
+const frame = { drawn: 0 };
+function place(w: World, routes: readonly CartRoute[], cam: Pt, nowMs: number) {
   let n = 0;
   let far = -1;
   for (const r of routes) {
@@ -326,83 +212,54 @@ function place(w: World, routes: readonly CartRoute[], cam: Camera, nowMs: numbe
       }
     }
   }
-  for (let k = 0; k < n; k++) order[k] = k;
-  // The nearest first: a few passes of picking the least.
-  for (let k = 0; k < n; k++) {
-    let best = k;
-    for (let m = k + 1; m < n; m++) if (near(m) < near(best)) best = m;
-    const t = order[k] ?? 0;
-    order[k] = order[best] ?? 0;
-    order[best] = t;
-  }
-  frame.count = n;
+  return n;
 }
 
-function drawOn(gl: WebGL2RenderingContext, cam: Camera, w: number, h: number, screen: number): void {
-  if (frame.count === 0) return;
-  const c = onCard(gl);
-  const a = atlas();
-  const far = !artReads(screen);
-  const px = far ? 0 : Math.max(1, Math.round(cam.scale / TILE));
-  const dot = Math.max(6, Math.round(8 * (cam.scale / screen)));
-  gl.viewport(0, 0, w, h);
-  gl.useProgram(c.program);
-  gl.bindVertexArray(c.quad);
-  gl.activeTexture(gl.TEXTURE0);
-  gl.bindTexture(gl.TEXTURE_2D, c.art);
-  gl.uniform1i(c.at("art"), 0);
-  gl.uniform2f(c.at("size"), w, h);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-  const [aw, ah] = [a.canvas.width, a.canvas.height];
-  let drawn = 0;
-  // The furthest first, so the nearest is drawn over them.
-  for (let k = frame.count - 1; k >= 0; k--) {
-    const p = placed[order[k] ?? 0];
-    if (p === undefined) continue;
-    const [fx, fy] = toScreen(cam, w, h, p.x, p.y);
-    const [sx, sy] = [Math.round(fx), Math.round(fy)];
-    const reach = far ? dot : a.cw * px;
-    if (sx < -reach || sy < -reach || sx > w + reach || sy > h + reach) continue;
-    drawn++;
-    if (far) {
-      gl.uniform1i(c.at("mode"), 1);
-      gl.uniform4f(c.at("rect"), sx - dot / 2, sy - dot / 2, dot, dot);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      continue;
-    }
-    const k2 = cellOf(p.face, p.moment, p.loaded);
-    const size = a.sizes[k2];
-    if (size === undefined) continue;
-    const [cx, cy] = [(k2 % ACROSS) * a.cw, Math.floor(k2 / ACROSS) * a.ch];
-    gl.uniform1i(c.at("mode"), 0);
-    gl.uniform4f(c.at("cell"), cx / aw, cy / ah, size.w / aw, size.h / ah);
-    gl.uniform4f(c.at("rect"), sx - size.ax * px, sy - size.ay * px, size.w * px, size.h * px);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-  }
-  frame.drawn = drawn;
+const pins = new Map<boolean, Sprite>();
+
+function loadMark(loaded: boolean) {
+  const had = pins.get(loaded);
+  if (had) return had;
+  const { c, g } = makeCanvas(6, 5);
+  R(g, 0, 0, 6, 4, INK);
+  R(g, 1, 4, 1, 1, INK);
+  R(g, 4, 4, 1, 1, INK);
+  R(g, 1, 1, 4, 2, loaded ? BARK[4] : BARK[2]);
+  if (loaded) R(g, 1, 1, 4, 1, PAPER[1]);
+  const icon = { c, ax: 3, ay: 3 };
+  pins.set(loaded, icon);
+  return icon;
 }
 
-/**
- * Everyone's carts on the roads to the towns, into the painter's frame: Leaf's list with your own (`own`, from the
- * site you hold) in place of what Leaf last heard of yours, each where its timetable has it at Leaf's moment `nowMs`.
- */
-export function drawCarts(
-  p: Painter,
-  corner: Pt,
+export function passingCarts(
+  win: Window,
   nowMs: number,
   own: readonly CartRoute[],
   mine: readonly number[],
-): void {
-  const w = held.world;
-  if (w === null) return;
+): StreetSprite[] {
+  const world = held.world;
+  frame.drawn = 0;
+  if (!world) return [];
   const routes = mine.length === 0 ? held.routes : [...held.routes.filter((r) => !mine.includes(r.site)), ...own];
-  if (routes.length === 0) return;
-  const screen = (S.view.z / S.view.dpr) * TILE;
-  inWorld(p, corner, (gl, cam, fw, fh) => {
-    place(w, routes, cam, nowMs);
-    drawOn(gl, cam, fw, fh, screen);
-  });
+  if (!routes.length) return [];
+  const { left, top, w, h, k } = win;
+  const centre = { x: (left + w / (2 * k)) / TILE, y: (top + h / (2 * k)) / TILE };
+  const n = place(world, routes, centre, nowMs);
+  const marker = artReads((S.view.z / S.view.dpr) * TILE) ? undefined : S.view.dpr / k;
+  const reach = marker ? 4 * marker : 38;
+  const traffic: StreetSprite[] = [];
+  for (let i = 0; i < n; i++) {
+    const cart = placed[i];
+    if (!cart) continue;
+    const x = cart.x * TILE,
+      y = cart.y * TILE;
+    if (x < left - reach || x > left + w / k + reach || y < top - reach || y > top + h / k + reach) continue;
+    if (marker && traffic.some((at) => Math.abs(at.x - x) < 7 * marker && Math.abs(at.y - y) < 6 * marker)) continue;
+    const art = marker ? loadMark(cart.loaded) : cartLook().frames[cart.face]?.[cart.moment]?.[cart.loaded ? 1 : 0];
+    if (art) traffic.push({ x, y, art, marker });
+  }
+  frame.drawn = traffic.length;
+  return traffic;
 }
 
 /** How many routes are kept, and how many carts the last frame drew: for a review page. */

@@ -1,0 +1,9 @@
+{
+  "id": "carts-fade-over-walker",
+  "at": "2026-12-19T03:51Z",
+  "title": "Carts on the road fade when they would hide you",
+  "lines": [
+    "A passing cart used to cover your whole character on the road to Saltby. Now it fades while it crosses you.",
+    "Carts also sort in with people and vehicles by depth. On the zoomed out map, a small wagon shows a light load or an empty bed."
+  ]
+}

@@ -16,7 +16,6 @@ class Storage {
     lane: 0,
     woods: 0,
     stands: 0,
-    carts: 0,
     trap: 0,
     figures: 0,
   };
@@ -26,7 +25,6 @@ class Storage {
     roads: 0,
     stands: 0,
     floor: 0,
-    carts: 0,
     trap: 0,
     marks: 0,
   };
