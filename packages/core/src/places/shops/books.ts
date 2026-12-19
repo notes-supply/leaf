@@ -78,7 +78,7 @@ export const books = store("books", {
       ),
       furniture: [["chart", 14, 50, 53, 35]],
       backdrop: ["shelves"],
-      rug: [-8, 63, 34, 80],
+      rug: [-8, 63, 34, 17],
     },
   ],
 });

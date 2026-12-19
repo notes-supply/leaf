@@ -88,7 +88,7 @@ export const resin = store("resin", {
       ],
       backdrop: ["drapes", "panes"],
       sun: true,
-      rug: [0, 72, 48, 13],
+      rug: [-14, 78, 36, 15],
     },
   ],
 });

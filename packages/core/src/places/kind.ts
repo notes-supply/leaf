@@ -136,6 +136,7 @@ export interface Room {
   person: Person;
   furniture: readonly Arrangement[];
   finish?: "cobble" | "patina" | "steel";
+  looseStep?: number;
   rug?: readonly [dx: number, y: number, width: number, margin: number];
   wash?: string;
   sun?: boolean;

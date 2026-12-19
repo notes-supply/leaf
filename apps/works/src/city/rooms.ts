@@ -9,6 +9,7 @@ import type { Shop } from "@sequoia-leaf/world/city";
 import { CLAY, HULL, IRON, type Sprite, STEEL, TEAL } from "../art/pal.ts";
 import type { Age } from "./ages.ts";
 import { fitting, loaf, pigeon } from "./fittings.ts";
+import { stair } from "./stairs.ts";
 import {
   bar,
   boards,
@@ -59,31 +60,6 @@ function fire(g: Ctx, x: number, y: number): void {
   }
   R(g, x - 18, y, 36, 3, IRON[2]);
   pool(g, x, y - 5, 37);
-}
-function stair(g: Ctx, p: Plan, up: boolean, down: boolean, r: Ramp): void {
-  const x = p.stairs;
-  // The ten steps and both newels finish before the landing. The runner lives on the treads.
-  R(g, x - 18, 2, 36, 73, INK);
-  for (let i = 0; i < 10; i++) {
-    const y = 4 + i * 7;
-    R(g, x - 14, y, 28, 6, i < 4 ? WOOD[2] : WOOD[3]);
-    R(g, x - 14, y, 28, 2, WOOD[4]);
-    R(g, x - 8, y, 16, 6, r[1]);
-    R(g, x - 8, y, 16, 2, r[2]);
-    for (const d of [-7, 6]) R(g, x + d, y, 1, 6, PAPER[0]);
-  }
-  for (const u of [x - 17, x + 13]) {
-    bar(g, u, 0, 4, 73);
-    for (const v of [0, 65]) {
-      bar(g, u - 1, v, 6, 9);
-      R(g, u - 1, v + 1, 6, 2, WOOD[5]);
-    }
-  }
-  for (const s of [-1, 1]) {
-    if (up) line(g, x - 1, 18, x + s * 4, 22, CREAM, 2);
-    if (down) line(g, x - 1, 66, x + s * 4, 62, CREAM, 2);
-  }
-  R(g, x - 13, 74, 26, 1, WOOD[5]);
 }
 function rear(g: Ctx, room: Room, floor: number, p: Plan) {
   const end = p.w - 44;
@@ -227,7 +203,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
   bar(g, 0, -13, w, 7);
   if (spec.rug) {
     const [dx, y, width, margin] = spec.rug;
-    runner(g, mid + dx, y, width, h - margin, r);
+    runner(g, mid + dx, y, width, h - y - margin, r);
   } else if (!floor && !stone) runner(g, mid - 19, 84, 38, h - 99, r);
   if (spec.sun) {
     // Reflected sky falls across the floor in the shape of the panes.
@@ -241,17 +217,16 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
     }
   }
   for (const item of p.fittings) fitting(g, spec, item, supper, r);
-  stair(g, p, floor + 1 < b.floors, floor > 0, r);
+  stair(g, p, floor + 1 < b.floors, floor > 0, r, age, spec.looseStep);
   if (age > 0) {
     // Retrofit the stair and mullions, keeping the useful old furniture and the view.
     const trim = age === 3 ? HULL : age === 2 ? STEEL : WOOD;
     const glow = age === 3 ? TEAL : GOLD[1];
     const end = w - 44;
-    for (const x of [1, p.stairs - 17, p.stairs + 13, w - 6]) {
-      const outside = x < 8 || x > w - 10;
-      R(g, x, -6, 4, outside ? h : 79, trim[1]);
-      R(g, x, -6, 2, outside ? h : 79, trim[2]);
-      R(g, x + 1, 1, 1, outside ? h - 3 : 71, age === 1 ? GOLD[0] : trim[3]);
+    for (const x of [1, w - 6]) {
+      R(g, x, -6, 4, h, trim[1]);
+      R(g, x, -6, 2, h, trim[2]);
+      R(g, x + 1, 1, 1, h - 3, age === 1 ? GOLD[0] : trim[3]);
     }
     R(g, 0, -13, w, 7, trim[1]);
     R(g, 1, -12, w - 2, 2, trim[3]);
@@ -263,10 +238,7 @@ export function room(b: Shop, floor: number, supper: boolean, age: Age): Sprite 
         pool(g, u + 8, -2, 18);
       }
     }
-    if (age === 3) {
-      for (let j = 0; j < 10; j++) R(g, p.stairs - 12, 4 + j * 7, 24, 1, TEAL);
-      if (floor === 2) planter(g, 10, h - 20, 31);
-    }
+    if (age === 3 && floor === 2) planter(g, 10, h - 20, 31);
   }
   if (!floor) {
     for (const d of [-1, 1]) {
