@@ -137,12 +137,10 @@ export async function play(view: Screen, input: InputDevice) {
     await press("Go in");
     await view.until(
       "town doorway",
-      `document.querySelector("iframe.door-frame:not([inert])")?.contentDocument?.querySelector("#corner .way-home")`,
+      `document.querySelector("iframe.door-frame:not([inert])")?.contentDocument?.querySelector("#dock button")`,
       18000,
     );
     view.inside = true;
-    await look("street", 1800);
-    await press("My yard", button("My yard", "#corner .way-home"));
     await pause(1000);
     if (await view.read(centre(button("Back to work")))) await press("Back to work");
     await look("yard", 1100);

@@ -15,6 +15,7 @@ import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
+import { startup } from "../../../packages/kit/tools/journey-start.ts";
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
 import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
@@ -106,6 +107,7 @@ const phone = phoneVisit
     );
 const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
 const huntVisit = process.env.LEAF_JOURNEY_PART === "hunt";
+const streetVisit = cityVisit || huntVisit || hallVisit;
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
 const neighbours = hallVisit ? 2 : framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
@@ -120,8 +122,10 @@ async function enter(j: Journey): Promise<void> {
   await j.press("Into town");
   await j.until("the letter put away", '!document.querySelector("#arrival")');
   if (phoneVisit) await j.picture("dock-" + process.env.LEAF_JOURNEY_ENGINE);
+}
+
+async function enterYard(j: Journey): Promise<void> {
   await door(j);
-  if (cityVisit || huntVisit || hallVisit) return;
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit || joiningVisit)
@@ -145,16 +149,14 @@ async function door(j: Journey): Promise<void> {
   await j.press("The Works");
   await j.press("Go in");
   await j.until("the Town door", frame, 4000);
-  // Town says "inside" when it starts uncovering the frame. Let the
-  // browser finish the reveal before asking the yard about its first card.
+  await j.until("Town accepts input in the Works", `window.town.door()==="inside" && !${frame}.inert`, 20000);
+  if (!(await j.read("window.firstYard"))) throw Error("The first playable picture was not my yard");
   await j.until(
     "Works visible inside Town",
-    `window.town.door()==="inside" && ${frame}?.contentWindow.worksScreenAt && !${frame}.getAnimations().length`,
+    `${frame}.contentWindow.worksScreenAt && !${frame}.getAnimations().length`,
     20000,
   );
   j.inside = true;
-  await j.until("Guild City through the lobby door", "!!" + ink("Enter The Nightjar"));
-  if (!cityVisit && !huntVisit && !hallVisit) await j.press("My yard", button("My yard", "#corner .way-home"));
 }
 
 async function cityWalk(j: Journey): Promise<void> {
@@ -3200,7 +3202,22 @@ const visits = {
 
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
-  await j.rows([["Enter the Works through Town", () => enter(j)]]);
+  if (streetVisit) {
+    await j.rows([
+      [
+        "Open the Guild City link",
+        async () => {
+          await j.until("the walker at the West Gate", "!!" + ink("Enter The Nightjar"), 20000);
+          startup?.stop();
+        },
+      ],
+    ]);
+  } else {
+    await j.rows([
+      ["Enter Town", () => enter(j)],
+      ["Go in opens my yard on the first playable picture", () => enterYard(j)],
+    ]);
+  }
   const roll = process.env.LEAF_JOURNEY_ROLL;
   if (roll === "town" || roll === "visit") {
     await j.rows([
@@ -3256,7 +3273,7 @@ export async function visit(j: Journey): Promise<void> {
       if (part ? part === name : name !== "tenth") await play(j);
     }
   }
-  await j.rows([["Back in Town and walking", () => leave(j)]]);
+  if (!streetVisit) await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
 
 /** A switch such as 1 or yes is never a directory. Only an absolute path outside Git can override scratch. */
@@ -3328,6 +3345,13 @@ if (import.meta.main) {
       (${watchPresses.toString()})();
       {
       const request = window.fetch;
+      window.addEventListener("message", (e) => {
+        const frame = document.querySelector("iframe.door-frame");
+        if (e.data?.town !== "ready" || e.source !== frame?.contentWindow) return;
+        const doc = frame.contentDocument;
+        window.firstYard ??= !doc.body.matches(".on-foot, .on-map, .visiting, .off-site") &&
+          doc.querySelector("#view")?.checkVisibility({ visibilityProperty: true }) && !!doc.querySelector("#dock button");
+      });
       window.addEventListener("pointerdown", (e) => {
         if (e.isTrusted && e.pointerType === "touch" && e.target.id === "words")
           performance.mark("yard-touch");
@@ -3415,7 +3439,7 @@ if (import.meta.main) {
     const tier =
       part === "tenth"
         ? 9
-        : cityVisit || huntVisit || hallVisit
+        : streetVisit
           ? 8
           : part === "outposts"
             ? 5
@@ -3509,7 +3533,8 @@ if (import.meta.main) {
       relay.sold = 1_123_456_789 * F.MILLI;
       await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
     }
-    const url = base + "/sign-in?return_to=" + encodeURIComponent(base + "/play/town/");
+    const path = streetVisit ? "/play/works/?at=city" : "/play/town/";
+    const url = base + "/sign-in?return_to=" + encodeURIComponent(base + path);
     await child.stdin.write(url);
     await child.stdin.end();
     starting("yard ready");
