@@ -273,11 +273,12 @@ def proposed(data, main):
 
 
 def jobs_for(run_id, attempt):
+    size = 25
     page = 1
     while True:
-        jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page=100&page={page}")
+        jobs = api(f"actions/runs/{run_id}/attempts/{attempt}/jobs?per_page={size}&page={page}")
         yield from jobs["jobs"]
-        if page * 100 >= jobs["total_count"]:
+        if page * size >= jobs["total_count"]:
             break
         page += 1
 
