@@ -16,6 +16,7 @@ import {
 } from "@sequoia-leaf/core/places.ts";
 export { STORES, type Store, type Use } from "@sequoia-leaf/core/places.ts";
 import { approachRoads, type HighStreet, trace } from "./high-street.ts";
+import { bends, type Diversion, regradeRoads } from "./lanes.ts";
 import type { RegionFile } from "./regions.ts";
 import { type District, type Point, type Rect, SIZE, STAND, type Stand, type Town, TOWN_KINDS } from "./world.ts";
 
@@ -346,6 +347,33 @@ const ROAD = 5;
 const paving = [ROAD, SETTS, PAVEMENT, VERGE, 0] as const;
 const middleOf = ({ square: q }: Town): Point => ({ x: q.x + Math.floor(q.w / 2), y: q.y + Math.floor(q.h / 2) });
 
+function meadowEdges(
+  land: Uint8Array,
+  plots: Uint8Array,
+  stride: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+) {
+  const edges: number[] = [];
+  for (let y = Math.max(3, y0); y < y1 && y < stride - 3; y++)
+    for (let x = Math.max(3, x0); x < x1 && x < stride - 3; x++) {
+      const k = x + y * stride;
+      if (plots[k] || groundKind(land[k]) !== 1) continue;
+      let woods = 0,
+        edge = false;
+      for (let b = -3; b <= 3; b++)
+        for (let a = -3; a <= 3; a++) {
+          const t = land[k + a + b * stride];
+          if (groundKind(t) === 1) woods++;
+          if (t === PAVEMENT || t === VERGE || t === SETTS || groundKind(t) === ROAD) edge = true;
+        }
+      if (edge && woods < 28) edges.push(k);
+    }
+  for (const k of edges) land[k] = 0;
+}
+
 export function marketLanes(
   street: HighStreet,
   ground: Uint8Array,
@@ -394,23 +422,39 @@ export function marketLanes(
     if (wear < 1.17) ground[i] = SETTS;
     else if (wear < 1.85 && g !== SETTS) ground[i] = PAVEMENT;
   });
+  const x = c.x - left,
+    y = c.y - top;
+  if (stride === SIZE) meadowEdges(ground, sites, stride, x - rx - 7, y - ry - 7, x + rx + 7, y + ry + 7);
 }
 
-export interface StreetPlan extends HighStreet {
+export interface StreetPlan {
   left: number;
   top: number;
+  changes: readonly Diversion[];
+  streets: readonly HighStreet[];
 }
-export function streetsOf(file: RegionFile): StreetPlan[] {
-  return file.towns.map((town) => ({
+export function streetsOf(file: RegionFile): StreetPlan {
+  return {
     left: file.at[0],
     top: file.at[1],
-    town,
-    lanes: town.district ? [] : approachRoads(file, town).lanes,
-  }));
+    changes: bends(file),
+    streets: file.towns.map((town) => ({
+      town,
+      lanes: town.district ? [] : approachRoads(file, town).lanes,
+    })),
+  };
 }
-export function surfaceStreets(routes: readonly StreetPlan[], ground: Uint8Array, sites: Uint8Array, size: number) {
-  for (const street of routes) {
-    const { town, left, top } = street;
+export function surfaceRoads(plan: StreetPlan, ground: Uint8Array, sites: Uint8Array, size: number) {
+  regradeRoads(plan.changes, ground, sites, size, plan.left, plan.top);
+}
+export function surfaceStreets(
+  { streets, left, top }: StreetPlan,
+  ground: Uint8Array,
+  sites: Uint8Array,
+  size: number,
+) {
+  for (const street of streets) {
+    const { town } = street;
     if (!town.district) marketLanes(street, ground, sites, size, left, top);
     else
       paveTown(town, (x, y, code) => {
@@ -533,6 +577,7 @@ export function layTown(
     plots.set(sites.subarray(a, b), start);
   }
   const original = land.slice();
+  regradeRoads(bends(file), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   marketLanes(approachRoads(file, town), land, plots, ACROSS, c.x - AROUND, c.y - AROUND);
   function protect(rect: Rect) {
     const l = AROUND + rect.x - c.x,
@@ -545,21 +590,7 @@ export function layTown(
   for (const stand of file.stands) if (!replacedStand(town, stand)) protect(stand);
   for (const feature of file.features) if (feature.kind === "pond") protect(feature);
   const lots = plan(land, plots, seed, town);
-  const shade = land.slice();
-  for (let y = 5; y < ACROSS - 5; y++)
-    for (let x = 5; x < ACROSS - 5; x++) {
-      const k = x + y * ACROSS;
-      if (plots[k] || groundKind(shade[k]) !== 1) continue;
-      let woods = 0,
-        edge = false;
-      for (let b = -3; b <= 3; b++)
-        for (let a = -3; a <= 3; a++) {
-          const t = shade[k + a + b * ACROSS];
-          if (groundKind(t) === 1) woods++;
-          if (t === PAVEMENT || t === VERGE || t === SETTS) edge = true;
-        }
-      if (edge && woods < 28) land[k] = 0;
-    }
+  meadowEdges(land, plots, ACROSS, 5, 5, ACROSS - 5, ACROSS - 5);
   const paths: number[] = [];
   const visible = (i: number) => land[i] !== original[i] || (land[i] !== 0 && !plots[i]);
   for (let y = 1; y < ACROSS - 1; y++)

@@ -80,11 +80,24 @@ function replace(
     if (!fork) throw Error("Town without a through street");
     const side = Math.sign(fork.end[0] - x);
     const { end } = fork;
-    const u = town.kind === "capital" ? 14 : 8;
+    if (town.kind === "capital") {
+      const by = (across: number, down: number): XY => [x + side * across, y + down];
+      link(i, gate, fork.mouth, [
+        [start[0], start[1] + 1],
+        by(16, -19.75),
+        by(20.25, -17),
+        by(22.5, -9),
+        by(23.5, -2),
+        by(19.5, 2.1),
+        by(14, -0.5),
+        by(14, 2.5),
+      ]);
+      continue;
+    }
     const v = y - q.h / 2;
     link(i, gate, fork.mouth, [
       [start[0], start[1] + 2.5],
-      [x + side * u, v - 5],
+      [x + side * 8, v - 5],
       [end[0] + side * 1.25, v + 1],
       [end[0], end[1] - 2],
     ]);

@@ -12,7 +12,7 @@ import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
  */
 import { workerSide } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { type StreetPlan, surfaceStreets } from "@sequoia-leaf/world/city";
+import { type StreetPlan, surfaceRoads, surfaceStreets } from "@sequoia-leaf/world/city";
 
 import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./country/colours.ts";
 import { grey } from "./grey.ts";
@@ -22,7 +22,7 @@ async function files(
   id: number,
   urls: readonly string[],
   tints: Uint8Array,
-  streets: readonly StreetPlan[],
+  streets: StreetPlan,
 ): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
@@ -47,13 +47,14 @@ async function farOf(
   id: number,
   urls: readonly string[],
   tints: Uint8Array,
-  streets: readonly StreetPlan[],
+  streets: StreetPlan,
 ): Promise<[unknown[], Transferable[]]> {
   try {
     const [ground = new Uint8Array(), height = new Uint8Array(), sites = new Uint8Array()] = await Promise.all(
       urls.map((u) => grey(u)),
     );
     const side = Math.round(Math.sqrt(ground.length));
+    surfaceRoads(streets, ground, sites, side);
     surfaceStreets(streets, ground, sites, side);
     const n = side / WIDE_BLOCK;
     const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
@@ -84,13 +85,21 @@ const answer = workerSide((said) => {
   if (typeof id !== "number") return;
   const urls = rest.filter((u): u is string => typeof u === "string");
   const tints = rest.find((u) => u instanceof Uint8Array);
-  const streets = rest.find(Array.isArray) ?? [];
+  const streets = rest.find(
+    (v): v is StreetPlan =>
+      typeof v === "object" &&
+      v !== null &&
+      "streets" in v &&
+      Array.isArray(v.streets) &&
+      "changes" in v &&
+      Array.isArray(v.changes),
+  );
   const asked =
     kind === "heights" && urls.length === 1
       ? heights(id, urls[0] ?? "")
-      : kind === "files" && urls.length === 3 && tints !== undefined
+      : kind === "files" && urls.length === 3 && tints !== undefined && streets
         ? files(id, urls, tints, streets)
-        : kind === "far" && urls.length === 3 && tints !== undefined
+        : kind === "far" && urls.length === 3 && tints !== undefined && streets
           ? farOf(id, urls, tints, streets)
           : null;
   void asked?.then(([message, moved]) => answer(message, moved));

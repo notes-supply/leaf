@@ -18,8 +18,8 @@ import {
   ranks,
   vehicles,
 } from "@sequoia-leaf/factory/field.ts";
-import { type Point, SIZE } from "@sequoia-leaf/world";
-import { buildCity, streetsOf, surfaceStreets, unpackCity, WEST_GATE } from "@sequoia-leaf/world/city";
+import { along, edgeLength, type Point, SIZE } from "@sequoia-leaf/world";
+import { buildCity, streetsOf, surfaceRoads, surfaceStreets, unpackCity, WEST_GATE } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 import { firstRegion, joinCountry } from "@sequoia-leaf/world/regions";
 
@@ -44,6 +44,7 @@ const bridges = crossings(ground, sites);
 function survey(seed?: number) {
   const tiles = ground.slice();
   const lots = unpackCity(buildCity(tiles, sites, seed));
+  surfaceRoads(streetsOf(first), tiles, sites, SIZE);
   wearAtStops(tiles, sites, stopsFor(world.towns));
   surfaceStreets(streetsOf(first), tiles, sites, SIZE);
   const s = new Streets(lots, {
@@ -57,6 +58,20 @@ function survey(seed?: number) {
   s.mark(ranges(s));
   return s;
 }
+
+test("a vehicle fits along the full length of every street through a market", () => {
+  const s = survey();
+  s.filled(36);
+  for (const { town, lanes } of world.highStreets ?? []) {
+    for (const lane of lanes) {
+      const length = edgeLength(lane);
+      for (let d = 0; d <= length; d += 0.25) {
+        const { x, y } = along(lane, d);
+        if (!s.room(x * 16, y * 16, 6)) throw Error(`Blocked street in ${town.name} at ${x},${y}`);
+      }
+    }
+  }
+});
 
 test("the first shops have passing trade on real lanes, before any deliveries", () => {
   for (const seed of [3, 19, 77, 215, 873, 2481, 5429, 10007]) {
@@ -94,6 +109,7 @@ test("all dens fit on dry public land, with a way round the flags in every city"
     expect(new Set(s.places.filter((p) => !p.danger).map((p) => p.beast)).size).toBe(beasts.length);
     for (const p of s.places) {
       expect(near(s.places, p.post, 35)).toBeUndefined();
+      expect(openLand(s, p.post)).toBeTrue();
       expect(near(s.places, p)).toEqual(p);
       const n = Math.ceil((p.radius * 1.16) / 16) + 2;
       for (let j = -n; j <= n; j++)

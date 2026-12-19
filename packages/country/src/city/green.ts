@@ -34,7 +34,7 @@ export const trees = [
   [greenX + 69, greenY + 31, 28],
   [greenX - 76, greenY + 39, 31],
   [greenX + 232, greenY + 124, 51],
-  [greenX + 272, greenY + 78, 40],
+  [greenX + 272, greenY + 104, 40],
   [greenX - 232, greenY + 100, 39],
   [greenX - 296, greenY + 84, 37],
   [greenX - 319, greenY + 121, 50],

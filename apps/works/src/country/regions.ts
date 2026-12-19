@@ -69,7 +69,7 @@ export interface SiteIn {
 }
 
 interface Held {
-  readonly streets: readonly StreetPlan[];
+  readonly streets: StreetPlan;
   readonly region: Region;
   /** Its pictures' addresses: ground, heights, sites. */
   readonly urls: readonly [string, string, string];
@@ -200,9 +200,9 @@ export class Country {
     this.world = joinCountry(files);
     this.#tints = tints;
     [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
-    this.#held = this.world.regions.map((region, k) => ({
+    this.#held = files.map((region, k) => ({
       region,
-      streets: k && files[k] ? streetsOf(files[k]) : [],
+      streets: streetsOf(region),
       urls: urls[k] ?? ["", "", ""],
       heights: null,
       far: null,
@@ -224,7 +224,7 @@ export class Country {
     first: { readonly file: RegionFile; readonly urls: readonly [string, string, string] },
     grown: Promise<{ readonly files: readonly RegionFile[]; readonly urls: readonly [string, string, string][] }>,
     tints: Uint8Array,
-    here: (urls: readonly [string, string, string], streets: readonly StreetPlan[]) => Promise<Pictures>,
+    here: (urls: readonly [string, string, string], streets: StreetPlan) => Promise<Pictures>,
     workers?: { readonly files: Ask; readonly wilds: Ask },
   ): Promise<Country> {
     const [files, wilds] = [new Asking("country-files"), new Asking("country-wild")];
@@ -515,11 +515,7 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 }
 
 /** A region's pictures read on the page's own thread, where no worker can (some 100 ms each on a phone). */
-export async function readPictures(
-  urls: readonly string[],
-  tints: Uint8Array,
-  streets: readonly StreetPlan[],
-): Promise<Pictures> {
+export async function readPictures(urls: readonly string[], tints: Uint8Array, streets: StreetPlan): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
   const { city, bridges } = layStreets(ground, sites, streets);
