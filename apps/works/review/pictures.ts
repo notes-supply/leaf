@@ -21,6 +21,7 @@ import { oneBeltShort, sideOrders } from "./commissions.ts";
 import { boxes, goodsYard } from "./goods.ts";
 import { growerLine } from "./grower.ts";
 import { heatYard } from "./heat.ts";
+import { joinedYard } from "./joined.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
 import { olderHoist, orbitalYard } from "./orbit.ts";
@@ -64,6 +65,7 @@ interface Scene {
     | "power"
     | "goods"
     | "makers"
+    | "joined"
     | "short"
     | "depot"
     | "mid"
@@ -357,6 +359,17 @@ const countryView = (x: number, y: number, desktop: number, mobile = desktop): S
     worksCountryAt(${x},${y});`,
   visible: canvas,
 });
+/** The joined buildings beside Mills apart (`joined.ts`), a tile `tile` pixels wide, looking at a place from the depot. */
+const joinedView = (dx: number, dy: number, tile: number, phoneDx = dx, phoneDy = dy): Scene => ({
+  page: "tour",
+  stage: "joined",
+  open: (phone) => `works.close(); works.pick(null);
+    const stops = worksRests();
+    works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${tile})-stops.length+1);
+    const [x,y] = works.state().land.depot;
+    works.look(x+${phone ? phoneDx : dx},y+${phone ? phoneDy : dy});`,
+  visible: canvas,
+});
 const scenes: Record<string, Scene> = {
   "shop-floors": { page: "inns", open: () => "", visible: "#shop-floors" },
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
@@ -393,6 +406,8 @@ const scenes: Record<string, Scene> = {
   wheel: { ...lesson(11, -5), stage: "power" },
   "wheel-dark": { ...lesson(12, 2), stage: "power" },
   "joiner-lines": { ...lesson(-3, 0), stage: "joiner" },
+  joined: joinedView(-16, -1, 48, -24, -5),
+  "joined-near": joinedView(-24, -5, 96, -24, -5),
   "cart-stop": { ...lesson(-3, -3), stage: "routing" },
   "dock-queue": { ...lesson(-2, 0), stage: "routing" },
   "grower-line": { ...lesson(3, -2), stage: "routing" },
@@ -1037,17 +1052,19 @@ async function prepare(
                       ? goodsYard()
                       : fixture === "makers"
                         ? makingThings()
-                        : fixture === "joiner"
-                          ? joinerYard()
-                          : fixture === "bench"
-                            ? blockedBench()
-                            : fixture === "input"
-                              ? sideFeed()
-                              : gates
-                                ? F.create({ tier: gateTier, seed: 3 })
-                                : name === "side-orders"
-                                  ? sideOrders()
-                                  : staged(fixture === "orders" ? "study" : fixture);
+                        : fixture === "joined"
+                          ? joinedYard()
+                          : fixture === "joiner"
+                            ? joinerYard()
+                            : fixture === "bench"
+                              ? blockedBench()
+                              : fixture === "input"
+                                ? sideFeed()
+                                : gates
+                                  ? F.create({ tier: gateTier, seed: 3 })
+                                  : name === "side-orders"
+                                    ? sideOrders()
+                                    : staged(fixture === "orders" ? "study" : fixture);
   if (name === "callers") {
     if (process.env.LEAF_CARD_FRAMES) while (yard.board.length < 20) yard.board.push(F.fresh(yard, 3));
     F.stepTo(yard, 90);
@@ -2237,6 +2254,7 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view.stage === "power" ||
     view.stage === "goods" ||
     view.stage === "makers" ||
+    view.stage === "joined" ||
     (view.stage === "depot" && !hasHall) ||
     view.stage === "bench" ||
     view.stage === "input" ||
