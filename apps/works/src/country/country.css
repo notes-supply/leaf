@@ -1016,39 +1016,3 @@ body.at-post .c-status .c-said {
 .c-journey > .k-col:nth-child(2) .k-info-stat {
   justify-content: flex-end;
 }
-.c-box {
-  position: absolute;
-  top: 0;
-  left: 0;
-  border: none;
-  padding: 0;
-  background: transparent;
-  cursor: pointer;
-}
-.c-box::before {
-  content: "";
-  position: absolute;
-  top: -12px;
-  left: calc(50% - 6px);
-  width: 12px;
-  height: 8px;
-  background: var(--k-gold);
-  clip-path: polygon(
-    0 0,
-    100% 0,
-    100% 40%,
-    75% 40%,
-    75% 70%,
-    60% 70%,
-    60% 100%,
-    40% 100%,
-    40% 70%,
-    25% 70%,
-    25% 40%,
-    0 40%
-  );
-}
-.c-box:hover,
-.c-box:focus-visible {
-  outline: 2px solid var(--k-gold);
-}

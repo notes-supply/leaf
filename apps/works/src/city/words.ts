@@ -47,6 +47,21 @@ export class Targets {
     this.#down.clear();
     this.hits.length = 0;
   }
+  begin(g: Ctx) {
+    this.hits.length = 0;
+    this.spoken = "";
+    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+  }
+  dismiss() {
+    this.clear();
+    this.spoken = "";
+    this.pointer = null;
+    this.publish();
+  }
+  hover(pt: Point | null) {
+    this.pointer = pt ? { x: pt.x * S.view.dpr, y: pt.y * S.view.dpr } : null;
+    return !!(pt && this.at(pt.x, pt.y));
+  }
   at(x: number, y: number) {
     const p = { x: x * S.view.dpr, y: y * S.view.dpr };
     return this.hits.find((b) => covers(b, p))?.action;

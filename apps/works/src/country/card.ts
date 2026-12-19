@@ -945,7 +945,7 @@ function townCard(c: Country, town: Town): Card {
       ? postAt(c.world, town, c.post, board, c.receipt)
       : null;
   const route = post?.route;
-  const buttons = c.onFoot ? [] : goButton(c, town.node, "Go to the square");
+  const buttons = c.onFoot ? [] : goButton(c, town.node, "Ride there");
   if (route?.carrying) {
     if (route.node !== town.node || away === 0 || ("ride" in c.trap && c.trap.ride.to === route.node)) {
       buttons.push({

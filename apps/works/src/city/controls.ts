@@ -4,7 +4,6 @@ import type { Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { patterns } from "@sequoia-leaf/factory/field.ts";
 import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { widthOf } from "@sequoia-leaf/kit/text.ts";
 import type { Ctx } from "@sequoia-leaf/kit/util.ts";
 import type { Point } from "@sequoia-leaf/world";
@@ -14,7 +13,7 @@ import { S } from "../state.ts";
 import { fieldControls } from "./field.ts";
 import { speech } from "./speech.ts";
 import { city } from "./state.ts";
-import { Targets, Words } from "./words.ts";
+import { type Targets, Words } from "./words.ts";
 
 interface Actions {
   byGate: (range?: number) => Gate | undefined;
@@ -24,8 +23,7 @@ interface Actions {
   hint: (x: number, y: number) => { label: string; at: Point } | null;
 }
 
-export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, actions: Actions) {
-  const targets = new Targets(life, canvas);
+export function controls(targets: Targets, w: Walk, actions: Actions) {
   const field = fieldControls(w),
     talk = speech(w);
   const busy = () => !!(city.dismiss || S.panel || S.inInterior);
@@ -58,15 +56,12 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
     return false;
   }
   function hover(pt: Point | null) {
-    targets.pointer = pt ? { x: pt.x * S.view.dpr, y: pt.y * S.view.dpr } : null;
-    const hit = pt && targets.at(pt.x, pt.y);
+    const hit = targets.hover(pt);
     hint = pt && !hit && !hidden() && !w.conversation ? actions.hint(pt.x, pt.y) : null;
     return !!(hit || hint);
   }
   function draw(g: Ctx, px: number) {
-    targets.hits.length = 0;
-    targets.spoken = "";
-    g.clearRect(0, 0, g.canvas.width, g.canvas.height);
+    targets.begin(g);
     if (hidden()) {
       showing = "";
       targets.clear();
@@ -166,7 +161,6 @@ export function controls(life: Scope, canvas: HTMLCanvasElement, w: Walk, action
     move: field.move,
     release: field.release,
     down: (e: PointerEvent) => !hidden() && targets.down(e),
-    up: (e: PointerEvent) => targets.up(e),
     clear: () => {
       targets.clear();
       field.clear();
