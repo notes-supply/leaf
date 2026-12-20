@@ -62,16 +62,20 @@ describe("guild event awards", () => {
     expect(JSON.parse(guild[0]?.json ?? "{}").data).toEqual(data);
   });
 
-  it("pays nothing on a failed or malformed read and catches up on the next valid snapshot", async () => {
-    const bad = [{ leaf: 0 }, { leaf: 1.5 }, { leaf: 50_001 }, { playerUuid: "bad" }, { awardId: "" }];
+  it.each([
+    ["a refused request", null],
+    ["a zero reward", { leaf: 0 }],
+    ["a fractional reward", { leaf: 1.5 }],
+    ["an oversized reward", { leaf: 50_001 }],
+    ["an invalid player UUID", { playerUuid: "bad" }],
+    ["an empty award ID", { awardId: "" }],
+  ])("pays nothing on %s and catches up on the next valid snapshot", async (_, bad) => {
     const replies = [
-      new Response(null, { status: 401 }),
-      ...bad.map((row) => Response.json({ awards: [award, { ...award, ...row }] })),
+      bad === null ? new Response(null, { status: 401 }) : Response.json({ awards: [award, { ...award, ...bad }] }),
+      Response.json({ awards: [award] }),
     ];
-    const leaf = testLeaf({ now }, async () => replies.shift() ?? Response.json({ awards: [award] }), { webUrl });
-    for (let i = 0; i <= bad.length; i++) {
-      expect(await rejection(leaf.run(runEventAwards))).toBeInstanceOf(FeedError);
-    }
+    const leaf = testLeaf({ now }, async () => replies.shift() ?? Response.error(), { webUrl });
+    expect(await rejection(leaf.run(runEventAwards))).toBeInstanceOf(FeedError);
     expect((await leaf.account(ownPlayer(playerUuid))).balance).toBe(0);
     expect(await leaf.run(Events.use((store) => store.latestId))).toBe(0);
     expect(await leaf.run(runEventAwards)).toEqual({ recorded: 1, leafPaid: 500 });
