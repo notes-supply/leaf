@@ -53,6 +53,7 @@ function work(k: Kit, y: Yard, i: number, r: number, speed: number, wire: Wire):
       break;
     }
   h.out[r] = c.gives;
+  h.last[r] = c.gives;
   k.roomBeside(y, i, wire.waiting);
   return true;
 }

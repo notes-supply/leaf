@@ -226,14 +226,20 @@ export function begin(k: Kit, y: Yard, i: number, r: number, wire: Wire): boolea
   return true;
 }
 
-export function fitsOrder(k: Kit, y: Yard, i: number, rec: Recipe): boolean {
+/** Every stack must fit this recipe's buffer. Check its few ingredients and
+ * compare the kind count so an automatic machine need not scan the catalogue. */
+export function fitsOrder(k: Kit, y: Yard, i: number, rec: Recipe, copies = 1): boolean {
   const r = k.holderOf(y, i);
-  if (r < 0 || !k.makesThing(y.kind[i] ?? k.NONE, rec.out)) return false;
-  if (!y.holders.count[r]) return true;
-  return (
-    onlyFor(k, y, r, rec) &&
-    rec.from.every((n) => k.held(y.holders, r, n) <= k.holdsMost(y.kind[i] ?? k.NONE, [rec], n))
-  );
+  const kind = y.kind[i] ?? k.NONE;
+  if (r < 0 || !k.makesThing(kind, rec.out)) return false;
+  const batches = copies * k.BUFFER * k.timesOf(kind, rec);
+  let kinds = 0;
+  for (let p = 0; p < rec.from.length; p++) {
+    const count = k.held(y.holders, r, rec.from[p] ?? k.NONE);
+    if (count > batches * (rec.need[p] ?? 1)) return false;
+    if (count) kinds++;
+  }
+  return kinds === y.holders.kinds[r];
 }
 
 /** Whether a holder's row holds nothing a recipe does not use. */
@@ -417,6 +423,7 @@ function tell(k: Kit, y: Yard, i: number, out: Item | null): string | null {
     if (!rec || !fitsOrder(k, y, i, rec)) return "Clear the other ingredients before starting this order";
   }
   y.set[i] = out ?? k.NONE;
+  if (h.making[r] !== k.NONE) h.last[r] = k.NONE;
   h.making[r] = k.NONE;
   h.work[r] = 0;
   h.idle[r] = 0;

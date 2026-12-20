@@ -1,11 +1,26 @@
 import type { AccoladeId } from "@sequoia-leaf/core";
 
+import { machineRow } from "./joined.ts";
+import { fitsOrder } from "./kinds/maker.ts";
 import { TROUBLE } from "./kinds/say.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
 import { yardsOf } from "./outposts.ts";
 import { condition, flowAtFull, STATES } from "./status.ts";
-import { ALL_ITEMS, isLoad, isMaker, isRaw, type Item, ITEM_INFO, loadHolds, locked, makersOf } from "./tables.ts";
-import { floorPace } from "./wire.ts";
+import {
+  ALL_ITEMS,
+  isLoad,
+  isMaker,
+  isRaw,
+  type Item,
+  ITEM_INFO,
+  loadHolds,
+  locked,
+  makersOf,
+  NONE,
+  RECIPE,
+  type Recipe,
+} from "./tables.ts";
+import { floorPace, KIT } from "./wire.ts";
 import { type Counts, counts, type Yard } from "./yard.ts";
 
 const loads = ALL_ITEMS.flatMap((n) => {
@@ -13,22 +28,61 @@ const loads = ALL_ITEMS.flatMap((n) => {
   return load ? [{ n, thing: load.thing }] : [];
 });
 
-/** The same working pieces and positive outputs as the yard's cards. Power and clocks change
- * how much they make, never which goods. Use the tick's powered lists, never rewire for an award. */
+/** A finished batch can be waiting at the outlet or already gone. Between batches the
+ * card can guess a different recipe from the parts left over. Count only the one that ran. */
+function batch(y: Yard, i: number, r: number): Recipe | null {
+  const h = y.holders;
+  const set = y.set[i] ?? NONE;
+  const out = h.out[r] ?? NONE;
+  const last = out !== NONE ? out : (h.last[r] ?? NONE);
+  if (last !== NONE) return set === NONE || set === last ? (RECIPE[last] ?? null) : null;
+
+  // A save keeps no last recipe. Work left over with no batch in progress came
+  // from a finish. Changing a recipe or abandoning a batch clears that work.
+  const recipes = y.wire?.recipes[y.kind[i] ?? NONE] ?? [];
+  if (h.also[r] !== NONE) return recipes.find((rec) => rec.also === h.also[r]) ?? null;
+  if (!h.work[r]) return null;
+  if (set !== NONE) return RECIPE[set] ?? null;
+  if (!h.count[r]) return null;
+  const copies = y.joined.get(i)?.inputs ?? 1;
+  let only: Recipe | null = null;
+  for (const rec of recipes) {
+    if (!fitsOrder(KIT, y, i, rec, copies)) continue;
+    if (only) return null;
+    only = rec;
+  }
+  return only;
+}
+
+/** Use the tick's powered lists, never rewire or advance the yard for an award. */
 function production(y: Yard) {
   const plots = new Map<number, Counts>();
   const needed = counts();
   function add(w: Yard, i: number, plot: number) {
-    // A line backed up behind a full belt or depot still makes its good: a finished yard is mostly full.
-    // A piece only waiting for parts does not count, or a recipe picked on an empty machine would.
     const state = STATES[condition(w, i) % TROUBLE];
-    if (state !== "working" && state !== "giving" && state !== "blocked") return;
+    if (state === "unpowered") return;
+    let previous: Recipe | null = null;
+    if (state !== "working" && state !== "giving") {
+      const r = machineRow(w, i);
+      if (r < 0) return;
+      if (isMaker(w.kind[i] ?? NONE)) {
+        previous = batch(w, i, r);
+        if (!previous) return;
+      } else {
+        // A finished output, a completed charge or a mix partway round its cycle.
+        const h = w.holders;
+        if (state !== "blocked" && h.out[r] === NONE && h.last[r] === NONE && !h.mix[r]) return;
+      }
+    }
     let made = plots.get(plot);
     if (!made) {
       made = counts();
       plots.set(plot, made);
     }
-    flowAtFull(w, i, made, needed);
+    if (previous) {
+      made[previous.out] = 1;
+      if (previous.also !== NONE) made[previous.also] = 1;
+    } else flowAtFull(w, i, made, needed);
   }
   function read(w: Yard, shell?: number) {
     if (!w.wire) return;

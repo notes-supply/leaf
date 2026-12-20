@@ -69,7 +69,7 @@ export interface Holders {
   more: Uint32Array;
   making: Uint8Array;
   /**
-   * What a machine last began to make, or `NONE` before it has begun anything (`lastRecipe`). It is
+   * A machine's last recipe unless cancelled, or a charger's last finished cell. It is
    * the piece's, so it goes when the piece is taken away; it is neither kept in a save nor checked,
    * so a page carries it over to a yard it reads afresh (`keepLast`).
    */
