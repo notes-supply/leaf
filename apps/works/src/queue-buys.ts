@@ -15,7 +15,7 @@ import { type Plot, plotPrice, readyToBuy, type Yard } from "@sequoia-leaf/facto
 
 import { mayTry, type Tried, triedAgain } from "./auto.ts";
 import { S } from "./state.ts";
-import { coins, takesCommands, yardReads } from "./yard.ts";
+import { coins, takesAutomaticCommands, yardReads } from "./yard.ts";
 
 /** How the page buys the queue's plots: seconds of the screen's clock between two, and the most times one plot is tried a page load. */
 export const BUYS = { gap: 1, tries: 3 } as const;
@@ -49,7 +49,7 @@ export function dueToBuy(w: Yard, purse: number, reads: number, tried: ReadonlyM
 export function buyDue(letter: boolean, buy: (plot: Plot, price: number) => boolean): Plot | null {
   const w = S.world;
   if (w.queueCleared.length === 0 || S.t < kept.at + BUYS.gap) return null;
-  if (S.visiting !== null || letter || w.away !== null || !takesCommands()) return null;
+  if (S.visiting !== null || letter || w.away !== null || !takesAutomaticCommands()) return null;
   const reads = yardReads();
   const plot = dueToBuy(w, coins(), reads, kept.tried);
   if (plot === null) return null;

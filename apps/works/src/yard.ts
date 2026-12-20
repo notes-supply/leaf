@@ -728,8 +728,10 @@ function notNow(): Turned | null {
   return null;
 }
 
-/** Whether what the member does is done to the yard now: `doNow` refuses nothing for where the link is. */
-export const takesCommands = (): boolean => notNow() === null;
+/** A press finishes any remaining ticks in `doNow`. Automatic commands can wait
+ * for `runYard` to finish them over frames, including a yard that stops short. */
+export const takesAutomaticCommands = (): boolean =>
+  notNow() === null && S.home.tick >= Math.min(target.tick, stillAt(S.home));
 
 /**
  * Does what the member did to the copy at once, with the shared rules, and sends it to Leaf with
