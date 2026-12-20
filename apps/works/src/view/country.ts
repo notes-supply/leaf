@@ -1401,7 +1401,12 @@ export class CountryView {
       // Its sites a block, by their place in the world's sites.
       const blocks = got.far.blocks;
       if (blocks !== null) {
-        const placed = Uint16Array.from(blocks, (b) => (b === 0 ? 0 : b + got.sitesFrom));
+        const placed = new Uint16Array(blocks);
+        if (got.sitesFrom !== 0)
+          for (let i = 0; i < placed.length; i++) {
+            const site = placed[i];
+            if (site) placed[i] = site + got.sitesFrom;
+          }
         gl.activeTexture(gl.TEXTURE11);
         gl.bindTexture(gl.TEXTURE_2D, this.#textures[11] ?? null);
         numbers(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, bx, by, n, n, gl.RED_INTEGER, gl.UNSIGNED_SHORT, placed));

@@ -61,6 +61,7 @@ import { omissionsFor, stages } from "./cost-stages.ts";
 import type { Population } from "./cost-world.ts";
 import type { Entry } from "./entry-page.ts";
 import { entrySteps, markEntry } from "./entry.ts";
+import { watchGaps } from "./field-frames.ts";
 
 const {
   values,
@@ -189,7 +190,11 @@ function checkHold(): void {
     views = 3;
     waits += 22500;
   }
-  if (scene === "door-map") views = 40;
+  if (scene === "door-map") {
+    const stops = mapFar(width * Number(values.dpr), height * Number(values.dpr)).filter((px) => px < 8);
+    views = stops.length + 1;
+    waits += 900 + stops.length * 350 + stops.filter((px) => px >= 2).length * 1600;
+  }
   if (scene === "door-city")
     views =
       5 +
@@ -674,7 +679,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       ev(`(async () => {
         const sample=await window.pinchSample;
         if (${room}.works.view().z*16!==window.farPx) throw Error("Pinch missed the far map");
-        return sample;
+        return {...sample,peaks:${room}.framePeaks};
       })()`);
     } else if (scene === "door-zoom") zooms(frame);
     else if (scene === "door-floor") {
@@ -844,7 +849,8 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   const script = join(out, "init.js");
   const street = scene === "door-city" || scene === "door-lap" || scene === "door-hunt";
   const link = 'if (location.pathname === "/play/works/index.html") history.replaceState(null, "", "?at=city");';
-  await Bun.write(script, street ? link + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
+  const preload = scene === "door-map" && process.env.LEAF_FRAMES_LAPS ? watchGaps : street ? link : "";
+  await Bun.write(script, preload ? preload + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
   const cmd =
     machine === "firefox"
       ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, String(Math.max(ms, settle) / 1000), out]
