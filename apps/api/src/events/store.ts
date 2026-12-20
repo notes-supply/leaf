@@ -9,7 +9,7 @@ export type PlayerEvent =
   | {
       readonly type: "leaf_earned";
       readonly data: {
-        source: "raid" | "war";
+        source: "raid" | "war" | "event";
         leaf: number;
         xp: number;
         detail: string;

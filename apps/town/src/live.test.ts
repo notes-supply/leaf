@@ -389,6 +389,15 @@ describe("the guild's news, live", () => {
     expect(readDay({ events: [] })).toBeNull();
   });
 
+  test("a guild event is a milestone with the payout only in the player's letter", () => {
+    const news = makeNews(ME);
+    const detail = "Play the Saviour: Bronze NoL badge";
+    const event = guildEvent(1, "Alice", "leaf_earned", { source: "event", detail, leaf: 500 });
+    news.add(event);
+    expect(news.due(T0).map((h) => lineFor(h)?.[0])).toEqual([`Alice reached a milestone: ${detail}.`]);
+    expect(letterLines([event])).toEqual([{ art: "leaf", text: `A milestone reached: ${detail}`, got: 500 }]);
+  });
+
   test("a war is the banner for that territory; a level and a milestone are lines", () => {
     const news = makeNews(ME);
     news.add(

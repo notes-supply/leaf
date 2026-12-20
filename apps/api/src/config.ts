@@ -47,6 +47,7 @@ export interface Settings {
    * feed is not read and milestones pay nothing.
    */
   readonly sierraUrl: string | undefined;
+  readonly webUrl: string | undefined;
   /**
    * A Discord webhook in the channel where Leaf keeps its rate card, which it
    * posts once and then edits as the rates change. Leaf sets the webhook's
@@ -226,6 +227,7 @@ export const settings: Config.Config<Settings> = Config.all({
     Config.map((list) => list.split(",").flatMap((address) => (address.trim() === "" ? [] : [address.trim()]))),
   ),
   sierraUrl: optional(Config.String("SIERRA_URL")),
+  webUrl: optional(Config.schema(Origin, "WEB_URL")),
   ratesWebhook: optional(Config.Redacted("LEAF_RATES_WEBHOOK_URL")),
   feedbackWebhook: optional(Config.Redacted("FEEDBACK_WEBHOOK")),
   endpoint: optional(Config.String("BACKUP_S3_ENDPOINT")),
@@ -287,6 +289,7 @@ export const settings: Config.Config<Settings> = Config.all({
       backendToken: read.backendToken,
       internalFrom: read.internalFrom,
       sierraUrl: read.sierraUrl,
+      webUrl: read.webUrl?.origin,
       ratesWebhook: read.ratesWebhook,
       feedbackWebhook: read.feedbackWebhook,
       offsite,

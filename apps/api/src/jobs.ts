@@ -12,6 +12,7 @@ import { AppConfig } from "./config.ts";
 import { LeafRole } from "./discord/roles.ts";
 import { Renderer } from "./discord/videos.ts";
 import { runCreditSync } from "./earning/run.ts";
+import { runEventAwards } from "./event-awards.ts";
 import { payMissedLevels } from "./levels/check.ts";
 import { background } from "./memory.ts";
 import { type JobRun, jobRun, jobSucceededAt } from "./metrics.ts";
@@ -58,6 +59,17 @@ export const scheduledSync = <E, R>(
       ),
     );
   });
+
+const eventAwards = step(
+  "event_awards",
+  "Paying guild event milestones",
+  Effect.gen(function* () {
+    const result = yield* runEventAwards;
+    if (result === undefined) return "idle";
+    yield* Effect.logInfo("event_awards").pipe(Effect.annotateLogs(result));
+    return "done" as const;
+  }),
+);
 
 const snapshots = Effect.gen(function* () {
   const { backupDirectory } = yield* AppConfig;
@@ -215,6 +227,7 @@ export const EveryMinute = Layer.merge(
     Effect.gen(function* () {
       yield* everyMinute(scheduledSync("credit", runCreditSync));
       yield* everyMinute(scheduledSync("achievement", runAchievementSync));
+      yield* eventAwards.pipe(Effect.repeat(Schedule.cron("*/5 * * * *")), Effect.forkScoped);
       yield* everyMinute(yield* snapshots);
       yield* everyMinute(silentVisits);
       yield* everyMinute(leafRoles);

@@ -12,7 +12,7 @@ const Shown = Schema.Union([
     type: Schema.Literal("leaf_earned"),
     data: Schema.fromJsonString(
       Schema.Struct({
-        source: Schema.Literals(["raid", "war"]),
+        source: Schema.Literals(["raid", "war", "event"]),
         detail: Schema.String,
         occurred_at: Schema.String,
         in_claim: Schema.optionalKey(Schema.Boolean),

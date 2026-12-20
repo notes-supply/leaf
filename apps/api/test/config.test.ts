@@ -32,6 +32,7 @@ describe("settings", () => {
       backendToken: undefined,
       internalFrom: [],
       sierraUrl: undefined,
+      webUrl: undefined,
       ratesWebhook: undefined,
       feedbackWebhook: undefined,
       offsite: undefined,
