@@ -23,7 +23,7 @@ import { type ActOf, counting, isFilled, locked, type Yard } from "@sequoia-leaf
 
 import { walkers } from "./actors.ts";
 import { S } from "./state.ts";
-import { keepScreen, screen, takesCommands, yardReads } from "./yard.ts";
+import { keepScreen, screen, takesAutomaticCommands, yardReads } from "./yard.ts";
 
 /** How the page hands orders over itself: seconds of the screen's clock between two, and the most times one order is tried a page load. */
 export const AUTO = { gap: 1, tries: 3 } as const;
@@ -37,7 +37,7 @@ export interface Moment {
   readonly visiting: boolean;
   /** The letter about a time away is up, or waits to be. */
   readonly letter: boolean;
-  /** The yard takes commands now (`takesCommands`): not while Leaf's yard is being taken. */
+  /** The yard can take an automatic command without finishing a catch-up. */
   readonly takes: boolean;
   /** How many times the copy has become Leaf's yard as read (`yardReads`). */
   readonly reads: number;
@@ -95,7 +95,7 @@ export function handOverDue(letter: boolean, hand: (order: number) => unknown): 
     open: autoOpen(w),
     visiting: S.visiting !== null,
     letter: letter || w.away !== null,
-    takes: takesCommands(),
+    takes: takesAutomaticCommands(),
     reads,
   };
   const [id] = due(moment, ready(w), auto.tried);
