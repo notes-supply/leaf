@@ -12,6 +12,8 @@ import { stageEstate } from "./estate.ts";
 import { placeHome } from "./stage.ts";
 
 const YARDS = 46;
+const FIELD = { regions: 6, homes: 48 };
+export type Population = 1 | 10 | "stress" | "field";
 const capacity = (sites: readonly Site[]) => sites.filter((s) => s.kind === "home").length;
 
 /**
@@ -19,17 +21,18 @@ const capacity = (sites: readonly Site[]) => sites.filter((s) => s.kind === "hom
  * real regions with at least ten times the home sites. Reuse scratch/regions across measured refs.
  * To prepare separately, bun packages/world/tools/grow.ts <n> <scratch>/regions resumes where it left off.
  */
-export async function prepareWorld(tree: string, scratch: string, scale: 1 | 10 | "stress"): Promise<string[] | null> {
+export async function prepareWorld(tree: string, scratch: string, scale: Population): Promise<string[] | null> {
   if (scale === 1) return ["--world", "0"];
   const dir = resolve(scratch, "regions");
   let count = capacity(readWorld(readFileSync(join(tree, "packages/world/data/world.json"), "utf8")).sites);
-  const want = scale === "stress" ? 215 : count * scale;
+  const want = scale === "stress" ? 215 : scale === "field" ? FIELD.homes : count * scale;
+  const extra = scale === "field" ? FIELD.regions - 1 : 0;
   let n = 0;
-  while (count < want) {
+  while (n < extra || count < want) {
     const file = join(dir, String(++n), "world.json");
     if (!existsSync(file)) {
       // About 7s a region. Grow in batches of at most 10, counting actual sites (a town plans up to 22).
-      const last = n - 1 + Math.min(10, Math.ceil((want - count) / 22));
+      const last = Math.max(extra, n - 1 + Math.min(10, Math.ceil((want - count) / 22)));
       const grow = Bun.spawn(["bun", "packages/world/tools/grow.ts", String(last), dir], {
         cwd: tree,
         stdout: "ignore",
@@ -76,14 +79,14 @@ async function own(base: string, yard: "small" | "large" | "buggy"): Promise<voi
 
 export async function stageWorld(
   base: string,
-  scale: 1 | 10 | "stress",
+  scale: Population,
   buggy = false,
   estate = false,
 ): Promise<{ yards: number; homes: number; visit: string }> {
   if (estate)
     await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()), buggy);
   else await own(base, buggy ? "buggy" : "small");
-  const total = scale === "stress" ? 215 : YARDS * scale;
+  const total = scale === "stress" ? 215 : scale === "field" ? FIELD.homes : YARDS * scale;
   // One population at a time to stay within the server's request timeout. The first includes Tester.
   for (let n = 1; n < total; n += YARDS) {
     const neighbours = Math.min(YARDS, total - n);

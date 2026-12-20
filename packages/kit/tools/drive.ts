@@ -224,6 +224,9 @@ const init = process.env["DRIVE_INIT"];
 if (init) await send("Page.addScriptToEvaluateOnNewDocument", { source: await Bun.file(init).text() });
 const cores = Number(process.env["DRIVE_CORES"]);
 if (cores > 0) await send("Emulation.setHardwareConcurrencyOverride", { hardwareConcurrency: cores });
+const cpu = Number(process.env["DRIVE_CPU"] ?? 1);
+if (cpu !== 1 && !isRecord(await send("Emulation.setCPUThrottlingRate", { rate: cpu })))
+  throw new Error("Cannot throttle Chromium's CPU");
 const [width = 1440, height = 900] = (process.env["DRIVE_SIZE"] ?? "1440x900").split("x").map(Number);
 await metrics(width, height, Number(process.env["DRIVE_DPR"] ?? 1));
 if (init) await send("Performance.enable");

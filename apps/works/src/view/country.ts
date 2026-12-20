@@ -1401,7 +1401,12 @@ export class CountryView {
       // Its sites a block, by their place in the world's sites.
       const blocks = got.far.blocks;
       if (blocks !== null) {
-        const placed = Uint16Array.from(blocks, (b) => (b === 0 ? 0 : b + got.sitesFrom));
+        const placed = new Uint16Array(blocks);
+        if (got.sitesFrom !== 0)
+          for (let i = 0; i < placed.length; i++) {
+            const site = placed[i];
+            if (site) placed[i] = site + got.sitesFrom;
+          }
         gl.activeTexture(gl.TEXTURE11);
         gl.bindTexture(gl.TEXTURE_2D, this.#textures[11] ?? null);
         numbers(gl, () => gl.texSubImage2D(gl.TEXTURE_2D, 0, bx, by, n, n, gl.RED_INTEGER, gl.UNSIGNED_SHORT, placed));
@@ -1508,7 +1513,7 @@ export class CountryView {
   /** Whether every square of a view is one the card holds. */
   #holds(cam: Camera, w: number, h: number): boolean {
     const view = { x: cam.x - w / 2 / cam.scale, y: cam.y - h / 2 / cam.scale, w: w / cam.scale, h: h / cam.scale };
-    return cellsIn(view).every((c) => inWindow(this.#window, c) && (this.#filled & (1 << slotOf(c))) !== 0);
+    return windowHolds(this.#window, view) && cellsIn(view).every((c) => (this.#filled & (1 << slotOf(c))) !== 0);
   }
 
   /** The haze laid over what is drawn, seen by `c` on a frame `w` by `h` (`HAZE`). */

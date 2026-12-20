@@ -456,9 +456,10 @@ export function labelIndex(labels: readonly Label[], k: number, sizeOf: (l: Labe
   const sizes = new Map(labels.map((l) => [l, sizeOf(l)] as const));
   const cells = new Map<number, number[]>();
   const always: number[] = [];
+  const alwaysTry = (l: Label) => l.room === undefined || l.otherwise !== undefined;
   labels.forEach((l, n) => {
     // A site's name stands only at its foot; any other label may stand elsewhere (`Label.otherwise`), so it is always tried.
-    if (l.room === undefined || l.otherwise !== undefined) always.push(n);
+    if (alwaysTry(l)) always.push(n);
     else {
       const key = cellOf(l.x, l.y);
       const at = cells.get(key);
@@ -470,10 +471,16 @@ export function labelIndex(labels: readonly Label[], k: number, sizeOf: (l: Labe
     sizes,
     widest: widestOf(labels, (l) => sizes.get(l) ?? sizeOf(l)),
     within(x0, y0, x1, y1) {
+      if (!cells.size) return labels;
+      const left = Math.floor(x0 / LABEL_CELL);
+      const right = Math.floor(x1 / LABEL_CELL);
+      const top = Math.floor(y0 / LABEL_CELL);
+      const bottom = Math.floor(y1 / LABEL_CELL);
+      if ((right - left + 1) * (bottom - top + 1) > labels.length)
+        return labels.filter((l) => alwaysTry(l) || (l.x >= x0 && l.x <= x1 && l.y >= y0 && l.y <= y1));
       const found = [...always];
-      for (let j = Math.floor(y0 / LABEL_CELL); j <= Math.floor(y1 / LABEL_CELL); j++)
-        for (let i = Math.floor(x0 / LABEL_CELL); i <= Math.floor(x1 / LABEL_CELL); i++)
-          found.push(...(cells.get(cellOf(i * LABEL_CELL, j * LABEL_CELL)) ?? []));
+      for (let j = top; j <= bottom; j++)
+        for (let i = left; i <= right; i++) found.push(...(cells.get(cellOf(i * LABEL_CELL, j * LABEL_CELL)) ?? []));
       return found.toSorted((a, b) => a - b).flatMap((n) => labels[n] ?? []);
     },
   };

@@ -58,8 +58,10 @@ import { countryRests, mapFar, natural } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import type { Sample } from "./cost-page.ts";
 import { omissionsFor, stages } from "./cost-stages.ts";
+import type { Population } from "./cost-world.ts";
 import type { Entry } from "./entry-page.ts";
 import { entrySteps, markEntry } from "./entry.ts";
+import { watchGaps } from "./field-frames.ts";
 
 const {
   values,
@@ -82,6 +84,7 @@ const {
     detail: { type: "boolean" },
     patch: { type: "string" },
     dpr: { type: "string", default: "1" },
+    cpu: { type: "string", default: "1" },
     out: { type: "string" },
     shots: { type: "boolean" },
     buggy: { type: "boolean" },
@@ -97,7 +100,7 @@ const {
 });
 const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
-const scale = values.world === "stress" ? "stress" : Number(values.world);
+const scale = values.world === "stress" || values.world === "field" ? values.world : Number(values.world);
 const scene = values.scene;
 const entry = scene === "entry";
 const profileTrip = values.profile && scene === "door-study" ? scene : "";
@@ -120,8 +123,11 @@ if (
   !ref ||
   !machine ||
   !["vulkan", "gl", "swiftshader", "firefox"].includes(machine) ||
-  (scale !== 1 && scale !== 10 && scale !== "stress") ||
-  !["1", "2"].includes(values.dpr) ||
+  (scale !== 1 && scale !== 10 && scale !== "stress" && scale !== "field") ||
+  !(Number(values.dpr) >= 1 && Number(values.dpr) <= 4) ||
+  !(Number(values.cpu) >= 1 && Number(values.cpu) <= 20) ||
+  (values.cpu !== "1" && machine === "firefox") ||
+  (scene === "door-map" && !values.phone) ||
   ![
     "all",
     "near",
@@ -138,6 +144,7 @@ if (
     "door",
     "door-walk",
     "door-zoom",
+    "door-map",
     "door-floor",
     "door-city",
     "door-hunt",
@@ -156,7 +163,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -182,6 +189,11 @@ function checkHold(): void {
   if (scene === "door-hunt") {
     views = 3;
     waits += 22500;
+  }
+  if (scene === "door-map") {
+    const stops = mapFar(width * Number(values.dpr), height * Number(values.dpr)).filter((px) => px < 8);
+    views = stops.length + 1;
+    waits += 900 + stops.length * 350 + stops.filter((px) => px >= 2).length * 1600;
   }
   if (scene === "door-city")
     views =
@@ -349,7 +361,7 @@ function steps(visit: string, country: boolean): unknown[][] {
       await wait(()=>window.town);
       town.enter(); document.querySelector('#arrival .k-btn')?.click();
       await new Promise(r=>setTimeout(r,600));
-      await wait(()=>town.link().state?.at==='in'); town.tp(380,145); town.inside('works');
+      await wait(()=>town.link().state?.at==='in' && (town.mayAct?.() ?? true)); town.tp(380,145); town.inside('works');
       await wait(()=>town.door()==='inside');
       return true;
     })()`);
@@ -630,7 +642,46 @@ function steps(visit: string, country: boolean): unknown[][] {
       home?.click();
       return true;
     })()`);
-    if (scene === "door-zoom") zooms(frame);
+    if (scene === "door-map") {
+      const room = "document.querySelector('.door-frame').contentWindow";
+      ev(`(async () => {
+        const w=${room};
+        const end=Date.now()+30000;
+        while (!w.worksRests || !w.document.querySelector("#corner .map-out")) {
+          if (Date.now()>end) throw Error("No country "+JSON.stringify(w.works.view()));
+          await new Promise(r=>setTimeout(r,100));
+        }
+        document.querySelector(".door-frame").focus();
+        const stops=w.worksRests().map(px=>px*w.devicePixelRatio);
+        const from=stops.findIndex(px=>Math.abs(px-w.works.view().z*16)<1e-9);
+        if (from<0 || !stops.includes(8)) throw Error("No map ladder");
+        w.works.zoom(stops.indexOf(8)-from);
+        return true;
+      })()`);
+      list.push(["wait", 900]);
+      zooms(frame);
+      ev(`(() => {
+        const w=${room};
+        window.farPx=w.works.view().z*16;
+        if(!w.document.body.classList.contains("on-map") || Math.abs(window.farPx-w.worksRests()[0]*w.devicePixelRatio)>1e-9)
+          throw Error("Not at the whole map");
+        window.pinchSample=w.cost.measure("pinch",Math.max(1500,${ms}));
+        return true;
+      })()`);
+      const x = Math.round(width / 2),
+        y = Math.round(height / 2);
+      list.push(["pinch", x, y, 80, 224], ["wait", 160]);
+      ev(`(() => {
+        if (${room}.works.view().z*16<=window.farPx) throw Error("Pinch did not zoom in");
+        return true;
+      })()`);
+      list.push(["pinch", x, y, 240, 64], ["wait", 160]);
+      ev(`(async () => {
+        const sample=await window.pinchSample;
+        if (${room}.works.view().z*16!==window.farPx) throw Error("Pinch missed the far map");
+        return {...sample,peaks:${room}.framePeaks};
+      })()`);
+    } else if (scene === "door-zoom") zooms(frame);
     else if (scene === "door-floor") {
       const floorSteps = countryRests([], natural(width * Number(values.dpr), height * Number(values.dpr))).length - 1;
       if (floorSteps < 1) throw Error("The view already opens at 16 px");
@@ -798,7 +849,8 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   const script = join(out, "init.js");
   const street = scene === "door-city" || scene === "door-lap" || scene === "door-hunt";
   const link = 'if (location.pathname === "/play/works/index.html") history.replaceState(null, "", "?at=city");';
-  await Bun.write(script, street ? link + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
+  const preload = scene === "door-map" && process.env.LEAF_FRAMES_LAPS ? watchGaps : street ? link : "";
+  await Bun.write(script, preload ? preload + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
   const cmd =
     machine === "firefox"
       ? ["bun", "apps/works/review/real-firefox.ts", url, "cost", values.size, String(Math.max(ms, settle) / 1000), out]
@@ -815,6 +867,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
       DRIVE_ANGLE: machine,
       DRIVE_PACED: values.uncapped ? "0" : "1",
       DRIVE_DPR: values.dpr,
+      DRIVE_CPU: values.cpu,
       DRIVE_TOUCH: values.phone ? "1" : "",
       DRIVE_SIZE: values.size,
       DRIVE_CORES: machine === "swiftshader" ? "6" : "",
@@ -833,14 +886,14 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
       let since = 0;
       for await (const chunk of proc.stdout) {
         result += decode.decode(chunk, { stream: true });
-        if (values.knockout) {
+        if (values.knockout || scene === "door-map") {
           writeFileSync(join(out, "stages.log"), result);
           const end = result.lastIndexOf("\n") + 1;
           for (const line of result.slice(read, end).split("\n")) {
             if (!line.startsWith('{"view":')) continue;
             const row: Sample = JSON.parse(line);
             console.log(
-              "Omit",
+              values.knockout ? "Omit" : row.px,
               row.view,
               n(fps(row)),
               "fps",
@@ -933,6 +986,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
     uncapped: Boolean(values.uncapped),
     readback: Boolean(values.drawn || values.knockout),
     phone: Boolean(values.phone),
+    cpu: Number(values.cpu),
     estate: Boolean(values.estate),
     study,
     load,
@@ -1044,7 +1098,7 @@ async function splitMapLaps(): Promise<void> {
   );
 }
 
-async function measure(population: 1 | 10 | "stress"): Promise<void> {
+async function measure(population: Population): Promise<void> {
   let server: Bun.Subprocess<"ignore", "ignore", "inherit"> | undefined;
   try {
     git("worktree", "add", "--detach", tree, sha);
