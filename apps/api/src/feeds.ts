@@ -22,11 +22,19 @@ export const readFeedWindow = <A, I>(
   from: number,
   to: number,
 ): Effect.Effect<A, FeedError, HttpClient.HttpClient> =>
+  readFeed(feed, config, path, schema, { from: new Date(from).toISOString(), to: new Date(to).toISOString() });
+
+export const readFeed = <A, I>(
+  feed: string,
+  config: FeedConfig,
+  path: string,
+  schema: Schema.Codec<A, I>,
+  urlParams: Record<string, string> = {},
+): Effect.Effect<A, FeedError, HttpClient.HttpClient> =>
   HttpClient.execute(
-    HttpClientRequest.get(new URL(path, config.baseUrl), {
-      urlParams: { from: new Date(from).toISOString(), to: new Date(to).toISOString() },
-      acceptJson: true,
-    }).pipe(HttpClientRequest.bearerToken(config.token)),
+    HttpClientRequest.get(new URL(path, config.baseUrl), { urlParams, acceptJson: true }).pipe(
+      HttpClientRequest.bearerToken(config.token),
+    ),
   ).pipe(
     Effect.flatMap(HttpClientResponse.filterStatusOk),
     Effect.flatMap(HttpClientResponse.schemaBodyJson(schema)),

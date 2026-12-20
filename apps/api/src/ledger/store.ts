@@ -65,6 +65,7 @@ export class Ledger extends Context.Service<
     readonly post: (posting: Posting, now: number) => Effect.Effect<PostResult>;
     readonly account: (playerId: PlayerId) => Effect.Effect<Account>;
     readonly earns: (playerId: PlayerId, source: EarnSource) => Effect.Effect<readonly Earn[]>;
+    readonly recordedKeys: (keys: readonly string[]) => Effect.Effect<ReadonlySet<string>>;
     readonly isRecorded: (idempotencyKey: string) => Effect.Effect<boolean>;
     readonly entry: (idempotencyKey: string) => Effect.Effect<Option.Option<LedgerEntry>>;
   }
@@ -79,6 +80,14 @@ export class Ledger extends Context.Service<
         Request: Schema.String,
         Result: Entry,
         execute: (key) => sql`SELECT ${sql.literal(ENTRY_COLUMNS)} FROM ledger_entries WHERE idempotency_key = ${key}`,
+      });
+      const recordedKeys = SqlSchema.findAll({
+        Request: Schema.Array(Schema.String),
+        Result: Schema.Struct({ key: Schema.String }),
+        execute: (keys) => sql`
+          SELECT idempotency_key AS key FROM ledger_entries
+          WHERE idempotency_key IN (SELECT value FROM json_each(${JSON.stringify(keys)}))
+        `,
       });
       const totals = SqlSchema.findOneOption({
         Request: Schema.String,
@@ -141,6 +150,11 @@ export class Ledger extends Context.Service<
         earns: (playerId, source) =>
           earnRows({ playerId, source }).pipe(
             Effect.map((rows) => rows.map(({ reversed, ...entry }) => ({ entry, reversed: reversed === 1 }))),
+            Effect.orDie,
+          ),
+        recordedKeys: (keys) =>
+          recordedKeys(keys).pipe(
+            Effect.map((rows) => new Set(rows.map((row) => row.key))),
             Effect.orDie,
           ),
         isRecorded: (idempotencyKey) => byKey(idempotencyKey).pipe(Effect.map(Option.isSome), Effect.orDie),

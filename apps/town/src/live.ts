@@ -64,6 +64,12 @@ export const readEvents = (body: unknown): Ev[] =>
 const leafOf = (data: unknown): number => (isRecord(data) ? Math.max(0, num(data.leaf) ?? 0) : 0);
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
+function milestoneLabel(e: Ev): string | undefined {
+  if (e.type === "achievement_paid") return typeof e.data.label === "string" ? e.data.label : "a milestone";
+  if (e.type === "leaf_earned" && e.data.source === "event" && typeof e.data.detail === "string") return e.data.detail;
+  return undefined;
+}
+
 // Only paid events show Leaf. The letter itself pays nothing.
 export function letterLines(events: readonly Ev[]): AwayLine[] {
   const lines: AwayLine[] = [];
@@ -93,8 +99,10 @@ export function letterLines(events: readonly Ev[]): AwayLine[] {
     } else if (e.type === "level_up") {
       level = Math.max(level, num(e.data.level) ?? 0);
       levelLeaf += leafOf(e.data);
-    } else if (e.type === "achievement_paid") {
-      labels.push(typeof e.data.label === "string" ? e.data.label : "a milestone");
+    } else {
+      const label = milestoneLabel(e);
+      if (label === undefined) continue;
+      labels.push(label);
       milestoneLeaf += leafOf(e.data);
     }
   }
@@ -218,8 +226,10 @@ export function makeNews(meId: string): {
       } else if (old) return;
       else if (e.type === "level_up" && typeof e.data.level === "number")
         ready.push({ kind: "reached", who, level: e.data.level });
-      else if (e.type === "achievement_paid")
-        ready.push({ kind: "milestone", who, label: typeof e.data.label === "string" ? e.data.label : "a milestone" });
+      else {
+        const label = milestoneLabel(e);
+        if (label !== undefined) ready.push({ kind: "milestone", who, label });
+      }
     },
     due(now) {
       for (const k of known.values()) {

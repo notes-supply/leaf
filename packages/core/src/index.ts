@@ -20,6 +20,7 @@ export { type Balances, PURSE_HEADER, readBalances } from "./balances.ts";
 export { DAILY_CHEST, EARNINGS } from "./coins.ts";
 export { POST, POST_PAY, POST_RUNS, postBox, postGoods, postMarks, postTo } from "./post.ts";
 export { DAY_MS, utcDay, utcWeekStart, WEEK_MS } from "./days.ts";
+export { type EventAward, eventPayments, MAX_EVENT_LEAF } from "./event-awards.ts";
 export { isLeaf, type Leaf, leaf, MAX_LEAF } from "./leaf.ts";
 export {
   type Account,
