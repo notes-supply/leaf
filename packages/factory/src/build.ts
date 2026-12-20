@@ -563,6 +563,7 @@ export function tipOut(y: Yard, x: number, z: number, only: Item | null = null):
   if (gone === 0) return 0;
   if (lostPart(y, i, r)) {
     h.making[r] = NONE;
+    h.last[r] = NONE;
     h.work[r] = 0;
   }
   h.idle[r] = 0;
