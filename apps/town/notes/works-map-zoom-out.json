@@ -1,0 +1,9 @@
+{
+  "id": "works-map-zoom-out",
+  "at": "2026-12-20T10:15Z",
+  "title": "The Works map no longer freezes when zoomed far out",
+  "lines": [
+    "Zooming the Works map all the way out used to stall the page for seconds. It now stays smooth.",
+    "On small screens the map also stops zooming out sooner, so the country never shrinks to a speck."
+  ]
+}
