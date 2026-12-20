@@ -975,6 +975,21 @@ describe("neighbours' plans far out", () => {
 });
 
 describe("the map's labels", () => {
+  test("the far map reuses the whole list when no site names are shown", () => {
+    const labels = [{ text: "Town", x: 120, y: -320 }];
+    const index = labelIndex(labels, 4, () => ({ w: 40, h: 10, ax: 20, post: 5, postW: 2, postX: -1 }));
+    expect(index.within(-4096, -4096, 4096, 4096)).toBe(labels);
+  });
+
+  test("a view wider than the country tries each visible site once in label order", () => {
+    const room = { tiles: 50, among: "free" } as const;
+    const here = { text: "Here", x: 32, y: 1, room };
+    const town = { text: "Town", x: -40, y: -80 };
+    const away = { text: "Away", x: -12, y: 130, room };
+    const index = labelIndex([here, town, away], 1, () => ({ w: 40, h: 10, ax: 20, post: 5, postW: 2, postX: -1 }));
+    expect(index.within(-20, 0, 368300, 127)).toEqual([here, town]);
+  });
+
   test("a label can be placed before painting either sign, including a board of its own", () => {
     for (const name of ["Ivy", "Long Rise", "Green Field"]) {
       const bounds = signBounds(name);

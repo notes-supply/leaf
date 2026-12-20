@@ -204,7 +204,10 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
     deckAt(S.site) && ground
       ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
       : natural(cw, ch);
-  const far = framing.map ? mapFar(width, clear, Math.max(madeBox.w, madeBox.h)) : FAR.slice(0, yardFar(cw, clear));
+  const tap = Math.min(cw, ch, 44 * dpr);
+  const far = framing.map
+    ? mapFar(Math.max(tap, width), Math.max(tap, clear), Math.max(madeBox.w, madeBox.h))
+    : FAR.slice(0, yardFar(cw, clear));
   const rests = countryRests(far, base + ZOOM.in);
   return { dpr, cw, ch, base, clear, rests, at: rests.indexOf(base) };
 }

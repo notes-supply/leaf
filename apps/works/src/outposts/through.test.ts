@@ -115,6 +115,28 @@ test("Fit shows every wall on a small phone, including after a turn, and every c
   Object.assign(inset, bars);
 });
 
+test("overlapping controls cannot pinch the whole country smaller than a touch target", async () => {
+  const { furthestStep, restAt } = await import("../camera.ts");
+  const { madeBox } = await import("../view/camera.ts");
+  const country = { ...madeBox };
+  try {
+    activeYard.enter(null);
+    Object.assign(madeBox, { w: 8192, h: 6144 });
+    Object.assign(window, { innerWidth: 411, innerHeight: 751, devicePixelRatio: 2.625 });
+    Object.assign(inset, { top: 112, bottom: 0, left: 0, right: 0 });
+    const span = () => restAt(furthestStep()).scale * madeBox.w;
+    expect(span()).toBeCloseTo(411, 0);
+    inset.bottom = 630;
+    expect(span()).toBe(44);
+    inset.bottom = 751;
+    expect(span()).toBe(44);
+  } finally {
+    Object.assign(madeBox, country);
+    Object.assign(window, desktop);
+    Object.assign(inset, bars);
+  }
+});
+
 test("opening and closing a town card keeps the spot a finger put in the middle of a fitted phone map", async () => {
   const { furthestStep, mapCentre, rest, setZoom } = await import("../camera.ts");
   Object.assign(window, { innerWidth: 360, innerHeight: 800, devicePixelRatio: 2 });

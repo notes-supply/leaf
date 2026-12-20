@@ -763,8 +763,9 @@ export function drawYard(art: Art, now: Moment): boolean {
           : null;
       lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
-      inFrame(() => drawStreets(g, at));
       lap("map stands");
+      inFrame(() => drawStreets(g, at));
+      lap("map streets");
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
       // yard its light, made once, is cut out of it, and its fires smoke (`keptLaid`, `keptSmoke`).
@@ -800,11 +801,15 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("plan");
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
-    } else inFrame(() => drawStreets(g, at));
+    } else {
+      inFrame(() => drawStreets(g, at));
+      lap("map streets");
+    }
     // Traffic passes behind the signs. The board a finger will hit must be readable.
     inFrame(() => drawCountryTop(g, at));
-    inFrame(() => drawCountryNames(g, at));
     lap("map top");
+    inFrame(() => drawCountryNames(g, at));
+    lap("map names");
     if (!duskLaid) on.dusk.release();
   }
   if (city.walk) city.paint?.ahead(g, city.walk, aheadUntil(spent.window?.start ?? t));
@@ -868,8 +873,11 @@ function floorLayer(
     1,
     f.w,
   );
+  lap("floor");
   drawStreets(g, view);
+  lap("map streets");
   drawCountryNames(g, view);
+  lap("map names");
   // Bought a moment ago: the cleared ground opens out from the signpost, over the forest's floor.
   for (const n of hands.clearing) {
     const plot = land.plots[n];

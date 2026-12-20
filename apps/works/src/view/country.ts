@@ -1508,7 +1508,7 @@ export class CountryView {
   /** Whether every square of a view is one the card holds. */
   #holds(cam: Camera, w: number, h: number): boolean {
     const view = { x: cam.x - w / 2 / cam.scale, y: cam.y - h / 2 / cam.scale, w: w / cam.scale, h: h / cam.scale };
-    return cellsIn(view).every((c) => inWindow(this.#window, c) && (this.#filled & (1 << slotOf(c))) !== 0);
+    return windowHolds(this.#window, view) && cellsIn(view).every((c) => (this.#filled & (1 << slotOf(c))) !== 0);
   }
 
   /** The haze laid over what is drawn, seen by `c` on a frame `w` by `h` (`HAZE`). */

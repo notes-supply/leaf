@@ -295,7 +295,9 @@ export const WORKS_PARTS = [
   "map textures",
   "map tiles",
   "map draw",
+  "map streets",
   "map top",
+  "map names",
   "after",
 ] as const;
 export type WorksPart = (typeof WORKS_PARTS)[number];
