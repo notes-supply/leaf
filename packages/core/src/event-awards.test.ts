@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
 import { eventPayments } from "./event-awards.ts";
+import { leaf } from "./leaf.ts";
 import { minecraftId } from "./player.ts";
 
 const playerUuid = minecraftId("10000000-0000-0000-0000-000000000001");
@@ -16,11 +17,11 @@ describe("event payments", () => {
   it("pays every reached milestone on the first read, once per award ID", () => {
     const silver = { ...bronze, awardId: `event:play-the-saviour:silver:${playerUuid}`, leaf: 1000 };
     const payments = eventPayments([bronze, bronze, silver], new Set());
-    expect(payments.map((p) => p.amount)).toEqual([500, 1000]);
+    expect(payments.map((p) => p.amount)).toEqual([leaf(500), leaf(1000)]);
     expect(payments[0]).toEqual({
       account: playerUuid,
       idempotencyKey: bronze.awardId,
-      amount: 500,
+      amount: leaf(500),
       xp: 0,
       detail: "Play the Saviour: Bronze NoL badge + 16 LE",
     });
