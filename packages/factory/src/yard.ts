@@ -11,8 +11,6 @@ import type { Design, Measured } from "./designs.ts";
 import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
 import type { Sky } from "./islands.ts";
-import type { Joined } from "./joined.ts";
-import type { JoinedWork } from "./joinedwork.ts";
 import { pickupTo, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
@@ -66,7 +64,7 @@ export interface Holders {
    * it: a machine that stands in for several (`TIMES_MOST`, the assembler's 9 benches) holds one for
    * each, so its belt's timing never holds its work up. 0 for every other.
    */
-  more: Uint32Array;
+  more: Uint8Array;
   making: Uint8Array;
   /**
    * A machine's last recipe unless cancelled, or a charger's last finished cell. It is
@@ -88,9 +86,9 @@ export interface Holders {
   fuel: Uint8Array;
   /** How many different things it holds, how many in all, and how many of each (stock.ts). */
   kinds: Uint8Array;
-  count: Uint32Array;
+  count: Uint16Array;
   stock: Uint32Array;
-  mixed: (Uint8Array | Uint16Array | Uint32Array | undefined)[];
+  mixed: (Uint8Array | Uint16Array | undefined)[];
   /**
    * Its clock as a fraction of its grade's pace (`clocks.ts`), `den` 0 for none (100%), and the work
    * past the whole units it has done, in `1/den` units, carried to the next tick (for a burner, the
@@ -212,7 +210,6 @@ export interface Paced {
 
 /** The yard's plumbing, worked out from what stands where (`wire.ts`, `transport.ts`). */
 export interface Wire {
-  readonly joined: readonly JoinedWork[];
   /** Stable tile order, independent of the order the player built them in. */
   readonly factories: readonly Factory[];
   /**
@@ -313,7 +310,6 @@ export interface Wire {
 export interface Entry {
   /** True when putting a paid shell back needs the new floor record. */
   readonly paidFactory?: boolean;
-  readonly joined?: boolean;
   readonly id: string;
   readonly bytes: Uint8Array;
   /** The yard its command was done in, by its site's number; null for the home (`outposts.ts`). */
@@ -394,6 +390,7 @@ export interface Factory {
 }
 
 export interface Yard {
+  minimumVersion?: number;
   readonly land: Land;
   /** The live floors on this plot, keyed by their shell's own tile. */
   readonly factories: Map<number, Factory>;
@@ -409,7 +406,6 @@ export interface Yard {
    * every other part of the piece is kept on its own tile, once); 0 for every other tile.
    */
   readonly part: Uint8Array;
-  readonly joined: Map<number, Joined>;
   /** What a belt, splitter, joiner or tunnel mouth carries, and how far across its tile, in eighths. */
   readonly item: Uint8Array;
   readonly prog: Uint8Array;
@@ -594,7 +590,7 @@ export const holders = (cap: number): Holders => ({
   tile: new Int32Array(cap),
   out: new Uint8Array(cap),
   also: new Uint8Array(cap),
-  more: new Uint32Array(cap),
+  more: new Uint8Array(cap),
   making: new Uint8Array(cap),
   last: new Uint8Array(cap),
   work: new Uint32Array(cap),
@@ -604,7 +600,7 @@ export const holders = (cap: number): Holders => ({
   goods: new Uint8Array(cap),
   fuel: new Uint8Array(cap),
   kinds: new Uint8Array(cap),
-  count: new Uint32Array(cap),
+  count: new Uint16Array(cap),
   stock: new Uint32Array(cap * INLINE),
   mixed: [],
   num: new Uint32Array(cap),
@@ -800,30 +796,21 @@ export function tunnelRow(y: Yard, tile: number): number {
   return r;
 }
 
-export function dropHolder(y: Yard, r: number): void {
-  const h = y.holders;
-  const last = --h.size;
-  if (r !== last) {
-    for (const key of ROW_PARTS) h[key][r] = h[key][last] ?? 0;
-    h.stock.copyWithin(r * INLINE, last * INLINE, (last + 1) * INLINE);
-    if (r < h.mixed.length || last < h.mixed.length) h.mixed[r] = h.mixed[last];
-    const tile = h.tile[r] ?? 0;
-    if (tile >= 0) y.row[tile] = r;
-    else {
-      const group = y.joined.get(~tile);
-      if (group) group.r = r;
-    }
-  }
-  if (last < h.mixed.length) h.mixed.length = last;
-}
-
 /** Gives back the row of the piece on a tile: the last row takes its place, so the rows stay packed. */
 export function dropRow(y: Yard, tile: number): void {
   const r = y.row[tile] ?? -1;
   y.row[tile] = -1;
   if (r < 0) return;
   if (holds(y.kind[tile] ?? NONE)) {
-    dropHolder(y, r);
+    const h = y.holders;
+    const last = --h.size;
+    if (r !== last) {
+      for (const key of ROW_PARTS) h[key][r] = h[key][last] ?? 0;
+      h.stock.copyWithin(r * INLINE, last * INLINE, (last + 1) * INLINE);
+      if (r < h.mixed.length || last < h.mixed.length) h.mixed[r] = h.mixed[last];
+      y.row[h.tile[r] ?? 0] = r;
+    }
+    if (last < h.mixed.length) h.mixed.length = last;
   } else {
     const t = y.tunnels;
     const last = --t.size;

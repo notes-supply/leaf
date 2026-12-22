@@ -189,7 +189,6 @@ export interface Kit {
   readonly giveGoal: typeof Orders.giveGoal;
   readonly giveResearch: typeof Orders.giveResearch;
   readonly giveClearing: typeof Orders.giveClearing;
-  readonly individual?: true;
   readonly litOf: typeof Power.litOf;
   readonly litAt: typeof Power.litAt;
   readonly litBig: typeof Sizes.lit;

@@ -74,7 +74,6 @@ describe("what is unlocked", () => {
         (u.autohand ? 1 : 0) +
         (u.rockets ?? []).length +
         (u.tracks ? 1 : 0) +
-        (u.joining ? 1 : 0) +
         (u.underclock ? 1 : 0) +
         (u.overclock ? 1 : 0) +
         (u.slots ? 1 : 0);

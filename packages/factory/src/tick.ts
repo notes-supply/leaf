@@ -51,7 +51,6 @@ import { BURNS, type Burns } from "./burns.ts";
 import { queueOn } from "./clearing.ts";
 import { landedNow } from "./designs.ts";
 import { heatOn } from "./heat.ts";
-import { workJoined } from "./joinedwork.ts";
 import { RULES } from "./kinds/list.ts";
 import { begin, finish, work as make } from "./kinds/maker.ts";
 import { moveCarts } from "./routes.ts";
@@ -80,7 +79,6 @@ import {
   rewire,
   roomAt,
   SEGMENT,
-  sendJoined,
   sendOut,
   stepTile,
   wireOf,
@@ -176,10 +174,6 @@ function runPieces(y: Yard, wire: Wire, waiting: Uint8Array, works: boolean): vo
   if (works) {
     working(y, wire);
     if (wire.paced.clocked.length > 0) clocked(y, wire);
-    for (let j = 0; j < wire.joined.length; j++) {
-      const group = wire.joined[j];
-      if (group) workJoined(KIT, y, group, wire);
-    }
   }
   handOn(y, wire, waiting, works);
   if (beats(y)) beat(y, wire);
@@ -440,11 +434,7 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array, powered: boolean): voi
       if (r >= 0 && out[r] !== NONE) sendOut(y, i, r, wire);
     } else if (action === JUNCTION) stepJunction(y, i, wire, del);
     else if ((nodeOf[i] ?? -1) >= 0) stepTunnel(y, i, wire, waiting, del);
-    else {
-      const group = y.joined.get(i);
-      if (group) sendJoined(y, group, wire);
-      else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire, powered);
-    }
+    else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire, powered);
     if (merging) {
       const node = nodeOf[i] ?? -1;
       if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);

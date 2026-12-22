@@ -14,6 +14,5 @@ export const mill = kind({
   graded: true,
   starters: 1,
   holds: true,
-  joinable: true,
   rules: MAKER,
 });

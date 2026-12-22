@@ -11,9 +11,7 @@ import { isDir, plotClearing, setDown } from "./build.ts";
 import { fromBase64, toBase64 } from "./bytes.ts";
 import { keptOnto, type KeptPiece, packCellSteps, unpackCells } from "./cells.ts";
 import { clearingState, clearRefusal, isStart } from "./clearing.ts";
-import { restoreJoined } from "./joined.ts";
 import { type Steps } from "./steps.ts";
-import { JOINABLE } from "./tables.ts";
 export { keepsQueue } from "./clearing.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { FACTORY_TILES, SHELL_PRICE } from "./content/machines.ts";
@@ -156,11 +154,6 @@ export function* stand(
     keptOnto(y, o.tile, o, studied);
     if (++n % 512 === 0) yield;
   }
-  if (kept.some((o) => o.ways && JOINABLE[o.kind]))
-    restoreJoined(
-      y,
-      kept.map((o) => o.tile),
-    );
   return owed;
 }
 

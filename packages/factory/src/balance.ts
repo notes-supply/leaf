@@ -3,7 +3,6 @@
 import { clockAt, drawOf } from "./clocks.ts";
 import { FACTORY_TILES } from "./content/machines.ts";
 import { floorArea, shellPrice } from "./floors.ts";
-import { joinedTiles } from "./joined.ts";
 import { yardsOf } from "./outposts.ts";
 import { piecesAt, priceOf } from "./pieces.ts";
 import { litAt } from "./power.ts";
@@ -30,7 +29,7 @@ export function lineBalance(y: Yard, tiles: Iterable<number> = y.kind.keys()) {
     unset = 0,
     dark = 0;
   const seen = new Set<number>();
-  for (const tile of y.joined.size ? joinedTiles(y, [...tiles]) : tiles) {
+  for (const tile of tiles) {
     const i = pieceOf(y, tile);
     const kind = y.kind[i] ?? NONE;
     if (kind === NONE || FIXED[kind] || seen.has(i)) continue;
