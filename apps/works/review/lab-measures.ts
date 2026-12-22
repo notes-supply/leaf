@@ -104,9 +104,3 @@ export function stood(seen: readonly Seen[], span: Span, full: number): number {
   });
   return out;
 }
-
-/** The share of a stretch's frames in which the mover was on a road or a lane. */
-export function onRoad(seen: readonly Seen[], span: Span): number {
-  const kept = seen.filter((s) => within(s, span));
-  return kept.length === 0 ? 0 : kept.filter((s) => s.road).length / kept.length;
-}

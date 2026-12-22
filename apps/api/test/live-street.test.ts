@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
+import { goodsForMarks, playerId, type StreetInput, visitRoom } from "@sequoia-leaf/core";
 import { seedOf, SIT } from "@sequoia-leaf/core/poses.ts";
 import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import { WEST_GATE } from "@sequoia-leaf/world/city";
@@ -125,7 +125,7 @@ test("a vacant site stays walkable until another yard takes it, then the travell
   }
 });
 
-test("a printer checks the whole job upstairs, even when the walker has a previous postal receipt", async () => {
+test("a printer checks the whole job upstairs at the counter", async () => {
   const { one, two, press, pass, leaf, close } = await pair();
   const finish = (player: typeof first, town: number, shop: number, moves: number[]) =>
     leaf.run(
@@ -137,7 +137,10 @@ test("a printer checks the whole job upstairs, even when the walker has a previo
     await leaf.query(
       (sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0),(1,${second},0)`,
     );
-    await leaf.query((sql) => sql`INSERT INTO post_received(town,received) VALUES(0,3),(1,3)`);
+    await leaf.query(
+      (sql) =>
+        sql`INSERT INTO town_built VALUES (0,'glass',${first},${goodsForMarks(3)},0),(1,'glass',${first},${goodsForMarks(3)},0)`,
+    );
     await one.join(visitRoom("works", first));
     await two.join(visitRoom("works", second));
     for (const who of [one, two]) press(who, { kind: "begin" });
@@ -153,7 +156,6 @@ test("a printer checks the whole job upstairs, even when the walker has a previo
     const run = [0, 0, 1, 2, 2];
     expect(await finish(second, 0, 0, run)).toEqual({ refused: "away" });
     expect(await finish(first, 1, 0, [0, 1, 2, 2])).toEqual({ refused: "away" });
-    await leaf.query((sql) => sql`INSERT INTO market_stop(player_id,town,arrives_at) VALUES(${first},0,0)`);
     expect(await finish(first, 0, 0, run)).toEqual({ refused: "away" });
     press(one, { kind: "track", index: shopTrail("books") });
     await pass(23000);
@@ -197,7 +199,7 @@ test("the inn band checks each note upstairs, then awards just its own sign to t
     await leaf.query(
       (sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (0,${first},0),(1,${second},0)`,
     );
-    await leaf.query((sql) => sql`INSERT INTO post_received(town,received) VALUES(0,13)`);
+    await leaf.query((sql) => sql`INSERT INTO town_built VALUES (0,'glass',${first},${goodsForMarks(13)},0)`);
     await one.join(visitRoom("works", first));
     await two.join(visitRoom("works", second));
     for (const user of [one, two]) press(user, { kind: "begin" });

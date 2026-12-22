@@ -96,8 +96,6 @@ export class Streets {
   }
   readonly actions = new Actions(this);
   counter: ((id: number) => void) | null = null;
-  letter: ((id: number, box: string) => void) | null = null;
-  destination: number | null = null;
   boards: readonly CityOrder[] = [];
   order?: CityOrder;
   stage = 0;

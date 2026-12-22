@@ -3,7 +3,6 @@
 // Units are tiles; x grows east, y grows south.
 
 export const SIZE = 4096;
-/** The tightest arc a trap takes at road pace. */
 export const MIN_RADIUS = 13;
 /**
  * Tiles of road painted across each kind of way (`tools/make.ts`), in every column it crosses (every row where it runs
@@ -218,7 +217,6 @@ export function along(e: Edge, s: number): Point & { readonly heading: number } 
   return onPiece(last, pieceLength(last));
 }
 
-/** Tiles a second in a trap on each kind of way (today's PACES.trap: 72 on roads, 28 on lanes; across a square, 20). */
 export const PACE: Readonly<Record<EdgeKind, number>> = { road: 72, lane: 28, spur: 28, square: 20 };
 
 /** The edges at each node, by index. */
@@ -244,7 +242,6 @@ function soonest(seconds: Float64Array, pending: number[]): number {
   return n;
 }
 
-/** The least time in a trap from node `from` to every node (seconds, Infinity where none), and the edge each is reached by (-1 for none). */
 export function reach(w: World, from: number): { readonly seconds: Float64Array; readonly via: Int32Array } {
   return search(w, from, edgesAt(w));
 }

@@ -3,7 +3,6 @@ import { CITY_STAGES, REDWOOD } from "@sequoia-leaf/world/city";
 
 import { board } from "../green.ts";
 import type { CityOrder } from "../neighbours.ts";
-import { boxesAt } from "../squares.ts";
 import type { Streets } from "../walk.ts";
 import { greenAt } from "./green.ts";
 import { activity, type Choice, distance, type Line, offset, over, route, target } from "./kind.ts";
@@ -148,41 +147,5 @@ export const publicWork = activity({
         }),
       }),
     );
-  },
-});
-export const letters = activity({
-  prepare({ add, streets: s }) {
-    for (const town of s.towns)
-      for (const box of boxesAt(town)) {
-        const who = box.name + " box";
-        add(
-          target(
-            { x: box.x * 16, y: box.y * 16 },
-            {
-              action: "post",
-              label: "Read the " + who,
-              caption: who,
-              services: ["trails"],
-              use: () => ({
-                who,
-                object: true,
-                text:
-                  "Crab Post, " +
-                  town.name +
-                  ". Match the seal on your letter to the box. Check the post counter for today’s passengers.",
-                offers: [
-                  { label: "Post the letter", link: { id: "post", index: town.id, value: box.name } },
-                  counter(town.id),
-                ],
-              }),
-            },
-          ),
-        );
-      }
-  },
-  service: {
-    id: "post",
-    open: ({ index, value }, { streets: s }) =>
-      index !== undefined && value && s.destination === index && s.letter ? () => s.letter?.(index, value) : null,
   },
 });

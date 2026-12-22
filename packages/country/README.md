@@ -73,35 +73,6 @@ every page, and a new version is new names. The chooser of a home shows them (`a
 Leaf's marks and claims do not say them yet. On the seed's capital: 425 home sites and 439 larger
 sites, every name two words and unique in its group, about 70 ms a group in Bun.
 
-## A route's length
-
-`routeLength(plan, from, to)` (`src/routes.ts`) is a cart route's length in tiles between two sites a
-home or an outpost stands on, for a plan whose sites' parts and their towns' are added. Where each
-meets the lanes and roads (`meeting`): a home site at its gate, by its town's lanes from the square
-(`gateWay`); a second-kind site, which has no gate, at its middle, where its claim stands, by the
-nearest point of the nearest town's lanes and roads (`networkWay`; `townOfSite` says which town).
-In one town, along the two ways from where they part; between towns, the way to the first town's
-square, the shortest chain of the base's roads to the other town, and the way out to the second
-site, rounded up. None where a site, its town's ways or a road between the towns is not known. Leaf works it out once, as a
-route is made, and keeps it in the player's state, so the Works' rules never read the plan.
-
-`routeWay(plan, from, to)` is that walk as points, from the first site's door to the second's, each
-point once: the length is measured along it leg by leg (the plan's roads end on their towns'
-squares, where every site's way starts, so the legs meet), and `routes.pins.ts` holds the length to
-what it was before the way was, on every pair of one town's sites and every site against each other
-town. A page works a route's way out from the plan parts it holds (the base's roads, and the two
-towns' parts), as Leaf would; `pointAlong(way, t)` is where a cart is on it, `t` being the factory's
-`cartAtTime`.
-
-The walk is three legs (`routeLegs`): out of the first site to its town's square (in one town, to
-where the two sites' ways part), the roads between the towns, and from the far square into the
-second site. Between towns each leg can be had from what it needs alone: an end leg from its town's
-part (`endWay(plan, site)`, door to square; read backwards, the way in), the roads from the plan's
-base (`roadsWay(plan, fromTown, toTown)`). `legsOf(plan, from, to)` gives the legs' lengths in whole
-tiles (each end leg's rounded down, the roads the rest), adding up to `routeLength`, and the towns at
-the ends: what a site's mark sends with each route, so that a page with only the base can put a cart
-on the roads exactly. The pin holds the legs to the length on every pair it checks.
-
 ## A site's land
 
 `siteLand(region, site, rule)` gives the parts the factory makes a land from (`LandParts`; `landOf`

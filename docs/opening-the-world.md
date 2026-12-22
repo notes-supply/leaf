@@ -15,8 +15,8 @@ As each member's page next loads (the restart reconnects every open page, as any
   Later.
 - **A member with no yard** is offered the nearest free home. Their yard is made where they take it; none is made
   before.
-- Everybody sees the whole country in one view, with neighbours' yards on their sites and other members' traps on
-  the roads.
+- Everybody sees the whole country in one view, with neighbours' yards on their sites and carts on the roads.
+  Press a site or town to open its card.
 
 ## The first hour
 

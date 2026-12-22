@@ -81,8 +81,7 @@ export function resetNotices(): void {
 export const unreadNotices = (): number => unread;
 
 // The square zooms back in, so leaving the map alone does not mean we're home.
-export const inYard = (): boolean =>
-  S.visiting === null && !document.body.matches(".on-map,.carded,.c-picking,.at-post,.bare");
+export const inYard = (): boolean => S.visiting === null && !document.body.matches(".on-map,.carded,.c-picking,.bare");
 
 export const canAnnounce = (): boolean =>
   inYard() &&

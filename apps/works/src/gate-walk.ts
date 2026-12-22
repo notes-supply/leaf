@@ -80,7 +80,6 @@ export function gateWalk(): Walk | null {
   return { site, gate, sill, door, lane, road, length: way?.total ?? Infinity };
 }
 
-/** Places beside the lane, clear of the arch, the parked trap and the gate sign. */
 export function waitingPlaces(walk: Walk): Pt[] {
   const { gate, site, road } = walk;
   // The painted road curves across tile boundaries. Keep both boots off its verge.

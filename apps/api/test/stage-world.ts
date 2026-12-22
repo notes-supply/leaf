@@ -1,9 +1,3 @@
-/**
- * The world's home sites on the play server (`play.ts`): whoever asks takes a home, moves it or gives it up
- * (`POST /test/play/world`), is made a founder or sent on a ride, and `--world <n>` seeds neighbours with homes over
- * every town and a staged yard each. A home is taken as the claim route takes it (`homes`, `take.ts`): the yard placed
- * on its site's land.
- */
 import { readFileSync } from "node:fs";
 
 import { parsePlayerId, type PlayerId, playerId } from "@sequoia-leaf/core";
@@ -11,7 +5,6 @@ import { encode, OUTPOST_FIRST } from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { go } from "@sequoia-leaf/world/ride";
 import { Clock, Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -20,7 +13,6 @@ import { landWorkers } from "../src/workers/land.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
 import { outposts } from "../src/world/outposts.ts";
 import { WorldRegions } from "../src/world/regions.ts";
-import { Rides } from "../src/world/rides.ts";
 import { homes } from "../src/world/take.ts";
 import { stageWorks } from "./stage-works.ts";
 
@@ -35,22 +27,11 @@ const homesByTown = Effect.gen(function* () {
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/**
- * Stages the asker's home: `{ "home": <site> }` takes or moves it there, `{ "home": { "town": <id> } }`
- * to that town's first free home site, `{ "home": null }` gives it up. `{ "founder": true }` makes them a founder, as
- * the re-lay of a yard of before the world does (`works_relaid`, `world/relay.ts`), `{ "refund": <coins> }` gives them a land refund to be told,
- * `{ "built": { "town": <place>, "sold": { <thing>: <n> }, "by"?: <player id> } }` has them (or that member) have sold so
- * many of each thing to the town's building (`town_built`, `world/orders.ts`), and `{ "ride": { "from": <node>,
- * "to": <node> } }` sends their trap from one node of the world to another now, as their page would (another member's,
- * with `"by": <player id>, "name": <name>`). `{ "outpost": <site>, "price": <coins> }` takes that gate as Leaf takes one
- * (`world/outposts.ts`), for them or, with `"by"`, another member. Answers what the last claim came to.
- */
 export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }, ops: readonly unknown[]) =>
   Effect.gen(function* () {
     const claims = yield* WorldClaims;
     const { take } = yield* homes;
     const sql = yield* SqlClient.SqlClient;
-    const rides = yield* Rides;
     const outpost = yield* outposts;
     const player = who.id;
     const member = { playerId: player, guest: false };
@@ -88,14 +69,6 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
               INSERT INTO town_built (town, thing, player_id, sold, at) VALUES (${built.town}, ${thing}, ${by}, ${sold}, ${now})
               ON CONFLICT (town, thing, player_id) DO UPDATE SET sold = excluded.sold
             `;
-      }
-      const world = rides.world();
-      const ride = op.ride;
-      if (isRecord(ride) && typeof ride.from === "number" && typeof ride.to === "number" && world !== null) {
-        const by = typeof ride.by === "string" ? parsePlayerId(ride.by) : undefined;
-        const [rider, name] =
-          by === undefined ? [player, who.name] : [by, typeof ride.name === "string" ? ride.name : ""];
-        rides.keep(rider, name, { from: go(world, ride.from, ride.to, now / 1000).from, to: ride.to, ago: 0 }, now);
       }
       // A gate taken as Leaf takes one (`world/outposts.ts`), at the price given, by the asker or another member (`by`).
       if (typeof op.outpost === "number") {

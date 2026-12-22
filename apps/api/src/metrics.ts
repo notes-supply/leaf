@@ -140,11 +140,6 @@ export const pageFrameDetailsDropped = Metric.counter("leaf_page_frame_details_d
   incremental: true,
 });
 
-/**
- * The world's routes, for opening day (`routes/world.ts`): each claim of a home by its result (`held` a first home,
- * `moved`, `again` the site already held, or the refusal's code), each giving up, and each ride sent (`kept`, `ended`, or
- * the refusal's code). Labels are those words alone, never whose.
- */
 export const worldClaims = seriesOf(
   Metric.counter("leaf_world_claims_total", {
     description: "Claims of a home on the world, by result",
@@ -162,9 +157,6 @@ export const worldOutpostTakes = seriesOf(
     description: "Takes of an outpost on the world, by result",
     incremental: true,
   }),
-);
-export const worldRides = seriesOf(
-  Metric.counter("leaf_world_rides_total", { description: "Rides sent on the world, by result", incremental: true }),
 );
 /** Pages told no free home fits their member's yard (`routes/reports.ts`). */
 export const worldNowhere = seriesOf(

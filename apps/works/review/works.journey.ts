@@ -4,9 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import { POST_PAY, postGoods } from "@sequoia-leaf/core";
+import { goodsForMarks } from "@sequoia-leaf/core";
 import { FULL_STREET } from "@sequoia-leaf/core/keepers.ts";
-import { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -16,7 +15,6 @@ import { readWorld } from "@sequoia-leaf/world";
 
 import { startup } from "../../../packages/kit/tools/journey-start.ts";
 import { button, centre, type Journey, starting, watchPresses } from "../../../packages/kit/tools/journey.ts";
-import { POST_NAME } from "../src/country/passengers.ts";
 import { itemRef, machineRef, recipeRef } from "../src/ui/refs.ts";
 import { chargeVisit, chargeYard } from "./charge.ts";
 import { finishCommission, inspectCommission, inspectSideOrders, oneBeltShort, sideOrders } from "./commissions.ts";
@@ -696,20 +694,6 @@ async function townBuyers(j: Journey): Promise<void> {
     centre('document.querySelector(".c-builds .c-offer:last-of-type [data-ref]")'),
   );
   await j.picture("town-buyers", 450);
-  if (phone) {
-    const sheet = 'document.querySelector(".c-dock .c-body")';
-    const at = await j.point(centre(sheet));
-    await j.input("wheel", at.x, at.y, 600);
-    // At 412 the heading is visible even before Firefox starts the scroll.
-    const bottom = centre('document.querySelector(".c-dock .c-body > :last-child")');
-    await j.until(
-      "the Post and the bottom of the card",
-      bottom + " && " + centre('document.querySelector(".c-post-head")'),
-    );
-    await j.picture("town-post", 450);
-    await j.input("wheel", at.x, at.y, -600);
-    await j.until("back at the top of the prices", sheet + ".scrollTop === 0");
-  }
 
   const visit = async (label: string, entry: string, ref: string, back = "Close") => {
     await j.press(label, entry);
@@ -732,7 +716,7 @@ async function townBuyers(j: Journey): Promise<void> {
   for (const t of testWorld.towns) {
     if (t.name === "Saltby") continue;
     const other = `win.worksSigns().find(s => s.of.town === ${t.id})`;
-    await steadyCamera(j, "the map");
+    await map(j, true);
     await j.until(t.name + " on the map", other);
     await j.tap(t.name, await j.point(other));
     await j.until(t.name + " open", `document.querySelector(".c-dock h2")?.textContent === ${JSON.stringify(t.name)}`);
@@ -842,78 +826,34 @@ async function returnToYard(j: Journey): Promise<void> {
   await j.until("yard close up", `${scale}>=96 && !${onMap}`, 12000);
 }
 
-async function post(j: Journey): Promise<void> {
-  await j.press(POST_NAME);
-  await j.until(
-    "the letter and its destination",
-    'document.querySelector(".c-envelope")?.innerText.includes("Saltby")',
-  );
-  await j.picture("post-map");
-  const order = 'document.querySelector(".c-order-toggle")';
-  await j.press("Order", order);
-  await j.until(
-    "the full order",
-    'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
-  );
-  await j.press("Order", order);
-  await j.picture("post-go");
-  await j.press("Ride there", button("Ride there", dock));
-  const takePost = button("Ride to Saltby", dock);
-  await j.until("a passenger at Guild City", centre(takePost), 40000);
-  await j.picture("post-start", 1250);
-  await j.press("Ride to Saltby", takePost);
-  await j.until("a letter for Saltby", button("Follow post", dock));
-  await j.picture("post-road", 2300);
-  const saltby = testWorld.towns.find((t) => t.name === "Saltby");
-  if (!saltby) throw Error("No Saltby");
-  const boxes = boxesAt(saltby);
-  const showing = boxes.map((b) => "!!" + ink(b.name + " box")).join(" && ");
-  const points = boxes.map(({ x, y, name }) => ({ name, at: `win.worksScreenAt(${x},${y - 14 / 16})` }));
-  const postAt = async (name: string) => {
-    const box = points.find((p) => p.name === name);
-    if (!box) throw Error("No " + name + " box");
-    await j.tap(name + " box", await j.point(box.at));
-  };
-  await j.until("three boxes in Saltby", showing, 35000);
-  await j.picture("post-arrival", 1400);
-  if (!phone) await j.input("size", 412, 915);
-  await j.press("Show boxes", button("Show boxes", dock));
-  await j.picture("post-phone", 1300);
-  try {
-    await j.until(
-      "the three boxes are clear on a phone",
-      `(${showing}) && [${points.map((p) => p.at).join(",")}].every(({x,y})=>document.elementFromPoint(x,y)?.id==="words")`,
+async function mapPlaces(j: Journey): Promise<void> {
+  const free = testWorld.sites.find((s) => s.name === "Green Meadow");
+  const neighbour = testWorld.sites.find((s) => s.name === "Old Acre");
+  if (!free || !neighbour || !green) throw Error("Missing test sites");
+  for (const [site, expected] of [
+    [free, "Free."],
+    [neighbour, "Home of"],
+    [green, "Your outpost."],
+  ] as const) {
+    await map(j, true);
+    const { x, y, w, h } = site.yard;
+    await j.tap(site.name, await j.point("win.worksScreenAt(" + (x + w / 2) + "," + (y + h / 2) + ")"));
+    const open = await j.read(
+      'document.querySelector(".c-dock:not([hidden]) h2")?.textContent === ' +
+        JSON.stringify(site.name) +
+        ' && document.querySelector(".c-dock").innerText.includes(' +
+        JSON.stringify(expected) +
+        ") && " +
+        scale +
+        " > 0.25",
     );
-  } catch (error) {
-    // Record only control geometry and what took the press on the synthetic visit.
-    console.error(
-      "Phone post targets",
-      await j.read(`JSON.stringify({
-      w: win.innerWidth, h: win.innerHeight, scale: ${scale}, view: document.body.className,
-      boxes:[${points.map((p) => p.at).join(",")}].map(({x,y})=>[x,y,document.elementFromPoint(x,y)?.id]),
-      dock: [...document.querySelectorAll(".c-dock,.c-buttons button")].map(b => {
-        const r = b.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-        const stack = document.elementsFromPoint(x, y).slice(0, 5).map(e => [e.tagName,e.id,e.className]);
-        return [b.className, b.ariaLabel, x, y, stack];
-      })
-    })`),
-    );
-    throw error;
+    if (!open) j.fail(site.name + " did not open on the press");
+    if (site !== green) await j.press("Close", button("Close", ".c-dock button"));
   }
-  await postAt("Star");
-  await j.until("wrong box", 'document.querySelector(".c-dock [role=alert]")');
-  await postAt("Moon");
-  await j.until("the letter is still waiting", showing);
-  await postAt("Sun");
-  await j.until(
-    "Saltby received the letter",
-    `document.querySelector(".c-post [role=status]")?.innerText.includes("+${whole(POST_PAY)}") && ${boxes.map((b) => "!" + ink(b.name + " box")).join(" && ")}`,
-  );
-  await j.picture("post-delivered", 1300);
 }
 
 /** Follow the quoted or earned amount from either end of the road. */
-async function explainHelp(j: Journey, from: "town" | "post"): Promise<void> {
+async function explainHelp(j: Journey, from: "town" | "cart"): Promise<void> {
   const word = `document.querySelector('.c-summary [data-ref="town-help:worth"]')`;
   await j.until("help beside the amount", centre(word));
   await opening(j, "town help", () => j.press("help", word));
@@ -925,27 +865,30 @@ async function explainHelp(j: Journey, from: "town" | "post"): Promise<void> {
 }
 
 async function cartPay(j: Journey): Promise<void> {
+  const sign = 'win.worksSigns().find(s => s.text === "Saltby")';
+  await j.until("Saltby on the map", sign);
+  await j.tap("Saltby", await j.point(sign));
   const order = 'document.querySelector(".c-order-toggle")';
   await j.press("Order", order);
   await j.until(
     "the full order",
     'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
   );
-  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
   const receipt = `document.querySelector('.c-orders:has(.c-order-toggle[aria-expanded=true]) [data-cart-pay="20"]')`;
-  await j.until("the cart's 20 goods on the order", receipt);
-  const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
-  await j.input("wheel", body.x, body.y, 160);
-  await j.until("the order scrolled down", `${scroll} >= 140`);
+  await j.until("the cart's 20 goods on the order", receipt, 40000);
+  if (!(await j.read(centre(receipt)))) {
+    const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
+    await j.input("wheel", body.x, body.y, 160);
+  }
   await j.until("the receipt for 20 goods is in view before the order fills", centre(receipt));
   await j.picture("cart-pay");
 }
 
-async function postHelp(j: Journey): Promise<void> {
+async function cartHelp(j: Journey): Promise<void> {
   const order = 'document.querySelector(".c-order-toggle")';
   const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
   const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
-  await explainHelp(j, "post");
+  await explainHelp(j, "cart");
   // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
   await j.input("wheel", body.x, body.y, -400);
   await j.until("back at the top of the order", `${scroll} === 0`);
@@ -955,7 +898,11 @@ async function postHelp(j: Journey): Promise<void> {
 
 const kiteNumber = (n: number) => `document.querySelector(".c-kite-number strong")?.innerText.endsWith(" ${n}")`;
 async function kites(j: Journey): Promise<void> {
-  const tabs = ".c-post button";
+  const tabs = ".c-dock .k-tabs button";
+  if (!(await j.read(centre(button("Kites", tabs))))) {
+    const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
+    await j.input("wheel", body.x, body.y, 600);
+  }
   await j.press("Kites", button("Kites", tabs));
   await j.until("Saltby’s fifteenth kite", kiteNumber(15));
   await j.picture("kite");
@@ -992,124 +939,7 @@ async function kites(j: Journey): Promise<void> {
   await j.until("a postcard to keep", `${save}?.disabled === false`);
   await j.picture("kite-print");
   await j.press("Save picture", save);
-  await j.press("Post", button("Post", tabs));
-  await j.until("the same receipt after flying", 'document.querySelector(".c-post [role=status]")');
-}
-
-async function market(j: Journey): Promise<void> {
-  const tabs = ".c-post button";
-  await j.until("a new shop on the delivery receipt", 'document.querySelector(".c-opening[role=status] canvas")');
-  await j.press("Market", button("Market", tabs));
-  await j.until("the shop the letter opened", 'document.querySelector(".c-post")?.innerText.includes("Ice cream")');
-  await j.until(
-    "Guild City stamp on the first page",
-    'document.querySelector(".c-album [data-ink=colour] figcaption")?.innerText === "Guild City" && document.querySelectorAll(".c-album [data-ink=colour]").length === 1',
-  );
-  await j.picture("market-phone", 600);
-  await j.press("Next shop", button("Next shop", tabs));
-  await j.until(
-    "the printer at the start of the street",
-    'document.querySelector(".c-post")?.innerText.includes("Print shop")',
-  );
-  await j.press("Next shop", button("Next shop", tabs));
-  await j.until("the bakery next to the printer", 'document.querySelector(".c-post")?.innerText.includes("Bakery")');
-  await j.picture("market-bakery", 500);
-  await j.press("Post", button("Post", tabs));
-  await j.until("back at the square", centre(button("Market", tabs)));
-  await j.picture("post-return");
-  await j.press("Market", button("Market", tabs));
-  await j.press("Next shop", button("Next shop", tabs));
-  await j.until("the print shop", 'document.querySelector(".c-post")?.innerText.includes("Print shop")');
-}
-
-async function keepers(j: Journey): Promise<void> {
-  const tabs = ".c-post button";
-  const jobs = [
-    ["printer", "Left", "Middle", "Right", "Right"],
-    ["bakery", "2 oz", "8 oz"],
-    ["clocks", "Both +3", "Left +1", "Left +1", "Right +1"],
-    ["ducks", "Yellow", "Red", "Blue", "Yellow", "Red", "Blue"],
-    ["trees", "1 ft", "2 ft", "3 ft", "4 ft"],
-    ["lights", "2", "3", "5"],
-    ["music", "Mi", "So", "La", "So", "Do", "Mi"],
-    ["cone", "Cream", "Berry", "Mint"],
-  ] as const;
-  await j.input("phone", 360, 800);
-  await j.until("the small phone", "win.innerWidth === 360 && win.innerHeight === 800");
-  await j.press("Help out", button("Help out", tabs));
-  for (const [shop, ...keys] of jobs) {
-    if (shop !== "printer") await j.press("Next shop", button("Next shop", tabs));
-    await j.until(shop + " tools", centre(button(keys[0], ".c-tools button")));
-    await j.until(
-      shop + " tools clear of the sheet edge",
-      `[...document.querySelectorAll(".c-tools button")].every(b => {
-        const r = b.getBoundingClientRect();
-        return r.height >= 44 && [r.y + 2, r.bottom - 2].every(y => b.contains(document.elementFromPoint(r.x + r.width / 2, y)));
-      })`,
-    );
-    await j.picture("counter-" + shop);
-    for (const key of keys) await j.press(key, button(key, ".c-tools button"));
-    const hang = button("Hang at depot", ".c-buttons button:not(:disabled)");
-    await j.until(shop + " sign from Leaf", centre(hang));
-    if (shop === "bakery") {
-      await j.press("Hang at depot", hang);
-      await j.until("the loaf on the depot", button("On depot", ".c-buttons button"));
-      await j.picture("counter-reward");
-    }
-  }
-  await j.press("Market", button("Market", tabs));
-  await j.until("the stamp book again", 'document.querySelector(".c-album")');
-  await j.input("size", 1920, 1080);
-  await j.picture("market-desktop", 550);
-  await j.press("Post", button("Post", tabs));
-  await j.until("the next letter", centre(button("Ride to Stonebridge", dock)));
   await j.press("Close", button("Close", ".c-dock button"));
-  await map(j, true);
-}
-
-async function signs(j: Journey): Promise<void> {
-  const p = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
-  await j.picture("loaf-at-home");
-  await j.input("tap", p.x, p.y);
-  await j.until("depot open", button("Items", ".k-info.pinned button"));
-  await j.picture("depot-actions");
-  await j.press("Signs", button("Signs", ".k-info.pinned button"));
-  const home = (what: string) => button("Saltby " + what, ".depot-signs [aria-pressed=true]");
-  await j.until("the depot rack open", 'document.querySelector(".depot-signs")');
-  await j.until("all 8 earned signs", 'document.querySelectorAll(".depot-signs button").length === 8');
-  await j.until("the baker's loaf still on the depot", home("Golden loaf"));
-  await j.picture("sign-rack");
-  await j.press("Saltby Purple duck");
-  await j.until("duck on the depot", home("Purple duck"));
-  await j.press("Take down");
-  await j.until(
-    "no sign on the depot",
-    'document.querySelector(".depot-signs") && !document.querySelector(".depot-signs [aria-pressed=true]")',
-  );
-  await j.press("Saltby Sealed letter");
-  await j.until("letter on the depot", home("Sealed letter"));
-  await j.press("Close", button("Close", ".k-info.pinned button"));
-  await j.until("signs closed", '!document.querySelector(".depot-signs")');
-
-  // On a phone the two sheets share a foot. Another tap on Signs must never take down the letter.
-  for (const [w, h] of [
-    [360, 800],
-    [412, 915],
-  ] as const) {
-    await j.input("phone", w, h);
-    await j.until("phone yard", `win.innerWidth === ${w} && win.innerHeight === ${h}`);
-    const depot = await j.point('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Depot")[0])');
-    await j.input("tap", depot.x, depot.y);
-    await j.until("depot sheet", centre(button("Signs", ".k-info.sheet button")));
-    await j.picture("depot-" + w);
-    await j.press("Signs", button("Signs", ".k-info.sheet button"));
-    await j.until("letter still on the depot", home("Sealed letter"));
-    await j.picture("sign-rack-" + w);
-    await j.press("Close", button("Close", ".k-info.sheet button"));
-    await j.until("shelf closed", '!document.querySelector(".depot-signs")');
-  }
-  await j.input("size", 1920, 1080);
-  await j.until("yard restored", "win.innerWidth === 1920");
 }
 
 async function picker(j: Journey): Promise<void> {
@@ -1301,7 +1131,7 @@ async function switchYard(j: Journey, label: "Build here" | "Build at home"): Pr
 
 /** A second tap in the same place must never press a yard tool or a book. */
 async function phoneYards(j: Journey): Promise<void> {
-  const taps = [await j.point(centre(button("Walk there", ".c-dock button")))];
+  const taps: { x: number; y: number }[] = [];
   for (const label of ["Build here", "Build at home", "Close"] as const) {
     await j.picture(label === "Build here" ? "phone-owned" : label === "Build at home" ? "phone-there" : "phone-back");
     const target = button(label, ".c-dock button");
@@ -1352,32 +1182,6 @@ async function houseHow(j: Journey, touch = !!phone): Promise<void> {
   await j.until("Fika put away", 'document.querySelector("#catsay").hidden');
   await j.input("key", "Escape");
   await j.until("card closed", '!document.querySelector(".k-info.pinned")');
-}
-
-async function selectGate(j: Journey): Promise<void> {
-  // Aim at the gate only once the map holds still after N or a resize.
-  await steadyCamera(j, "outpost map");
-  const at = await j.point(gate);
-  await j.input("tap", at.x, at.y);
-  await j.until("your outpost", `(${button("Build at home", dock)})||(${button("Build here", dock)})`);
-}
-
-async function walkToGate(j: Journey): Promise<void> {
-  await j.press("Walk there", button("Walk there", dock));
-  await j.until(
-    "following the walk through the gate",
-    `!${onMap} && ${scale}>=16 && document.body.classList.contains("on-foot")`,
-  );
-  const start = await j.point(gate);
-  await j.until(
-    "following the walker along the road",
-    `(({x,y})=>Math.hypot(x-(${start.x}), y-(${start.y}))>2*${scale})(${gate})`,
-  );
-  await map(j);
-  await selectGate(j);
-  await j.until("Build here on the way", centre(button("Build here", dock)));
-  await switchYard(j, "Build here");
-  await switchYard(j, "Build at home");
 }
 
 const roadTier = (t: number) => `document.querySelector('[data-road-tier="${t}"]')`;
@@ -2391,7 +2195,7 @@ const visits = {
       ["Back to the yard from the map", () => returnToYard(j)],
       ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
-  post: (j: Journey) =>
+  deliveries: (j: Journey) =>
     j.rows([
       [
         "Read the Outposts notice, then open the map with N",
@@ -2404,14 +2208,10 @@ const visits = {
           await j.until("yard book closed on the map", 'document.querySelector("#panel").hidden');
         },
       ],
-      ["Ride the post from Guild City to Saltby and match the seal", () => post(j)],
       ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
-      ["Open town help from the cart receipt and return to the same order", () => postHelp(j)],
+      ["Open town help from the cart receipt and return to the same order", () => cartHelp(j)],
       ["Fly Saltby’s whale through the stars and save its postcard", () => kites(j)],
-      ["Open Saltby’s ice cream shop with the letter and walk back past its printer and bakery", () => market(j)],
-      ["Help all 8 keepers and hang the baker’s sign", () => keepers(j)],
       ["Back to the yard", () => returnToYard(j)],
-      ["Change, take down and hang a sign at the depot", () => signs(j)],
     ]),
   phone: async (j: Journey) => {
     if (phoneVisit)
@@ -2476,14 +2276,8 @@ const visits = {
       ],
       ["Map from the outpost", () => map(j)],
       ["Drag to four corners from the outpost", () => corners(j)],
-      ["N frames the country", () => map(j, true)],
-      ["Select the gate", () => selectGate(j)],
+      ["Open a free site, a neighbour’s yard and your outpost on the first press", () => mapPlaces(j)],
       ["Build at home", () => switchYard(j, "Build at home")],
-      ["Laptop viewport for the walk", () => j.input("size", 1440, 900)],
-      ["Map again", () => map(j, true)],
-      ["Select the gate to walk there", () => selectGate(j)],
-      ["Walk, Build here and Home on the way", () => walkToGate(j)],
-      ["Restore desktop before closing the frame", () => j.input("size", 1920, 1080)],
     ]),
   // Place the generator before the Factories pick the nearest empty 3 by 3 blocks.
   reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
@@ -2564,9 +2358,6 @@ export async function visit(j: Journey): Promise<void> {
       ["Tap Green Field on the phone map", () => tapGate(j)],
       ["Take it and reach Build here", async () => takeGate(j, await j.point(centre(take)))],
       ["Build here and at home, clear of the tools", () => phoneYards(j)],
-      ["Open the map", () => map(j)],
-      [`Deliver a letter for ${POST_NAME}`, () => post(j)],
-      ["Leave the square", () => j.press("Close", button("Close", ".c-dock button"))],
       ["Back to town by touch", () => leave(j)],
     ]);
     return;
@@ -2804,15 +2595,13 @@ if (import.meta.main) {
         starting(`placed home ${n + 1} of ${neighbours}`);
       }
     }
-    // Only the post visit needs an incoming cart. Leave the other yards and their timetables alone.
-    const receipt = part === "post" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
+    const receipt = part === "deliveries" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
     const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
     if (receipt) {
-      // Leave the last shop one good short after the cart. The letter should open it.
       if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
         throw Error("No order staged for Market Street");
       const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: postGoods(FULL_STREET) - 1 - orders.onArrival } } }]);
+      await stage(base, "world", [{ built: { town, sold: { glass: goodsForMarks(FULL_STREET) - orders.onArrival } } }]);
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);

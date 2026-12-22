@@ -9,7 +9,6 @@
 import { addEstates } from "./estates.ts";
 import { chain, fit, Heap, paintWays, simplify, siteName, unit, wrap } from "./lay.ts";
 import { type Flow, type From, movedPiece, REGION, type RegionFile, type Side, SIDES, type XY } from "./regions.ts";
-import { go, seconds } from "./ride.ts";
 import {
   along,
   CAPITAL_NAME,
@@ -225,7 +224,6 @@ const FEATURE_SIZE: Record<FeatureKind, XY> = {
 /** Tiles in from the coast a harbour's cell is looked for, and from its square's middle to the nearest sea, after. */
 const HARBOUR_INLAND = 60;
 const HARBOUR_SHORE = 26;
-/** How far from the capital a town's square may stand, in tiles: its farthest gate stays within a minute's ride. */
 const FARTHEST = 1650;
 const ROAD_RADIUS: XY = [40, 300];
 /**
@@ -1332,7 +1330,6 @@ export function makeLand(asked: Plan): Made {
     w.joins.push(j);
     return j;
   }
-  /** Tiles a way runs straight either side of where something joins it, so a trap takes the join on a corner arc. */
   const STRAIGHT = 6;
   /** Whether a way runs straight within `STRAIGHT` of `s` (or to its end). */
   function straightAt(w: Way, s: number): boolean {
@@ -1602,7 +1599,6 @@ export function makeLand(asked: Plan): Made {
     const onto = network.way[meet] ?? -1;
     const target = ways[onto];
     let end = { s: 0, node: towns[0]?.node ?? 0 };
-    /** Where the road turns to meet the way it joins square on, so a ride turning onto it takes no hairpin. */
     let approach: XY | null = null;
     let last: XY = nodes[end.node] ?? O;
     const into = rings.indexOf(onto);
@@ -1784,7 +1780,6 @@ export function makeLand(asked: Plan): Made {
     return { x: q.x - m, y: q.y - m, w: q.w + 2 * m, h: q.h + 2 * m };
   });
 
-  /** Seconds a town's farthest gate keeps clear of the minute, and what a start, a stop or a corner costs a ride. */
   const SPARE = 5;
   const TURN_COST = 0.5;
   /** Seconds from the capital's node to every node, at each way's pace, along the ways laid so far. */
@@ -2808,16 +2803,11 @@ export function makeLand(asked: Plan): Made {
     });
   });
 
-  // ---- What stands in the towns: at the capital the hall on its square's north side, crates and a notice board beside it,
-  // a great redwood at its middle; a well at every other town's; lamps at a square's corners and mouths; houses fronting
-  // the square and along each street to its first plot. Nothing stands on a way, a gate, a plot, a feature or another
-  // thing, nor where its picture would reach over a way (a trap on the road is never under a roof).
   const stands: Stand[] = [];
   const wayAt: { x: number; y: number; r: number }[][] = Array.from({ length: WC * WC }, () => []);
   for (const e of edges)
     for (let s = 0, l = edgeLength(e); s <= l; s += 0.5) {
       const p = along(e, s);
-      // A square's way paints nothing, but a trap rides it: it keeps the room of a lane.
       wayAt[clamp(Math.floor(p.y / WAYCELL), 0, WC - 1) * WC + clamp(Math.floor(p.x / WAYCELL), 0, WC - 1)]?.push({
         x: p.x,
         y: p.y,
@@ -3063,22 +3053,15 @@ export function makeLand(asked: Plan): Made {
         });
   for (const said of estates.warnings) warn(`seed ${SEED}: ${said}`);
   const { file } = estates;
-  // Timed as a player is told: a ride from its first town's square to each gate.
   const made: World = { ...file, size: N, nodes: file.nodes.map(([x, y]) => ({ x, y })) };
-  const lost = file.sites.filter((s) => reach(made, file.towns[0]?.node ?? 0).seconds[s.node] === Infinity);
+  const { seconds } = reach(made, file.towns[0]?.node ?? 0);
+  const lost = file.sites.filter((s) => seconds[s.node] === Infinity);
   if (lost.length > 0)
     throw new Error(
       `seed ${SEED}: no way to ${lost.map((s) => `${s.name} (${towns[s.town]?.name}, ${s.kind})`).join(", ")}`,
     );
-  const times = file.sites.map((s) => seconds(made, go(made, file.towns[0]?.node ?? 0, s.node, 0)));
-  const slowest = Math.max(...times);
-  const late = file.sites.filter((_, i) => (times[i] ?? Infinity) > 60);
-  if (late.length > 0)
-    warn(
-      `seed ${SEED}: ${late.length} gates more than 60 seconds' ride out, in ${[...new Set(late.map((s) => towns[s.town]?.name))].join(", ")}`,
-    );
   const homes = file.sites.filter((s) => s.kind === "home").length;
-  const report = `seed ${SEED}${grown === undefined ? "" : `, region ${grown.region} at ${grown.cell.join(",")}`}: ${towns.map((t) => `${t.name} (${t.kind}) ${file.sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${file.sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; farthest gate ${slowest.toFixed(1)} s; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`;
+  const report = `seed ${SEED}${grown === undefined ? "" : `, region ${grown.region} at ${grown.cell.join(",")}`}: ${towns.map((t) => `${t.name} (${t.kind}) ${file.sites.filter((s) => s.town === t.id && s.kind === "home").length}`).join(", ")}; ${homes} home sites, ${file.sites.length - homes} outposts, ${features.length} features, ${file.nodes.length} nodes, ${edges.length} edges; sites holding ${STAMPS.map(([w, h], k) => `${w - 8}x${h - 8} ${holding[k]}`).join(", ")}`;
   return {
     text: grown === undefined ? fileText(file) : fileText(regionFile(grown, file)),
     ground,

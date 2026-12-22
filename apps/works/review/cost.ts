@@ -932,13 +932,9 @@ async function splitMapLaps(): Promise<void> {
         .replace("  joined.over(p, corner);", '  costLap("country below"); joined.over(p, corner); costLap("sites");')
         .replace("  names(p, corner);", '  costLap("signposts"); names(p, corner); costLap("names");'),
   );
-  const top = "inFrame(() => drawCountryTop(g, at));";
   writeFileSync(
     sceneFile,
-    source
-      .replace(top, top + ' lap("carts and trap");')
-      .replace("  g.end();", '  lap("release"); g.end();')
-      .replace('lap("card");', 'lap("last batch");'),
+    source.replace("  g.end();", '  lap("release"); g.end();').replace('lap("card");', 'lap("last batch");'),
   );
 }
 

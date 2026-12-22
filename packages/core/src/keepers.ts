@@ -1,7 +1,7 @@
 import type { KeeperJob, Trade } from "./keepers/kind.ts";
 import * as trades from "./keepers/list.ts";
+import { goodsForMarks, marksForGoods } from "./marks.ts";
 import type { Store } from "./places/kind.ts";
-import { postGoods, postMarks } from "./post.ts";
 
 export { type KeeperJob, turn } from "./keepers/kind.ts";
 export const SHOPS: readonly Trade[] = Object.values(trades).toSorted((a, b) => a.shop - b.shop);
@@ -48,14 +48,14 @@ const ordered = (board?: Deliveries) => board?.orderGoods ?? goods(board?.order?
 const delivered = (board?: Deliveries) => goods(board?.built?.all) + ordered(board) + (board?.streetCredit ?? 0);
 
 /** The same marks open a shop on the map and at its counter. */
-export function marksAt(board: Deliveries | undefined, received: number): number {
-  return postMarks(received, delivered(board));
+export function marksAt(board?: Deliveries): number {
+  return marksForGoods(delivered(board));
 }
 
 /** The next mark can be closer than the next shop. */
 export function nextMark(board?: Deliveries): number {
   const total = delivered(board);
-  return postGoods(postMarks(0, total) + 1) - total;
+  return goodsForMarks(marksForGoods(total) + 1) - total;
 }
 
 export function shopsAt(marks: number): number {

@@ -161,11 +161,6 @@ function apart(ax: number, ay: number, bx: number, by: number): number {
   return Math.max(dx, dy) + (Math.SQRT2 - 1) * Math.min(dx, dy);
 }
 
-/**
- * The nearest place feet asking `foot` room stand clear of what is solid, from `x`, `y` (`freed`'s rings, for
- * any feet), and reached from there in a straight line: a trap's search starts and ends where its own room
- * fits, never on a square it cannot step from, nor one across a fence from where it is.
- */
 export function freedFor(solid: Solid, x: number, y: number, foot: number): Place {
   if (foot === FOOT || unsound(solid, x, y, foot) === null) return freed(solid, x, y);
   const [cx, cy] = [Math.floor(x / SQUARE), Math.floor(y / SQUARE)];
@@ -330,13 +325,6 @@ export function* wayToAny(
   return { points: yield* taut(solid, squares, foot === FOOT ? ROOM : foot + 0.5), whole: true };
 }
 
-/**
- * The way from one place to another round whatever is solid, as a search made over frames (`asking.ts`)
- * over `land`, whose solid it waits for. The way ends at the place itself, or at the clear ground nearest
- * it where the place is solid; where that cannot be reached within `most` squares, as near to it as the
- * search came (`whole` false). No points: there is nowhere to go. `foot` is the room the mover's feet ask
- * for: a figure's own, or a trap's more.
- */
 export function* wayTo(
   solid: Solid,
   land: LandAsk,

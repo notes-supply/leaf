@@ -156,7 +156,7 @@ test("roadside trades stay clear of all the plots and cart tracks", () => {
   }
 });
 
-test("from every delivery road you can walk up to the people, signs, benches and public boxes", () => {
+test("from every delivery road you can walk up to the people, signs and benches", () => {
   const streets = new Streets([], { site: () => 0, ground: () => 0, stands: townStands(world), towns: world.towns });
   streets.boards = world.towns.map((t) => ({ filled: 2, goods: "timber", left: 1000 + t.id }));
   for (const _ of errands(streets)) {
@@ -172,7 +172,6 @@ test("from every delivery road you can walk up to the people, signs, benches and
     const here = streets.actions.outdoors.filter(
       (a) => Math.abs(a.x / 16 - start.x) < 24 && Math.abs(a.y / 16 - start.y) < 24,
     );
-    expect(here.filter((a) => a.action === "post")).toHaveLength(3);
     if (id) expect(here.some((a) => a.action === "work")).toBe(true);
     for (const a of here) {
       const w = new Walk(streets, undefined, start);

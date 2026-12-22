@@ -25,7 +25,7 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 
 import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
-import { cardScale, fitFloor, holdView, pan, pinchZoom, releaseRide, track, zoom } from "./camera.ts";
+import { cardScale, fitFloor, holdView, pan, pinchZoom, track, zoom } from "./camera.ts";
 import { city } from "./city/state.ts";
 import { tickPick } from "./country/pick.ts";
 import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } from "./country/wired.ts";
@@ -181,12 +181,6 @@ const BARE: ReadonlySet<WorksAction> = new Set([...LOOKING, "home"]);
 
 /** Whether the yard's own building is to hand: not with the interface put away, out of the gate, or from the Site rung out. */
 const building = (): boolean => !offSite() && !isBare() && !mapShown();
-/**
- * What may be done while a letter that must be read is up: look about (zoom, the town's rung, the
- * borders), and put it away. No key acts in the world under it: not the trap's, Space, building,
- * Undo or a panel. The walking keys are only noted as held: the way held is nothing while it is up
- * (`wayHeld`), and they move you once it is put away.
- */
 const READING: ReadonlySet<WorksAction> = new Set([
   "up",
   "left",
@@ -550,7 +544,6 @@ export function initInput(canvas: InputSurface): void {
     if (!d.moved && Math.hypot(d.x - d.sx, d.y - d.sy) > (d.finger ? 9 : 4)) {
       d.moved = true;
       d.hold.close();
-      releaseRide();
     }
     if (d.finger) {
       fingerMoved(d, dx, dy, e.timeStamp);

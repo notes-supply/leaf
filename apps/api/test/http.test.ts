@@ -44,6 +44,8 @@ describe("HTTP", () => {
   it("answers an unknown route with the standard error shape", async () => {
     const requests = [
       ["/nope", "GET"],
+      ["/v1/game/world/ride", "PUT"],
+      ["/v1/game/world/rides", "GET"],
       ["/", "GET"],
       ["/healthz/", "GET"],
       ["/healthz", "POST"],
@@ -56,6 +58,19 @@ describe("HTTP", () => {
     );
 
     expect(answers).toEqual(requests.map(() => [404, { code: "not_found", message: "No such route" }]));
+  });
+
+  it("declines the last delivery from an old page without sending it into the retry prompt", async () => {
+    const response = await app.request("/v1/game/world/post", {
+      method: "POST",
+      body: JSON.stringify({ action: "deliver", from: 0, to: 1, n: 1, box: 0 }),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      refused: "retired",
+      paid: 0,
+      post: { sent: [], received: [], riding: null },
+    });
   });
 
   it("answers a failure nothing expected with the standard error shape", async () => {
@@ -139,13 +154,10 @@ describe("HTTP", () => {
       "/v1/game/world/keeper",
       "/v1/game/world/outposts",
       "/v1/game/world/outposts/{site}",
-      "/v1/game/world/post",
       "/v1/game/world/refund",
       "/v1/game/world/regions",
       "/v1/game/world/regions/{region}/world.json",
       "/v1/game/world/regions/{region}/{picture}",
-      "/v1/game/world/ride",
-      "/v1/game/world/rides",
       "/v1/game/world/thanks",
       "/v1/game/world/towns",
       "/v1/game/world/yard/{site}",

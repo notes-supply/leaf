@@ -1,14 +1,3 @@
-/**
- * Time in fixed steps, for everything that moves on the page by the new model (`walker.ts`,
- * `trap.ts`): a frame's time is cut into steps of a 120th of a second, as many as it holds, the rest
- * carried to the next frame; what is drawn lies between the last two steps by what is carried. So the
- * same keys held for the same time go the same distance at 30, 60 or 144 frames a second, and on a
- * frame that stalled.
- *
- * Keys come with the moment they changed (`Steering`): a change is held from the first step whose
- * middle comes after it, whatever frame it falls in.
- */
-
 /** Seconds of a step: 120 a second. */
 export const STEP = 1 / 120;
 /** The most of one frame that is stepped, in seconds: a page put away and taken out again does not run on for its whole absence. */

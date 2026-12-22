@@ -16,7 +16,6 @@ class Storage {
     lane: 0,
     woods: 0,
     stands: 0,
-    trap: 0,
     figures: 0,
   };
   readonly buffers = {
@@ -25,7 +24,6 @@ class Storage {
     roads: 0,
     stands: 0,
     floor: 0,
-    trap: 0,
     marks: 0,
   };
   readonly marks: number[] = [];

@@ -104,7 +104,7 @@ describe("a scope", () => {
     const page = sc.child();
     const ran: string[] = [];
     sc.after(10, () => {}, "card hover");
-    sc.every(20, () => {}, "rides");
+    sc.every(20, () => {}, "carts");
     sc.every(5, () => {}, null);
     watchTasks(page, (task) => ran.push(task));
     jest.advanceTimersByTime(35);
@@ -112,7 +112,7 @@ describe("a scope", () => {
     page.close();
     jest.advanceTimersByTime(90);
     sc.close();
-    expect(ran).toEqual(["card hover", "rides", "live send"]);
+    expect(ran).toEqual(["card hover", "carts", "live send"]);
   });
 
   test("a frame it asks for is not drawn once it has closed", () => {

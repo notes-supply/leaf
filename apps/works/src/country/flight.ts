@@ -183,7 +183,7 @@ export function makeFlight(town: Town, latest: Kite) {
       sky = flightArt(town, kite, path, view);
     }
     title.textContent = `${kite.cut} kite No. ${whole(n)}`;
-    const source = { Glass: "building goods", Paper: "letters", Brass: "orders" };
+    const source = { Glass: "building goods", Brass: "orders" };
     tail.textContent = `${kite.tail} tail for ${source[kite.tail]}`;
     range.value = String(n);
     field.replaceChildren(c);

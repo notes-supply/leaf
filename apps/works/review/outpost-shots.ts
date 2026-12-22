@@ -420,28 +420,12 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
 const buttonAt = (text: string): string =>
   `(() => { const b = [...document.querySelectorAll("button")].findLast((b) => b.innerText.trim().startsWith(${JSON.stringify(text)}) && b.getBoundingClientRect().width > 0); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
 
-/**
- * Tester holding an outpost: the map far out, the outpost signed as the home is; the mouse moved from the map onto Go to
- * its site in the line and pressed (none on a page from before them, `BEFORE=1`), the trap riding there; and close in,
- * its signpost.
- */
 const signedPlan =
   (outpost: Site): Plan =>
   (_w, shot) => [
     ["key", "n"],
     wait(4_000),
     shot("map"),
-    ...(process.env.BEFORE === "1"
-      ? []
-      : [
-          ["hoverAt", `({ x: innerWidth / 2, y: innerHeight / 2 })`] as Step,
-          wait(300),
-          ["hoverAt", buttonAt(`Go to ${outpost.name}`)] as Step,
-          wait(500),
-          ["tapAt", buttonAt(`Go to ${outpost.name}`)] as Step,
-          wait(2_500),
-          shot("riding"),
-        ]),
     does(`worksSeeSite(${outpost.id})`),
     wait(3_500),
     shot("near"),

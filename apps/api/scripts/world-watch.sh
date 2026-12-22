@@ -13,7 +13,7 @@ row() {
 row scrape "max(up{$source})"
 row homes "max(leaf_world_homes{$source})"
 row regions "max(leaf_world_regions{$source})"
-for name in claims give_ups rides outpost_takes nowhere growth_failed; do
+for name in claims give_ups outpost_takes nowhere growth_failed; do
   counter="leaf_world_${name}_total{$source}"
   row "$name" "round(sum by (result) (increase($counter$window)))"
   # A first event before the first scrape is invisible to increase().

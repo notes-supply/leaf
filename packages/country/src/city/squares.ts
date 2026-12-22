@@ -1,4 +1,3 @@
-import { POST } from "@sequoia-leaf/core";
 import { barrows, booths, hawkers } from "@sequoia-leaf/core/places.ts";
 /**
  * Each town's square as the page lays it out, from the town's own number, the same on every page: a market of
@@ -19,20 +18,6 @@ function marketRoofs(town: Town) {
   return townLots(town)
     .map(facadeBounds)
     .filter((b) => near(b, q, 1));
-}
-
-export function boxesAt(town: Town, roofs = marketRoofs(town)) {
-  const q = town.square;
-  const side = town.id % 2 === 0 ? 1 : -1;
-  return POST.boxes.map((name, box) => {
-    const i = (town.id + box) % POST.boxes.length;
-    const x = q.x + q.w / 2 + side * (i === 0 ? -3.75 : i === 1 ? 3.25 : 6.5);
-    let y = q.y + q.h - (i === 0 ? 0.875 : i === 1 ? 1.125 : 0.5) - (town.kind === "capital" ? 1 : 0);
-    for (const roof of roofs) {
-      if (near(roof, { x: x - 0.625, y: y - 2, w: 1.25, h: 2 }, 0.5)) y = roof.y - 0.5;
-    }
-    return { box, name, x, y };
-  });
 }
 
 /** A place on the square, in tiles. */
@@ -180,7 +165,6 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
   const there = world.stands.filter((s) => !moved.includes(s) && !front?.old.includes(s) && near(coverOf(s), round, 0));
   if (front) there.push(...front.built);
   const roofs = marketRoofs(town);
-  const boxes = boxesAt(town, roofs).map((p) => ({ x: p.x - 0.625, y: p.y - 2, w: 1.25, h: 2 }));
   const taken: Stand[] = [];
   const counter = { n: 0 };
   const r = (): number => hash(town.id, counter.n++, 911);
@@ -198,7 +182,7 @@ function laid(town: Town, world: World, ways: (box: Box) => Spot[]): Square {
     if (box.x - CLEAR < cx && box.x + box.w + CLEAR > cx) return false;
     if (box.y - CLEAR < cy && box.y + box.h + CLEAR > cy) return false;
     if (lines.some((p) => near({ x: p.x, y: p.y, w: 0, h: 0 }, box, CLEAR))) return false;
-    if (boxes.some((b) => near(b, box, 0.25)) || roofs.some((b) => near(b, box, 0.25))) return false;
+    if (roofs.some((b) => near(b, box, 0.25))) return false;
     if (there.some((o) => near(coverOf(o), box, 1))) return false;
     return !taken.some((o) => near(coverOf(o), box, gap));
   };

@@ -56,15 +56,7 @@ import {
 } from "./camera.ts";
 import { city } from "./city/state.ts";
 import { askCountry, countryFor, countryShown } from "./country-behind.ts";
-import {
-  drawCountryHud,
-  drawDelivery,
-  firstHome,
-  homeless,
-  openWorldUi,
-  showEquipmentRefund,
-  tickCountry,
-} from "./country/wired.ts";
+import { drawCountryHud, firstHome, homeless, openWorldUi, showEquipmentRefund, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
 import { onTheWay } from "./figure/you.ts";
@@ -887,8 +879,7 @@ async function boot(): Promise<Page | null> {
       if (city.controls) {
         forgetWords();
         city.controls.draw(ctx, wordPx);
-      } else if (drawDelivery(ctx, wordPx)) forgetWords();
-      else {
+      } else {
         if (city.targets?.hits.length) city.targets.dismiss();
         drawWords(ctx, wordPx, inset.top * S.view.dpr);
       }
