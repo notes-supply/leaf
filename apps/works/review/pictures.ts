@@ -90,7 +90,7 @@ const yardAt = (tile: number): string => `
 const capitalCard: Scene = {
   page: "works",
   stage: "orders",
-  open: (_, site) => `worksTownCard(${site})`,
+  open: () => 'document.querySelector("#corner .map-out").click()',
   visible: ".c-dock",
 };
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
@@ -1119,6 +1119,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     if (!square) throw new Error("No square for the staged town");
     if (name === "square" || name === "thanks-board")
       await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
+    if (scene === capitalCard) return { at };
     return { at, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
   return { at: home.id };
@@ -1791,7 +1792,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && name !== "thanks-board" && name !== "kites");
+    (view.stage === "orders" && view !== capitalCard);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
@@ -1846,6 +1847,13 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(i === 0 && name === "outpost-house" ? visitHouse(at) : []),
     ...(i === 0 && (name === "cartdock" || name === "outpost" || name === "unpacker") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
+    ...(view === capitalCard && i === 0
+      ? [
+          until(`worksSigns().some(s => s.of.town === ${at})`, "No capital on the map"),
+          ["wait", 1200],
+          ["tapAt", `worksSigns().find(s => s.of.town === ${at})`],
+        ]
+      : []),
     until(
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",

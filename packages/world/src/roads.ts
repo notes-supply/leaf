@@ -52,13 +52,7 @@ function approaches(street: HighStreet, ground: Uint8Array, sites: Uint8Array, s
         k = groundKind(ground[i]);
       if (sites[i]) continue;
       if (k === 5 && ![1, 2].includes((ground[i] ?? 0) >> 4)) ground[i] = 0;
-      if (
-        t.kind === "capital" ||
-        Math.abs(dx + 0.5) > q.w / 2 ||
-        Math.abs(dy + 0.5) > q.h / 2 ||
-        !(k === 12 || ground[i] === 3)
-      )
-        continue;
+      if (Math.abs(dx + 0.5) > q.w / 2 || Math.abs(dy + 0.5) > q.h / 2 || !(k === 12 || ground[i] === 3)) continue;
       const wave = Math.sin((dx + dy) * 0.51 + t.id) * 0.7 + Math.sin(dy * 0.96 + t.id * 0.4) * 0.36;
       const u = dx + 0.5,
         v = dy + 0.5;

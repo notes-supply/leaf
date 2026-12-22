@@ -1983,7 +1983,8 @@ const visits = {
                 20000,
               );
               startup?.stop();
-              await welcome(j);
+              await steadyCamera(j, "the capital on the map");
+              if (await j.read('!!document.querySelector("#letter:not([hidden])")')) await j.press("Back to work");
             },
           ],
           ["Open the thank-you board from the map and see a neighbour’s yard", () => readBoard(j)],

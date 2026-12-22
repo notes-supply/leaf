@@ -474,7 +474,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town ? card.buttons.map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -606,7 +605,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
-    const options = card?.town ? [] : (card?.buttons ?? []);
+    const options = card?.buttons ?? [];
     const actions = JSON.stringify([state.busy, options, flight?.town]);
     if (actions !== state.actions) {
       buttons.classList.toggle(
