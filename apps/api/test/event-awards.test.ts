@@ -9,12 +9,17 @@ import { FeedError } from "../src/feeds.ts";
 import { guildEvents } from "../src/game/guild.ts";
 import { Ledger } from "../src/ledger/store.ts";
 import { Logins } from "../src/players/logins.ts";
-import { MINUTE, noNetwork, readSettings, rejection, testLeaf } from "./support.ts";
+import { type Fetcher, MINUTE, noNetwork, readSettings, rejection, testLeaf } from "./support.ts";
 
 const now = Date.parse("2026-12-20T12:00:00Z");
 const playerUuid = minecraftId("10000000-0000-0000-0000-000000000001");
 const player = playerId("10000000-0000-0000-0000-000000000002");
 const webUrl = "https://web.test";
+const ALTS = "https://backend.test/internal/leaf/alts";
+const noAlts =
+  (site: Fetcher): Fetcher =>
+  async (url, init) =>
+    url === ALTS ? Response.json({ alts: [] }) : site(url, init);
 const award = {
   awardId: `event:play-the-saviour:4f8f:${playerUuid}`,
   playerUuid,
@@ -31,12 +36,12 @@ describe("guild event awards", () => {
     const calls: string[] = [];
     const leaf = testLeaf(
       clock,
-      async (url, init) => {
+      noAlts(async (url, init) => {
         calls.push(url);
         expect(init.method).toBe("GET");
         expect(new Headers(init.headers).get("Authorization")).toBe("Bearer internal-token");
         return Response.json({ awards: [award, award] });
-      },
+      }),
       { webUrl: readSettings({ WEB_URL: webUrl }).webUrl },
     );
     await leaf.run(Logins.use((logins) => logins.linkMinecraft(playerUuid, player, now)));
@@ -74,7 +79,11 @@ describe("guild event awards", () => {
       bad === null ? new Response(null, { status: 401 }) : Response.json({ awards: [award, { ...award, ...bad }] }),
       Response.json({ awards: [award] }),
     ];
-    const leaf = testLeaf({ now }, async () => replies.shift() ?? Response.error(), { webUrl });
+    const leaf = testLeaf(
+      { now },
+      noAlts(async () => replies.shift() ?? Response.error()),
+      { webUrl },
+    );
     expect(await rejection(leaf.run(runEventAwards))).toBeInstanceOf(FeedError);
     expect((await leaf.account(ownPlayer(playerUuid))).balance).toBe(0);
     expect(await leaf.run(Events.use((store) => store.latestId))).toBe(0);
@@ -86,7 +95,7 @@ describe("guild event awards", () => {
     let fail = true;
     const leaf = testLeaf(
       { now },
-      async () => Response.json({ awards: [award] }),
+      noAlts(async () => Response.json({ awards: [award] })),
       { webUrl },
       {
         events: (real) => ({

@@ -30,6 +30,9 @@ function backend(): { requests: Request[]; fetcher: (url: string, init: RequestI
   return {
     requests,
     fetcher: (url, init) => {
+      if (new URL(url).pathname === "/internal/leaf/alts") {
+        return Promise.resolve(Response.json({ alts: [] }));
+      }
       requests.push(new Request(url, init));
       return Promise.resolve(Response.json(feed));
     },

@@ -170,6 +170,9 @@ describe("syncAchievements", () => {
     const calls: string[] = [];
     const clock = { now: T0 };
     const sierra = async (url: string) => {
+      if (new URL(url).pathname === "/internal/leaf/alts") {
+        return Response.json({ alts: [] });
+      }
       calls.push(url);
       return Response.json({ awards: [] });
     };

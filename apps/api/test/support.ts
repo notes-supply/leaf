@@ -367,6 +367,8 @@ export interface Backend {
   sessions: Record<string, () => Response>;
   credits: (from: number, to: number) => unknown;
   awards: (from: number, to: number) => unknown;
+  eventAwards: () => unknown;
+  alts: () => Response;
   api: (request: Request) => Response | Promise<Response>;
   members: (request: Request) => Response | Promise<Response>;
   proofs: Record<string, () => Response>;
@@ -379,6 +381,8 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     sessions,
     credits: () => ({ raids: [], wars: [] }),
     awards: () => ({ awards: [] }),
+    eventAwards: () => ({ awards: [] }),
+    alts: () => Response.json({ alts: [] }),
     api: () => new Response("not found", { status: 404 }),
     members: () => new Response("not found", { status: 404 }),
     proofs: {},
@@ -402,6 +406,12 @@ export function fakeBackend(sessions: Record<string, () => Response> = {}): { ba
     }
     if (path === "/internal/v1/achievements/awards") {
       return Promise.resolve(Response.json(backend.awards(from, to)));
+    }
+    if (path === "/internal/v1/events/awards") {
+      return Promise.resolve(Response.json(backend.eventAwards()));
+    }
+    if (path === "/internal/leaf/alts" && request.headers.get("Authorization") === "Bearer internal-token") {
+      return Promise.resolve(backend.alts());
     }
     if (path.startsWith("/api/")) {
       return Promise.resolve(backend.api(request));
