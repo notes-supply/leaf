@@ -46,6 +46,19 @@ function approaches(street: HighStreet, ground: Uint8Array, sites: Uint8Array, s
   const a = (x: number, y: number) => (y - top) * stride + x - left;
   const rx = q.w / 2 + 12,
     ry = q.h / 2 + 12;
+  const hedges = () => {
+    if (stride === SIZE)
+      meadowEdges(
+        ground,
+        sites,
+        stride,
+        c.x - left - rx - 7,
+        c.y - top - ry - 7,
+        c.x - left + rx + 7,
+        c.y - top + ry + 7,
+      );
+  };
+  hedges();
   for (let dy = -ry; dy < ry; dy++)
     for (let dx = -rx; dx < rx; dx++) {
       const i = a(c.x + dx, c.y + dy),
@@ -74,9 +87,7 @@ function approaches(street: HighStreet, ground: Uint8Array, sites: Uint8Array, s
     if (wear < 1.17) ground[i] = SETTS;
     else if (wear < 1.85 && g !== SETTS) ground[i] = PAVEMENT;
   });
-  const x = c.x - left,
-    y = c.y - top;
-  if (stride === SIZE) meadowEdges(ground, sites, stride, x - rx - 7, y - ry - 7, x + rx + 7, y + ry + 7);
+  hedges();
 }
 
 export interface RoadPlan {

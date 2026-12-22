@@ -11,8 +11,9 @@ import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import type { Cover } from "@sequoia-leaf/kit/place.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, SIZE, type World } from "@sequoia-leaf/world";
-import type { Grown } from "@sequoia-leaf/world/regions";
+import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
+import { type Grown, REGION } from "@sequoia-leaf/world/regions";
+import type { Land as Ground } from "@sequoia-leaf/world/sprawl";
 
 import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
@@ -183,7 +184,11 @@ export function askCountry(
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
 async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
   const { world } = country;
-  const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
+  const landOf = ({ square: q }: Town): Ground | null => {
+    const on = country.picturesOn([Math.floor(q.x / REGION), Math.floor(q.y / REGION)]);
+    return on && { ...on.pictures, side: on.region.size, at: on.region.at };
+  };
+  const pictures = p.webgl ? await prepareTowns(world, held, landOf) : undefined;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;

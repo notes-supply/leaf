@@ -1,8 +1,10 @@
 import { GREEN, STONE } from "@sequoia-leaf/kit/palette.ts";
 import { ell, paint } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
-import { SIZE, STAND, type Stand, type StandKind } from "@sequoia-leaf/world";
+import { SIZE, STAND, type Stand, type StandKind, type Town, type World } from "@sequoia-leaf/world";
+import { FRONT_LOOKS, grownStands, type Land } from "@sequoia-leaf/world/sprawl";
 
+import { front, streetTrees } from "../art/country/fronts.ts";
 import { townPictures } from "../art/country/sprites.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
@@ -51,7 +53,20 @@ type Paint = () => Sprite;
 const art: Readonly<Record<StandKind, readonly Paint[]>> = {
   ...townPictures,
   redwood: [greatRedwood],
+  front: Array.from({ length: 3 * FRONT_LOOKS }, (_, look) => () => front(look)),
+  tree: streetTrees,
 };
+
+const grown = new WeakMap<World, readonly Stand[]>();
+export const standsOf = (world: World): readonly Stand[] => grown.get(world) ?? world.stands;
+
+export function* growTowns(world: World, landOf: (t: Town) => Land | null): Generator<void, readonly Stand[]> {
+  const had = grown.get(world);
+  if (had) return had;
+  const stands = yield* grownStands(world, landOf);
+  grown.set(world, stands);
+  return stands;
+}
 
 export interface StandPictures {
   readonly all: readonly Sprite[];
@@ -152,17 +167,17 @@ export class Stands {
     { all, placed }: StandPictures,
   ) {
     this.#gl = gl;
-    const { c, g } = makeCanvas(
-      all.reduce((x, s) => x + s.c.width + 1, 0),
-      Math.max(...all.map((s) => s.c.height)),
-    );
+    const tall = Math.max(...all.map((s) => s.c.height)) + 1;
+    const wide = Math.max(2048, ...all.map((s) => s.c.width + 1));
     const boxes: number[][] = [];
-    let x = 0;
+    let [x, y] = [0, 0];
     for (const s of all) {
-      g.drawImage(s.c, x, 0);
-      boxes.push([x, 0, s.c.width, s.c.height]);
+      if (x + s.c.width >= wide) [x, y] = [0, y + tall];
+      boxes.push([x, y, s.c.width, s.c.height]);
       x += s.c.width + 1;
     }
+    const { c, g } = makeCanvas(y ? wide : x, y + tall);
+    all.forEach((s, i) => g.drawImage(s.c, boxes[i]?.[0] ?? 0, boxes[i]?.[1] ?? 0));
     this.program = made(
       standsV(
         boxes,

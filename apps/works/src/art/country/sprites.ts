@@ -6,7 +6,7 @@ import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machi
 import { CLAY, DARK, spr, type Sprite } from "../pal.ts";
 
 /** The roofs a house may have: the town's purple, fired clay, and moss. */
-const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
+export const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
 
 /** A house: plank walls on a stone foot under a shingled roof, a door, a lit window and a chimney. */
 function house(look: number): Sprite {
@@ -39,7 +39,7 @@ function house(look: number): Sprite {
 }
 
 /** Dressed sandstone in courses of blocks, each course set half a block on from the one under it, lit along its tops. */
-function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+export function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   R(g, x, y, w, h, EARTH[1]);
   for (let r = 0; r * 4 < h; r++) {
     const by = y + r * 4;
