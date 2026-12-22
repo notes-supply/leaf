@@ -522,7 +522,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
-    if (state.shown?.picked !== s.picked) dock.style.removeProperty("--sign-limit");
+    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-limit", "");
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     const picking = state.shown?.pick != null;
     state.shown = s;
