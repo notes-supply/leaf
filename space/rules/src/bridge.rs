@@ -177,17 +177,38 @@ fn show(f: &Fight, v: &mut Vec<f32>) {
         Some(End::Right) => 2.0,
         Some(End::Nobody) => 3.0,
     };
-    v.extend([f.t as f32, f.gap, f.dust, end, f.shots.len() as f32, f.beams.len() as f32, f.bangs.len() as f32, f.events.len() as f32]);
+    v.extend([
+        f.t as f32,
+        f.rocks.len() as f32,
+        f.clouds.len() as f32,
+        end,
+        f.shots.len() as f32,
+        f.beams.len() as f32,
+        f.bangs.len() as f32,
+        f.apart(),
+    ]);
     for s in &f.ships {
         v.extend([
+            s.x,
             s.y,
+            s.cos,
+            s.sin,
+            s.way,
+            s.flip,
+            s.used[0],
+            s.used[1],
+            s.used[2],
+            s.used[3],
+            s.cx,
+            s.cy,
+            s.vx,
             s.vy,
-            s.push,
-            s.mass,
-            s.front,
-            s.middle,
+            s.reach,
             s.silent,
             s.worth(),
+            s.course.map_or(f32::NAN, |c| c.0),
+            s.course.map_or(f32::NAN, |c| c.1),
+            s.agility(),
             s.units.len() as f32,
             s.wires.len() as f32,
             s.crew.len() as f32,
@@ -272,5 +293,11 @@ fn show(f: &Fight, v: &mut Vec<f32>) {
     }
     for b in &f.bangs {
         v.extend(b);
+    }
+    for r in &f.rocks {
+        v.extend([r.x, r.y, r.r]);
+    }
+    for c in &f.clouds {
+        v.extend([c.x, c.y, c.r, c.age]);
     }
 }

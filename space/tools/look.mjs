@@ -27,7 +27,7 @@ await page.evaluate(() => window.game.fight());
 await page.waitForTimeout(900);
 for (const t of [60, 160, 260, 360, 480]) {
   await page.evaluate((t) => window.game.seek(t), t);
-  await page.waitForTimeout(700);
+  await page.waitForTimeout(420);
   await shot(`3-fight-${String(t / 20).padStart(2, "0")}s`);
 }
 await page.evaluate(() => { window.game.seek(3000); });

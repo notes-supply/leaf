@@ -19,7 +19,8 @@ export type Kind =
 export type Flow = "power" | "heat" | "charges";
 export type Spot = [number, number];
 export type Room = { id: number; x: number; y: number; w: number; h: number };
-export type Part = { id: number; kind: Kind; x: number; y: number };
+export type Part = { id: number; kind: Kind; x: number; y: number; turn: number };
+export type Place = [number, number, number];
 export type Line = { a: number; b: number; via?: Spot };
 export type Hand = { who: number; post?: number };
 export type Range = "close" | "middle" | "far";
@@ -39,8 +40,8 @@ export type Edit =
   | { do: "room"; x: number; y: number; w: number; h: number }
   | { do: "reshape"; id: number; x: number; y: number; w: number; h: number }
   | { do: "plate"; cells: Spot[] }
-  | { do: "place"; kind: Kind; x: number; y: number }
-  | { do: "move"; id: number; x: number; y: number }
+  | { do: "place"; kind: Kind; x: number; y: number; turn: number }
+  | { do: "move"; id: number; x: number; y: number; turn: number }
   | { do: "link" | "unlink"; a: number; b: number }
   | { do: "bend"; a: number; b: number; via: Spot | null }
   | { do: "remove_part" | "remove_room"; id: number }
@@ -86,9 +87,7 @@ export type No =
   | "off_the_board"
   | "no_room_here"
   | "taken"
-  | "needs_open_right"
-  | "needs_open_below"
-  | "needs_open_above"
+  | "needs_open_space"
   | "needs_outside"
   | "one_helm"
   | "nothing_flows"
@@ -115,13 +114,14 @@ export type Spec = {
   charges: number;
   burns: number;
   reload: number;
-  mount: "anywhere" | "facing_enemy" | "open_below" | "open_above" | "on_the_skin";
+  arc: number;
+  mount: "anywhere" | "facing_out" | "on_the_skin";
   post: "guns" | "machines" | "flying" | null;
   cooling: boolean;
   weapon: boolean;
 };
 export type Person = { name: string; guns: number; machines: number; flying: number; look: number; price: number };
-export type Shot = "bolt" | "shell" | "missile" | "beam" | "pellet" | "blast" | "heat" | "fire" | "broke";
+export type Shot = "bolt" | "shell" | "missile" | "beam" | "pellet" | "blast" | "heat" | "fire" | "broke" | "rock" | "ship";
 export type State = "works" | "broken" | "gone" | "hot" | "no_power" | "no_charges";
 export type What =
   | "broken"
@@ -161,6 +161,8 @@ export type Command =
   | { do: "orders"; side: number; orders: Orders }
   | { do: "target"; side: number; part: number | null }
   | { do: "post"; side: number; who: number; part: number | null }
+  | { do: "course"; side: number; to: Spot | null }
+  | { do: "steer"; side: number; push: Spot }
   | { do: "give_up"; side: number };
 export type Checked = { design: Design; report: Report; id?: number };
 export type Begin = {
@@ -206,7 +208,7 @@ export const people = begin.people;
 
 export const edit = (design: Design, edits: Edit[]) => ask<Checked | { no: No }>({ ask: "edit", design, edits });
 export const spots = (design: Design, kind: Kind, ignore: number | null) =>
-  ask<{ inside: Spot[]; new: Spot[] }>({ ask: "spots", design, kind, ignore });
+  ask<{ inside: Place[]; new: Place[] }>({ ask: "spots", design, kind, ignore });
 export const startFight = (a: Design, b: Design, seed: number) => void ask({ ask: "fight", a, b, seed });
 export const command = (c: Command) => void ask({ ask: "command", command: c });
 export const news = (from: number) => ask<News[]>({ ask: "news", from });
@@ -221,7 +223,21 @@ export function view(into: Float32Array): number {
   return n;
 }
 
-export const cells = (p: { kind: Kind; x: number; y: number }): Spot[] => {
-  const s = spec[p.kind];
-  return Array.from({ length: s.w * s.h }, (_, i) => [p.x + (i % s.w), p.y + Math.floor(i / s.w)] as Spot);
+export const size = (kind: Kind, turn: number): Spot => (turn % 2 === 1 ? [spec[kind].h, spec[kind].w] : [spec[kind].w, spec[kind].h]);
+
+export const cells = (p: { kind: Kind; x: number; y: number; turn: number }): Spot[] => {
+  const [w, h] = size(p.kind, p.turn);
+  return Array.from({ length: w * h }, (_, i) => [p.x + (i % w), p.y + Math.floor(i / w)] as Spot);
+};
+
+export const TURNS: Spot[] = [
+  [1, 0],
+  [0, -1],
+  [-1, 0],
+  [0, 1],
+];
+
+export const outward = (p: { kind: Kind; turn: number }): Spot => {
+  const [x, y] = TURNS[p.turn % 4];
+  return p.kind === "engine" ? [-x, -y] : [x, y];
 };

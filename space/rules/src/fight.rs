@@ -1,6 +1,8 @@
-use crate::design::{Aim, CELLS, Design, H, Layout, NONE, Orders, PLATE, W, cell, person, spot};
+use crate::design::{CELLS, Design, H, Layout, NONE, Orders, PLATE, W, cell, person, size, spot};
 use crate::parts::{Flow, Kind, Person};
 use serde::{Deserialize, Serialize};
+
+mod space;
 
 pub const TICKS: u32 = 20;
 pub const DT: f32 = 0.05;
@@ -9,9 +11,6 @@ pub const SHED: f32 = 0.1;
 pub const SILENT: f32 = 10.0;
 pub const LAST: u32 = 150 * TICKS;
 
-const GAPS: [f32; 3] = [8.0, 24.0, 46.0];
-const GAP_MIN: f32 = 5.0;
-const GAP_MAX: f32 = 52.0;
 const HULL: f32 = 6.0;
 const WALL: f32 = 4.0;
 const CELL_HP: f32 = 50.0;
@@ -26,7 +25,7 @@ const SHELL_REACH: f32 = 1.6;
 const MISSILE: f32 = 34.0;
 const MISSILE_SPEED: f32 = 24.0;
 const MISSILE_REACH: f32 = 1.5;
-const BURN: f32 = 44.0;
+const BURN: f32 = 130.0;
 const PELLET: f32 = 5.0;
 const SCATTER_RANGE: f32 = 13.0;
 
@@ -42,6 +41,8 @@ pub enum Shot {
     Heat,
     Fire,
     Broke,
+    Rock,
+    Ship,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize)]
@@ -110,6 +111,8 @@ pub enum Command {
     Orders { side: u8, orders: Orders },
     Target { side: u8, part: Option<u16> },
     Post { side: u8, who: u8, part: Option<u16> },
+    Course { side: u8, to: Option<(f32, f32)> },
+    Steer { side: u8, push: (f32, f32) },
     GiveUp { side: u8 },
 }
 
@@ -154,6 +157,9 @@ pub struct Unit {
     pub kind: Kind,
     pub x: i8,
     pub y: i8,
+    pub w: i8,
+    pub h: i8,
+    pub turn: u8,
     pub cells: Vec<u8>,
     pub hp: f32,
     pub temp: f32,
@@ -172,6 +178,12 @@ pub struct Unit {
     pub target: Option<u8>,
     pub why: Option<u32>,
     pub quiet: bool,
+}
+
+impl Unit {
+    pub fn middle(&self) -> (f32, f32) {
+        (self.x as f32 + self.w as f32 / 2.0, self.y as f32 + self.h as f32 / 2.0)
+    }
 }
 
 #[derive(Clone)]
@@ -226,17 +238,27 @@ pub struct Ship {
     pub orders: Orders,
     pub target: Option<u16>,
     pub focus: Option<u8>,
+    pub x: f32,
     pub y: f32,
+    pub vx: f32,
     pub vy: f32,
-    pub push: f32,
+    pub cos: f32,
+    pub sin: f32,
+    pub spin: f32,
+    pub way: f32,
+    pub flip: f32,
+    pub push: [f32; 4],
+    pub used: [f32; 4],
     pub mass: f32,
     pub silent: f32,
-    pub front: f32,
-    pub middle: f32,
+    pub cx: f32,
+    pub cy: f32,
     pub top: f32,
-    pub bottom: f32,
+    pub reach: f32,
+    pub course: Option<(f32, f32)>,
+    pub steer: (f32, f32),
     pub gave_up: bool,
-    wander: f32,
+    round: f32,
     links: [[f32; CELLS]; 2],
     faces: [f32; CELLS],
     dirty: bool,
@@ -265,12 +287,28 @@ pub struct Beam {
     pub power: f32,
 }
 
+#[derive(Clone, Copy)]
+pub struct Rock {
+    pub x: f32,
+    pub y: f32,
+    pub r: f32,
+}
+
+#[derive(Clone, Copy)]
+pub struct Cloud {
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub r: f32,
+    pub age: f32,
+}
+
 pub struct Fight {
     pub t: u32,
     pub ships: [Ship; 2],
-    pub gap: f32,
-    pub gap_v: f32,
-    pub dust: f32,
+    pub rocks: Vec<Rock>,
+    pub clouds: Vec<Cloud>,
     pub shots: Vec<Flying>,
     pub beams: Vec<Beam>,
     pub events: Vec<Event>,
@@ -293,6 +331,9 @@ impl Ship {
                     kind: p.kind,
                     x: p.x,
                     y: p.y,
+                    w: size(p.kind, p.turn).0,
+                    h: size(p.kind, p.turn).1,
+                    turn: p.turn,
                     cells: p.cells().map(|c| c as u8).collect(),
                     hp: s.hp,
                     temp: 0.0,
@@ -345,7 +386,7 @@ impl Ship {
                     .post
                     .and_then(|id| d.part(id))
                     .map(|p| {
-                        let (x, y) = stand(&layout, p.x + p.kind.spec().w / 2, p.y);
+                        let (x, y) = stand(&layout, p.x + size(p.kind, p.turn).0 / 2, p.y);
                         (x as f32, y as f32)
                     })
                     .or_else(|| beds.get(i / 2).copied())
@@ -401,17 +442,27 @@ impl Ship {
             orders: d.orders,
             target: None,
             focus: None,
+            x: 0.0,
             y: 0.0,
+            vx: 0.0,
             vy: 0.0,
-            push: 0.0,
+            cos: 1.0,
+            sin: 0.0,
+            spin: 0.0,
+            way: 1.0,
+            flip: 0.0,
+            push: [0.0; 4],
+            used: [0.0; 4],
             mass: d.mass(),
             silent: 0.0,
-            front: right,
-            middle: (top + bottom) / 2.0,
+            cx: (left + right) / 2.0,
+            cy: (top + bottom) / 2.0,
             top,
-            bottom,
+            reach: ((right - left) * (right - left) + (bottom - top) * (bottom - top)).sqrt() / 2.0,
+            course: None,
+            steer: (0.0, 0.0),
             gave_up: false,
-            wander: 0.0,
+            round: 1.0,
             links: [[0.0; CELLS]; 2],
             faces: [0.0; CELLS],
             dirty: true,
@@ -450,9 +501,9 @@ impl Ship {
             return 5.0;
         }
         match (l.room[a] == PLATE, l.room[b] == PLATE) {
-            (true, true) => 1.4,
+            (true, true) => 0.8,
             (true, false) | (false, true) => 0.22,
-            _ if l.room[a] == l.room[b] => 0.3,
+            _ if l.room[a] == l.room[b] => 0.2,
             _ => 0.08,
         }
     }
@@ -492,10 +543,6 @@ impl Ship {
 
     pub fn able(&self) -> bool {
         self.units.iter().any(|u| u.kind.is_weapon() && u.state == State::Works)
-    }
-
-    pub fn accel(&self) -> f32 {
-        self.push / self.mass.max(1.0)
     }
 
     fn pilot(&self) -> Option<u8> {
@@ -576,12 +623,11 @@ impl Fight {
     }
 
     pub fn between(a: Ship, b: Ship, seed: u32) -> Fight {
-        Fight {
+        let mut f = Fight {
             t: 0,
             ships: [a, b],
-            gap: 34.0,
-            gap_v: 0.0,
-            dust: 0.0,
+            rocks: vec![],
+            clouds: vec![],
             shots: vec![],
             beams: vec![],
             events: vec![],
@@ -589,7 +635,9 @@ impl Fight {
             bangs: vec![],
             end: None,
             rng: Rng::new(seed),
-        }
+        };
+        f.set_out();
+        f
     }
 
     pub fn command(&mut self, c: &Command) {
@@ -601,6 +649,7 @@ impl Fight {
                     s.target = None;
                 }
                 s.orders = orders;
+                s.course = None;
             }
             Command::Target { side, part } => {
                 let s = &mut self.ships[side as usize & 1];
@@ -619,6 +668,16 @@ impl Fight {
                     m.task = Task::Idle;
                     m.path.clear();
                 }
+            }
+            Command::Course { side, to } => {
+                let s = &mut self.ships[side as usize & 1];
+                s.course = to;
+                s.steer = (0.0, 0.0);
+            }
+            Command::Steer { side, push } => {
+                let s = &mut self.ships[side as usize & 1];
+                s.course = None;
+                s.steer = push;
             }
             Command::GiveUp { side } => self.ships[side as usize & 1].gave_up = true,
         }
@@ -658,7 +717,7 @@ impl Fight {
         for s in 0..2 {
             self.states(s);
         }
-        self.dust *= 1.0 - DT / 9.0;
+        self.drift();
         self.judge();
     }
 
@@ -695,7 +754,6 @@ impl Fight {
         let mut flat = vec![];
         let ship = &mut self.ships[side];
         let n = ship.units.len();
-        let moving = ship.push > 0.0 || self.t < 10;
         for u in &mut ship.units {
             let s = u.kind.spec();
             let ok = !u.gone && !u.hot && u.hp > s.hp * WORKS_AT;
@@ -703,7 +761,7 @@ impl Fight {
                 0.0
             } else if u.kind.is_weapon() && u.kind != Kind::Burner && u.load >= 1.0 {
                 s.draws * 0.1
-            } else if u.kind == Kind::Engine && !moving {
+            } else if u.kind == Kind::Engine && ship.used[u.turn as usize] < 0.05 {
                 s.draws * 0.3
             } else {
                 s.draws
@@ -765,10 +823,7 @@ impl Fight {
     fn about(&self, side: usize, id: u16) -> Event {
         let ship = &self.ships[side];
         let at = ship.unit(id).map(|i| &ship.units[i]);
-        let (x, y) = at.map_or((0.0, 0.0), |u| {
-            let s = u.kind.spec();
-            (u.x as f32 + s.w as f32 / 2.0, u.y as f32 + s.h as f32 / 2.0)
-        });
+        let (x, y) = at.map_or((0.0, 0.0), Unit::middle);
         Event {
             t: self.t,
             side: side as u8,
@@ -802,454 +857,37 @@ impl Fight {
         }
     }
 
-    fn fly(&mut self) {
-        let mut pull = [0.0f32; 2];
-        for (s, wish_out) in pull.iter_mut().enumerate() {
-            let (dodge, wander) = self.dodge(s);
-            let ship = &mut self.ships[s];
-            ship.push = ship
-                .units
-                .iter()
-                .filter(|u| u.kind == Kind::Engine && u.state == State::Works)
-                .map(|u| THRUST * u.share)
-                .sum();
-            let grip = ship.pilot().map_or(0.0, |p| 0.75 + 0.1 * p as f32);
-            let a = (ship.accel() * grip).min(40.0);
-            let wish = dodge.unwrap_or(wander);
-            let v = ((wish - ship.y) * 4.0).clamp(-12.0, 12.0);
-            ship.vy += (v - ship.vy).clamp(-a * DT, a * DT);
-            ship.y = (ship.y + ship.vy * DT).clamp(-7.0, 7.0);
-            if ship.y.abs() >= 7.0 {
-                ship.vy = 0.0;
-            }
-            let goal = GAPS[ship.orders.range as usize];
-            let off = goal - self.gap;
-            let speed = (ship.accel() * grip * 0.8).min(9.0);
-            *wish_out = (off * 0.8).clamp(-speed, speed);
-        }
-        self.gap_v += (pull[0] + pull[1] - self.gap_v) * DT * 1.5;
-        self.gap = (self.gap + self.gap_v * DT).clamp(GAP_MIN, GAP_MAX);
-    }
-
-    fn dodge(&mut self, s: usize) -> (Option<f32>, f32) {
-        if self.t.is_multiple_of(50) {
-            let r = self.rng.swing();
-            self.ships[s].wander = r * 2.0;
-        }
-        let ship = &self.ships[s];
-        let Some(pilot) = ship.pilot() else {
-            return (None, ship.wander);
-        };
-        let sees = 0.55 + 0.25 * pilot as f32;
-        let a = ship.accel() * (0.75 + 0.1 * pilot as f32);
-        let mut soonest = f32::MAX;
-        let mut to = None;
-        for f in &self.shots {
-            if f.side as usize == s || f.kind != Shot::Shell {
-                continue;
-            }
-            let away = if s == 1 { self.gap - f.x } else { f.x };
-            let t = away / f.vx.abs().max(1.0);
-            if t < 0.0 || t > sees || t >= soonest {
-                continue;
-            }
-            let y = f.y + f.vy * t + ship.middle;
-            let coast = ship.y + ship.vy * t;
-            let low = y - ship.top + 0.6;
-            let high = y - ship.bottom - 0.6;
-            if coast < high || coast > low {
-                continue;
-            }
-            let reach = 0.5 * a * t * t + 0.3;
-            let (dh, dl) = (coast - high, low - coast);
-            let (goal, need) = if dh < dl { (high, dh) } else { (low, dl) };
-            if need <= reach && goal.abs() < 7.0 {
-                soonest = t;
-                to = Some(goal);
-            }
-        }
-        (to, ship.wander)
-    }
-
-    fn local(&self, side: usize, x: f32, y: f32) -> (f32, f32) {
-        let s = &self.ships[side];
-        let lx = if side == 0 { s.front + x } else { s.front + self.gap - x };
-        (lx, y + s.middle - s.y)
-    }
-
-    pub fn world(&self, side: usize, x: f32, y: f32) -> (f32, f32) {
-        let s = &self.ships[side];
-        let wx = if side == 0 { x - s.front } else { self.gap + s.front - x };
-        (wx, y - s.middle + s.y)
-    }
-
-    fn pick(&mut self, s: usize) -> Option<u8> {
-        let foe = &self.ships[1 - s];
-        let stands = |i: usize| {
-            let u = &foe.units[i];
-            !u.gone && u.hp > u.kind.spec().hp * WORKS_AT
-        };
-        if let Some(i) = self.ships[s].target.and_then(|id| foe.unit(id)).filter(|&i| !foe.units[i].gone) {
-            return Some(i as u8);
-        }
-        if let Some(f) = self.ships[s].focus.filter(|&f| stands(f as usize)) {
-            return Some(f);
-        }
-        let likes = |k: Kind| match self.ships[s].orders.aim {
-            Aim::Guns => k.is_weapon(),
-            Aim::Power => k.is_source(),
-            Aim::Engines => matches!(k, Kind::Engine | Kind::Helm),
-            Aim::Crew => matches!(k, Kind::Cabin | Kind::Air | Kind::Helm),
-        };
-        let mut best = None;
-        let mut top = f32::MIN;
-        for i in 0..foe.units.len() {
-            if !stands(i) {
-                continue;
-            }
-            let u = &foe.units[i];
-            let depth = foe.front - u.x as f32;
-            let score = if likes(u.kind) {
-                100.0
-            } else if u.kind.is_weapon() {
-                50.0
-            } else {
-                0.0
-            } + u.kind.spec().price as f32 * 0.05
-                - depth
-                + self.rng.f() * 4.0;
-            if score > top {
-                top = score;
-                best = Some(i as u8);
-            }
-        }
-        self.ships[s].focus = best;
-        best
-    }
-
-    fn shoot(&mut self, s: usize) {
-        let target = self.pick(s);
-        let mut fired: Vec<(usize, Kind)> = vec![];
-        let feeds = |units: &[Unit], u: &Unit, n: i32| {
-            units.iter().any(|m| m.kind == Kind::Magazine && !m.gone && m.hp > 0.0 && m.feed == u.feed && m.charges >= n)
-        };
-        for i in 0..self.ships[s].units.len() {
-            let ship = &self.ships[s];
-            let u = &ship.units[i];
-            let spec = u.kind.spec();
-            if spec.reload <= 0.0 || u.state != State::Works {
-                continue;
-            }
-            if !(u.kind.is_weapon() || matches!(u.kind, Kind::Scatter | Kind::Dust)) {
-                continue;
-            }
-            let hand = u.crewed.map_or(0.7, |c| 1.0 + 0.12 * ship.crew[c as usize].skills.guns as f32);
-            let rate = hand * u.share;
-            let fed = spec.burns == 0 || feeds(&ship.units, u, spec.burns);
-            let u = &mut self.ships[s].units[i];
-            u.target = target;
-            if u.kind == Kind::Burner {
-                u.load = rate;
-                u.busy = u.share;
-                fired.push((i, u.kind));
-                continue;
-            }
-            u.load = (u.load + rate * DT / spec.reload).min(1.0);
-            u.busy = if u.load < 1.0 { u.share } else { 0.0 };
-            if u.load >= 1.0 && fed {
-                fired.push((i, u.kind));
-            }
-        }
-        for (i, kind) in fired {
-            let done = match kind {
-                Kind::Scatter => self.scatter(s, i),
-                Kind::Dust => {
-                    if self.dust < 1.6 && self.wants_dust(s) {
-                        self.dust += 0.8;
-                        true
-                    } else {
-                        false
-                    }
-                }
-                Kind::Burner => {
-                    if let Some(t) = target {
-                        self.burn(s, i, t);
-                    }
-                    false
-                }
-                _ => target.is_some_and(|t| self.fire(s, i, kind, t)),
-            };
-            if done {
-                let ship = &mut self.ships[s];
-                ship.units[i].load = 0.0;
-                let (feed, n) = (ship.units[i].feed, kind.spec().burns);
-                if n > 0
-                    && let Some(m) = ship
-                        .units
-                        .iter_mut()
-                        .find(|m| m.kind == Kind::Magazine && !m.gone && m.hp > 0.0 && m.feed == feed && m.charges >= n)
-                {
-                    m.charges -= n;
-                }
-            }
-        }
-    }
-
-    fn wants_dust(&self, s: usize) -> bool {
-        self.ships[1 - s].units.iter().any(|u| u.kind == Kind::Burner && u.state == State::Works)
-            || self.ships[1 - s].units.iter().any(|u| u.kind == Kind::LongGun && u.state == State::Works)
-    }
-
-    fn muzzle(&self, s: usize, i: usize) -> (f32, f32) {
-        let u = &self.ships[s].units[i];
-        let spec = u.kind.spec();
-        let (x, y) = if u.kind == Kind::Rack {
-            (u.x as f32 + 0.5, u.y as f32 - 0.2)
-        } else {
-            (u.x as f32 + spec.w as f32, u.y as f32 + 0.5)
-        };
-        self.world(s, x, y)
-    }
-
-    fn spot_on(&self, foe: usize, t: u8) -> (f32, f32) {
-        let u = &self.ships[foe].units[t as usize];
-        let s = u.kind.spec();
-        self.world(foe, u.x as f32 + s.w as f32 / 2.0, u.y as f32 + s.h as f32 / 2.0)
-    }
-
-    fn wobble(&mut self, s: usize, i: usize, base: f32) -> f32 {
-        let u = &self.ships[s].units[i];
-        let hand = u.crewed.map_or(1.5, |c| 1.15 - 0.2 * self.ships[s].crew[c as usize].skills.guns as f32);
-        self.rng.swing() * base * hand * (1.0 + self.dust)
-    }
-
-    fn fire(&mut self, s: usize, i: usize, kind: Kind, t: u8) -> bool {
-        let (x, y) = self.muzzle(s, i);
-        let (tx, ty) = self.spot_on(1 - s, t);
-        let dir = if s == 0 { 1.0 } else { -1.0 };
-        let gun = self.ships[s].units[i].id;
-        let foe_v = self.ships[1 - s].vy;
-        let away = (tx - x).abs().max(1.0);
-        let push = |f: &mut Fight, kind, vx, vy, aim| {
-            f.shots.push(Flying {
-                kind,
-                side: s as u8,
-                x,
-                y,
-                vx,
-                vy,
-                age: 0.0,
-                hp: 1.0,
-                gun,
-                aim,
-            });
-        };
-        self.bang(10.0 + kind as u8 as f32, s, (x, y), (gun as f32, 0.0), 1.0);
-        match kind {
-            Kind::LongGun => {
-                let off = self.wobble(s, i, 0.012) * away;
-                let time = away / BOLT_SPEED;
-                push(self, Shot::Bolt, BOLT_SPEED * dir, (ty + foe_v * time + off - y) / time, None);
-            }
-            Kind::Cannon => {
-                let off = self.wobble(s, i, 0.035) * away;
-                let time = away / SHELL_SPEED;
-                push(self, Shot::Shell, SHELL_SPEED * dir, (ty + foe_v * time + off - y) / time, None);
-            }
-            Kind::Rack => {
-                for k in 0..2 {
-                    let up = -13.0 - 5.0 * k as f32 + self.rng.swing() * 2.0;
-                    push(self, Shot::Missile, dir * 7.0, up, Some(t));
-                }
-            }
-            _ => return false,
-        }
-        true
-    }
-
-    fn burn(&mut self, s: usize, i: usize, t: u8) {
-        let (x, y) = self.muzzle(s, i);
-        let (tx, ty) = self.spot_on(1 - s, t);
-        let foe = 1 - s;
-        let (lx, ly) = self.local(foe, x, y);
-        let (ex, ey) = self.local(foe, tx, ty);
-        let reach = 11.0 / self.gap.max(11.0);
-        let strength = BURN * reach * self.ships[s].units[i].load / (1.0 + 1.8 * self.dust);
-        let len = ((ex - lx) * (ex - lx) + (ey - ly) * (ey - ly)).sqrt().max(0.1);
-        let mut hit = None;
-        let layout = &self.ships[foe].layout;
-        march(lx, ly, (ex - lx) / len, (ey - ly) / len, |cx, cy, px, py| {
-            if layout.solid(cx, cy) {
-                hit = Some((cell(cx, cy).unwrap(), px, py));
-                return false;
-            }
-            true
-        });
-        if let Some((c, px, py)) = hit {
-            let ship = &mut self.ships[foe];
-            ship.heat[c] = (ship.heat[c] + strength * DT / ship.holds[c]).min(600.0);
-            let gun = self.ships[s].units[i].id;
-            let ship = &mut self.ships[foe];
-            if !ship.warmed.iter().any(|w| w.0 == c as u8) {
-                ship.warmed.push((c as u8, gun));
-            }
-            let (x1, y1) = self.world(foe, px, py);
-            self.beams.push(Beam {
-                side: s as u8,
-                x0: x,
-                y0: y,
-                x1,
-                y1,
-                power: strength / BURN,
-            });
-            if self.t.is_multiple_of(40) {
-                self.tracks.push(Track {
-                    t: self.t,
-                    side: foe as u8,
-                    kind: Shot::Beam,
-                    x0: lx.min(W as f32 + 2.0),
-                    y0: py,
-                    x1: px,
-                    y1: py,
-                });
-            }
-        }
-    }
-
-    fn scatter(&mut self, s: usize, i: usize) -> bool {
-        let (x, y) = self.muzzle(s, i);
-        let mut near = None;
-        let mut best = SCATTER_RANGE;
-        for (k, f) in self.shots.iter().enumerate() {
-            if f.side as usize == s || !matches!(f.kind, Shot::Missile | Shot::Shell) {
-                continue;
-            }
-            let d = ((f.x - x) * (f.x - x) + (f.y - y) * (f.y - y)).sqrt();
-            if d < best {
-                best = d;
-                near = Some(k);
-            }
-        }
-        let dir = if s == 0 { 1.0 } else { -1.0 };
-        let gun = self.ships[s].units[i].id;
-        if let Some(k) = near {
-            let hand = self.ships[s].units[i]
-                .crewed
-                .map_or(1.0, |c| 1.1 + 0.12 * self.ships[s].crew[c as usize].skills.guns as f32);
-            let chance = hand * if self.shots[k].kind == Shot::Missile { 0.45 } else { 0.22 };
-            let (fx, fy) = (self.shots[k].x, self.shots[k].y);
-            if self.rng.f() < chance {
-                self.shots[k].hp = 0.0;
-                self.bang(3.0, s, (fx, fy), (fx, fy), 0.5);
-            }
-            self.beams.push(Beam {
-                side: s as u8 + 2,
-                x0: x,
-                y0: y,
-                x1: fx,
-                y1: fy,
-                power: 1.0,
-            });
-            return true;
-        }
-        if self.gap < SCATTER_RANGE {
-            let vy = self.rng.swing() * 22.0;
-            self.shots.push(Flying {
-                kind: Shot::Pellet,
-                side: s as u8,
-                x,
-                y,
-                vx: 90.0 * dir,
-                vy,
-                age: 0.0,
-                hp: 1.0,
-                gun,
-                aim: None,
-            });
-            return true;
-        }
-        false
-    }
-
-    fn shots(&mut self) {
-        let mut shots = std::mem::take(&mut self.shots);
-        shots.retain_mut(|f| {
-            if f.hp <= 0.0 {
-                return false;
-            }
-            f.age += DT;
-            let foe = 1 - f.side as usize;
-            if f.kind == Shot::Missile {
-                self.steer(f, foe);
-            }
-            let (x0, y0) = (f.x, f.y);
-            f.x += f.vx * DT;
-            f.y += f.vy * DT;
-            let near = self.ships[foe].front + 1.0;
-            let away = if foe == 1 { self.gap - f.x } else { f.x };
-            if away > 1.0 {
-                return f.age < 12.0;
-            }
-            let (lx, ly) = self.local(foe, x0, y0);
-            let (ex, ey) = self.local(foe, f.x, f.y);
-            if !matches!(f.kind, Shot::Missile) {
-                return !self.arrive(f, foe, lx, ly, ex - lx, ey - ly, true);
-            }
-            if self.arrive(f, foe, lx, ly, ex - lx, ey - ly, false) {
-                return false;
-            }
-            f.age < 12.0 && away > -near - 6.0 && f.y < 24.0
-        });
-        shots.append(&mut self.shots);
-        self.shots = shots;
-    }
-
-    fn steer(&mut self, f: &mut Flying, foe: usize) {
-        let t = f.aim.unwrap_or(0) as usize;
-        let ship = &self.ships[foe];
-        let u = &ship.units[t.min(ship.units.len() - 1)];
-        let (tx, ty) = self.world(foe, u.x as f32 + u.kind.spec().w as f32 / 2.0, u.y as f32);
-        let roof = ty.min(ship.top - ship.middle + ship.y);
-        let high = roof - 6.0;
-        let over = (tx - f.x).abs();
-        let (gx, gy) = if over > 2.5 && f.y < roof + 1.0 || over > 6.0 { (tx, high) } else { (tx, ty) };
-        let (dx, dy) = (gx - f.x, gy - f.y);
-        let len = (dx * dx + dy * dy).sqrt().max(0.1);
-        let speed = (8.0 + f.age * 12.0).min(MISSILE_SPEED);
-        let turn = 90.0 * DT;
-        let (wx, wy) = (dx / len * speed, dy / len * speed);
-        let (ax, ay) = (wx - f.vx, wy - f.vy);
-        let a = (ax * ax + ay * ay).sqrt().max(0.001);
-        let k = (turn * (0.3 + f.age).min(1.0) / a).min(1.0);
-        f.vx += ax * k;
-        f.vy += ay * k;
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn arrive(&mut self, f: &Flying, foe: usize, lx: f32, ly: f32, dx: f32, dy: f32, whole: bool) -> bool {
+    fn arrive(&mut self, f: &Flying, foe: usize, from: (f32, f32), to: (f32, f32)) -> bool {
+        let (lx, ly) = from;
+        let (dx, dy) = (to.0 - lx, to.1 - ly);
         let len = (dx * dx + dy * dy).sqrt().max(0.001);
         let (ux, uy) = (dx / len, dy / len);
-        let mut hits = [(0u8, 0.0f32, 0.0f32); 40];
-        let mut n = 0;
+        let mut first = None;
         let layout = &self.ships[foe].layout;
-        let single = f.kind != Shot::Bolt;
         march(lx, ly, ux, uy, |cx, cy, px, py| {
-            if !whole && (px - lx).abs().max((py - ly).abs()) > len {
+            if (px - lx).abs().max((py - ly).abs()) > len {
                 return false;
             }
-            if layout.solid(cx, cy) && n < hits.len() {
-                hits[n] = (cell(cx, cy).unwrap() as u8, px, py);
-                n += 1;
-                return !single;
+            if layout.solid(cx, cy) {
+                first = Some((cell(cx, cy).unwrap() as u8, px, py));
+                return false;
             }
             true
         });
-        if n == 0 {
-            return whole;
-        }
-        let (c, px, py) = hits[0];
+        let Some((c, px, py)) = first else { return false };
         match f.kind {
-            Shot::Bolt => self.bolt(foe, &hits[..n], lx, ly, ux, uy),
+            Shot::Bolt => {
+                let mut hits = [(0u8, 0.0f32, 0.0f32); 40];
+                let mut n = 0;
+                march(px - ux * 0.01, py - uy * 0.01, ux, uy, |cx, cy, qx, qy| {
+                    if layout.solid(cx, cy) && n < hits.len() {
+                        hits[n] = (cell(cx, cy).unwrap() as u8, qx, qy);
+                        n += 1;
+                    }
+                    true
+                });
+                self.bolt(foe, &hits[..n], px, py, ux, uy);
+            }
             Shot::Shell | Shot::Missile => {
                 let (force, reach) = if f.kind == Shot::Shell { (SHELL, SHELL_REACH) } else { (MISSILE, MISSILE_REACH) };
                 self.tracks.push(Track {
@@ -1322,15 +960,14 @@ impl Fight {
             self.ships[foe].hole[c] = self.ships[foe].layout.room[c] < PLATE;
             end = (end.0 + ux * 4.0, end.1 + uy * 4.0);
         }
-        let back = (W as f32 + 2.0 - lx) / ux.min(-0.01);
         let (a, b) = (self.world(foe, hits[0].1, hits[0].2), self.world(foe, end.0, end.1));
         self.bang(0.0, foe, a, b, 1.0);
         self.tracks.push(Track {
             t: self.t,
             side: foe as u8,
             kind: Shot::Bolt,
-            x0: lx + ux * back,
-            y0: ly + uy * back,
+            x0: lx - ux * 4.0,
+            y0: ly - uy * 4.0,
             x1: end.0,
             y1: end.1,
         });
@@ -2064,7 +1701,7 @@ impl Fight {
         let ship = &self.ships[side];
         let of = |p: u8| {
             let u = &ship.units[p as usize];
-            let (x, y) = stand(&ship.layout, u.x + u.kind.spec().w / 2, u.y);
+            let (x, y) = stand(&ship.layout, u.x + u.w / 2, u.y);
             cell(x, y).or(Some(u.cells[0] as usize))
         };
         match task {

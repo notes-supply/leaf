@@ -1,13 +1,13 @@
 import { batch, createMemo, createSignal } from "solid-js";
 import * as rules from "./rules";
-import { type Aim, begin, cells, type Command, type Design, type Edit, H, type Kind, type News, type No, type Range, type Report, spec, type Spot, type Story, W } from "./rules";
+import { type Aim, begin, cells, type Command, type Design, type Edit, H, type Kind, type News, type No, outward, type Place, type Range, type Report, size, spec, type Spot, type Story, W } from "./rules";
 import type { Side, Stage } from "./scene/stage";
 
 export type Tool = { is: "hand" } | { is: "room" } | { is: "plate" } | { is: "line" } | { is: "erase" } | { is: "part"; kind: Kind };
 export type Phase = "build" | "fight" | "after";
 export type Picked = { is: "part"; id: number } | { is: "room"; id: number } | { is: "crew"; who: number } | null;
 export type Label = { key: number; side: Side; x: number; y: number; text: string; tone: "bad" | "good"; until: number };
-export type Outcome = { rival: string; won: boolean | null; seconds: number; ship: string; story: Story };
+export type Outcome = { rival: string; won: boolean | null; seconds: number; ship: string; story: Story; mine: Design; theirs: Design };
 
 const signature = (d: Design) => JSON.stringify([d.rooms, d.plates, d.parts, d.lines, d.crew]);
 
@@ -52,6 +52,7 @@ export const [last, setLast] = createSignal<Outcome | null>(null);
 export const [marks, setMarks] = createSignal(true);
 export const [record, setRecord] = createSignal<Record<string, Outcome>>({});
 export const [aimed, setAimed] = createSignal<number | null>(null);
+export const [facing, setFacing] = createSignal(0);
 export const [hover, setHover] = createSignal<string | null>(null);
 export const [tab, setTab] = createSignal<"build" | "crew" | "rival">("build");
 export const foe = createMemo(() => begin.stock[rival()]);
@@ -68,10 +69,8 @@ export function say(text: string) {
 const REFUSED: Record<No, string> = {
   off_the_board: "That is off the board.",
   no_room_here: "It must be inside one room.",
-  taken: "Something is already there.",
-  needs_open_right: "Guns need open space to their right.",
-  needs_open_below: "Engines need open space below them.",
-  needs_open_above: "Missile racks need open space above them.",
+  taken: "Something is there, or a gun needs that space clear.",
+  needs_open_space: "Nothing may stand in front of a gun or behind an engine.",
   needs_outside: "Radiators must touch the outside.",
   one_helm: "One helm is enough.",
   nothing_flows: "Nothing can flow between those two.",
@@ -163,14 +162,14 @@ export function openStage(s: Stage) {
 type Drag =
   | { is: "room"; from: Spot; to: Spot }
   | { is: "wall"; id: number; edge: "l" | "r" | "t" | "b"; box: { x: number; y: number; w: number; h: number } }
-  | { is: "part"; id: number; dx: number; dy: number; moved: boolean; at: Spot | null; from: Spot }
+  | { is: "part"; id: number; dx: number; dy: number; moved: boolean; from: Spot }
   | { is: "plate"; cells: Spot[]; off: boolean }
   | { is: "line"; from: number; x: number; y: number }
   | { is: "erase" }
   | null;
 let drag: Drag = null;
-let ghost: { kind: Kind; at: Spot | null; want: Spot; fresh: boolean; why: string | null } | null = null;
-let spotsFor: { key: string; inside: Spot[]; fresh: Spot[] } | null = null;
+let ghost: { kind: Kind; at: Place | null; want: Place; fresh: boolean; why: string | null } | null = null;
+let spotsFor: { key: string; inside: Place[]; fresh: Place[] } | null = null;
 let pointer: { x: number; y: number } | null = null;
 
 const cellOf = (x: number, y: number): Spot => [Math.floor(x), Math.floor(y)];
@@ -208,14 +207,16 @@ function freeRoom(from: Spot, to: Spot) {
 }
 
 function aimGhost(kind: Kind, x: number, y: number, ignore: number | null) {
-  const s = spec[kind];
-  const want: Spot = [Math.round(x - s.w / 2), Math.round(y - s.h / 2)];
+  const turn = spec[kind].mount === "facing_out" ? facing() : 0;
+  const [w, h] = size(kind, turn);
+  const want: Place = [Math.round(x - w / 2), Math.round(y - h / 2), turn];
   const { inside, fresh } = places(kind, ignore);
-  const near = (list: Spot[], reach: number) => {
-    let best: Spot | null = null;
+  const near = (list: Place[], reach: number) => {
+    let best: Place | null = null;
     let d = reach;
     for (const p of list) {
-      const k = Math.hypot(p[0] + s.w / 2 - x, p[1] + s.h / 2 - y);
+      const [pw, ph] = size(kind, p[2]);
+      const k = Math.hypot(p[0] + pw / 2 - x, p[1] + ph / 2 - y) + (p[2] === turn ? 0 : 0.8);
       if (k < d) {
         d = k;
         best = p;
@@ -223,17 +224,44 @@ function aimGhost(kind: Kind, x: number, y: number, ignore: number | null) {
     }
     return best;
   };
-  const overShip = roomAt(design(), cellOf(x, y)) !== undefined;
-  const exact = (list: Spot[]) => list.find((p) => p[0] === want[0] && p[1] === want[1]) ?? null;
-  const a = exact(inside) ?? near(inside, overShip ? 3.2 : 1.1);
-  const b = a ? null : (exact(fresh) ?? near(fresh, overShip ? 1.2 : 2.6));
-  const c = a ?? b ?? near(inside, 3.2);
+  const over = roomAt(design(), cellOf(x, y)) !== undefined;
+  const a = near(inside, over ? 3.4 : 1.2);
+  const b = a ? null : near(fresh, over ? 1.4 : 2.8);
+  const at = a ?? b ?? near(inside, 3.4);
   let why: string | null = null;
-  if (!c) {
-    const said = rules.edit(design(), [ignore === null ? { do: "place", kind, x: want[0], y: want[1] } : { do: "move", id: ignore, x: want[0], y: want[1] }]);
+  if (!at) {
+    const [px, py] = want;
+    const said = rules.edit(design(), [ignore === null ? { do: "place", kind, x: px, y: py, turn } : { do: "move", id: ignore, x: px, y: py, turn }]);
     if ("no" in said) why = refusal(said.no);
   }
-  ghost = { kind, at: c, want, fresh: !a && !!b, why };
+  ghost = { kind, at, want, fresh: !a && !!b, why };
+}
+
+export function rotate() {
+  const p = picked();
+  if (p?.is === "part" && tool().is === "hand") {
+    const part = design().parts.find((q) => q.id === p.id);
+    if (!part || spec[part.kind].mount !== "facing_out") return;
+    const [w, h] = size(part.kind, part.turn);
+    const [cx, cy] = [part.x + w / 2, part.y + h / 2];
+    const { inside } = places(part.kind, part.id);
+    for (let i = 1; i < 4; i++) {
+      const turn = (part.turn + i) % 4;
+      const [tw, th] = size(part.kind, turn);
+      const best = inside
+        .filter((q) => q[2] === turn)
+        .map((q) => ({ q, d: Math.hypot(q[0] + tw / 2 - cx, q[1] + th / 2 - cy) }))
+        .sort((m, n) => m.d - n.d)[0];
+      if (best && best.d < 3) {
+        apply([{ do: "move", id: part.id, x: best.q[0], y: best.q[1], turn }]);
+        return;
+      }
+    }
+    say("There is no other side here it could face.");
+    return;
+  }
+  setFacing((facing() + 1) % 4);
+  if (pointer && tool().is === "part") aimGhost((tool() as { kind: Kind }).kind, pointer.x, pointer.y, null);
 }
 
 function edgeAt(x: number, y: number): { id: number; edge: "l" | "r" | "t" | "b" } | null {
@@ -303,7 +331,7 @@ export function press(px: number, py: number) {
     return;
   }
   if (part) {
-    drag = { is: "part", id: part.id, dx: p.x - part.x, dy: p.y - part.y, moved: false, at: null, from: at };
+    drag = { is: "part", id: part.id, dx: p.x - part.x, dy: p.y - part.y, moved: false, from: at };
     setPicked({ is: "part", id: part.id });
     return;
   }
@@ -352,12 +380,11 @@ export function glide(px: number, py: number, down: boolean) {
       if (apply([{ do: "reshape", id: drag.id, x: next.x, y: next.y, w: next.w, h: next.h }], true) !== null) drag.box = next;
     }
   } else if (drag.is === "plate") {
-    const [lx, ly] = drag.cells[drag.cells.length - 1] ?? at;
-    const n = Math.max(Math.abs(at[0] - lx), Math.abs(at[1] - ly));
-    for (let i = 1; i <= n; i++) {
-      const c: Spot = [Math.round(lx + ((at[0] - lx) * i) / n), Math.round(ly + ((at[1] - ly) * i) / n)];
-      if (!drag.cells.some(([a, b]) => a === c[0] && b === c[1])) drag.cells.push(c);
-    }
+    const [sx, sy] = drag.cells[0] ?? at;
+    const [dx, dy] = [at[0] - sx, at[1] - sy];
+    const flat = Math.abs(dx) >= Math.abs(dy);
+    const n = Math.max(Math.abs(dx), Math.abs(dy));
+    drag.cells = Array.from({ length: n + 1 }, (_, i) => (flat ? [sx + Math.sign(dx) * i, sy] : [sx, sy + Math.sign(dy) * i]) as Spot);
   } else if (drag.is === "line") Object.assign(drag, { x: p.x, y: p.y });
   else if (drag.is === "erase") wipe(at);
   else if (drag.is === "part") {
@@ -366,8 +393,9 @@ export function glide(px: number, py: number, down: boolean) {
     if (!part) return;
     if (!drag.moved && at[0] === drag.from[0] && at[1] === drag.from[1]) return;
     drag.moved = true;
-    const s = spec[part.kind];
-    aimGhost(part.kind, p.x - drag.dx + s.w / 2, p.y - drag.dy + s.h / 2, part.id);
+    const [w, h] = size(part.kind, part.turn);
+    setFacing(part.turn);
+    aimGhost(part.kind, p.x - drag.dx + w / 2, p.y - drag.dy + h / 2, part.id);
   }
 }
 
@@ -378,7 +406,7 @@ export function lift(px: number, py: number) {
   if (t.is === "part") {
     if (ghost?.at && p.side === 0) {
       const g = ghost.at;
-      const id = apply([{ do: "place", kind: t.kind, x: g[0], y: g[1] }]);
+      const id = apply([{ do: "place", kind: t.kind, x: g[0], y: g[1], turn: g[2] }]);
       if (id !== null) placed(t.kind);
     } else if (ghost?.why && p.side === 0) say(ghost.why);
     ghost = null;
@@ -399,14 +427,15 @@ export function lift(px: number, py: number) {
     const to = partAt(design(), cellOf(p.x, p.y));
     if (to && to.id !== d.from) apply([{ do: "link", a: d.from, b: to.id }]);
   } else if (d.is === "part" && d.moved) {
-    if (ghost?.at) apply([{ do: "move", id: d.id, x: ghost.at[0], y: ghost.at[1] }]);
+    if (ghost?.at) apply([{ do: "move", id: d.id, x: ghost.at[0], y: ghost.at[1], turn: ghost.at[2] }]);
     else if (ghost?.why) say(ghost.why);
     ghost = null;
+    setFacing(0);
   }
 }
 
 function placed(kind: Kind) {
-  if (kind === "helm") setTool({ is: "hand" });
+  if (kind === "helm" || kind === "reactor") setTool({ is: "hand" });
 }
 
 export function leave() {
@@ -421,7 +450,7 @@ export function removePicked() {
   setPicked(null);
 }
 
-const INK = { good: "#f0b429", bad: "#e2492b", soft: "#dfe8ea", power: "#f2c230", heat: "#6fc3d8", charges: "#e07a5a" };
+const INK = { good: "#ff8a2a", bad: "#ff4a36", soft: "#d8e8ee", power: "#f2c230", heat: "#6fd0e6", charges: "#ff7a56" };
 
 function paint(s: Stage) {
   s.pick = [-9, -9];
@@ -432,6 +461,8 @@ function paint(s: Stage) {
   if (phase() !== "build") {
     const at = foe().design.parts.findIndex((p) => p.id === aimed());
     if (phase() === "fight" && at >= 0) s.pick[1] = at;
+    const to = phase() === "fight" ? s.course() : null;
+    if (to) s.mark(to[0], to[1]);
     return;
   }
   const up = (y: number, h = 0) => H - y - h;
@@ -441,13 +472,29 @@ function paint(s: Stage) {
   for (let y = 0; y <= H; y++)
     for (let x = 0; x <= W; x++) {
       const r = (drawing ? 1.6 : 1.1) * px;
-      mine.under.rect(x - r, y - r, r * 2, r * 2, "#a9bcc6", drawing ? 0.75 : 0.35, -1.2);
+      mine.under.rect(x - r, y - r, r * 2, r * 2, "#7f97a4", drawing ? 0.75 : 0.35, -1.2);
     }
-  mine.under.frame(0, 0, W, H, 1 * px, "#a9bcc6", 0.35, -1.2);
+  mine.under.frame(0, 0, W, H, 1 * px, "#7f97a4", 0.35, -1.2);
   const pick = picked();
-  const box = (p: { kind: Kind; x: number; y: number }, hex: string, a = 1, t2 = 2) => {
+  const box = (p: { kind: Kind; x: number; y: number; turn: number }, hex: string, a = 1, t2 = 2) => {
+    const [w, h] = size(p.kind, p.turn);
+    ink.frame(p.x, up(p.y, h), w, h, t2 * px, hex, a, 0.12);
+  };
+  const arc = (p: { kind: Kind; x: number; y: number; turn: number }, hex: string) => {
     const q = spec[p.kind];
-    ink.frame(p.x, up(p.y, q.h), q.w, q.h, t2 * px, hex, a, 0.12);
+    if (q.mount !== "facing_out") return;
+    const [w, h] = size(p.kind, p.turn);
+    const [dx, dy] = outward(p);
+    const [ox, oy] = [p.x + w / 2 + (dx * w) / 2, up(p.y + h / 2) - (dy * h) / 2];
+    const half = q.arc <= -1 ? 0.12 : Math.acos(q.arc);
+    const mid = Math.atan2(-dy, dx);
+    const long = q.arc <= -1 ? 1.6 : 6;
+    const n = 14;
+    for (let i = 0; i < n; i++) {
+      const [a, b] = [mid - half + (2 * half * i) / n, mid - half + (2 * half * (i + 1)) / n];
+      ink.tri([ox, oy], [ox + Math.cos(a) * long, oy + Math.sin(a) * long], [ox + Math.cos(b) * long, oy + Math.sin(b) * long], 0.11, hex, 0.13);
+    }
+    for (const a of [mid - half, mid + half]) ink.line(ox, oy, ox + Math.cos(a) * long, oy + Math.sin(a) * long, 1.5 * px, hex, 0.7, 0.12);
   };
   const showLines = t.is === "line" || pick?.is === "part";
   if (showLines) {
@@ -462,7 +509,10 @@ function paint(s: Stage) {
   }
   if (pick?.is === "part") {
     const p = d.parts.find((q) => q.id === pick.id);
-    if (p) box(p, INK.good);
+    if (p) {
+      box(p, INK.good);
+      if (!drag || drag.is !== "part" || !drag.moved) arc(p, INK.good);
+    }
   }
   if (pick?.is === "room") {
     const r = d.rooms.find((q) => q.id === pick.id);
@@ -490,7 +540,7 @@ function paint(s: Stage) {
     if (kind) {
       const { inside } = places(kind, drag?.is === "part" ? drag.id : null);
       const lit = new Set<string>();
-      for (const [x, y] of inside) for (const [a, b] of cells({ kind, x, y })) lit.add(`${a},${b}`);
+      for (const [x, y, turn] of inside) for (const [a, b] of cells({ kind, x, y, turn })) lit.add(`${a},${b}`);
       for (const c of lit) {
         const [x, y] = c.split(",").map(Number);
         ink.rect(x + 0.04, up(y, 1) + 0.04, 0.92, 0.92, INK.good, 0.2, 0.09);
@@ -498,16 +548,13 @@ function paint(s: Stage) {
     }
   }
   if (ghost) {
-    const g = ghost;
-    const q = spec[g.kind];
-    const [x, y] = g.at ?? g.want;
-    const hex = g.at ? INK.good : INK.bad;
-    ink.rect(x, up(y, q.h), q.w, q.h, hex, 0.42, 0.11);
-    ink.frame(x, up(y, q.h), q.w, q.h, 2.5 * px, hex, 1, 0.12);
-    if (g.fresh) ink.frame(x - 0.12, up(y, q.h) - 0.12, q.w + 0.24, q.h + 0.24, 1.5 * px, INK.soft, 0.9, 0.12);
-    if (q.mount === "facing_enemy") for (let k = 0; k < 3; k++) ink.line(x + q.w + 0.25 + k * 0.5, up(y, q.h) + q.h / 2, x + q.w + 0.5 + k * 0.5, up(y, q.h) + q.h / 2, 3 * px, hex, 0.9 - k * 0.25, 0.12);
-    if (q.mount === "open_below") for (let k = 0; k < 3; k++) ink.line(x + q.w / 2, up(y, q.h) - 0.25 - k * 0.5, x + q.w / 2, up(y, q.h) - 0.5 - k * 0.5, 3 * px, hex, 0.9 - k * 0.25, 0.12);
-    if (q.mount === "open_above") for (let k = 0; k < 3; k++) ink.line(x + q.w / 2, up(y) + 0.25 + k * 0.5, x + q.w / 2, up(y) + 0.5 + k * 0.5, 3 * px, hex, 0.9 - k * 0.25, 0.12);
+    const [x, y, turn] = ghost.at ?? ghost.want;
+    const hex = ghost.at ? INK.good : INK.bad;
+    const [w, h] = size(ghost.kind, turn);
+    ink.rect(x, up(y, h), w, h, hex, 0.42, 0.11);
+    ink.frame(x, up(y, h), w, h, 2.5 * px, hex, 1, 0.12);
+    if (ghost.fresh) ink.frame(x - 0.12, up(y, h) - 0.12, w + 0.24, h + 0.24, 1.5 * px, INK.soft, 0.9, 0.12);
+    arc({ kind: ghost.kind, x, y, turn }, hex);
   }
   if (drag?.is === "room") {
     const r = freeRoom(drag.from, drag.to);
@@ -522,13 +569,13 @@ function paint(s: Stage) {
   if (drag?.is === "line") {
     const from = d.parts.find((p) => p.id === (drag as { from: number }).from);
     if (from) {
-      const s2 = spec[from.kind];
+      const [fw, fh] = size(from.kind, from.turn);
       const over = partAt(d, cellOf(drag.x, drag.y));
       const flow = over && over.id !== from.id ? flowOf(from.kind, over.kind) : null;
       const hex = flow ? INK[flow] : INK.soft;
       box(from, hex);
       if (over && over.id !== from.id) box(over, flow ? hex : INK.bad);
-      ink.line(from.x + s2.w / 2, up(from.y, s2.h / 2), drag.x, up(drag.y), 4 * px, hex, 1, 0.14);
+      ink.line(from.x + fw / 2, up(from.y, fh / 2), drag.x, up(drag.y), 4 * px, hex, 1, 0.14);
       ink.disc(drag.x, up(drag.y), 6 * px, hex, 1, 0.14, 14);
     }
   } else if (t.is === "line" && pointer) {
@@ -588,6 +635,7 @@ export function fight(again = false) {
   if (!again) seed = 1 + Math.floor(Math.random() * 1e6);
   orders = [];
   replay = false;
+  pushed = [0, 0];
   fought = ship();
   begun();
   batch(() => {
@@ -597,6 +645,7 @@ export function fight(again = false) {
     setAimed(null);
     setLast(null);
     setLength(0);
+    setFree(false);
   });
   setToolRaw({ is: "hand" });
 }
@@ -605,7 +654,7 @@ function begun() {
   rules.startFight(design(), foe().design, seed);
   stage.setShip(0, design(), report());
   stage.setShip(1, foe().design, foe().report);
-  stage.smoke.clear();
+  stage.clear();
   read();
   read();
   stage.live = true;
@@ -615,6 +664,7 @@ function begun() {
   ending = 0;
   setLabels([]);
   setSilent([0, 0]);
+  stage.setOut();
 }
 
 export function order(c: Command) {
@@ -623,6 +673,7 @@ export function order(c: Command) {
 }
 
 export function setRange(range: Range) {
+  setFree(false);
   const o = { ...design().orders, range };
   if (phase() === "fight") order({ do: "orders", side: 0, orders: o });
   apply([{ do: "orders", orders: o }], true);
@@ -637,7 +688,7 @@ export function setAim(aim: Aim) {
   fought = ship();
 }
 
-function pressFight(p: { side: Side; x: number; y: number }) {
+function pressFight(p: { side: Side | null; x: number; y: number; wx: number; wy: number }) {
   const at = cellOf(p.x, p.y);
   if (p.side === 1) {
     const part = partAt(foe().design, at);
@@ -647,12 +698,37 @@ function pressFight(p: { side: Side; x: number; y: number }) {
     }
     return;
   }
-  const part = partAt(design(), at);
+  const part = p.side === 0 ? partAt(design(), at) : undefined;
   const who = picked();
   if (who?.is === "crew" && part && spec[part.kind].post) {
     order({ do: "post", side: 0, who: who.who, part: part.id });
     setPicked(null);
+    return;
   }
+  if (p.side === null) {
+    order({ do: "course", side: 0, to: [p.wx, p.wy] });
+    setFree(true);
+  }
+}
+
+export const [free, setFree] = createSignal(false);
+let pushed: Spot = [0, 0];
+export function steer(x: number, y: number) {
+  if (phase() !== "fight" || (pushed[0] === x && pushed[1] === y)) return;
+  pushed = [x, y];
+  setFree(true);
+  if (x || y) order({ do: "steer", side: 0, push: [x, y] });
+  else {
+    const me = stage.now.ship(0);
+    order({ do: "course", side: 0, to: [me.x + me.vx * 0.6, me.y + me.vy * 0.6] });
+  }
+}
+
+export const seam = (s: Stage, _frame: number) => s.seam;
+
+export function rejoin() {
+  setFree(false);
+  order({ do: "course", side: 0, to: null });
 }
 
 export function seek(t: number) {
@@ -740,7 +816,7 @@ export function tick(dt: number) {
   batch(() => {
     setSilent([a, b]);
     setClock(stage.now.t / 20);
-    setDistance(Math.round(stage.now.gap));
+    setDistance(Math.round(stage.now.apart));
   });
 }
 
@@ -748,7 +824,7 @@ function finish() {
   const won = stage.now.end === 1 ? true : stage.now.end === 2 ? false : null;
   const told = rules.story(won ? 1 : 0);
   const mine = rules.story(0);
-  const o: Outcome = { rival: foe().design.name, won, seconds: stage.now.t / 20, ship: fought, story: won ? { ...told, tracks: mine.tracks } : mine };
+  const o: Outcome = { rival: foe().design.name, won, seconds: stage.now.t / 20, ship: fought, story: won ? { ...told, tracks: mine.tracks } : mine, mine: structuredClone(design()), theirs: foe().design };
   batch(() => {
     setLast(o);
     setLength(stage.now.t);
@@ -775,14 +851,14 @@ export function change() {
 
 export function reason(e: News, d: Design, before: News | undefined): string {
   const part = nameOf(d, e.part);
-  const by = e.by && { bolt: "A bolt", shell: "A shell", missile: "A missile", beam: "A burner", pellet: "Scatter shot", blast: "The blast", heat: "Heat", fire: "Fire", broke: "" }[e.by];
+  const by = e.by && { bolt: "A bolt", shell: "A shell", missile: "A missile", rock: "The rock", ship: "The crash", beam: "A laser", pellet: "Scatter shot", blast: "The blast", heat: "Heat", fire: "Fire", broke: "" }[e.by];
   switch (e.what) {
     case "broken":
       return by ? `${by} broke the ${part.toLowerCase()}` : `${part} broke`;
     case "gone":
       return e.by === "broke" ? `The ${part.toLowerCase()} went with it` : by ? `${by} destroyed the ${part.toLowerCase()}` : `${part} destroyed`;
     case "too_hot":
-      return e.by === "beam" ? `A burner made the ${part.toLowerCase()} too hot` : before ? `${part} got too hot` : `${part} made more heat than it could lose`;
+      return e.by === "beam" ? `A laser made the ${part.toLowerCase()} too hot` : before ? `${part} got too hot` : `${part} made more heat than it could lose`;
     case "line_cut":
       return `${by || "A hit"} cut the ${{ power: "power", heat: "cooling", charges: "charge" }[e.flow ?? "power"]} line from the ${part.toLowerCase()} to the ${nameOf(d, e.other).toLowerCase()}`;
     case "blew_up":
@@ -813,3 +889,26 @@ export function chain(c: News[], d: Design): string[] {
     return text === o.text ? `${many[0].toUpperCase()}${many.slice(1)}${o.text.slice(o.name.length)}` : text;
   });
 }
+
+export function advice(c: News[], mine: boolean): string | null {
+  if (!mine) return null;
+  if (c.some((e) => e.what === "blew_up")) return "Walls and distance keep a blast away from the rest.";
+  const e = c[0];
+  if (e.what === "line_cut") return "A second line would have kept it running.";
+  if (e.what === "flat") return "Another reactor or battery would last longer.";
+  if (e.what === "too_hot" && e.by !== "beam") return "A radiator or a coolant tank would keep it cool.";
+  switch (e.by) {
+    case "missile":
+      return "Point defence shoots missiles down. Armour on the roof stops the rest.";
+    case "shell":
+      return "Shells burst on the first thing they meet. Armour beside a gun takes them.";
+    case "bolt":
+      return "Armour takes the force out of a bolt. So does anything solid in its way.";
+    case "beam":
+      return "A coolant tank soaks up a laser. Dust and distance weaken it.";
+    default:
+      return null;
+  }
+}
+
+export const stock = () => begin.stock.map((f) => f.design);

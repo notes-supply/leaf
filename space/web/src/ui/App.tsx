@@ -122,15 +122,31 @@ export function App() {
     } else if (e.key === " " && game.phase() === "fight") {
       e.preventDefault();
       game.setPaused(!game.paused());
-    }
+    } else if (e.key.toLowerCase() === "r" && !cmd && game.phase() === "build") game.rotate();
+    helm(e, true);
   };
+  const held = new Set<string>();
+  const helm = (e: KeyboardEvent, down: boolean) => {
+    const dir = { w: "up", arrowup: "up", s: "down", arrowdown: "down", a: "left", arrowleft: "left", d: "right", arrowright: "right" }[e.key.toLowerCase()];
+    if (!dir || game.phase() !== "fight" || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (down) held.add(dir);
+    else held.delete(dir);
+    game.steer(Number(held.has("right")) - Number(held.has("left")), Number(held.has("down")) - Number(held.has("up")));
+  };
+  const keyUp = (e: KeyboardEvent) => helm(e, false);
   onMount(() => {
     window.addEventListener("keydown", key);
-    onCleanup(() => window.removeEventListener("keydown", key));
+    window.addEventListener("keyup", keyUp);
+    onCleanup(() => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("keyup", keyUp);
+    });
   });
 
   createEffect(() => {
     game.phase();
+    held.clear();
     const s = stage();
     if (s) {
       s.zoom = 1;
@@ -190,6 +206,9 @@ export function App() {
           </div>
         </Match>
         <Match when={game.phase() === "fight"}>
+          <Show when={!game.free() && game.clock() < 14}>
+            <p class="learn">{phone() ? "Tap open space to fly there. Tap a rival part to aim at it." : "Click open space to fly there, or steer with W A S D. Click a rival part to aim at it."}</p>
+          </Show>
           <Fighting />
         </Match>
         <Match when={game.phase() === "after"}>
@@ -211,35 +230,45 @@ function Tags(p: { stage: Stage; frame: number }) {
     const [a, b] = p.stage.screen(side, x, y);
     return `translate(${a.toFixed(1)}px, ${b.toFixed(1)}px)`;
   };
+  const crown = (side: 0 | 1) => {
+    p.frame;
+    const [a, b] = p.stage.crown(side);
+    return `translate(${a.toFixed(1)}px, ${b.toFixed(1)}px)`;
+  };
   const pins = () => {
     const l = game.last();
     if (!l || game.phase() === "fight") return [];
     if (game.phase() === "build" && (l.won || !game.marks())) return [];
     return l.story.causes.map((c) => c[0]);
   };
-  const head = (side: 0 | 1): [number, number] => {
-    const h = p.stage.hulls[side];
-    return h ? [(h.box.left + h.box.right) / 2, h.box.top - 2.4] : [7, 1];
-  };
   return (
     <div class="tags">
-      <For each={game.labels()}>
-        {(l) => (
-          <span class="tag" data-tone={l.tone} style={{ transform: place(l.side, l.x, l.y) }}>
-            <b>{l.text}</b>
-          </span>
-        )}
-      </For>
-      <For each={[0, 1] as const}>
-        {(side) => (
-          <Show when={game.phase() === "fight" && game.silent()[side] > 0.4}>
-            <span class="silent" data-side={side} style={{ transform: place(side, ...head(side)) }}>
-              <b>{Math.max(0, Math.ceil(10 - game.silent()[side]))}</b>
-              <i>{side === 0 ? "No gun can shoot" : "Rival cannot shoot"}</i>
-            </span>
-          </Show>
-        )}
-      </For>
+      <Show when={game.phase() === "fight"}>
+        <For each={[0, 1] as const}>
+          {(side) => (
+            <div class="calls" data-side={side} style={{ transform: crown(side) }}>
+              <div>
+                <Show when={game.silent()[side] > 0.4}>
+                  <p class="silent">
+                    <b>{Math.max(0, Math.ceil(10 - game.silent()[side]))}</b>
+                    {side === 0 ? "Your guns are silent" : "Rival guns are silent"}
+                  </p>
+                </Show>
+                <For each={game.labels().filter((l) => l.side === side).slice(-3)}>
+                  {(l) => (
+                    <p class="call" data-tone={l.tone}>
+                      {l.text}
+                    </p>
+                  )}
+                </For>
+              </div>
+            </div>
+          )}
+        </For>
+        <Show when={p.stage.split}>
+          <hr style={{ top: `${game.seam(p.stage, p.frame)}px` }} />
+        </Show>
+      </Show>
       <For each={pins()}>
         {(e, i) => (
           <span class="pin" style={{ transform: place(e.side, e.x, e.y) }}>
@@ -251,7 +280,7 @@ function Tags(p: { stage: Stage; frame: number }) {
   );
 }
 
-const plural = (n: number, name: string) => `${n} ${name.toLowerCase()}${n === 1 ? "" : "s"}`;
+const plural = (n: number, name: string) => `${n} ${name.toLowerCase()}${n === 1 || name.endsWith("defence") ? "" : "s"}`;
 
 function Top() {
   const r = game.report;
@@ -270,7 +299,7 @@ function Top() {
       <div class="gauges">
         <Gauge name="Power" have={r().makes} need={r().draws} />
         <Gauge name="Cooling" have={r().sheds} need={r().warms} />
-        <span class="gauge" title="Push divided by weight">
+        <span class="gauge" title="Engine push for its weight">
           Speed <b>{r().push.toFixed(1)}</b>
         </span>
       </div>
@@ -292,7 +321,7 @@ function Top() {
 function Gauge(p: { name: string; have: number; need: number }) {
   return (
     <span class="gauge" data-short={p.need > p.have + 0.05}>
-      {p.name} <b>{Math.round(p.have)}</b> of {Math.round(p.need)}
+      {p.name} <b>{Math.round(p.have)}</b> needs {Math.round(p.need)}
     </span>
   );
 }
@@ -319,14 +348,14 @@ function words(p: Problem): string {
   return {
     no_rooms: "Drag on the grid to draw a room.",
     no_power: "Nothing makes power. Place a reactor.",
-    no_engine: "It cannot move. Place an engine with open space below it.",
-    no_weapon: "It cannot shoot. Place a gun on the right side.",
-    no_helm: "Without a helm it cannot dodge or choose its distance.",
+    no_engine: "It cannot move. Place an engine at the back.",
+    no_weapon: "It cannot shoot. Place a gun at the edge, facing out.",
+    no_helm: "Without a cockpit it only drifts. Place one.",
     loose: "This room does not touch the ship.",
     part_no_power: `${part} has no power line.`,
     part_no_charges: `${part} needs charges. Place a magazine.`,
-    part_no_cooling: `Nothing cools the ${part.toLowerCase()}. Place a radiator or a water tank.`,
-    part_blocked: `${part} is blocked.`,
+    part_no_cooling: `Nothing cools the ${part.toLowerCase()}. Place a radiator or a coolant tank.`,
+    part_blocked: `Something is in front of the ${part.toLowerCase()}. It needs open space.`,
     too_dear: `It costs ${r.price - r.cap} too much.`,
     short_of_power: "It needs more power than it makes, so its guns load slower.",
     line_lost: "A line has no way through.",
@@ -338,6 +367,7 @@ function Hint() {
     const list = game.report().problems;
     return list.find((p) => p.stops) ?? list[0];
   };
+  const bare = () => game.report().flies && game.design().crew.length === 0;
   const pick = game.picked;
   const part = () => {
     const k = pick();
@@ -352,6 +382,10 @@ function Hint() {
     return p ? game.report().routes.filter((r) => r.a === p.id || r.b === p.id) : [];
   };
   const l = () => game.last();
+  const turns = () => {
+    const t = game.tool();
+    return t.is === "part" && spec[t.kind].mount === "facing_out";
+  };
   const about = () => {
     const h = game.hover();
     if (h) return h;
@@ -389,6 +423,11 @@ function Hint() {
                 </ul>
               </Show>
               <div class="row">
+                <Show when={spec[p().kind].mount === "facing_out"}>
+                  <button type="button" class="plain wide" onClick={game.rotate}>
+                    Turn
+                  </button>
+                </Show>
                 <button type="button" class="plain wide" onClick={() => game.setTool({ is: "line" })}>
                   Add a line
                 </button>
@@ -416,16 +455,28 @@ function Hint() {
             </div>
           )}
         </Match>
-        <Match when={about()}>{(t) => <p>{t()}</p>}</Match>
-        <Match when={first()?.stops}>
-          <p class="need">{words(first())}</p>
+        <Match when={about()}>
+          {(t) => (
+            <div class="card">
+              <p>{t()}</p>
+              <Show when={turns() && !game.hover()}>
+                <div class="row">
+                  <button type="button" class="plain wide" onClick={game.rotate}>
+                    Turn it
+                  </button>
+                </div>
+              </Show>
+            </div>
+          )}
         </Match>
+        <Match when={first()?.stops ? first() : undefined}>{(p) => <p class="need">{words(p())}</p>}</Match>
         <Match when={l() && !l()?.won && game.marks()}>
           <Told />
         </Match>
-        <Match when={first()}>
-          <p>{words(first())}</p>
+        <Match when={bare()}>
+          <p>Nobody is aboard. Place bunks and hire crew to load faster and fix what breaks.</p>
         </Match>
+        <Match when={first()}>{(p) => <p>{words(p())}</p>}</Match>
         <Match when={true}>
           <p>Ready to fly.</p>
         </Match>
@@ -441,7 +492,8 @@ function Hint() {
 
 function Told() {
   const l = () => game.last();
-  const d = () => (l()?.won ? game.foe().design : game.design());
+  const d = () => (l()?.won ? l()?.theirs : l()?.mine) ?? game.design();
+  const tips = () => (l()?.story.causes ?? []).map((c) => game.advice(c, l()?.won === false));
   return (
     <ol class="told">
       <For each={l()?.story.causes}>
@@ -452,6 +504,9 @@ function Told() {
               <span>
                 {game.chain(c, d())[0]}
                 <For each={game.chain(c, d()).slice(1)}>{(t) => <small>{t}</small>}</For>
+                <Show when={tips()[i()] && tips().indexOf(tips()[i()]) === i()}>
+                  <em>{tips()[i()]}</em>
+                </Show>
               </span>
               <time>{Math.floor(c[0].t / 20)} s</time>
             </button>
@@ -513,22 +568,23 @@ function Glyph(p: { is: "room" | "plate" | "line" | "erase" }) {
     <svg class="glyph" viewBox="0 0 66 54" aria-hidden="true">
       <Switch>
         <Match when={p.is === "room"}>
-          <rect x="12" y="11" width="42" height="32" fill="#ddd0ae" stroke="#1b2a31" stroke-width="3" />
-          <rect x="13.5" y="28" width="39" height="13.5" fill="#587c68" />
-          <path d="M46 37l12 5-5 2-2 6z" fill="#1b2a31" />
+          <path d="M15 9h36l6 6v24l-6 6H15l-6-6V15z" fill="#c9ced1" />
+          <rect x="15" y="15" width="36" height="24" fill="#39434a" />
+          <rect x="19" y="17" width="28" height="3" fill="#e8f3ff" />
+          <rect x="15" y="35" width="36" height="4" fill="#59626a" />
         </Match>
         <Match when={p.is === "plate"}>
-          <rect x="17" y="6" width="15" height="42" fill="#6d7a80" stroke="#1b2a31" stroke-width="2.5" />
-          <rect x="35" y="6" width="15" height="42" fill="#8d9aa0" stroke="#1b2a31" stroke-width="2.5" />
+          <path d="M20 6h11v42H20l-5-5V11z" fill="#6a7278" />
+          <path d="M35 6h11l5 5v32l-5 5H35z" fill="#8a939a" />
         </Match>
         <Match when={p.is === "line"}>
-          <path d="M12 40h20V14h22" fill="none" stroke="#1b2a31" stroke-width="8" />
+          <path d="M12 40h20V14h22" fill="none" stroke="#0a0e11" stroke-width="8" />
           <path d="M12 40h20V14h22" fill="none" stroke="#f2c230" stroke-width="4" />
-          <circle cx="12" cy="40" r="6" fill="#f2c230" stroke="#1b2a31" stroke-width="2.5" />
-          <circle cx="54" cy="14" r="6" fill="#f2c230" stroke="#1b2a31" stroke-width="2.5" />
+          <circle cx="12" cy="40" r="6" fill="#f2c230" stroke="#0a0e11" stroke-width="2.5" />
+          <circle cx="54" cy="14" r="6" fill="#f2c230" stroke="#0a0e11" stroke-width="2.5" />
         </Match>
         <Match when={p.is === "erase"}>
-          <path d="M20 14l26 26M46 14L20 40" stroke="#c2432a" stroke-width="7" />
+          <path d="M20 14l26 26M46 14L20 40" stroke="#ff5a42" stroke-width="6" />
         </Match>
       </Switch>
     </svg>
@@ -552,7 +608,7 @@ function Side() {
     if (h.post === undefined || h.post === null) return "Repairs";
     return `At the ${game.nameOf(game.design(), h.post).toLowerCase()}`;
   };
-  const list = () => people.map((q, who) => ({ q, who })).sort((a, b) => Number(!!aboard(b.who)) - Number(!!aboard(a.who)) || a.who - b.who);
+  const list = people.map((q, who) => ({ q, who }));
   const free = () => game.report().beds - game.design().crew.length;
   const chosen = (who: number) => {
     const k = game.picked();
@@ -588,10 +644,10 @@ function Side() {
       </section>
       <section class="crew">
         <h2>
-          Crew <small>{free() > 0 ? `${plural(free(), "free bed")}` : game.report().beds ? "No free bed" : "Place a cabin first"}</small>
+          Crew <small>{free() > 0 ? `${plural(free(), "free bed")}` : game.report().beds ? "No free bed" : "Place bunks first"}</small>
         </h2>
         <div class="list">
-          <For each={list()}>
+          <For each={list}>
             {({ q, who }) => (
               <div class="hand" data-aboard={!!aboard(who)} data-chosen={chosen(who)}>
                 <button
@@ -603,7 +659,7 @@ function Side() {
                       game.setTool({ is: "hand" });
                       game.setPicked(chosen(who) ? null : { is: "crew", who });
                       if (!chosen(who)) return;
-                      game.say(`Tap a gun, the helm or a reactor to post ${q.name} there.`);
+                      game.say(`Tap a gun, the cockpit or a reactor to post ${q.name} there.`);
                     } else game.apply([{ do: "hire", who }]);
                   }}
                 >
@@ -620,14 +676,14 @@ function Side() {
                 </button>
                 <Show when={aboard(who)}>
                   <span class="moves">
-                    <Show when={aboard(who)?.post != null}>
-                      <button type="button" class="tiny" onClick={() => game.apply([{ do: "post", who, part: null }])}>
-                        Repairs
-                      </button>
-                    </Show>
                     <button type="button" class="tiny" onClick={() => game.apply([{ do: "let_go", who }])}>
                       Let go
                     </button>
+                    <Show when={aboard(who)?.post != null}>
+                      <button type="button" class="tiny" onClick={() => game.apply([{ do: "post", who, part: null }])}>
+                        Put on repairs
+                      </button>
+                    </Show>
                   </span>
                 </Show>
               </div>
@@ -643,7 +699,7 @@ function sums(d: (typeof begin.stock)[number]["design"]) {
   const count: Record<string, number> = {};
   for (const p of d.parts) if (spec[p.kind].weapon) count[spec[p.kind].name] = (count[spec[p.kind].name] ?? 0) + 1;
   const guns = Object.entries(count).map(([n, k]) => plural(k, n));
-  return `${guns.join(", ")}, ${{ close: "comes close", middle: "keeps mid range", far: "stays far" }[d.orders.range]}`;
+  return `${guns.join(", ")}, ${{ close: "comes close", middle: "keeps its distance", far: "stays far" }[d.orders.range]}`;
 }
 
 function Choose<T extends string>(p: { name: string; list: [T, string][]; now: T; pick: (v: T) => void }) {
@@ -676,7 +732,7 @@ const AIMS: [Aim, string][] = [
 function Fighting() {
   return (
     <footer class="orders" data-edge="b">
-      <Choose name={`Distance ${game.distance()}`} list={RANGES} now={game.design().orders.range} pick={game.setRange} />
+      <Choose name={game.free() ? "You are flying it" : `${game.distance()} apart, keep`} list={RANGES} now={game.free() ? ("" as Range) : game.design().orders.range} pick={game.setRange} />
       <Choose name={game.aimed() === null ? "Shoot at" : `Shooting at the ${game.nameOf(game.foe().design, game.aimed()).toLowerCase()}`} list={AIMS} now={game.aimed() === null ? game.design().orders.aim : ("" as Aim)} pick={game.setAim} />
       <fieldset>
         <legend>{Math.floor(game.clock())} s</legend>

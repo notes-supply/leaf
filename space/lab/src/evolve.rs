@@ -1,6 +1,6 @@
 use crate::{draw, score, spread};
 use rules::design::{Aim, CAP, Design, Edit, H, Orders, Range, W};
-use rules::fight::{Rng, Ship};
+use rules::fight::{End, Fight, Rng, Ship};
 use rules::parts::{Kind, PARTS, PEOPLE};
 use rules::stock;
 use std::collections::BTreeMap;
@@ -69,8 +69,8 @@ fn step(d: &mut Design, r: &mut Rng) {
             if let Some(p) = some(d, r) {
                 let (at, _) = d.spots(p.kind, Some(p.id));
                 if !at.is_empty() {
-                    let (x, y) = at[r.below(at.len())];
-                    let _ = d.apply(&Edit::Move { id: p.id, x, y });
+                    let (x, y, turn) = at[r.below(at.len())];
+                    let _ = d.apply(&Edit::Move { id: p.id, x, y, turn });
                 }
             }
         }
@@ -78,7 +78,7 @@ fn step(d: &mut Design, r: &mut Rng) {
             if let Some(p) = some(d, r) {
                 let kind = PARTS[r.below(PARTS.len())].kind;
                 let _ = d.apply(&Edit::RemovePart { id: p.id });
-                if d.apply(&Edit::Place { kind, x: p.x, y: p.y }).is_err() {
+                if d.apply(&Edit::Place { kind, x: p.x, y: p.y, turn: p.turn }).is_err() {
                     add(d, kind, r);
                 }
             }
@@ -134,8 +134,8 @@ fn add(d: &mut Design, kind: Kind, r: &mut Rng) {
     let (inside, new) = d.spots(kind, None);
     let list = if inside.is_empty() || (!new.is_empty() && chance(r, 0.4)) { new } else { inside };
     if !list.is_empty() {
-        let (x, y) = list[r.below(list.len())];
-        let _ = d.apply(&Edit::Place { kind, x, y });
+        let (x, y, turn) = list[r.below(list.len())];
+        let _ = d.apply(&Edit::Place { kind, x, y, turn });
     }
 }
 
@@ -253,16 +253,34 @@ pub fn main(rounds: usize, out: &str) {
     }
     let mean = |f: fn(&Design) -> f32| pool.iter().map(f).sum::<f32>() / n as f32;
     println!(" plates {:.1}, crew {:.1}", mean(|d| d.plates.len() as f32), mean(|d| d.crew.len() as f32));
-    let lengths = spread(400, |i| {
+    let ends = spread(1000, |i| {
         let mut r = Rng::new(i as u32 + 5);
         let (a, b) = (r.below(n), r.below(n));
-        let mut f = rules::fight::Fight::new(&pool[a], &pool[b], i as u32);
+        let mut f = Fight::between(ships[a].clone(), ships[b].clone(), i as u32);
         f.run();
-        (f.t as f32 / 20.0, f.end == Some(rules::fight::End::Nobody))
+        let lost = usize::from(f.end == Some(End::Left));
+        let story = f.story(lost);
+        let root = story.causes.first().map(|c| (format!("{:?}", c[0].what), c[0].by.map_or("itself".into(), |b| format!("{b:?}"))));
+        let guns: Vec<String> = f.ships[lost].units.iter().filter(|u| u.kind.is_weapon()).map(|u| format!("{:?}", u.state)).collect();
+        let down = f.ships[lost].crew.iter().filter(|m| m.hp <= 0.0).count() as f32 / f.ships[lost].crew.len().max(1) as f32;
+        (f.t as f32 / 20.0, f.end == Some(End::Nobody), root, guns, down, f.ships[lost].worth())
     });
-    let mut secs: Vec<f32> = lengths.iter().map(|l| l.0).collect();
+    let mut secs: Vec<f32> = ends.iter().map(|l| l.0).collect();
     secs.sort_by(f32::total_cmp);
-    println!("fights last {:.0} s, nine in ten within {:.0} s, {:.0}% draws", secs[200], secs[360], lengths.iter().filter(|l| l.1).count() as f32 / 4.0);
+    println!("fights last {:.0} s, one in ten under {:.0} s, one in ten over {:.0} s, {:.1}% draws", secs[500], secs[100], secs[900], ends.iter().filter(|l| l.1).count() as f32 / 10.0);
+    let tally = |list: Vec<String>| {
+        let mut m: BTreeMap<String, usize> = BTreeMap::new();
+        let all = list.len().max(1);
+        for k in list {
+            *m.entry(k).or_default() += 1;
+        }
+        let mut v: Vec<_> = m.into_iter().collect();
+        v.sort_by_key(|x| std::cmp::Reverse(x.1));
+        v.iter().take(9).map(|(k, c)| format!("{k} {}%", c * 100 / all)).collect::<Vec<_>>().join(", ")
+    };
+    println!("first cause: {}", tally(ends.iter().filter_map(|e| e.2.as_ref().map(|r| format!("{} by {}", r.0, r.1))).collect()));
+    println!("beaten guns are: {}", tally(ends.iter().flat_map(|e| e.3.clone()).collect()));
+    println!("beaten ships have {:.0}% of their parts and {:.0}% of their crew left", ends.iter().map(|e| e.5).sum::<f32>() / 10.0, 100.0 - ends.iter().map(|e| e.4).sum::<f32>() / 10.0);
     for (g, mine) in names.iter().take(6) {
         let i = mine[0];
         println!("\n{g} {:.0}% price {} from {}  crew {:?} aim {:?}\n{}", all[i] * 100.0, pool[i].price(), pool[i].name, pool[i].crew.iter().map(|h| PEOPLE[h.who as usize].name).collect::<Vec<_>>(), pool[i].orders.aim, draw(&pool[i]));

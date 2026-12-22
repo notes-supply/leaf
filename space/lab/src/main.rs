@@ -9,8 +9,9 @@ mod evolve;
 
 pub fn spread<T: Send, F: Fn(usize) -> T + Sync>(n: usize, f: F) -> Vec<T> {
     let next = AtomicUsize::new(0);
+    let hands: usize = std::env::var("LAB_HANDS").ok().and_then(|v| v.parse().ok()).unwrap_or(8);
     let mut done: Vec<(usize, T)> = std::thread::scope(|s| {
-        let hands: Vec<_> = (0..8)
+        let hands: Vec<_> = (0..hands)
             .map(|_| {
                 s.spawn(|| {
                     let mut mine = vec![];
@@ -122,6 +123,22 @@ fn main() {
             let find = |n: &str| pool.iter().find(|d| d.name.eq_ignore_ascii_case(n)).expect("no such ship");
             let (a, b) = (find(arg(1)), find(arg(2)));
             let mut f = Fight::new(a, b, arg(3).parse().unwrap_or(1));
+            if arg(4) == "trace" {
+                while f.end.is_none() {
+                    f.step();
+                    if f.t % 40 == 0 {
+                        let show = |s: &Ship| {
+                            let hot = s.heat.iter().copied().fold(0.0, f32::max);
+                            let mean = s.units.iter().map(|u| u.temp).sum::<f32>() / s.units.len() as f32;
+                            let guns: Vec<String> = s.units.iter().filter(|u| u.kind.is_weapon()).map(|u| format!("{:?}{:.0}", u.state, u.temp)).collect();
+                            format!("at {:>5.1},{:>5.1} turn {:>4.1} way {:>2} hot {hot:>4.0} mean {mean:>3.0} fires {} up {} {}", s.x, s.y, s.sin, s.way, s.fire.iter().filter(|x| **x).count(), s.alive(), guns.join(" "))
+                        };
+                        println!("{:>3} s gap {:>4.1} | {} | {}", f.t / 20, f.apart(), show(&f.ships[0]), show(&f.ships[1]));
+                    }
+                }
+                println!("{:?}", f.end);
+                return;
+            }
             f.run();
             for e in &f.events {
                 let kind = |id: Option<u16>| {
@@ -140,7 +157,7 @@ fn main() {
                     e.because
                 );
             }
-            println!("{:?} after {:.0}s, gap {:.0}", f.end, f.t as f32 / 20.0, f.gap);
+            println!("{:?} after {:.0}s, {:.0} apart", f.end, f.t as f32 / 20.0, f.apart());
         }
         "evolve" => evolve::main(arg(1).parse().unwrap_or(40), arg(2)),
         _ => println!("stock | table | speed | duel A B [seed] | evolve [rounds] [out.json]"),

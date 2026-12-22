@@ -1,273 +1,170 @@
-import { BoxGeometry, type BufferGeometry, CapsuleGeometry, Color, DynamicDrawUsage, GLSL3, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, type Object3D, ShaderMaterial } from "three";
+import { BackSide, BoxGeometry, DynamicDrawUsage, FrontSide, GLSL3, InstancedBufferAttribute, InstancedMesh, Matrix4, type Object3D, ShaderMaterial } from "three";
+import { COMMON } from "./shade";
+import { COLS, skins, slotOf } from "./skins";
 
-const material = () =>
-  new ShaderMaterial({
+const MAX = 700;
+const U = 0.84 / 19;
+
+function material(outline: boolean) {
+  return new ShaderMaterial({
     glslVersion: GLSL3,
+    side: outline ? BackSide : FrontSide,
+    uniforms: { uSkins: { value: skins() } },
     vertexShader: /* glsl */ `
-      in vec4 aPaint;
-      out vec4 vPaint;
-      out vec3 vN;
+      in vec4 aSkin;
+      in vec3 aDims;
+      in vec4 aLight;
+      out vec2 vUv;
+      out vec3 vLight;
+      flat out vec4 vSkin;
+      flat out vec3 vDims;
       void main() {
-        vPaint = aPaint;
-        vN = normalize(mat3(instanceMatrix) * (normal / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz))));
-        gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(position, 1.0);
+        vSkin = aSkin;
+        vDims = aDims;
+        float w = aDims.x, h = aDims.y, d = aDims.z;
+        vec3 p = position + 0.5;
+        vec3 q = position - 0.0;
+        vec2 uv;
+        if (normal.z > 0.5) uv = vec2(d + p.x * w, d + (1.0 - p.y) * h);
+        else if (normal.z < -0.5) uv = vec2(2.0 * d + w + (1.0 - p.x) * w, d + (1.0 - p.y) * h);
+        else if (normal.x < -0.5) uv = vec2(p.z * d, d + (1.0 - p.y) * h);
+        else if (normal.x > 0.5) uv = vec2(d + w + (1.0 - p.z) * d, d + (1.0 - p.y) * h);
+        else if (normal.y > 0.5) uv = vec2(d + p.x * w, p.z * d);
+        else uv = vec2(d + w + p.x * w, p.z * d);
+        vUv = uv;
+        mat3 m = mat3(instanceMatrix);
+        vec3 n = normalize(m * (normal / vec3(dot(m[0], m[0]), dot(m[1], m[1]), dot(m[2], m[2]))));
+        float key = max(0.0, dot(n, normalize(vec3(-0.3, 0.86, 0.42))));
+        float front = max(0.0, n.z);
+        vLight = aLight.rgb * (0.34 + 0.62 * key + 0.34 * front);
+        vec4 at = instanceMatrix * vec4(position, 1.0);
+        ${outline ? `vec3 e = vec3(length(m[0]), length(m[1]), length(m[2])); at = instanceMatrix * vec4(position * (1.0 + ${(U * 1.5).toFixed(5)} / e), 1.0);` : ""}
+        gl_Position = projectionMatrix * viewMatrix * at;
       }`,
     fragmentShader: /* glsl */ `
       precision highp float;
-      in vec4 vPaint;
-      in vec3 vN;
+      uniform sampler2D uSkins;
+      in vec2 vUv;
+      in vec3 vLight;
+      flat in vec4 vSkin;
+      flat in vec3 vDims;
       out vec4 outColor;
-      vec3 srgb(vec3 c) { c = clamp(c, 0.0, 1.0); return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c)); }
+      ${COMMON}
       void main() {
-        float key = max(0.0, dot(normalize(vN), normalize(vec3(-0.35, 0.75, 0.6))));
-        outColor = vec4(vPaint.rgb * mix(1.0, 0.42 + 0.78 * key, vPaint.a), 1.0);
-        outColor.rgb = srgb(outColor.rgb);
+        ${
+          outline
+            ? "outColor = vec4(0.012, 0.015, 0.02, 1.0);"
+            : `vec3 base;
+        if (vSkin.x < 0.0) base = vSkin.yzw;
+        else {
+          float slot = vSkin.x;
+          vec2 at = vec2(mod(slot, ${COLS}.0), floor(slot / ${COLS}.0)) * 64.0 + vSkin.yz + clamp(vUv, vec2(0.01), vec2(2.0 * (vDims.x + vDims.z) - 0.01, vDims.y + vDims.z - 0.01));
+          vec3 c = texelFetch(uSkins, ivec2(at), 0).rgb;
+          base = pow(c, vec3(2.2));
+        }
+        outColor = vec4(srgb(film(base * vLight * 1.35)), 1.0);`
+        }
       }`,
   });
+}
 
 type V = [number, number, number];
-const tone = new Map<string, V>();
-export function rgb(hex: string): V {
-  let c = tone.get(hex);
-  if (!c) {
-    const k = new Color(hex);
-    c = [k.r, k.g, k.b];
-    tone.set(hex, c);
-  }
-  return c;
-}
-
-class Batch {
-  mesh: InstancedMesh;
-  paint: InstancedBufferAttribute;
-  n = 0;
-  constructor(
-    geo: BufferGeometry,
-    readonly max: number,
-    into: Object3D,
-  ) {
-    this.mesh = new InstancedMesh(geo, material(), max);
-    this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    this.paint = new InstancedBufferAttribute(new Float32Array(max * 4), 4);
-    this.paint.setUsage(DynamicDrawUsage);
-    geo.setAttribute("aPaint", this.paint);
-    this.mesh.frustumCulled = false;
-    into.add(this.mesh);
-  }
-  put(m: ArrayLike<number>, c: V, light: V, solid: number) {
-    if (this.n >= this.max) return;
-    this.mesh.instanceMatrix.array.set(m, this.n * 16);
-    this.paint.array.set([c[0] * light[0], c[1] * light[1], c[2] * light[2], solid], this.n * 4);
-    this.n++;
-  }
-  flush() {
-    this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.paint.needsUpdate = true;
-    this.n = 0;
-  }
-}
-
-const m = new Float32Array(16);
-
-export class Clayworks {
-  private balls: Batch;
-  private rods: Batch;
-  private bricks: Batch;
-  private lumps: Batch;
-  light: V = [1, 1, 1];
-  private from: V = [0, 0, 0];
-  private by = 1;
-  grow(x: number, y: number, z: number, by: number) {
-    this.from = [x, y, z];
-    this.by = by;
-  }
-  private fit() {
-    if (this.by === 1) return;
-    for (let i = 0; i < 12; i++) if (i % 4 !== 3) m[i] *= this.by;
-    for (let i = 0; i < 3; i++) m[12 + i] = this.from[i] + (m[12 + i] - this.from[i]) * this.by;
-  }
-  constructor(into: Object3D) {
-    this.balls = new Batch(new IcosahedronGeometry(1, 2), 900, into);
-    this.rods = new Batch(new CapsuleGeometry(1, 1, 3, 8), 900, into);
-    this.bricks = new Batch(new BoxGeometry(1, 1, 1), 1200, into);
-    this.lumps = new Batch(new IcosahedronGeometry(1, 0), 900, into);
-  }
-  ball(x: number, y: number, z: number, rx: number, ry: number, rz: number, hex: string) {
-    m.fill(0);
-    m[0] = rx;
-    m[5] = ry;
-    m[10] = rz;
-    m[12] = x;
-    m[13] = y;
-    m[14] = z;
-    m[15] = 1;
-    this.fit();
-    this.balls.put(m, rgb(hex), this.light, 1);
-  }
-  rod(a: V, b: V, r: number, hex: string) {
-    const d: V = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-    const len = Math.hypot(...d) || 0.001;
-    const y: V = [d[0] / len, d[1] / len, d[2] / len];
-    const up: V = Math.abs(y[2]) > 0.9 ? [1, 0, 0] : [0, 0, 1];
-    let x: V = [y[1] * up[2] - y[2] * up[1], y[2] * up[0] - y[0] * up[2], y[0] * up[1] - y[1] * up[0]];
-    const xl = Math.hypot(...x);
-    x = [x[0] / xl, x[1] / xl, x[2] / xl];
-    const z: V = [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
-    m.set([x[0] * r, x[1] * r, x[2] * r, 0, y[0] * len, y[1] * len, y[2] * len, 0, z[0] * r, z[1] * r, z[2] * r, 0]);
-    m.set([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2, 1], 12);
-    this.fit();
-    this.rods.put(m, rgb(hex), this.light, 1);
-  }
-  brick(x: number, y: number, z: number, w: number, h: number, d: number, turn: number, hex: string, solid = 1) {
-    const [c, s] = [Math.cos(turn), Math.sin(turn)];
-    m.set([c * w, s * w, 0, 0, -s * h, c * h, 0, 0, 0, 0, d, 0, x, y, z, 1]);
-    this.fit();
-    this.bricks.put(m, rgb(hex), this.light, solid);
-  }
-  lump(x: number, y: number, z: number, r: number, turn: number, color: V, solid = 1) {
-    const [c, s] = [Math.cos(turn) * r, Math.sin(turn) * r];
-    m.set([c, s, 0, 0, -s, c, 0, 0, 0, 0, r, 0, x, y, z, 1]);
-    this.lumps.put(m, color, this.light, solid);
-  }
-  flush() {
-    for (const b of [this.balls, this.rods, this.bricks, this.lumps]) b.flush();
-  }
-}
-
-const SKINS = ["#e8b896", "#8a5a3c", "#c98f64", "#f0c9a8", "#6b4530", "#d9a47c"];
-const HAIR = ["#2a211d", "#7a4a26", "#c9a24b", "#9a3a22", "#d8d2c4", "#4a3426", "#1f2a33"];
-const TRADES = { guns: "#d9992a", machines: "#2f8a86", flying: "#e9e4d6" };
 
 export type Body = {
   x: number;
   y: number;
   z: number;
-  flip: number;
   facing: number;
-  look: number;
-  trade: keyof typeof TRADES;
+  tilt: number;
+  who: number;
   side: number;
   pose: "stand" | "walk" | "climb" | "work" | "hammer" | "hose" | "lie" | "dead";
   beat: number;
   thin: boolean;
-  hp: number;
+  light: V;
 };
 
-export function person(k: Clayworks, b: Body) {
-  k.grow(b.x, b.y, b.z, 1.16);
-  figure(k, b);
-  k.grow(0, 0, 0, 1);
-}
+const root = new Matrix4();
+const m = new Matrix4();
+const t = new Matrix4();
 
-function figure(k: Clayworks, b: Body) {
-  const skin = SKINS[(b.look * 5) % SKINS.length];
-  const hair = HAIR[(b.look * 3) % HAIR.length];
-  const coat = TRADES[b.trade];
-  const slacks = b.side === 0 ? "#34424c" : "#4a3a34";
-  const collar = b.side === 0 ? "#f1ecdd" : "#b5412b";
-  const f = b.facing * b.flip;
-  if (b.pose === "lie" || b.pose === "dead") {
-    const y = b.y + (b.pose === "lie" ? 0.24 : 0.12);
-    const at = (d: number, up: number, z: number): V => [b.x + d * f, y + up, b.z + z];
-    k.rod(at(-0.3, 0, 0), at(-0.08, 0, 0.02), 0.05, slacks);
-    k.rod(at(-0.3, 0, 0.1), at(-0.08, 0, 0.1), 0.05, slacks);
-    k.ball(b.x + 0.06 * f, y + 0.02, b.z + 0.05, 0.17, 0.1, 0.12, coat);
-    k.rod(at(0.12, 0.02, 0.14), at(-0.06, b.pose === "dead" ? -0.04 : 0.06, 0.18), 0.04, coat);
-    if (b.thin) {
-      k.ball(b.x + 0.31 * f, y + 0.05, b.z + 0.04, 0.155, 0.15, 0.155, "#dfe5e2");
-      k.ball(b.x + 0.35 * f, y + 0.08, b.z + 0.11, 0.1, 0.09, 0.1, "#24323a");
-      return;
+export class Crew {
+  private solid: InstancedMesh;
+  private edge: InstancedMesh;
+  private skin = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage);
+  private dims = new InstancedBufferAttribute(new Float32Array(MAX * 3), 3).setUsage(DynamicDrawUsage);
+  private glow = new InstancedBufferAttribute(new Float32Array(MAX * 4), 4).setUsage(DynamicDrawUsage);
+  private n = 0;
+  constructor(into: Object3D) {
+    const make = (outline: boolean) => {
+      const g = new BoxGeometry(1, 1, 1);
+      g.setAttribute("aSkin", this.skin);
+      g.setAttribute("aDims", this.dims);
+      g.setAttribute("aLight", this.glow);
+      const mesh = new InstancedMesh(g, material(outline), MAX);
+      mesh.instanceMatrix.setUsage(DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      into.add(mesh);
+      return mesh;
+    };
+    this.solid = make(false);
+    this.edge = make(true);
+    this.edge.instanceMatrix = this.solid.instanceMatrix;
+  }
+
+  private box(joint: V, swing: number, out: number, offset: V, size: V, skin: [number, number, number, number], dims: V, light: V) {
+    if (this.n >= MAX) return;
+    m.copy(root).multiply(t.makeTranslation(...joint));
+    if (swing) m.multiply(t.makeRotationX(swing));
+    if (out) m.multiply(t.makeRotationZ(out));
+    m.multiply(t.makeTranslation(...offset)).multiply(t.makeScale(...size));
+    m.toArray(this.solid.instanceMatrix.array, this.n * 16);
+    this.skin.array.set(skin, this.n * 4);
+    this.dims.array.set(dims, this.n * 3);
+    this.glow.array.set([...light, 1], this.n * 4);
+    this.n++;
+  }
+
+  put(b: Body) {
+    const lying = b.pose === "lie" || b.pose === "dead";
+    const slot = slotOf(b.who, b.side, b.thin);
+    const s = Math.sin(b.beat);
+    const bob = b.pose === "walk" ? Math.abs(Math.cos(b.beat)) * U * 0.7 : 0;
+    root.makeTranslation(b.x, b.y + bob, b.z).multiply(t.makeRotationZ(b.tilt));
+    if (lying) {
+      root.multiply(t.makeTranslation(-9 * U * b.facing, (b.pose === "lie" ? 5.2 : 2) * U, 0)).multiply(t.makeRotationZ((-Math.PI / 2) * b.facing)).multiply(t.makeRotationY(b.facing * 0.5));
+    } else {
+      const away = b.pose === "work" || b.pose === "hammer" || b.pose === "climb" ? 0.86 : b.pose === "walk" ? 0.86 : 0.5;
+      root.multiply(t.makeRotationY(b.facing * away));
     }
-    k.ball(b.x + 0.3 * f, y + 0.04, b.z + 0.04, 0.125, 0.115, 0.12, skin);
-    k.ball(b.x + 0.34 * f, y + 0.06, b.z + 0.02, 0.125, 0.12, 0.125, hair);
-    return;
+    let [armL, armR, legL, legR, head] = [0.06, -0.06, 0, 0, 0];
+    if (b.pose === "walk") [armL, armR, legL, legR] = [s * 0.8, -s * 0.8, -s * 0.85, s * 0.85];
+    else if (b.pose === "climb") [armL, armR, legL, legR] = [-2.5 + s * 0.4, -2.5 - s * 0.4, -0.35 - s * 0.4, -0.35 + s * 0.4];
+    else if (b.pose === "work") [armL, armR, head] = [-1.15 + s * 0.07, -1.2 - s * 0.07, 0.1];
+    else if (b.pose === "hammer") [armL, armR, legL, head] = [-1.25 - Math.max(0, Math.sin(b.beat * 1.4)) * 1.1, -0.9, 0.12, 0.14];
+    else if (b.pose === "hose") [armL, armR, legL, legR] = [-1.35, -1.25, 0.16, -0.16];
+    else if (b.pose === "stand") [armL, armR] = [s * 0.05, -s * 0.05];
+    const l = b.light;
+    this.box([1 * U, 5 * U, 0], legL, 0, [0, -2.5 * U, 0], [2 * U, 5 * U, 2.6 * U], [slot, 16, 48, 0], [4, 12, 4], l);
+    this.box([-1 * U, 5 * U, 0], legR, 0, [0, -2.5 * U, 0], [2 * U, 5 * U, 2.6 * U], [slot, 0, 16, 0], [4, 12, 4], l);
+    this.box([0, 5 * U, 0], 0, 0, [0, 3 * U, 0], [4 * U, 6 * U, 3 * U], [slot, 16, 16, 0], [8, 12, 4], l);
+    this.box([3 * U, 10.4 * U, 0], armL, 0.04, [0, -2.4 * U, 0], [2 * U, 6 * U, 2.5 * U], [slot, 32, 48, 0], [4, 12, 4], l);
+    this.box([-3 * U, 10.4 * U, 0], armR, -0.04, [0, -2.4 * U, 0], [2 * U, 6 * U, 2.5 * U], [slot, 40, 16, 0], [4, 12, 4], l);
+    this.box([0, 11 * U, 0], head, 0, [0, 4 * U, 0.3 * U], [8 * U, 8 * U, 8 * U], [slot, 0, 0, 0], [8, 8, 8], l);
+    if (b.pose === "hammer") {
+      this.box([3 * U, 10.4 * U, 0], armL, 0.04, [0, -5.4 * U, 3 * U], [1 * U, 1.2 * U, 6 * U], [-1, 0.2, 0.22, 0.24], [1, 1, 1], l);
+      this.box([3 * U, 10.4 * U, 0], armL, 0.04, [0, -5.4 * U, 6 * U], [1.6 * U, 3.4 * U, 1.6 * U], [-1, 0.75, 0.26, 0.05], [1, 1, 1], l);
+    }
+    if (b.pose === "hose") {
+      this.box([0, 8 * U, 0], 0, 0, [2 * U, 0, 4.6 * U], [2.4 * U, 5 * U, 2.4 * U], [-1, 0.62, 0.03, 0.02], [1, 1, 1], l);
+      this.box([0, 8 * U, 0], 0, 0, [2 * U, 2.2 * U, 7 * U], [1 * U, 1 * U, 4 * U], [-1, 0.03, 0.03, 0.03], [1, 1, 1], l);
+    }
   }
-  const s = Math.sin(b.beat);
-  const c = Math.cos(b.beat);
-  const bob = b.pose === "walk" ? Math.abs(c) * 0.025 : b.pose === "stand" || b.pose === "work" ? Math.sin(b.beat * 0.3) * 0.006 : 0;
-  const Y = b.y + bob;
-  const at = (d: number, up: number, z: number): V => [b.x + d * f, Y + up, b.z + z];
-  const lean = b.pose === "walk" ? 0.03 : b.pose === "hammer" || b.pose === "hose" ? 0.05 : 0;
-  const stride = b.pose === "walk" ? 0.13 * s : 0;
-  const lift = b.pose === "climb" ? 0.09 * s : 0;
-  const hipL = at(-0.01, 0.27, 0.06);
-  const hipR = at(-0.01, 0.27, -0.06);
-  const footL = at(stride, 0.045 + Math.max(0, b.pose === "walk" ? c * 0.05 : lift), 0.07);
-  const footR = at(-stride, 0.045 + Math.max(0, b.pose === "walk" ? -c * 0.05 : -lift), -0.07);
-  k.rod(hipL, footL, 0.05, slacks);
-  k.rod(hipR, footR, 0.05, slacks);
-  k.ball(footL[0] + 0.03 * f, footL[1] - 0.01, footL[2], 0.075, 0.042, 0.05, "#1d2326");
-  k.ball(footR[0] + 0.03 * f, footR[1] - 0.01, footR[2], 0.075, 0.042, 0.05, "#1d2326");
-  k.ball(b.x + lean * 0.5 * f, Y + 0.385, b.z, 0.125, 0.165, 0.14, coat);
-  k.ball(b.x + lean * f, Y + 0.53, b.z, 0.115, 0.05, 0.125, collar);
-  const shL = at(lean + 0.01, 0.47, 0.13);
-  const shR = at(lean + 0.01, 0.47, -0.13);
-  let handL: V;
-  let handR: V;
-  const swing = b.pose === "walk" ? 0.12 * s : 0;
-  if (b.pose === "climb") {
-    handL = at(0.1, 0.62 + 0.1 * s, 0.05);
-    handR = at(0.1, 0.62 - 0.1 * s, -0.12);
-  } else if (b.pose === "hammer") {
-    const blow = Math.max(0, Math.sin(b.beat * 1.4));
-    handL = at(0.17 + 0.06 * (1 - blow), 0.4 + blow * 0.32, 0.12);
-    handR = at(0.2, 0.36, -0.08);
-    k.rod(handL, [handL[0] + (0.1 - blow * 0.12) * f, handL[1] + 0.1 + blow * 0.06, handL[2]], 0.017, "#6d4a30");
-    k.brick(handL[0] + (0.12 - blow * 0.13) * f, handL[1] + 0.12 + blow * 0.07, handL[2], 0.1, 0.055, 0.055, blow * f, "#9aa3a5");
-  } else if (b.pose === "hose") {
-    handL = at(0.2, 0.38, 0.1);
-    handR = at(0.17, 0.33, -0.05);
-    k.rod(at(0.1, 0.2, 0.14), at(0.1, 0.38, 0.14), 0.055, "#c2432a");
-    k.rod(handL, at(0.3, 0.4, 0.08), 0.022, "#1d2326");
-  } else if (b.pose === "work") {
-    handL = at(0.2, 0.42 + 0.025 * s, 0.09);
-    handR = at(0.2, 0.44 - 0.025 * s, -0.09);
-  } else {
-    handL = at(0.02 - swing, 0.27, 0.16);
-    handR = at(0.02 + swing, 0.27, -0.16);
-  }
-  k.rod(shL, handL, 0.042, coat);
-  k.rod(shR, handR, 0.042, coat);
-  k.ball(...handL, 0.044, 0.044, 0.044, skin);
-  k.ball(...handR, 0.044, 0.044, 0.044, skin);
-  const hx = b.x + (lean + 0.015) * f;
-  const hy = Y + 0.665;
-  if (b.thin) {
-    k.ball(hx, hy + 0.01, b.z, 0.16, 0.16, 0.16, "#dfe5e2");
-    k.ball(hx + 0.075 * f, hy + 0.01, b.z + 0.07, 0.1, 0.095, 0.1, "#24323a");
-    k.rod(at(-0.13, 0.32, -0.03), at(-0.13, 0.5, -0.03), 0.06, "#8d979a");
-    return;
-  }
-  k.ball(hx, hy, b.z, 0.125, 0.13, 0.125, skin);
-  k.ball(hx + 0.12 * f, hy - 0.005, b.z + 0.025, 0.028, 0.024, 0.026, skin);
-  for (const z of [0.075, 0.0]) k.ball(hx + (0.1 - (z > 0.05 ? 0.012 : 0)) * f, hy + 0.028, b.z + z + 0.022, 0.014, 0.02, 0.014, "#1a1c1e");
-  switch (b.look % 7) {
-    case 0:
-      k.ball(hx - 0.02 * f, hy + 0.045, b.z, 0.135, 0.11, 0.135, hair);
-      k.ball(hx - 0.13 * f, hy + 0.07, b.z, 0.06, 0.06, 0.06, hair);
-      break;
-    case 1:
-      k.ball(hx - 0.01 * f, hy + 0.06, b.z, 0.136, 0.095, 0.136, "#c2432a");
-      k.ball(hx - 0.01 * f, hy + 0.17, b.z, 0.035, 0.035, 0.035, "#f1ecdd");
-      break;
-    case 2:
-      k.ball(hx - 0.035 * f, hy + 0.03, b.z, 0.135, 0.13, 0.14, hair);
-      k.ball(hx - 0.08 * f, hy - 0.08, b.z, 0.08, 0.13, 0.13, hair);
-      break;
-    case 3:
-      k.ball(hx - 0.015 * f, hy + 0.065, b.z, 0.135, 0.085, 0.135, "#34424c");
-      k.brick(hx + 0.13 * f, hy + 0.06, b.z, 0.13, 0.018, 0.2, 0, "#1d2326");
-      break;
-    case 4:
-      k.ball(hx + 0.035 * f, hy - 0.075, b.z + 0.01, 0.105, 0.085, 0.115, hair);
-      break;
-    case 5:
-      k.ball(hx - 0.02 * f, hy + 0.05, b.z, 0.15, 0.12, 0.15, hair);
-      k.ball(hx - 0.02 * f, hy + 0.12, b.z, 0.13, 0.09, 0.13, hair);
-      break;
-    default:
-      k.ball(hx - 0.025 * f, hy + 0.045, b.z, 0.134, 0.105, 0.134, hair);
-      k.rod([hx + 0.05 * f, hy + 0.05, b.z + 0.125], [hx - 0.1 * f, hy + 0.05, b.z + 0.1], 0.02, "#dfa32c");
+
+  flush() {
+    for (const mesh of [this.solid, this.edge]) mesh.count = this.n;
+    this.solid.instanceMatrix.needsUpdate = true;
+    this.skin.needsUpdate = this.dims.needsUpdate = this.glow.needsUpdate = true;
+    this.n = 0;
   }
 }

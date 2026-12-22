@@ -1,8 +1,8 @@
 use crate::parts::{Flow, Kind, Mount, PEOPLE, Person};
 use serde::{Deserialize, Serialize};
 
-pub const W: usize = 12;
-pub const H: usize = 16;
+pub const W: usize = 16;
+pub const H: usize = 12;
 pub const CELLS: usize = W * H;
 pub const NONE: u8 = 255;
 pub const PLATE: u8 = 254;
@@ -29,6 +29,8 @@ pub struct Part {
     pub kind: Kind,
     pub x: i8,
     pub y: i8,
+    #[serde(default)]
+    pub turn: u8,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -87,8 +89,8 @@ pub enum Edit {
     Room { x: i8, y: i8, w: i8, h: i8 },
     Reshape { id: u16, x: i8, y: i8, w: i8, h: i8 },
     Plate { cells: Vec<(i8, i8)> },
-    Place { kind: Kind, x: i8, y: i8 },
-    Move { id: u16, x: i8, y: i8 },
+    Place { kind: Kind, x: i8, y: i8, #[serde(default)] turn: u8 },
+    Move { id: u16, x: i8, y: i8, #[serde(default)] turn: u8 },
     Link { a: u16, b: u16 },
     Unlink { a: u16, b: u16 },
     Bend { a: u16, b: u16, via: Option<(i8, i8)> },
@@ -108,9 +110,7 @@ pub enum No {
     OffTheBoard,
     NoRoomHere,
     Taken,
-    NeedsOpenRight,
-    NeedsOpenBelow,
-    NeedsOpenAbove,
+    NeedsOpenSpace,
     NeedsOutside,
     OneHelm,
     NothingFlows,
@@ -132,6 +132,12 @@ pub fn spot(c: usize) -> (i8, i8) {
 }
 
 const SIDES: [(i8, i8); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+pub const TURNS: [(i8, i8); 4] = [(1, 0), (0, -1), (-1, 0), (0, 1)];
+
+pub fn size(kind: Kind, turn: u8) -> (i8, i8) {
+    let s = kind.spec();
+    if turn % 2 == 1 { (s.h, s.w) } else { (s.w, s.h) }
+}
 
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Door {
@@ -289,16 +295,16 @@ impl Design {
         self.parts.iter().filter(|p| p.kind == kind).count()
     }
 
-    pub fn fits(&self, l: &Layout, kind: Kind, x: i8, y: i8, ignore: Option<u16>) -> Option<No> {
-        let s = kind.spec();
-        if kind == Kind::Helm && self.parts.iter().any(|p| p.kind == kind && Some(p.id) != ignore) {
+    pub fn fits(&self, l: &Layout, p: &Part, ignore: Option<u16>) -> Option<No> {
+        if p.kind == Kind::Helm && self.parts.iter().any(|q| q.kind == p.kind && Some(q.id) != ignore) {
             return Some(No::OneHelm);
         }
         let ignore = ignore.and_then(|id| self.index(id)).map(|i| i as u8);
+        let (w, h) = size(p.kind, p.turn);
         let mut home = None;
-        for dy in 0..s.h {
-            for dx in 0..s.w {
-                let Some(c) = cell(x + dx, y + dy) else {
+        for dy in 0..h {
+            for dx in 0..w {
+                let Some(c) = cell(p.x + dx, p.y + dy) else {
                     return Some(No::OffTheBoard);
                 };
                 if l.room[c] >= PLATE {
@@ -312,38 +318,41 @@ impl Design {
                 }
             }
         }
-        mount(l, kind, x, y)
+        mount(l, p)
     }
 
-    pub fn fits_new_room(&self, l: &Layout, kind: Kind, x: i8, y: i8) -> Option<No> {
-        let s = kind.spec();
-        if kind == Kind::Helm && self.count(kind) > 0 {
+    pub fn fits_new_room(&self, l: &Layout, p: &Part) -> Option<No> {
+        if p.kind == Kind::Helm && self.count(p.kind) > 0 {
             return Some(No::OneHelm);
         }
+        let (w, h) = size(p.kind, p.turn);
         let mut touches = self.rooms.is_empty();
-        for dy in 0..s.h {
-            for dx in 0..s.w {
-                let Some(c) = cell(x + dx, y + dy) else {
+        for dy in 0..h {
+            for dx in 0..w {
+                let Some(c) = cell(p.x + dx, p.y + dy) else {
                     return Some(No::OffTheBoard);
                 };
                 if l.room[c] != NONE {
                     return Some(No::Taken);
                 }
-                touches |= SIDES.iter().any(|&(a, b)| l.is_room(x + dx + a, y + dy + b));
+                touches |= SIDES.iter().any(|&(a, b)| l.is_room(p.x + dx + a, p.y + dy + b));
             }
         }
         if !touches {
             return Some(No::Apart);
         }
-        mount(l, kind, x, y)
+        mount(l, p)
     }
 
-    pub fn spots(&self, kind: Kind, ignore: Option<u16>) -> (Vec<(i8, i8)>, Vec<(i8, i8)>) {
+    pub fn spots(&self, kind: Kind, ignore: Option<u16>) -> (Vec<(i8, i8, u8)>, Vec<(i8, i8, u8)>) {
         let l = self.layout();
-        let every = || (0..CELLS).map(spot);
+        let turns = if kind.spec().mount == Mount::FacingOut { 4 } else { 1 };
+        let every = || (0..turns).flat_map(|turn| (0..CELLS).map(move |c| (spot(c), turn)));
+        let part = |((x, y), turn)| Part { id: 0, kind, x, y, turn };
+        let place = |p: Part| (p.x, p.y, p.turn);
         (
-            every().filter(|&(x, y)| self.fits(&l, kind, x, y, ignore).is_none()).collect(),
-            every().filter(|&(x, y)| ignore.is_none() && self.fits_new_room(&l, kind, x, y).is_none()).collect(),
+            every().map(part).filter(|p| self.fits(&l, p, ignore).is_none()).map(place).collect(),
+            every().map(part).filter(|p| ignore.is_none() && self.fits_new_room(&l, p).is_none()).map(place).collect(),
         )
     }
 
@@ -363,8 +372,8 @@ impl Design {
                 let l = self.layout();
                 self.room_fits(&l, &r, Some(i as u8))?;
                 let inside = |p: &Part| {
-                    let s = p.kind.spec();
-                    p.x >= x && p.y >= y && p.x + s.w <= x + w && p.y + s.h <= y + h
+                    let (pw, ph) = size(p.kind, p.turn);
+                    p.x >= x && p.y >= y && p.x + pw <= x + w && p.y + ph <= y + h
                 };
                 let mut mine = self.parts.iter().filter(|p| l.room[cell(p.x, p.y).unwrap()] == i as u8);
                 if !mine.all(inside) {
@@ -376,39 +385,40 @@ impl Design {
             Edit::Plate { cells } => {
                 let l = self.layout();
                 let mut added = 0;
+                let ahead = self.ahead();
                 for &(x, y) in cells {
                     let Some(c) = cell(x, y) else { continue };
-                    if l.room[c] == NONE {
+                    if l.room[c] == NONE && !ahead[c] {
                         self.plates.push((x, y));
                         added += 1;
                     }
                 }
                 if added == 0 { Err(No::Taken) } else { Ok(None) }
             }
-            &Edit::Place { kind, x, y } => {
+            &Edit::Place { kind, x, y, turn } => {
                 let l = self.layout();
-                if let Some(no) = self.fits(&l, kind, x, y, None) {
-                    if self.fits_new_room(&l, kind, x, y).is_some() {
+                let p = Part { id: self.next, kind, x, y, turn: turn % 4 };
+                if let Some(no) = self.fits(&l, &p, None) {
+                    if self.fits_new_room(&l, &p).is_some() {
                         return Err(no);
                     }
-                    let s = kind.spec();
-                    self.apply(&Edit::Room { x, y, w: s.w, h: s.h })?;
+                    let (w, h) = size(kind, turn);
+                    self.apply(&Edit::Room { x, y, w, h })?;
                 }
                 let id = self.next;
                 self.next += 1;
-                self.parts.push(Part { id, kind, x, y });
+                self.parts.push(Part { id, ..p });
                 self.join_up(id);
                 self.fill_posts();
                 Ok(Some(id))
             }
-            &Edit::Move { id, x, y } => {
+            &Edit::Move { id, x, y, turn } => {
                 let i = self.index(id).ok_or(No::Missing)?;
-                let l = self.layout();
-                if let Some(no) = self.fits(&l, self.parts[i].kind, x, y, Some(id)) {
+                let p = Part { x, y, turn: turn % 4, ..self.parts[i] };
+                if let Some(no) = self.fits(&self.layout(), &p, Some(id)) {
                     return Err(no);
                 }
-                self.parts[i].x = x;
-                self.parts[i].y = y;
+                self.parts[i] = p;
                 Ok(Some(id))
             }
             &Edit::Link { a, b } => {
@@ -513,6 +523,22 @@ impl Design {
                 Ok(None)
             }
         }
+    }
+
+    pub fn ahead(&self) -> [bool; CELLS] {
+        let mut out = [false; CELLS];
+        for p in self.parts.iter().filter(|p| p.kind.spec().mount == Mount::FacingOut) {
+            let (dx, dy) = p.outward();
+            for c in p.cells() {
+                let (x, y) = spot(c);
+                for k in 1..=W as i8 {
+                    if let Some(n) = cell(x + dx * k, y + dy * k) {
+                        out[n] = true;
+                    }
+                }
+            }
+        }
+        out
     }
 
     fn room_fits(&self, l: &Layout, r: &Room, ignore: Option<u8>) -> Result<(), No> {
@@ -686,25 +712,25 @@ fn same(l: &Line, a: u16, b: u16) -> bool {
     (l.a == a && l.b == b) || (l.a == b && l.b == a)
 }
 
-fn mount(l: &Layout, kind: Kind, x: i8, y: i8) -> Option<No> {
-    let s = kind.spec();
-    match s.mount {
+fn mount(l: &Layout, p: &Part) -> Option<No> {
+    let (w, h) = size(p.kind, p.turn);
+    match p.kind.spec().mount {
         Mount::Anywhere => None,
-        Mount::FacingEnemy => {
-            let blocked = (0..s.h).any(|dy| (x + s.w..W as i8).any(|c| l.solid(c, y + dy)));
-            blocked.then_some(No::NeedsOpenRight)
-        }
-        Mount::OpenBelow => {
-            let blocked = (0..s.w).any(|dx| (y + s.h..H as i8).any(|r| l.solid(x + dx, r)));
-            blocked.then_some(No::NeedsOpenBelow)
-        }
-        Mount::OpenAbove => {
-            let blocked = (0..s.w).any(|dx| (0..y).any(|r| l.solid(x + dx, r)));
-            blocked.then_some(No::NeedsOpenAbove)
+        Mount::FacingOut => {
+            let (dx, dy) = p.outward();
+            let blocked = p.cells().any(|c| {
+                let (x, y) = spot(c);
+                (1..=W as i8).any(|k| {
+                    let (ax, ay) = (x + dx * k, y + dy * k);
+                    let own = ax >= p.x && ax < p.x + w && ay >= p.y && ay < p.y + h;
+                    !own && l.solid(ax, ay)
+                })
+            });
+            blocked.then_some(No::NeedsOpenSpace)
         }
         Mount::OnTheSkin => {
-            let outside = (0..s.h).any(|dy| !l.solid(x - 1, y + dy) || !l.solid(x + s.w, y + dy))
-                || (0..s.w).any(|dx| !l.solid(x + dx, y - 1) || !l.solid(x + dx, y + s.h));
+            let outside = (0..h).any(|r| !l.solid(p.x - 1, p.y + r) || !l.solid(p.x + w, p.y + r))
+                || (0..w).any(|c| !l.solid(p.x + c, p.y - 1) || !l.solid(p.x + c, p.y + h));
             (!outside).then_some(No::NeedsOutside)
         }
     }
@@ -771,10 +797,15 @@ impl Room {
 }
 
 impl Part {
+    pub fn outward(&self) -> (i8, i8) {
+        let (dx, dy) = TURNS[self.turn as usize % 4];
+        if self.kind == Kind::Engine { (-dx, -dy) } else { (dx, dy) }
+    }
+
     pub fn cells(&self) -> impl Iterator<Item = usize> + use<> {
-        let s = self.kind.spec();
+        let (w, h) = size(self.kind, self.turn);
         let (x, y) = (self.x, self.y);
-        (0..s.h).flat_map(move |dy| (0..s.w).map(move |dx| (y + dy) as usize * W + (x + dx) as usize))
+        (0..h).flat_map(move |dy| (0..w).map(move |dx| (y + dy) as usize * W + (x + dx) as usize))
     }
 }
 
@@ -908,7 +939,7 @@ impl Design {
             }
         }
         for p in &self.parts {
-            if mount(&l, p.kind, p.x, p.y).is_some() {
+            if mount(&l, p).is_some() {
                 wrong(Wrong::PartBlocked, Some(p.id), None, true);
             }
             let s = p.kind.spec();
