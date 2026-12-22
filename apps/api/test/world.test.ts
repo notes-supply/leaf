@@ -77,6 +77,19 @@ const merged = (leaf: Leaf, from: PlayerId, into: PlayerId) =>
   leaf.run(mergeInto(from, into, minecraftId("b0b0b0b0-0000-4000-8000-000000000569"), T0));
 const homes = (leaf: Leaf) => leaf.query((sql) => sql`SELECT site, player_id AS player FROM world_homes ORDER BY site`);
 
+it("refuses room actions from an older Works page and gives its key list no entries", async () => {
+  const { send } = open();
+  const companies = "/v1/game/world/companies";
+  expect(await answer(send("GET", companies))).toEqual([200, { companies: [] }]);
+  const replies = await Promise.all([
+    answer(send("POST", "/v1/game/world/office", alice, { action: "enter" })),
+    answer(send("POST", companies, alice, { action: "found" })),
+    answer(send("GET", companies + "/1?differs=1")),
+    answer(send("POST", companies + "/1/visit", alice, { rev: 1, room: 0, x: 1, y: 1 })),
+  ]);
+  for (const reply of replies) expect(reply).toEqual([409, { code: "no_access", message: expect.any(String) }]);
+});
+
 describe("the world's home sites", () => {
   it("writes the home size on take and measures older saves only when their revision is missing", async () => {
     const { claim, leaf } = open();
@@ -384,10 +397,14 @@ describe("a merge of two players", () => {
     expect(await homes(leaf)).toEqual([{ site: one, player: alice }]);
   });
 
-  it("gives the kept player the other's site where they hold none", async () => {
+  it("passes on the other player's site when the kept player has none, leaving an old office untouched", async () => {
     const { claim, leaf } = open();
     await claim(bob, two);
-    await merged(leaf, bob, alice);
+    await leaf.query((sql) => sql`INSERT INTO works_offices (player_id, building) VALUES (${bob}, '{}')`);
+    expect((await merged(leaf, bob, alice)).status).toBe("merged");
     expect(await homes(leaf)).toEqual([{ site: two, player: alice }]);
+    expect(await leaf.query((sql) => sql`SELECT player_id, rev, building FROM works_offices`)).toEqual([
+      { player_id: bob, rev: 1, building: "{}" },
+    ]);
   });
 });

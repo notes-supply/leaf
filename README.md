@@ -77,15 +77,9 @@ README of its own.
 
 ## Player events
 
-While the world is open, `/v1/game/world/companies` lists a player's companies and invitations.
-An invitation opens the headquarters only once the player accepts. Each room edit names the
-revision the player saw, so an older floor cannot replace a colleague's work.
-
-| Event             | Recipient       | Data                 |
-| ----------------- | --------------- | -------------------- |
-| `accolade_earned` | Award holder    | `id`                 |
-| `company_invited` | Invited player  | `company`, `founder` |
-| `company_joined`  | Company founder | `company`, `player`  |
+| Event             | Recipient    | Data |
+| ----------------- | ------------ | ---- |
+| `accolade_earned` | Award holder | `id` |
 
 ## Production
 
