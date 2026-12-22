@@ -34,6 +34,7 @@
     <aside id="us" class="battle ship-status">
       <div class="bar"><h2>Your ship</h2><strong id="bayName"></strong></div>
       <div class="vitals"></div>
+      <div class="signal" title="A higher signal lets the other ship lock on sooner."></div>
       <canvas class="map" aria-label="Give an order on your deck"></canvas>
       <div id="hands"></div>
       <p class="command" id="command"></p>
@@ -48,9 +49,11 @@
       </div>
       <div class="stage">
         <canvas id="board" aria-label="Draw rooms, fit parts and connect lines"></canvas>
+        <div class="build" id="flow"></div>
+        <div class="battle" id="silence" hidden></div>
         <div id="note" role="status" hidden></div>
         <div id="card" hidden>
-          <div class="result"><h1></h1><p></p></div>
+          <div class="result"><h1></h1><p></p><p id="prior"></p></div>
           <div class="breakdown"></div>
           <div class="actions"><button id="replay">Run again</button><button class="launch" id="refit"><i data-icon="back"></i>Refit</button></div>
         </div>
@@ -74,6 +77,7 @@
     <aside id="them" class="battle ship-status">
       <div class="bar"><h2></h2><strong>Rival</strong></div>
       <div class="vitals"></div>
+      <div class="signal" title="A higher signal lets the other ship lock on sooner."></div>
       <canvas class="map" aria-label="Focus fire on a rival part"></canvas>
       <button id="aim">Free fire</button>
       <section id="events"><h3>Damage log</h3><div></div></section>

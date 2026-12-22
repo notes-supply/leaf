@@ -117,6 +117,8 @@ export function fit(c: HTMLCanvasElement) {
   return { g,w,h }
 }
 
+const wiring = new WeakMap<Plan,Point[][]>()
+
 function deck(g: Pen, r: Room, edge: string, air: number, detail: boolean) {
   const { x,y,w,h } = r
   rect(g,x,y,w,h,navy)
@@ -166,11 +168,12 @@ export function drawShip(g: Pen, d: Plan, view: View = {}) {
     rect(g,-.03,-.25,.06,.5,navy)
     g.restore()
   }
+  if (wires && !s && !wiring.has(d)) wiring.set(d,d.lines.map(l=>route(d,l)))
   if (wires || s && !tiny) d.lines.forEach((l,i) => {
     const pipe = s?.lines[i]
     const lit = highlight === l.a || highlight === l.b || scar?.pipe && l.a === scar.pipe.a && l.b === scar.pipe.b
     if (highlight && !lit) g.globalAlpha = .26
-    conduit(g, pipe ? pipe.path : route(d,l),l.feed,time,!pipe || (!pipe.cut && pipe.flow > 0),lit)
+    conduit(g, pipe ? pipe.path : wiring.get(d)![i],l.feed,time,!pipe || (!pipe.cut && pipe.flow > 0),lit)
     g.globalAlpha = 1
   })
   d.parts.forEach((p,i) => {
@@ -200,8 +203,12 @@ export function drawShip(g: Pen, d: Plan, view: View = {}) {
   })
   if (s) {
     for (const hole of s.holes) if (hole.open) {
-      disc(g,hole.x,hole.y,.24,red); disc(g,hole.x,hole.y,.15,navy)
-      for (let j = 0; j < 3; j++) disc(g,hole.x+.08*(j-1),hole.y - (time + j*.22) % .75,.044,white)
+      const {wall,nx,ny} = hole
+      disc(g,wall.x,wall.y,.255,red); disc(g,wall.x,wall.y,.175,navy)
+      if (s.air[hole.room] > .01) for (let j = 0; j < 3; j++) {
+        const d = (time*1.25 + j*.28) % .82
+        disc(g,wall.x+d*nx+.09*ny*(j-1),wall.y+d*ny+.09*nx*(j-1),.044,white)
+      }
     }
     for (const l of s.lines) if (l.cut) crosshair(g,l.cut,.3,red)
     s.crew.forEach((h,i) => {

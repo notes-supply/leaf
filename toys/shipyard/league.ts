@@ -1,5 +1,7 @@
+import { builds } from './builds'
+import { design } from './design'
 import { duel, random } from './fight'
-import { add, changeRoom, connected, cost, inside, kit, limit, link, partAt, remove, routeAll,
+import { add, byId, changeRoom, connected, cost, inside, kit, limit, link, partAt, remove, routeAll,
   valid, wire, type Kind, type Plan } from './plan'
 import { rivals } from './rivals'
 
@@ -43,18 +45,30 @@ function variant(stock: Plan) {
   return d
 }
 
+function shape(d: Plan) {
+  const part = (id: number) => {
+    const p = byId(d,id)
+    return [p.k,p.x,p.y]
+  }
+  return JSON.stringify([d.rooms.map(r=>[r.x,r.y,r.w,r.h]).sort(), d.parts.map(f=>part(f.id)).sort(),
+    d.lines.map(l=>[l.feed,part(l.a),part(l.b)]).sort()])
+}
+
 const stock = process.argv.includes('--stock')
-const size = stock ? 1 : 80, rounds = stock ? 64 : 4
-const fleets = rivals.map(r => {
-  const designs = [r.plan], seen = new Set([JSON.stringify(r.plan)])
+const size = stock ? 1 : 80, rounds = stock ? 64 : process.argv.includes('--full') ? size : 4
+const fleets = rivals.map((r,i) => {
+  const bases = stock ? [r.plan] : [r.plan,design(builds[[1,0,2,3][i]])]
+  const designs = [...bases], seen = new Set(designs.map(shape))
+  if (!bases.every(d=>valid(d)&&connected(d))) throw Error('Bad hull for '+r.name)
   while (designs.length < size) {
-    const d = variant(r.plan)
-    const key = JSON.stringify(d)
+    const d = variant(bases[designs.length % bases.length])
+    const key = shape(d)
     if (seen.has(key)) continue
     seen.add(key); designs.push(d)
   }
   return designs
 })
+if (new Set(fleets.flat().map(shape)).size !== size*fleets.length) throw Error('Repeated design')
 const scores = fleets.map(() => fleets.map(() => 0))
 let played = 0, draws = 0, seconds = 0, shells = 0, landed = 0
 for (let i = 0; i < fleets.length; i++) for (let j = i + 1; j < fleets.length; j++) {

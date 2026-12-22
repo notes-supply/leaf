@@ -1,4 +1,4 @@
-import { clamp, dt, jobs, local, order, tick, world, type Battle, type Hull } from './fight'
+import { dt, jobs, local, order, tick, type Battle, type Hull } from './fight'
 import { cell, $, board, button, canvas, point, pressed, put, reduced, sound, toast, transform, type Camera } from './common'
 import { crosshair, disc, drawShip, fit, gold, icon, label, miniature, navy, rect, red, sea, stroke, white, type Pen } from './art'
 import { dist, kit, mid, partAt, roomAt, type Point } from './plan'
@@ -10,12 +10,13 @@ type Pose = Point & { dir: number }
 let b: Battle, name: string, bayName: string, paused = false, speed = 0, hand = 0, acc = 0
 let camera: Camera, maps: (Camera | undefined)[] = [], poses: Pose[] = [], history = ''
 let active = false
+const previous = new Map<string,string>()
 const pause = () => {
   const el = button('#pause')
   el.innerHTML = icon(paused?'play':'pause') + (paused?'Resume':'Pause')
   el.setAttribute('aria-label',paused?'Resume':'Pause')
 }
-const metrics = ['Hull','Shield','Target lock']
+const metrics = ['Hull','Shield','Target lock','Lowest room air']
 for (const id of ids) $(id+' .vitals').innerHTML = metrics.map((s,i) =>
   `<div class="metric m${i}"><div>${s}<b></b></div><i class="meter"><b></b></i></div>`).join('')
 const meters = ids.map(id => metrics.map((_,i) => [$(id+' .m'+i+' div b'),$(id+' .m'+i+' i b')]))
@@ -31,7 +32,14 @@ const report = (s: Hull) => {
 function finish() {
   const s = b.sides[0]
   put($('#card h1'),b.winner === 0 ? 'You won' : b.winner === 1 ? name+' won' : 'Draw')
-  put($('#card .result p'),`${b.reason} · ${b.t.toFixed(1)}s · ${s.hits} of ${s.shots} shots hit`)
+  const remaining = Math.ceil(s.hp), enemy = Math.ceil(b.sides[1].hp)
+  const cause = b.reason === 'Hull lost' ? '' : b.reason === 'Time called' ? 'Time called. '
+    : (s.offline>=9 ? 'Your guns' : name+'’s guns')+' went quiet for 9s. '
+  const run = `${b.t.toFixed(1)}s · ${remaining} hull left · ${enemy} rival hull`
+  const key = bayName+name
+  put($('#card .result p'),cause+run)
+  put($('#prior'),previous.has(key) ? 'Last run · '+previous.get(key) : s.hits+' of '+s.shots+' shots hit')
+  previous.set(key,run)
   $('#card .breakdown').innerHTML = report(s)
   $('#card').hidden = false
   sound(b.winner === 0 ? 'win' : 'loss')
@@ -55,12 +63,21 @@ function showCrew() {
 function panels() {
   const [s,other] = b.sides
   put($('#clock'),b.t.toFixed(1)+'s')
+  const offline = s.offline>1 ? s : other.offline>1 ? other : null
+  const alert = $('#silence')
+  alert.hidden = !offline || b.winner !== null
+  if (offline) put(alert,(offline===s?'Your':name+'’s')+' guns offline · '+Math.max(0,Math.ceil(9-offline.offline))+'s to defeat')
   for (let i=0;i<2;i++) {
     const v = b.sides[i]
-    const vals = [[v.hp,v.max],[v.shield,v.maxShield],[v.lock*100,100]]
+    const signal = v.signature
+    const reserve = v.parts.reduce((n,p) => n + (p.k === 'cell' && p.hp ? p.energy : 0),0)
+    const power = v.lines.reduce((a,l) => a+(l.feed === 'power' ? l.flow : 0),0)
+    const sig = $(ids[i]+' .signal')
+    put(sig,`Signal ${signal.toFixed(1)}  ·  ${Math.round(power)} power/s  ·  ${Math.floor(reserve)} stored`)
+    const vals = [[v.hp,v.max],[v.shield,v.maxShield],[v.lock*100,100],[Math.min(...v.air)*100,100]]
     meters[i].forEach(([text,meter],j) => {
       const [n,max] = vals[j]
-      put(text,j === 2 ? Math.floor(n)+'%' : Math.ceil(n)+' / '+max)
+      put(text,j >= 2 ? Math.floor(n)+'%' : Math.ceil(n)+' / '+max)
       meter.style.width = (max ? n/max*100 : 0)+'%'
     })
     maps[i] = miniature(decks[i],v.plan,{s:v,edge:colors[i],time:b.t})
@@ -161,7 +178,6 @@ export function startRange(game: Battle, rival: number, bay: number, exit: () =>
     if (e.repeat || e.metaKey || e.ctrlKey) return
     if (e.key === ' ') { e.preventDefault(); button(b.winner !== null ? '#refit' : '#pause').click() }
     if (e.key === 'Escape') button('#back').click()
-    if (e.key === 'Tab') return
     if (['1','2','3'].includes(e.key)) { hand = Number(e.key)-1; panels() }
   }
   sound('launch'); panels()

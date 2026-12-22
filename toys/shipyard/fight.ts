@@ -12,7 +12,7 @@ export type Unit = Part & {
   down: boolean; cycle: number; staffed: number; reserve: number; load: number; cooling: number
 }
 export type Pipe = Line & { from: Unit; to: Unit; path: Point[]; cut: Point | null; flow: number }
-export type Breach = Point & { room: number; open: boolean; wear: number }
+export type Breach = Point & { room: number; open: boolean; wear: number; wall: Point; nx: number; ny: number }
 export type Scar = Point & { t: number; text: string; fix: string; pipe?: Pipe }
 export type Hull = Point & {
   plan: Plan; box: ReturnType<typeof bounds>; mass: number; radius: number; parts: Unit[]; lines: Pipe[]
@@ -77,9 +77,9 @@ const mark = (s: Hull, t: number, p: Point, text: string, fix: string, pipe?: Pi
 }
 
 function systems(s: Hull, t: number) {
-  s.flash = Math.max(0, s.flash - dt)
+  s.flash *= 1 - dt * .86
   s.thrust = s.jets = s.scan = s.maxShield = 0
-  s.signature = .14 + s.mass * .001 + s.flash * .24
+  s.signature = .14 + s.mass * .001 + s.flash
   let recovery = 0
   for (const p of s.parts) {
     p.staffed = p.load = p.cooling = p.rate = 0
@@ -156,6 +156,7 @@ function systems(s: Hull, t: number) {
     }
   }
   s.shield = Math.min(s.maxShield, s.shield)
+  s.signature += .14 * s.thrust + .06 * s.jets + .12 * s.scan
   for (let i = 0; i < s.air.length; i++) {
     const leak = s.holes.some(h => h.room === i && h.open)
     s.air[i] = clamp(s.air[i] + dt * (leak ? -.24 + recovery : .28), 0, 1)
@@ -299,7 +300,7 @@ function fire(b: Battle, side: number) {
     p.cycle = heavy ? 3.15 : .92
     if (heavy) p.ammo--
     p.heat += heavy ? 10 : 4.3
-    s.shots++; s.flash = 2.4; s.lastShot = b.t
+    s.shots++; s.flash += heavy ? 1.65 : .36; s.lastShot = b.t
   }
   s.offline = active ? 0 : s.offline + dt
 }
@@ -363,7 +364,12 @@ function flight(b: Battle, q: Shot) {
   }
   let hole = s.holes.find(h => h.x === cell.x && h.y === cell.y)
   if (!hole) {
-    hole = { ...cell, room, wear: 0, open: false }
+    const xWall = Math.min(Math.abs(impact.x - r.x),Math.abs(impact.x - r.x - r.w))
+    const yWall = Math.min(Math.abs(impact.y - r.y),Math.abs(impact.y - r.y - r.h))
+    const nx = xWall <= yWall ? Math.sign(impact.x - r.x - r.w/2) : 0
+    const ny = nx ? 0 : Math.sign(impact.y - r.y - r.h/2)
+    const wall = { x: cell.x + nx * .475, y: cell.y + ny * .475 }
+    hole = { ...cell, room, wear: 0, open: false, wall, nx, ny }
     s.holes.push(hole)
   }
   hole.wear += damage

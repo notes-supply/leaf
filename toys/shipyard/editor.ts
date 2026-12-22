@@ -1,8 +1,7 @@
-import { W,H, add, bounds, byId, changeRoom, connected, cost, dist, empty, gun, inside, kinds, kit, limit, link, mass, mid,
+import { W,H, add, colour, byId, changeRoom, connected, cost, dist, empty, gun, inside, kinds, kit, limit, link, load, mass, mid,
   notes, partAt, remove, roomAt, route, routeAll, source, valid, wire, type Kind, type Part, type Plan, type Point, type Room } from './plan'
-import { colour } from './plan'
-import { conduit, crosshair, disc, drawShip, fit, gold, icon, label, miniature, navy, rect, red, sea, stroke, symbol, white, type Pen } from './art'
-import { $, board, button, canvas, cell, keep, point, pressed, put, recall, reduced, screen, sound, toast, transform, type Camera } from './common'
+import { crosshair, disc, drawShip, fit, gold, icon, label, miniature, navy, rect, red, sea, stroke, symbol, white, type Pen } from './art'
+import { $, board, button, canvas, cell, keep, point, pressed, put, recall, reduced, sound, toast, transform, type Camera } from './common'
 import { type Scar } from './fight'
 import { rivals } from './rivals'
 
@@ -95,12 +94,26 @@ function describe() {
   const d = shown(), h = hover && partAt(d,hover)
   details(sample ?? h?.k ?? (isPart(mode) ? mode : undefined))
   const { fault } = notes(d)
+  const guide = hover && mode === 'room' && suggestions(d).find(p => dist(mid(p),hover!)<.49)
+  if (guide && !drag) details(guide.k)
+  const flow = $('#flow')
+  const labels = h && !drag ? d.lines.filter(l => l.a === h.id || l.b === h.id).slice(0,4).map(l => {
+    const out = l.a === h.id, p = byId(d,out ? l.b : l.a)
+    return `<span><b style="color:${colour[l.feed]}">${l.feed} ${out?'→':'←'}</b>${kit[p.k].name} ${String.fromCharCode(65+p.y)}${p.x+1}</span>`
+  }).join('') : ''
+  if (flow.dataset.last !== labels) { flow.innerHTML = labels; flow.dataset.last = labels }
+  if (h && source(h.k) && !drag) {
+    const draw = load(d,h)
+    put($('#readout div'),h.k === 'cell' ? draw+' power/s · '+ (draw ? Math.floor(95/draw)+'s on a full charge' : 'No load')
+      : draw+' / '+(h.k === 'core' ? '14 power/s' : '8 power/s with heat'))
+  }
   const tip = study ? 'Select another rival or copy this design.'
     : drag?.action === 'connect' ? connectTip(d,drag)
     : isPart(mode) ? 'Fit '+kit[mode].name.toLowerCase()+' on a deck. Esc puts it away.'
     : mode === 'line' ? 'Drag from a source to a part. Repeat to cut.'
     : mode === 'move' ? 'Drag a room with everything inside.'
     : mode === 'erase' ? 'Pick a part, line or room to remove.'
+    : guide ? 'Tap to fit the '+kit[guide.k].name.toLowerCase()+'.'
     : h ? 'Drag to move it or connect it to another part.'
     : fault || 'Ready for the range. Space to fight.'
   put($('#tip'),tip)
@@ -156,9 +169,17 @@ function refresh() {
     put($('#report p'),scar.fix)
   }
   $('#stats').innerHTML = [
-    ['Mass',Math.round(mass(d))+' t'],['Power draw',n.draw+' / '+n.supply+' per s'],['Battery',n.charge+' stored']
+    ['Mass',d.rooms.length ? Math.round(mass(d))+' t' : '0 t'],['Power draw',n.draw+' / s'],
+    ['Generation',n.steady+' / s'+(n.thermal?' + '+n.thermal+' from heat':'')],['Battery',n.charge+' stored']
   ].map(([label,v]) => `<div><span>${label}</span><b>${v}</b></div>`).join('')
+  $('#stats div:nth-child(2) b').classList.toggle('short',n.overloaded || n.supply < n.draw && !n.charge)
   previews(); describe()
+}
+
+function grabRoom(d: Plan,p: Point) {
+  const i = roomAt(d,p)
+  if (i !== -1 || mode !== 'room') return i
+  return d.rooms.findIndex(r=>p.x>=r.x-.08 && p.y>=r.y-.08 && p.x<=r.x+r.w+.08 && p.y<=r.y+r.h+.08)
 }
 
 function boundaries(p: Point,r: Room) {
@@ -182,8 +203,8 @@ function proposal(f: Drag) {
   }
   if (f.action === 'fit' || f.action === 'tray') {
     const next = copy()
-    add(next,f.k!,b)
-    if (auto && valid(next)) routeAll(next)
+    const added = add(next,f.k!,b)
+    if (auto && valid(next)) routeAll(next,added)
     return next
   }
   if (f.action === 'connect' && f.part) {
@@ -217,7 +238,7 @@ function press(e: PointerEvent) {
   const start = point(e,board,cam), d = current()
   if (!inGrid(start)) { startMode('room'); return }
   e.preventDefault(); board.setPointerCapture(e.pointerId)
-  const i = roomAt(d,start), part = partAt(d,start), edges = i >= 0 ? boundaries(start,d.rooms[i]) : ''
+  const i = grabRoom(d,start), part = partAt(d,start), edges = i >= 0 ? boundaries(start,d.rooms[i]) : ''
   const f: Drag = { id:e.pointerId, start, target:start, index:i, action:'new', part }
   if (e.button === 2 || mode === 'erase') f.action = 'erase'
   else if (mode === 'move' && i >= 0) f.action = 'move'
@@ -238,7 +259,7 @@ function moving(e: PointerEvent) {
     else preview = undefined
     sample = undefined
   }
-  const i = roomAt(shown(),p)
+  const i = grabRoom(shown(),p)
   const edges = i >= 0 && mode === 'room' && boundaries(p,shown().rooms[i])
   board.style.cursor = study ? 'help' : edges ? edges.length === 2 ? 'nwse-resize' : /[lr]/.test(edges) ? 'ew-resize' : 'ns-resize'
     : drag ? 'grabbing' : mode === 'move' || mode === 'room' && i >= 0 ? 'grab' : 'crosshair'
@@ -399,6 +420,9 @@ function demo(g: Pen,time: number) {
 export function paintEditor(time: number) {
   const { g,w,h } = fit(board)
   grid(g,w,h)
+  const flow = $('#flow')
+  const hide = cam.y < 62 || w < 730
+  if (flow.hidden !== hide) flow.hidden = hide
   const d = shown(), next = preview, ok = next && valid(next), f = drag
   const focused = hover && partAt(d,hover)
   transform(g,cam)
@@ -412,6 +436,9 @@ export function paintEditor(time: number) {
       if (isPart(mode) && p.k !== mode) continue
       g.globalAlpha = .4; symbol(g,p.k,p.x+.12,p.y+.12,.76); g.globalAlpha = 1
       crosshair(g,mid(p),.42,'#517b93')
+      disc(g,p.x+.78,p.y+.23,.19,navy)
+      rect(g,p.x+.665,p.y+.201,.23,.058,gold)
+      rect(g,p.x+.751,p.y+.115,.058,.23,gold)
     }
   }
   if (next && f && !line) {
@@ -433,7 +460,7 @@ export function paintEditor(time: number) {
     disc(g,f.target.x,f.target.y,.125,l ? colour[l.feed] : gold)
     for (const q of d.parts) if (link(f.part,q)) crosshair(g,mid(q),.48,sea)
   } else if (hover && !f && !study) {
-    const r = d.rooms[roomAt(d,hover)], q = cell(hover)
+    const r = d.rooms[grabRoom(d,hover)], q = cell(hover)
     if (isPart(mode) && !focused) {
       g.globalAlpha = .76; symbol(g,mode,q.x+.085,q.y+.085,.83); g.globalAlpha = 1
     }

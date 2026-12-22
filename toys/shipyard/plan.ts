@@ -125,12 +125,12 @@ export function wire(d: Plan, l: Line) {
   if (!exists) d.lines.push(l)
 }
 
-export function routeAll(d: Plan) {
+export function routeAll(d: Plan, added?: Part) {
   for (const feed of ['power', 'shells', 'heat'] as const) {
     for (const p of d.parts) {
       const rev = feed === 'heat'
       if (d.lines.some(l => l.feed === feed && (rev ? l.a : l.b) === p.id)) continue
-      const candidates = d.parts.filter(q => (rev ? output(p.k, q.k) : output(q.k, p.k)) === feed)
+      const candidates = d.parts.filter(q => (!added || added.id === p.id || added.id === q.id) && (rev ? output(p.k, q.k) : output(q.k, p.k)) === feed)
       const weight = (q: Part) => dist(p, q) + d.lines.filter(l =>
         l.feed === feed && (rev ? l.b : l.a) === q.id).length * 2 + (q.k === 'boiler' && feed === 'power' ? 2 : 0)
       const q = candidates.sort((a, b) => weight(a) - weight(b))[0]
@@ -165,19 +165,26 @@ export function route(d: Plan, l: Line) {
   return points.reverse()
 }
 
+export function load(d: Plan, p: Part) {
+  return d.lines.filter(l => l.feed === 'power' && l.a === p.id).reduce((a,l) => a + kit[byId(d,l.b).k].draw, 0)
+}
+
 export function notes(d: Plan) {
   const n = (k: Kind) => d.parts.filter(p => p.k === k).length
   const draw = d.parts.reduce((v, p) => v + kit[p.k].draw, 0)
-  const supply = 14 * n('core') + 8 * n('boiler')
+  const steady = 14 * n('core'), thermal = 8 * n('boiler')
+  const supply = steady + thermal
+  const overloaded = d.parts.filter(p => p.k === 'core').some(p => load(d,p) > 14)
   const fault = !d.rooms.length ? 'Drag across the grid to draw a room.'
     : !connected(d) ? 'Join the rooms along a wall.'
     : !d.parts.some(p => source(p.k)) ? 'Fit a reactor or a battery.'
     : !d.parts.some(p => gun(p.k)) ? 'Fit a repeater or a cannon to fire.'
     : !n('motor') ? 'Fit a drive to steer.'
     : d.parts.some(p => kit[p.k].draw && !d.lines.some(l => l.b === p.id && l.feed === 'power')) ? 'Some parts have no power line.'
+    : overloaded ? 'Reactor overloaded. Drag a battery line to one of its parts.'
     : !n('cell') && supply < draw ? 'Short on power. Add a battery or split the load.'
     : d.parts.some(p => p.k === 'cannon' && !d.lines.some(l => l.b === p.id && l.feed === 'shells')) ? 'Each cannon starts with just two shells.'
     : d.parts.some(p => gun(p.k) && !d.lines.some(l => l.a === p.id && l.feed === 'heat')) ? 'Hot guns stall. Pipe heat to a radiator or boiler.'
     : ''
-  return { supply, draw, fault, charge: n('cell') * 95 }
+  return { supply, steady, thermal, overloaded, draw, fault, charge: n('cell') * 95 }
 }

@@ -9,7 +9,6 @@ export const pressed = (e: Element, yes: boolean) => e.setAttribute('aria-presse
 export const put = (e: HTMLElement, text: string) => { if (text !== e.textContent) e.textContent = text }
 export type Camera = Point & { scale: number }
 export const transform = (g: Pen, cam: Camera) => { g.translate(cam.x,cam.y); g.scale(cam.scale,cam.scale) }
-export const screen = (p: Point, cam: Camera) => ({ x: cam.x+p.x*cam.scale, y: cam.y+p.y*cam.scale })
 export function point(e: PointerEvent, c: HTMLCanvasElement, cam: Camera) {
   const box = c.getBoundingClientRect()
   return { x: (e.clientX - box.left - cam.x) / cam.scale, y: (e.clientY - box.top - cam.y) / cam.scale }
