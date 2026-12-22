@@ -1,12 +1,12 @@
 /* https://github.com/notes-supply/leaf/blob/main/docs/yard-gate.md
-// leaf-dry: play_state works_lands -> yards yardsOwed studiesPaid coinsOwed unreadable
+// leaf-dry: play_state works_lands -> yards yardsOwed studiesPaid finished partPaid coinsOwed unreadable
 */
 import { Database } from "bun:sqlite";
 
 import * as F from "@sequoia-leaf/factory";
 import { payback, payIn } from "@sequoia-leaf/factory/did.ts";
 import { REASON } from "@sequoia-leaf/factory/reasons.ts";
-import { equipmentStudies } from "@sequoia-leaf/factory/retired.ts";
+import { equipmentStudies, retiredGood } from "@sequoia-leaf/factory/retired.ts";
 
 import { landsOf } from "../src/world/land.ts";
 
@@ -14,7 +14,7 @@ const path = process.argv[2];
 if (!path) throw new Error("Missing snapshot");
 const db = new Database(path, { readonly: true });
 const land = db.query<{ body: string }, [string]>("SELECT body FROM works_lands WHERE id = ?");
-const totals = { yards: 0, yardsOwed: 0, studiesPaid: 0, coinsOwed: 0, unreadable: 0 };
+const totals = { yards: 0, yardsOwed: 0, studiesPaid: 0, finished: 0, partPaid: 0, coinsOwed: 0, unreadable: 0 };
 for (const { state } of db
   .query<{ state: string }, []>("SELECT state FROM play_state WHERE game = 'works'")
   .iterate()) {
@@ -35,6 +35,8 @@ for (const { state } of db
   if (!paid || payback(paid)) throw new Error("A paid yard is still owed a refund");
   totals.yardsOwed++;
   totals.studiesPaid += studies;
+  totals.finished += y.retired.done.filter(retiredGood).length;
+  totals.partPaid += Object.keys(y.retired.got).filter(retiredGood).length;
   totals.coinsOwed += coins;
 }
 db.close();

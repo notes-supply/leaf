@@ -339,7 +339,7 @@ export function namedHead(name: string, ref: string, side: Node | null): HTMLEle
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
+    el("span", "gh-pic k-slot", {}, pictureOf(ref, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: name }),
   );
   return el("div", "gh", {}, what, side);
