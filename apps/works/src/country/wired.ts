@@ -681,6 +681,12 @@ function townAt(w: World, at: Pt): number | null {
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
+  const sign = signUnder(pageX, pageY);
+  const route = placedUnder(pageX, pageY)?.walk;
+  if (route && !picking() && (mapShown() ? !sign : !city.walk?.room)) {
+    walkThere(route);
+    return true;
+  }
   if (city.walk && !mapShown()) return false;
   // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
@@ -695,16 +701,6 @@ export function countryPress(pageX: number, pageY: number): boolean {
     }
   }
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
-  // A sign the member sees wins the press, anywhere on it, over whatever lies under it (a home under a town's name): where
-  // it stands is where the last frame drew it (`signUnder`), the one source the drawing and the picker use.
-  const sign = signUnder(pageX, pageY);
-  if (!sign) {
-    const route = placedUnder(pageX, pageY)?.walk;
-    if (route && (!city.walk?.room || mapShown())) {
-      walkThere(route);
-      return true;
-    }
-  }
   const site = sign ? ("site" in sign ? sign.site : undefined) : siteUnder(w, at)?.id;
   if (site !== undefined) {
     seeYard(site);

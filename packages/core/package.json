@@ -7,7 +7,6 @@
     "./places.ts": "./src/places.ts",
     "./craft.ts": "./src/craft.ts",
     "./field.ts": "./src/field.ts",
-    "./interiors.ts": "./src/interiors.ts",
     "./keepers.ts": "./src/keepers.ts",
     "./kites.ts": "./src/kites.ts",
     "./page-errors.ts": "./src/page-errors.ts",
