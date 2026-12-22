@@ -113,11 +113,61 @@ try {
     await page.reload(); await page.locator('#bays button').first().waitFor()
     assert.equal((await read()).parts.length,builds[3].parts.length)
   }
+  if (mode === 'stills') {
+    await buildShip(builds[1])
+    await page.mouse.move(1100,738)
+    await snap('01-skimmer')
+    await click('#fight')
+    await page.waitForFunction(()=>parseFloat(document.querySelector('#clock')!.textContent!)>=4.8,{},{timeout:8000})
+    await click('#pause')
+    await snap('02-impact')
+    await click('#speed'); await click('#speed'); await click('#pause')
+    await waitForResult(false)
+    await click('#refit')
+    await page.mouse.move(1110,730)
+    await snap('03-refit')
+    await drag(at(7,3),at(5,4))
+    await click('#fight')
+    await click('#speed'); await click('#speed')
+    await waitForResult(true)
+    await snap('04-win')
+  }
+  if (mode === 'touch') {
+    const cdp = await context.newCDPSession(page)
+    const touchDrag = async (x: number,y: number,a: number,b: number) => {
+      for(let i=0;i<9;i++) {
+        const [u,v] = at(x+(a-x)*i/8,y+(b-y)*i/8)
+        await cdp.send('Input.dispatchTouchEvent',{type:i?'touchMove':'touchStart',touchPoints:[{x:u,y:v,id:1}]})
+      }
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+    }
+    const check = () => page.evaluate(() => Array.from(document.querySelectorAll('header,#tools,#range,#rack,#us,#them')).map(e=>
+      [e.id||e.tagName,e.scrollWidth-e.clientWidth,e.scrollHeight-e.clientHeight]))
+    await touchDrag(5,3,10,6)
+    for (const [x,y] of [[5,4],[7,4],[10,4]]) {
+      const [u,v] = at(x,y)
+      await page.touchscreen.tap(u,v)
+    }
+    console.log('touch edit',await read(),await check())
+    await snap('touch-yard')
+    await page.locator('#fight').tap()
+    await page.locator('#pause').tap()
+    console.log('touch flight',await check())
+    await snap('touch-flight')
+    await page.locator('#back').tap()
+    await page.locator('#shield').tap()
+    const [u,v] = at(6,5)
+    await page.touchscreen.tap(u,v)
+    console.log('touch fit',await read())
+  }
   if (mode === 'tools') {
+    const mask = await page.addStyleTag({content:'body * { -webkit-text-fill-color:transparent !important }'})
     const start = Date.now()
     await drag(at(4,3),at(9,6))
     for (const [x,y] of [[4,4],[6,4],[9,4]]) await tap(x,y)
+    assert.deepEqual((await read()).parts.map((p:{k:string})=>p.k),['motor','core','dart'])
     await click('#fight')
+    await mask.evaluate(e=>{e.parentNode?.removeChild(e)})
     console.log('First launch in',Date.now()-start,'ms')
     await click('#pause')
     await click('#us .hand:nth-child(2) nav button:first-child')

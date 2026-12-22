@@ -154,6 +154,7 @@ function refresh() {
   for (const k of Object.keys(modes)) pressed($('#'+k),mode === k)
   pressed($('#auto'),auto)
   put($('#budget b'),String(limit - cost(d)))
+  put($('#remaining'),(limit-cost(d))+' left')
   put($('#intel'),rival.hint)
   put($('#study strong'),rival.name+' · '+rival.style)
   put($('#copy'),'Copy to bay '+(bay+1))
