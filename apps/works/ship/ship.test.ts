@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { BELT, NONE } from "@sequoia-leaf/factory";
 import { capacity, CUT, Deck, EAST, RACK, SHELL, tile, WEST, WHEELS } from "./deck.ts";
+import { Watch } from "./watch.ts";
 
 function run(deck: Deck, ticks: number) {
   for (let n = 0; n < ticks; n++) deck.tick();
@@ -43,4 +44,20 @@ test("rerouting along the lower row supplies the west gun after a hit on the dir
   d.hit(WHEELS[0]!);
   run(d, 60);
   expect(d.yard.supply).toBeLessThan(d.yard.demand);
+});
+
+
+test("the gun runs out after the first cut and a runner can bring it back without fixing the belt", () => {
+  const w = new Watch();
+  const [, mechanic, runner, gunner] = w.hands;
+  w.press(mechanic!, CUT);
+  w.press(gunner!, EAST);
+  while (w.phase === "drift" || (w.phase === "fight" && !w.dry)) w.tick();
+  expect(w.phase).toBe("fight");
+  const fired = w.shots;
+  expect(w.deck.live(CUT)).toBeFalse();
+  w.press(runner!, RACK);
+  for (let n = 0; n < 100; n++) w.tick();
+  expect(w.shots).toBeGreaterThan(fired);
+  expect(w.deck.damage.get(CUT)?.hole).toBeTrue();
 });
