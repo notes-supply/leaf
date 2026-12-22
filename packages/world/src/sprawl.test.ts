@@ -56,6 +56,15 @@ describe("a town grown along its roads", () => {
     }
   });
 
+  it("leaves room for the front of each house behind another", () => {
+    for (let seed = 0; seed < 40; seed += 7) {
+      const fronts = grow(seed).filter((s) => s.kind === "front");
+      for (const s of fronts)
+        for (const o of fronts)
+          if (o !== s && o.x < s.x + s.w && s.x < o.x + o.w && o.y < s.y) expect(s.y - o.y - o.h).toBeGreaterThan(3);
+    }
+  });
+
   it("keeps the hall, the tree, the board and the lamps, giving only the ring's houses up to its fronts", () => {
     const kept = new Set(grow(3));
     for (const s of world.stands) expect(kept.has(s)).toBe(!world.towns.some((t) => ringOf(t, s)));
