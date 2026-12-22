@@ -4,6 +4,7 @@ export const SPRAWL: Readonly<Partial<Record<TownKind, number>>> = { capital: 84
 export const FRONT_LOOKS = 12;
 export const frontWidth = (look: number): number => [4, 6, 8][Math.floor(look / FRONT_LOOKS) % 3] ?? 4;
 export const TREE_LOOKS = 8;
+const FACADE = 4;
 export interface Land {
   readonly ground: Uint8Array;
   readonly sites: Uint8Array;
@@ -67,6 +68,11 @@ export function* sprawl(town: Town, land: Land, standing: readonly Stand[], seed
       for (let i = x; i < x + w; i++) if (at(i, j) < 0 || sites[at(i, j)]) return false;
     return true;
   };
+  const terrace = (x: number, y: number, w: number, h: number): boolean => {
+    for (let d = 2; d <= FACADE; d++)
+      for (let i = x; i < x + w; i++) if (taken[near(i, y - d)] || taken[near(i, y + h - 1 + d)]) return false;
+    return true;
+  };
   const grown: Stand[] = [];
   const put = (s: Stand): void => {
     grown.push(s);
@@ -111,7 +117,7 @@ export function* sprawl(town: Town, land: Land, standing: readonly Stand[], seed
       [across > 0 ? x - gap - w : x + gap + 1, y - h + 1],
       [Math.round(x - w / 2), y + gap + 1],
     ];
-    const spot = sides.find(([u, v]) => fits(u, v, w, h, rise - h));
+    const spot = sides.find(([u, v]) => fits(u, v, w, h, rise - h) && terrace(u, v, w, h));
     if (!spot) return false;
     const [u, v] = spot;
     put({ kind: "front", x: u, y: v, w, h, look });
