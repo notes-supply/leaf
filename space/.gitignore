@@ -1,4 +1,4 @@
 target
 node_modules
 dist
-web/public/rules.wasm
+web/src/rules.wasm

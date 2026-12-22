@@ -69,7 +69,7 @@ pub enum What {
     Fire,
     FireOut,
     Hurt,
-    Died,
+    Down,
     BrokeOff,
     Quiet,
     Speaks,
@@ -275,6 +275,7 @@ pub struct Fight {
     pub beams: Vec<Beam>,
     pub events: Vec<Event>,
     pub tracks: Vec<Track>,
+    pub bangs: Vec<[f32; 7]>,
     pub end: Option<End>,
     rng: Rng,
 }
@@ -585,6 +586,7 @@ impl Fight {
             beams: vec![],
             events: vec![],
             tracks: vec![],
+            bangs: vec![],
             end: None,
             rng: Rng::new(seed),
         }
@@ -673,6 +675,10 @@ impl Fight {
             _ if self.t >= LAST => Some(End::Nobody),
             _ => None,
         };
+    }
+
+    fn bang(&mut self, kind: f32, side: usize, from: (f32, f32), to: (f32, f32), size: f32) {
+        self.bangs.push([kind, side as f32, from.0, from.1, to.0, to.1, size]);
     }
 
     fn tell(&mut self, side: usize, what: What, e: Event) -> u32 {
@@ -1038,6 +1044,7 @@ impl Fight {
                 aim,
             });
         };
+        self.bang(10.0 + kind as u8 as f32, s, (x, y), (gun as f32, 0.0), 1.0);
         match kind {
             Kind::LongGun => {
                 let off = self.wobble(s, i, 0.012) * away;
@@ -1133,6 +1140,7 @@ impl Fight {
             let (fx, fy) = (self.shots[k].x, self.shots[k].y);
             if self.rng.f() < chance {
                 self.shots[k].hp = 0.0;
+                self.bang(3.0, s, (fx, fy), (fx, fy), 0.5);
             }
             self.beams.push(Beam {
                 side: s as u8 + 2,
@@ -1256,6 +1264,8 @@ impl Fight {
                 self.blast(foe, c as usize, force, reach, f.kind, None);
             }
             _ => {
+                let to = self.world(foe, px, py);
+                self.bang(2.0, foe, to, to, 0.3);
                 self.dent(foe, c as usize, PELLET, f.kind, None);
                 self.hurt_near(foe, c as usize, 0.8, PELLET, f.kind);
             }
@@ -1313,6 +1323,8 @@ impl Fight {
             end = (end.0 + ux * 4.0, end.1 + uy * 4.0);
         }
         let back = (W as f32 + 2.0 - lx) / ux.min(-0.01);
+        let (a, b) = (self.world(foe, hits[0].1, hits[0].2), self.world(foe, end.0, end.1));
+        self.bang(0.0, foe, a, b, 1.0);
         self.tracks.push(Track {
             t: self.t,
             side: foe as u8,
@@ -1326,6 +1338,8 @@ impl Fight {
 
     fn blast(&mut self, foe: usize, c: usize, force: f32, reach: f32, by: Shot, why: Option<u32>) {
         let (x, y) = spot(c);
+        let centre = self.world(foe, x as f32 + 0.5, y as f32 + 0.5);
+        self.bang(1.0, foe, centre, centre, reach);
         let home = self.ships[foe].layout.room[c];
         let r = reach.ceil() as i8;
         let mut hurt: Vec<(u8, f32)> = vec![];
@@ -1412,7 +1426,7 @@ impl Fight {
                 by: Some(by),
                 ..self.at(side, x + 0.5, y + 0.5)
             };
-            self.tell(side, What::Died, e);
+            self.tell(side, What::Down, e);
         }
     }
 
@@ -2238,65 +2252,52 @@ pub fn walk_path(l: &Layout, from: usize, to: usize) -> Option<Vec<u8>> {
 pub struct Story {
     pub end: Option<End>,
     pub seconds: f32,
-    pub chain: Vec<Event>,
+    pub causes: Vec<Vec<Event>>,
     pub tracks: Vec<Track>,
-    pub also: Vec<Event>,
 }
 
 impl Fight {
     pub fn story(&self, side: usize) -> Story {
-        let roots: Vec<(u32, u32)> = self
-            .events
-            .iter()
-            .enumerate()
-            .filter(|(i, e)| {
-                e.side as usize == side
-                    && e.what == What::Quiet
-                    && self.ships[side].units.iter().any(|u| Some(u.id) == e.part && u.quiet)
-                    && !self.events[i + 1..]
-                        .iter()
-                        .any(|l| l.side == e.side && l.part == e.part && matches!(l.what, What::Speaks | What::Quiet))
-            })
-            .map(|(i, _)| (self.root(i as u32), i as u32))
-            .collect();
-        let main = roots
-            .iter()
-            .max_by_key(|(r, _)| (roots.iter().filter(|o| o.0 == *r).count(), u32::MAX - r))
-            .copied();
-        let mut chain = vec![];
-        if let Some((_, leaf)) = main {
-            let mut at = Some(leaf);
-            while let Some(i) = at {
-                chain.push(self.events[i as usize]);
-                at = self.events[i as usize].because.filter(|&b| b != i);
-                if chain.len() > 8 {
+        let mut causes: Vec<(u32, Vec<u32>)> = vec![];
+        for u in self.ships[side].units.iter().filter(|u| u.quiet) {
+            let last = self
+                .events
+                .iter()
+                .rposition(|e| e.side as usize == side && e.what == What::Quiet && e.part == Some(u.id));
+            let Some(last) = last else { continue };
+            let mut chain = vec![last as u32];
+            while let Some(b) = self.events[*chain.last().unwrap() as usize].because {
+                if chain.contains(&b) || chain.len() > 12 {
                     break;
                 }
+                chain.push(b);
             }
             chain.reverse();
+            match causes.iter_mut().find(|c| c.0 == chain[0]) {
+                Some(c) => c.1.extend(chain),
+                None => causes.push((chain[0], chain)),
+            }
         }
-        let also = roots
-            .iter()
-            .filter(|r| Some(**r) != main)
-            .map(|r| self.events[r.0 as usize])
-            .collect();
+        causes.sort_by_key(|c| c.0);
+        let tell = |mut ids: Vec<u32>| {
+            ids.sort_unstable();
+            ids.dedup();
+            let events: Vec<Event> = ids.iter().map(|&i| self.events[i as usize]).collect();
+            let mut out: Vec<Event> = vec![];
+            for e in &events {
+                let same = |o: &Event| o.part == e.part && matches!(o.what, What::Broken | What::Gone | What::BlewUp | What::TooHot);
+                let dull = e.what == What::Gone || (e.what == What::Quiet && !matches!(e.state, Some(State::NoPower | State::NoCharges)));
+                if !(dull && out.iter().any(same)) {
+                    out.push(*e);
+                }
+            }
+            out
+        };
         Story {
             end: self.end,
             seconds: self.t as f32 * DT,
-            chain,
+            causes: causes.into_iter().map(|c| tell(c.1)).collect(),
             tracks: self.tracks.iter().filter(|t| t.side as usize == side).copied().collect(),
-            also,
         }
-    }
-
-    fn root(&self, i: u32) -> u32 {
-        let mut at = i;
-        for _ in 0..12 {
-            match self.events[at as usize].because {
-                Some(b) if b != at => at = b,
-                _ => break,
-            }
-        }
-        at
     }
 }

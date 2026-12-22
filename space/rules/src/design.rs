@@ -1,8 +1,8 @@
 use crate::parts::{Flow, Kind, Mount, PEOPLE, Person};
 use serde::{Deserialize, Serialize};
 
-pub const W: usize = 14;
-pub const H: usize = 18;
+pub const W: usize = 12;
+pub const H: usize = 16;
 pub const CELLS: usize = W * H;
 pub const NONE: u8 = 255;
 pub const PLATE: u8 = 254;
