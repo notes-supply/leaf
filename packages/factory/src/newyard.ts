@@ -42,6 +42,7 @@ export const SHARED = [
   "hand",
   "queue",
   "line",
+  "makerNotes",
   "got",
   "retired",
   "board",
