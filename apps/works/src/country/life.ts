@@ -3,6 +3,7 @@ import type { Stand, Town, World } from "@sequoia-leaf/world";
 
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
+import { standsOf } from "../view/stands.ts";
 
 export type Glow = (x: number, y: number, radius: number, power: number) => void;
 
@@ -28,7 +29,7 @@ function artAt(world: World, town: Town): StopArt {
   const had = known.get(town);
   if (had) return had;
   const q = town.square;
-  const stands = world.stands.filter(
+  const stands = standsOf(world).filter(
     (s) => s.x > q.x - 40 && s.x < q.x + q.w + 40 && s.y > q.y - 40 && s.y < q.y + q.h + 40,
   );
   const art = {

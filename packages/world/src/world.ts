@@ -103,7 +103,19 @@ export const ESTATE_YARD = { w: 152, h: 116 } as const;
  */
 export const GREAT = { count: 2, land: 5, border: 56, level: 24 } as const;
 /** What stands in a town, and the picture each kind has (`apps/works` checks its pictures fit). */
-export const STAND_KINDS = ["hall", "house", "shed", "lamp", "crates", "well", "sign", "board", "redwood"] as const;
+export const STAND_KINDS = [
+  "hall",
+  "house",
+  "shed",
+  "lamp",
+  "crates",
+  "well",
+  "sign",
+  "board",
+  "redwood",
+  "front",
+  "tree",
+] as const;
 export type StandKind = (typeof STAND_KINDS)[number];
 /** Each kind's foot on the ground, in tiles, and how many tiles its picture rises north of its foot. */
 export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h: number; readonly reach: number }>> = {
@@ -116,6 +128,8 @@ export const STAND: Readonly<Record<StandKind, { readonly w: number; readonly h:
   sign: { w: 2, h: 1, reach: 1 },
   board: { w: 2, h: 1, reach: 1 },
   redwood: { w: 6, h: 2, reach: 10 },
+  front: { w: 10, h: 5, reach: 3 },
+  tree: { w: 5, h: 1, reach: 5 },
 };
 /** A thing standing in a town: its kind and foot (`STAND`), and which of its kind's pictures. */
 export interface Stand extends Rect {

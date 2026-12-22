@@ -5,6 +5,7 @@
   "exports": {
     ".": "./src/world.ts",
     "./roads": "./src/roads.ts",
+    "./sprawl": "./src/sprawl.ts",
     "./regions": "./src/regions.ts",
     "./grow": "./src/grow.ts",
     "./make": "./src/make.ts",

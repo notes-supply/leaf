@@ -10,9 +10,10 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
+import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type Town, type World } from "@sequoia-leaf/world";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/roads";
+import type { Land } from "@sequoia-leaf/world/sprawl";
 
 import { DEEP } from "../art/pal.ts";
 import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
@@ -42,7 +43,7 @@ import {
 } from "./kept-below.ts";
 import { INPUTS, program, uniforms } from "./program.ts";
 import { layRoads, MARK, Roads, type RoadShapes, STREET_SURFACE } from "./roads.ts";
-import { paintStands, type StandPictures, Stands } from "./stands.ts";
+import { growTowns, paintStands, type StandPictures, Stands, standsOf } from "./stands.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { GROUND_ART } from "./yard-ground.ts";
@@ -725,12 +726,20 @@ function* timed<T>(part: WorksPart, steps: Generator<void, T>): Generator<void, 
 }
 
 /** Lay out the towns and paint their buildings a few milliseconds at a time before linking. */
-export function prepareTowns(world: World, held: Scope): Promise<StandPictures> {
-  return inSteps(timed("map stands", paintStands(world.stands)), held);
+export function prepareTowns(world: World, held: Scope, landOf: (t: Town) => Land | null): Promise<StandPictures> {
+  return inSteps(
+    timed(
+      "map stands",
+      (function* () {
+        return yield* paintStands(yield* growTowns(world, landOf));
+      })(),
+    ),
+    held,
+  );
 }
 
 const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
-  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(world.stands)));
+  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(standsOf(world))));
 
 function quad(gl: WebGL2RenderingContext) {
   const vao = gl.createVertexArray();
