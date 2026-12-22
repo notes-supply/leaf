@@ -42,7 +42,7 @@ import {
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { type Arms, TILE } from "./art/belts.ts";
-import { drawnFrom, middle } from "./big.ts";
+import { drawnFrom } from "./big.ts";
 import { gateOf, siteGateOf } from "./figure/gate.ts";
 import { pageOf } from "./kinds/index.ts";
 import { type Gate, type Lane, type LanePart, laneSteps } from "./lane.ts";
@@ -359,11 +359,8 @@ function feederOf(y: Yard, i: number, k: number): number {
 }
 
 /** Whether tile `i` has powered lamps or fires to emit (`lamps.ts`). */
-function hasLamp(y: Yard, powered: Uint8Array, i: number, own: boolean): boolean {
-  const group = y.joined.get(i);
-  if (group) return middle(group, y.land.w) === i && litAt(y, i);
-  return y.part[i] !== 0 ? own && litAt(y, i) : powered[i] === 1;
-}
+const hasLamp = (y: Yard, powered: Uint8Array, i: number, own: boolean): boolean =>
+  y.part[i] !== 0 ? own && litAt(y, i) : powered[i] === 1;
 
 /** Builds arms, row-indexed belt/standing lists, powered lamp tiles, and depot feeders in one scan. */
 function indexTiles(y: Yard) {

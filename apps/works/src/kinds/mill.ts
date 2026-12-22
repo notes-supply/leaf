@@ -10,11 +10,11 @@ import {
   DY,
   GATHERING,
   held,
+  holderOf,
   type Holders,
   item as thing,
   ITEM_COUNT,
   ITEMS,
-  machineRow,
   NONE,
   RECIPE,
   RECIPES,
@@ -116,7 +116,7 @@ export const mill: KindPage = {
   },
   fresh,
   fire: (y, i, mem) => {
-    const r = machineRow(y, i);
+    const r = holderOf(y, i);
     return r >= 0 && faceOf(y, i, r, mem) === KILN;
   },
   lamps: (_y, i, x, foot, at, out) => {

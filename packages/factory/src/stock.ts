@@ -17,14 +17,14 @@ export function mixedStock(capacity: number): Uint8Array {
   return new Uint8Array(ITEM_COUNT + Math.floor((capacity - 1) / MASK));
 }
 
-function countAt(row: Uint8Array | Uint16Array | Uint32Array, n: number): number {
+function countAt(row: Uint8Array | Uint16Array, n: number): number {
   let count = row[n] ?? 0;
   if (count && row.BYTES_PER_ELEMENT === 1) for (let j = ITEM_COUNT; row[j]; j++) if (row[j] === n + 1) count += MASK;
   return count;
 }
 
-function setCount(row: Uint8Array | Uint16Array | Uint32Array, n: number, before: number, after: number): void {
-  if (row.BYTES_PER_ELEMENT > 1) {
+function setCount(row: Uint8Array | Uint16Array, n: number, before: number, after: number): void {
+  if (row.BYTES_PER_ELEMENT === 2) {
     row[n] = after;
     return;
   }

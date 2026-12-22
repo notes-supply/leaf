@@ -10,12 +10,9 @@ import {
   FACING,
   FRONT_INPUTS,
   isItem,
-  type Joined,
-  joinedTiles,
-  joinTiles,
-  machineAt,
   NONE,
   OWN,
+  pieceOf,
   piecesTiles,
   sizeOf,
   tileAt,
@@ -44,21 +41,9 @@ export function boxAt(k: number, d: number, tx: number, ty: number): Box {
 
 /** The box of the piece standing on a tile: its own, whichever of its tiles is named; the tile alone where nothing stands. */
 export function pieceBox(y: Yard, i: number): Box {
-  const own = machineAt(y, i);
+  const own = pieceOf(y, i);
   const W = y.land.w;
-  const group = y.joined.get(own);
-  if (group) return { x: own % W, y: Math.floor(own / W), w: group.w, h: group.h };
   return boxAt(y.kind[own] ?? 0, y.dir[own] ?? 0, own % W, Math.floor(own / W));
-}
-
-export function joiningBox(y: Yard, i: number): Box | null {
-  if (!y.open.joining) return null;
-  const tiles = joinTiles(y, i);
-  const a = tiles[0];
-  const b = tiles.at(-1);
-  if (a === undefined || b === undefined) return null;
-  const w = ((b - a) % y.land.w) + 1;
-  return { x: a % y.land.w, y: Math.floor(a / y.land.w), w, h: tiles.length / w };
 }
 
 /** The box a tool's aim marks on (tx, ty), at any zoom: the spade, the whole piece there; a kind in hand facing `d`, every tile it would cover. */
@@ -73,12 +58,10 @@ export const aimBox = (y: Yard, tool: number | "remove", d: number, tx: number, 
 export function pieceOn(y: Yard, tx: number, ty: number): { i: number; k: number; x: number; y: number } {
   const W = y.land.w;
   const t = tileAt(y.land, tx, ty);
-  const i = t < 0 ? t : machineAt(y, t);
+  const i = t < 0 ? t : pieceOf(y, t);
   const k = y.kind[i] ?? NONE;
   return i < 0 ? { i, k, x: tx, y: ty } : { i, k, x: i % W, y: Math.floor(i / W) };
 }
-
-export const middle = (g: Joined, W: number) => g.i + Math.floor(g.h / 2) * W + Math.floor(g.w / 2);
 
 interface Covers {
   readonly all: readonly number[];
@@ -102,7 +85,7 @@ export function markCovers(y: Yard, tiles: readonly number[]): Covers {
   if (known && known.y === y && known.rev === y.rev) return known;
   const on = new Uint8Array(y.kind.length);
   const all: number[] = [];
-  for (const t of joinedTiles(y, tiles))
+  for (const t of tiles)
     for (const i of piecesTiles(y, t))
       if (on[i] === 0) {
         on[i] = 1;

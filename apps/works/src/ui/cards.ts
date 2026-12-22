@@ -271,8 +271,6 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly raise: { readonly to: number; readonly cost: number; readonly enough: boolean } | null;
   /** Whether it takes things beside its outlets, or null where there is no choice. */
   readonly frontInputs: boolean | null;
-  readonly canJoin?: boolean;
-  readonly joined?: { readonly w: number; readonly h: number; readonly ready: readonly (readonly [Item, number])[] };
   /** For a crate: whether it is open. */
   readonly open: boolean;
   /** For a Study: whether its switch is on, so it takes any goods toward research, not folios alone. */
@@ -754,11 +752,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (m.later) return description;
   const { tag: _tag, ...base } = description;
   const rows: Row[] = heldRows(p, k);
-  if (p.joined?.ready.length)
-    rows.push({
-      label: "Ready",
-      things: p.joined.ready.map(([n, count]) => ({ ref: itemRef(n), count: `×${count}` })),
-    });
   // A load a seam gives (`ItemInfo.holds`): what that is in things a minute.
   const holds = p.purpose?.item === undefined ? null : loadHolds(p.purpose.item);
   if (holds !== null)
@@ -785,18 +778,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
           : `It is full of ${many(p.spare)}, so the other item it needs cannot get in. Emptying them clears it. To stop this, bring each input in on its own belt.`,
       on: () => {
         if (hands.act({ do: "tipOut", x, y, item: p.spare })) yardSfx.take();
-      },
-    });
-  if (p.joined || p.canJoin)
-    actions.push({
-      label: p.joined ? "Split" : "Join",
-      toggle: "join-machines",
-      look: "wood sm join-machines",
-      about: p.joined
-        ? "Separate the machines. Each keeps its grade, goods and work."
-        : "Share one hold and clock. Belts can connect on any side.",
-      on: () => {
-        if (hands.act({ do: "joinMachines", x, y, on: !p.joined })) yardSfx.belt();
       },
     });
   actions.push(...(own?.more?.(art, p, hands) ?? []));
@@ -834,31 +815,21 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (FIXED[k] !== 1) {
     // A piece of a grade the yard may build higher is raised where it stands, for the difference.
     const raise = p.raise;
-    if (raise) {
-      const label = p.joined ? "Raise" : `Raise to ${numeral(raise.to)}`;
+    if (raise)
       actions.push({
-        label,
+        label: `Raise to ${numeral(raise.to)}`,
         look: raise.enough ? "sm" : "sm off",
         after: amount("coin", raise.cost),
-        hint: label,
-        about: p.joined
-          ? "Raises each machine one grade. Machines at the highest grade stay there."
-          : p.reach !== undefined
+        hint: `Raise to ${numeral(raise.to)}`,
+        about:
+          p.reach !== undefined
             ? `Moves ${armPace(raise.to, 1, p.reach, p.pickup)} at this reach. Draws ${powerText(drawnAt(k, raise.to) / POWER)} power at 100%.`
             : gradeSays(k, raise.to, p.machine.span),
         on: () => hands.raise(x, y),
       });
-    } else if (p.joined || p.canJoin)
-      actions.push({ label: "Highest grade", look: "sm", disabled: true, on: () => hands.raise(x, y) });
     // What takes things in from every side and hands none on has no way to face (`KindPage.faces`); a tunnel's far mouth turns once wide mouths are unlocked (`farOut`).
     if (page?.faces || p.farOut !== null)
-      actions.push({
-        label: "Rotate",
-        look: "wood sm turn-piece",
-        disabled: !!p.joined,
-        hint: p.hints.rotate,
-        on: () => hands.turn(x, y),
-      });
+      actions.push({ label: "Rotate", look: "wood sm turn-piece", hint: p.hints.rotate, on: () => hands.turn(x, y) });
     if (page?.flips) actions.push({ label: "Flip", hint: p.hints.flip, on: () => hands.flip(x, y) });
     actions.push(...takeUp(p, hands), ...clearLineAction(p.clears, x, y, hands));
     actions.push({
@@ -866,13 +837,11 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
       look: "coral sm remove-piece",
       after: p.refund > 0 ? amount("coin", `+${whole(p.refund)}`) : null,
       hint: "Remove",
-      ...(p.joined
-        ? { about: "Removes the whole building. Any items inside are lost." }
-        : p.mill
-          ? { about: "Refunds the machine and its pieces. Move keeps everything inside." }
-          : p.free
-            ? {}
-            : { about: "Any items inside it are lost." }),
+      ...(p.mill
+        ? { about: "Refunds the machine and its pieces. Move keeps everything inside." }
+        : p.free
+          ? {}
+          : { about: "Any items inside it are lost." }),
       on: () => hands.remove(x, y),
     });
   }
@@ -898,8 +867,7 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         said,
       )
     : said;
-  const name = p.joined ? `${nameOf(k)} · ${p.joined.w}×${p.joined.h}` : base.name;
-  const named = el("span", "k-thing-name", { text: name });
+  const named = el("span", "k-thing-name", { text: base.name });
   if (!p.factory) link(named, machineRef(k, m.grade, m.span));
   // On a short sheet the same price is already on Remove and on the machine's own card.
   const paidBack = !p.visiting && !p.factory && !p.rods && p.refund > 0 && p.refund === m.price;
@@ -937,7 +905,6 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
   if (room > 0) measured.style.minHeight = `${room}px`;
   return {
     ...base,
-    name,
     named,
     ...(isFactory(k) && p.mill
       ? {

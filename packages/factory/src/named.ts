@@ -25,7 +25,6 @@ import { NEWER, type Newer } from "./bytes.ts";
 import type { KeptPiece } from "./cells.ts";
 import { PLOTS } from "./content/plots.ts";
 import { historyNamed, keptEntry } from "./history.ts";
-import { linksOf } from "./joined.ts";
 import { sizeOfByte } from "./kinds/cratesize.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
 import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
@@ -47,7 +46,6 @@ import {
   isKind,
   itemName,
   itemNamed,
-  JOINABLE,
   kindName,
   LEAPFROG,
   NONE,
@@ -58,7 +56,7 @@ import {
   TOP,
 } from "./tables.ts";
 import { packWays } from "./tiles.ts";
-import { type Entry, PIECE_PARTS, type Print, type Yard } from "./yard.ts";
+import { type Entry, PIECE_PARTS, type Yard } from "./yard.ts";
 
 /** What a kept yard names, as `keptNames` gathers it. */
 export interface KeptNames {
@@ -465,26 +463,5 @@ export function pastTen(y: Yard): boolean {
   return (
     y.blueprints.some((b) => b !== null && printPast(b.pieces, most)) ||
     y.history.some((e) => e.span > most || e.top >= KINDS_AT_10)
-  );
-}
-
-function joinedPrint(b: Print | null | undefined): boolean {
-  if (!b) return false;
-  for (let at = 0; at < b.pieces.length; at += PIECE_PARTS)
-    if (JOINABLE[b.pieces[at] ?? NONE] && b.pieces[at + 8]) return true;
-  return b.interiors?.some(([, layout]) => layout.pieces.some(linksOf)) ?? false;
-}
-
-export function needsJoined(y: Yard): boolean {
-  for (const yard of [y, ...y.outposts]) {
-    if (yard.joined.size) return true;
-    for (const f of yard.factories.values()) if (f.floor.joined.size) return true;
-  }
-  return (
-    y.history.some((e) => e.joined) ||
-    y.redo.some((e) => e.joined) ||
-    y.blueprints.some(joinedPrint) ||
-    y.factoryPlans.some((p) => joinedPrint(p.print)) ||
-    y.designs.some((d) => d.pieces.some(linksOf))
   );
 }

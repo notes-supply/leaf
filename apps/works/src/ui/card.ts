@@ -14,8 +14,8 @@ import {
   isItem,
   LEAPFROG,
   LOADING,
-  machineAt,
   NONE,
+  pieceOf,
   piecesAt,
   redwoodAt,
   tilesOf,
@@ -47,7 +47,7 @@ import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
-import { type Box, joiningBox, pieceBox } from "../big.ts";
+import { type Box, pieceBox } from "../big.ts";
 import { chooseSign } from "../country/signs.ts";
 import { designsLit, designsOf } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
@@ -105,7 +105,7 @@ export function refAt(x: number, y: number): string | null {
   const plot = w.land.plots[w.land.plot[i] ?? NONE];
   if (plot && !w.plots.includes(plot.plot)) return plotRef(plot.plot);
   // A piece of more than one tile is one card, its own tile's, from any of its tiles.
-  if (w.kind[i] !== NONE) return tileRef(machineAt(w, i));
+  if (w.kind[i] !== NONE) return tileRef(pieceOf(w, i));
   const raw = w.land.deposit[i] ?? NONE;
   if (isItem(raw)) return itemRef(raw);
   if (w.land.water[i] === 1 || redwoodAt(w, i)) return tileRef(i);
@@ -179,7 +179,7 @@ const HANDS: Hands = {
     if ("refused" in doNow(a)) return false;
     // The buttons select immediately. Keep the printed settings in step,
     // even if Undo comes before the next tick would refresh the card.
-    if (a.do === "hop" || a.do === "joinMachines") refreshCard();
+    if (a.do === "hop") refreshCard();
     return true;
   },
   setArm: (choice) => {
@@ -201,8 +201,7 @@ const HANDS: Hands = {
   clearLine: (x, y) => void clearLineAt(x, y),
   raise: (x, y) => {
     // A second press must not buy another grade or turn the Arm.
-    const i = at(S.world, x, y);
-    if (raiseAt(x, y) && (S.world.kind[i] === LEAPFROG || S.world.joined.has(i))) close();
+    if (raiseAt(x, y) && S.world.kind[at(S.world, x, y)] === LEAPFROG) close();
   },
   way: (x, y, way) => void wayAt(x, y, way),
   buy: buyLand,
@@ -253,10 +252,7 @@ const HANDS: Hands = {
     const r = from.getBoundingClientRect();
     deck.follow(ref, { x: r.left, y: r.top, w: r.width, h: r.height });
   },
-  statusRoom: (x, y) => {
-    const picked = S.picked;
-    return room.ref === tileRef(picked) && machineAt(S.world, picked) === at(S.world, x, y) ? room.px : 0;
-  },
+  statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
   sign: async (s) => {
@@ -430,14 +426,7 @@ export function pointTile(mouse: At, t: At, empty: boolean): void {
 }
 
 /** The tile a card was last asked for on, what it was asked about, and where the tile stood on the page when the card was last placed beside it. */
-const asked: { ref: string; x: number; y: number; joining: Box | null; at: Box; hud: number } = {
-  ref: "",
-  x: 0,
-  y: 0,
-  joining: null,
-  at: { x: 0, y: 0, w: 0, h: 0 },
-  hud: -1,
-};
+const asked = { ref: "", x: 0, y: 0, at: { x: 0, y: 0, w: 0, h: 0 }, hud: -1 };
 
 /** Where the area Select has marked is on the page, a card beside it keeping clear of the HUD; nothing, with none marked. */
 function markBox(): Spot | null {
@@ -447,9 +436,7 @@ function markBox(): Spot | null {
 
 /** Where what a card was asked about stands on the page now: its tile, or the area marked. */
 const askedBox = (): Spot =>
-  asked.joining
-    ? { ...onPage(asked.joining), keep: hud }
-    : ((asked.ref === clockRef("marked") ? markBox() : null) ?? tileBox(asked.x, asked.y, asked.ref));
+  (asked.ref === clockRef("marked") ? markBox() : null) ?? tileBox(asked.x, asked.y, asked.ref);
 
 /** Kept on this device once a card has been asked for from the yard: the line over the dock stops saying how (`dock.ts`). */
 const LEARNT = "works.card.v1";
@@ -480,9 +467,8 @@ export function openCard(x: number, y: number, held = false, press?: At): boolea
       hudLayout.changed();
     }
   }
-  const joining = ref.startsWith("tile:") ? joiningBox(S.world, at(S.world, x, y)) : null;
-  const b = joining ? { ...onPage(joining), keep: hud } : tileBox(x, y, ref);
-  Object.assign(asked, { ref, x, y, joining, at: b, hud: coverVersion() });
+  const b = tileBox(x, y, ref);
+  Object.assign(asked, { ref, x, y, at: b, hud: coverVersion() });
   // A sale sign's board extends above and beside its post. Prefer the
   // edge that leaves a thumb's width clear where the press landed.
   if (press && ref.startsWith("plot:") && lastVia() === "touch" && sheetScreen())
@@ -529,7 +515,7 @@ export function openMarked(): boolean {
   const b = markBox();
   if (!b) return false;
   const ref = clockRef("marked");
-  Object.assign(asked, { ref, joining: null, at: b, hud: coverVersion() });
+  Object.assign(asked, { ref, at: b, hud: coverVersion() });
   return pick(ref, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
 }
 
@@ -540,7 +526,7 @@ export function openMarked(): boolean {
 export function openDesigns(): boolean {
   const [dx, dy] = S.world.land.depot;
   const b = markBox() ?? tileBox(dx, dy);
-  Object.assign(asked, { ref: DESIGNS_REF, joining: null, at: b, hud: coverVersion() });
+  Object.assign(asked, { ref: DESIGNS_REF, at: b, hud: coverVersion() });
   return pick(DESIGNS_REF, b.x, b.y, b.w, b.h, lastVia() === "touch" && sheetScreen() ? { foot: true } : b.keep);
 }
 
@@ -714,10 +700,7 @@ export function followCards(pan: Pan, scale: Scale): void {
       const sheet = document.querySelector(".k-info.sheet");
       if (!sheet) return;
       const width = S.world.land.w;
-      const box = () =>
-        asked.joining && asked.ref === tileRef(now)
-          ? askedBox()
-          : tileBox(now % width, Math.floor(now / width), tileRef(now));
+      const box = () => tileBox(now % width, Math.floor(now / width), tileRef(now));
       const here = box();
       const other = here.keep?.partner;
       const first = Math.min(here.y, other?.y ?? here.y);

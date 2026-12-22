@@ -17,7 +17,7 @@ import {
   priceAt,
   type Refund,
   refusal,
-  removePiece,
+  remove,
   right,
   setDown,
   type Spent,
@@ -25,7 +25,6 @@ import {
 } from "./build.ts";
 import { type Clock, clockAt, clockIn, hasClock, isFull, placeClocks } from "./clocks.ts";
 import { factoryWhy, filledFactory, floorArea, makeFactory, shellPrice } from "./floors.ts";
-import { detach, joinedTiles, link, linksKept, linksOf, restoreJoined } from "./joined.ts";
 import { RULES } from "./kinds/list.ts";
 import { join } from "./lines.ts";
 import { sharesAt } from "./shares.ts";
@@ -41,7 +40,6 @@ import {
   isGraded,
   isKind,
   type Item,
-  JOINABLE,
   type Kind,
   LINED,
   locked,
@@ -107,18 +105,13 @@ export const waysOn = (y: Yard, i: number): number => packWays(y.shut[i] ?? 0, y
 
 /** Sets the ways a piece keeps on the tile it stands on, as far as the yard may have them, as its kind says (`Hooks.waysTo`). */
 export function waysTo(y: Yard, i: number, k: Kind, kept: Kept): void {
-  if (JOINABLE[k]) return link(y, i, linksOf({ kind: k, ...kept }));
   if (FRONT_INPUTS[k]) y.ins[i] = kept.ins ?? 0;
   else RULES[k]?.waysTo(KIT, y, i, kept);
 }
 
 /** What a record has of what a piece keeps, if that kind of piece may keep it, as its kind says (`Hooks.keeps`); and a clock, for a kind with one. */
 export function keptOf(v: { readonly [K in keyof Kept]?: unknown }, k: Kind): Kept {
-  let settings = RULES[k]?.keeps(KIT, k, v) ?? {};
-  if (JOINABLE[k] && (v.shut || v.first === 0)) {
-    const mask = (typeof v.shut === "number" ? v.shut & 7 : 0) | (v.first === 0 ? 8 : 0);
-    settings = { ...settings, ...linksKept(mask) };
-  }
+  const settings = RULES[k]?.keeps(KIT, k, v) ?? {};
   const kept = FRONT_INPUTS[k] && v.ins === 1 ? { ...settings, ins: 1 } : settings;
   const c = hasClock(k) ? clockIn(v.clock) : null;
   return c === null || isFull(c) ? kept : { ...kept, clock: c };
@@ -202,11 +195,6 @@ function turned(p: Piece): Piece {
   const d = right(p.dir);
   const [w2, h2] = sizeOf(p.kind, d);
   const [cx2, cy2] = cornerOf(p.kind, d);
-  const mask = linksOf(p);
-  if (mask) {
-    const { shut: _shut, first: _first, ...rest } = p;
-    p = { ...rest, ...linksKept(((mask << 1) | (mask >> 3)) & 15) };
-  }
   return Object.assign({}, p, { x: (-my - (w2 - 1)) / 2 - cx2, y: (mx - (h2 - 1)) / 2 - cy2, dir: d });
 }
 
@@ -222,7 +210,7 @@ export function placed(pieces: readonly Piece[], turns: number, x: number, y: nu
 export function piecesAt(y: Yard, tiles: readonly number[]): Piece[] {
   const out = new Map<number, Piece>();
   const W = y.land.w;
-  for (const named of joinedTiles(y, tiles)) {
+  for (const named of tiles) {
     const t = named < 0 ? named : pieceOf(y, named);
     const k = y.kind[t] ?? NONE;
     const d = y.dir[t] ?? 0;
@@ -286,12 +274,6 @@ function wholeIn(
 ): boolean {
   const k = y.kind[i] ?? NONE;
   const d = (y.dir[i] ?? 0) & 3;
-  const g = y.joined.get(i);
-  if (g)
-    return (
-      inside([g.i % y.land.w, Math.floor(g.i / y.land.w)]) &&
-      inside([(g.i % y.land.w) + g.w - 1, Math.floor(g.i / y.land.w) + g.h - 1])
-    );
   if (isBig(k)) return cellsOf({ kind: k, x, y: z, dir: d, span: 0 }).every(inside);
   const span = y.span[i] ?? 0;
   const far = (Math.abs(span) + 1) * Math.sign(span);
@@ -342,7 +324,6 @@ export function priceOf(
  */
 export const pieceRefusal = (open: Open, p: Piece): string | null =>
   locked(open, { build: p.kind, grade: p.grade }) ??
-  (linksOf(p) ? locked(open, { joining: true }) : null) ??
   (p.recipe !== undefined && makesThing(p.kind, p.recipe) ? locked(open, { make: p.recipe }) : null) ??
   ((p.tint ?? 0) > 0 ? locked(open, { use: "paint" }) : null) ??
   RULES[p.kind]?.locks(KIT, open, p) ??
@@ -480,16 +461,10 @@ export function stand(
     cost += did.cost;
     const kept = keptOf(p, p.kind);
     for (const i of did.laid) if (applyKept(y, i, p, kept, joins)) laid.push(i);
-    if (!did.laid.length && linksOf(p)) link(y, at(y, p.x, p.y), linksOf(p));
     if (!joins) clearCarrier(y, at(y, p.x, p.y));
     if (hasClock(p.kind)) clocks.push([at(y, p.x, p.y), kept.clock ?? null]);
   }
   join(y, laid);
-  if (pieces.some(linksOf))
-    restoreJoined(
-      y,
-      pieces.map((p) => at(y, p.x, p.y)),
-    );
   if (clocked) placeClocks(y, clocks);
   for (const p of pieces) {
     if (!p.interior) continue;
@@ -542,11 +517,6 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
   const left = tilesOf(y, from);
   const why = refusals(y, to, left).find((r) => r !== null);
   if (why !== undefined) return why;
-  if (y.joined.size)
-    for (const i of left) {
-      const g = y.joined.get(i);
-      if (g) detach(y, g);
-    }
   const lifted = left.map((i) => PARTS.map((part) => y[part][i] ?? 0));
   // A splitter's shares go with it, as its ways do: they are its own, whichever way it faces; and a box's design and what it made.
   const shared = left.map((i) => y.shares.get(i));
@@ -592,11 +562,7 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     const t = tunnelOf(y, i);
     if (t >= 0) y.tunnels.tile[t] = i;
   });
-  for (const p of to) {
-    if (isBig(p.kind)) cover(y, at(y, p.x, p.y), p.kind, p.dir);
-    if (linksOf(p)) link(y, at(y, p.x, p.y), linksOf(p));
-  }
-  if (to.some(linksOf)) restoreJoined(y, destinations);
+  for (const p of to) if (isBig(p.kind)) cover(y, at(y, p.x, p.y), p.kind, p.dir);
   changed(y);
   y.powered = false;
   return null;
@@ -620,7 +586,7 @@ export function clear(y: Yard, tiles: readonly number[], dismantle = false): Ref
     return { ok: false, why: "Confirm removal of the Modular Machine and its contents" };
   let refund = 0;
   for (const p of pieces) {
-    const did = removePiece(y, p.x, p.y, dismantle);
+    const did = remove(y, p.x, p.y, dismantle);
     if (did.ok) refund += did.refund;
   }
   return { ok: true, refund };
@@ -767,26 +733,24 @@ export function deleteBlueprint(y: Yard, slot: number): boolean {
 // ---------- raising an area ----------
 
 /** The grade each piece is raised to: the highest the yard may build of its kind, or with `to`, that grade (a card's Upgrade, one grade up). */
-type TargetGrade = number | "next";
-const raisedTo = (y: Yard, p: Piece, to?: TargetGrade): number =>
-  to === "next" ? (p.grade ?? 1) + 1 : (to ?? highest(y.open, p.kind));
+const raisedTo = (y: Yard, p: Piece, to?: number): number => to ?? highest(y.open, p.kind);
 
 /** The pieces on some tiles that can be raised: of a kind with a grade, below the grade they would be raised to, which the yard may build. */
-const raisable = (y: Yard, tiles: readonly number[], to?: TargetGrade): Piece[] =>
+const raisable = (y: Yard, tiles: readonly number[], to?: number): Piece[] =>
   piecesAt(y, tiles).filter((p) => {
     const g = raisedTo(y, p, to);
     return isGraded(p.kind) && (p.grade ?? 1) < g && g <= highest(y.open, p.kind);
   });
 
 /** What raising every piece on some tiles to the highest grade the yard may build of its kind (or to `to`) costs. */
-export const upgradePrice = (y: Yard, tiles: readonly number[], to?: TargetGrade): number =>
+export const upgradePrice = (y: Yard, tiles: readonly number[], to?: number): number =>
   raisable(y, tiles, to).reduce(
     (sum, p) => sum + price(p.kind, raisedTo(y, p, to), p.span) - price(p.kind, gradeOf(p.kind, p.grade), p.span),
     0,
   );
 
 /** Why the pieces on some tiles cannot be raised with `coins` in the purse, or nothing if they can. */
-export function upgradeRefusal(y: Yard, tiles: readonly number[], coins: number, to?: TargetGrade): string | null {
+export function upgradeRefusal(y: Yard, tiles: readonly number[], coins: number, to?: number): string | null {
   if (raisable(y, tiles, to).length === 0) return "Nothing here can be raised";
   const short = upgradePrice(y, tiles, to) - coins;
   return short > 0 ? `Not enough Coins: ${short} short` : null;
@@ -797,17 +761,11 @@ export function upgradeRefusal(y: Yard, tiles: readonly number[], coins: number,
  * kind, or with `to` to that grade, all of them or none, and says what it cost: each is laid again
  * where it stands, as a build over it at that grade lays it, for the same Coins.
  */
-export function upgrade(y: Yard, tiles: readonly number[], coins: number, to?: TargetGrade): Spent {
+export function upgrade(y: Yard, tiles: readonly number[], coins: number, to?: number): Spent {
   const why = upgradeRefusal(y, tiles, coins, to);
   if (why !== null) return { ok: false, why };
   const cost = upgradePrice(y, tiles, to);
-  for (const p of raisable(y, tiles, to)) {
-    const grade = raisedTo(y, p, to);
-    const tile = at(y, p.x, p.y);
-    if (y.joined.has(tile)) {
-      y.grade[tile] = grade;
-      changed(y);
-    } else setDown(y, p.kind, p.x, p.y, p.dir, Infinity, { grade, span: p.span });
-  }
+  for (const p of raisable(y, tiles, to))
+    setDown(y, p.kind, p.x, p.y, p.dir, Infinity, { grade: raisedTo(y, p, to), span: p.span });
   return { ok: true, cost };
 }

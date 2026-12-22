@@ -1292,19 +1292,6 @@
           min-height: calc(2lh + 2 * var(--k-label-gap) + 5 * var(--u));
         }
       }
-      .k-tip.k-info.pinned .k-info-acts:has(> .join-machines) {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        > .k-info-setting {
-          grid-column: 1 / -1;
-        }
-        > .k-info-setting:has(+ .empty-mill) {
-          grid-column: span 3;
-        }
-        > .k-btn:not(.empty-mill, .remove-piece) {
-          grid-column: span 2;
-        }
-      }
       /* Taking a piece away always gets the whole last row, with the refund beside it. */
       .k-tip.k-info.pinned .k-info-acts > .k-btn.remove-piece {
         grid-column: 1 / -1;

@@ -186,7 +186,6 @@ export interface KindDef<N extends string = string> {
   readonly starters?: number;
   /** Whether it holds things, and so has a row in `holders`. */
   readonly holds?: true;
-  readonly joinable?: true;
   /** Whether a holder of it may be shut, so that it lets nothing out (a crate's `open`). */
   readonly shuts?: true;
   /** Whether it carries a thing across its tile (`item`, `prog`, `via`), moved along by the tick at its grade's pace. */

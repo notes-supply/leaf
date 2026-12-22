@@ -1,6 +1,7 @@
 /** A plan is just the pieces and their settings, kept by the same codec as a whole-yard
  * blueprint. Revising it never changes a placed floor unless that floor was selected. */
-import { at, build, type Dir, localStops, occupied, removePiece, type Spent } from "./build.ts";
+import { at, build, type Dir, localStops, occupied, remove, type Spent } from "./build.ts";
+import { placeClocks } from "./clocks.ts";
 import type { Spec } from "./commands.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { done, priced } from "./did.ts";
@@ -11,7 +12,7 @@ import { piecesAt, piecesOf, priceOf, printOf, stand } from "./pieces.ts";
 import { cleanName } from "./printname.ts";
 import { REASON } from "./reasons.ts";
 import { isFactory, isKind, type Kind, KIND_INFO, MOST, NONE } from "./tables.ts";
-import { everyTile, restorePlan, type YardPlan, yardPlan } from "./whole.ts";
+import { everyTile, type YardPlan, yardPlan } from "./whole.ts";
 import { type Factory, type FactoryPlan, type Yard } from "./yard.ts";
 
 const positive = (v: unknown): v is number => whole(v, 0xffffffff) && v > 0;
@@ -92,9 +93,9 @@ function link(f: Factory, plan: FactoryPlan): void {
 function apply(swaps: readonly Swap[], plan: FactoryPlan): void {
   for (const { f, changes } of swaps) {
     const floor = f.floor;
-    for (const p of changes.up) removePiece(floor, p.x, p.y);
+    for (const p of changes.up) remove(floor, p.x, p.y);
     if (changes.stood.length) stand(floor, changes.stood, Infinity, false, undefined, false);
-    restorePlan(floor, changes);
+    placeClocks(floor, changes.clocks);
     link(f, plan);
   }
 }
