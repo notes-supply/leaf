@@ -77,6 +77,7 @@ export type Report = {
   draws: number;
   warms: number;
   sheds: number;
+  soaks: number;
   charges: number;
   beds: number;
   problems: Problem[];

@@ -352,7 +352,11 @@ function Top() {
       </div>
       <div class="gauges">
         <Gauge name="Power" have={r().makes} need={r().draws} />
-        <Gauge name="Cooling" have={r().sheds} need={r().warms} />
+        <Show when={r().soaks > 0 && r().warms > r().sheds} fallback={<Gauge name="Cooling" have={r().sheds} need={r().warms} />}>
+          <span class="gauge" data-short={r().soaks / (r().warms - r().sheds) < 45}>
+            Cooling lasts <b>{Math.min(999, Math.round(r().soaks / (r().warms - r().sheds)))}</b> s
+          </span>
+        </Show>
         <span class="gauge" title="Engine push for its weight">
           Speed <b>{r().push.toFixed(1)}</b>
         </span>

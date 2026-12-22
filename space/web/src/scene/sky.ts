@@ -70,7 +70,8 @@ export class Sky {
             vec3 rock = mix(vec3(0.20, 0.195, 0.19), vec3(0.105, 0.105, 0.11), mare);
             c = mix(c, rock * lit * 0.62 + vec3(0.0022, 0.0028, 0.0036), edge);
           }
-          outColor = vec4(srgb(film(c)), 1.0);
+          float grain = (hash2(gl_FragCoord.xy + 0.37) + hash2(gl_FragCoord.yx + 9.1) - 1.0) * 1.6 / 255.0;
+          outColor = vec4(srgb(film(c)) + grain, 1.0);
         }`,
     });
     const mesh = new Mesh(new PlaneGeometry(2, 2), this.mat);
