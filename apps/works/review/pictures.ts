@@ -11,9 +11,8 @@ import { near, tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
 import { fillHand, must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { CONTROLS } from "@sequoia-leaf/kit/keys.ts";
-import { CAPITAL_NAME, readWorld } from "@sequoia-leaf/world";
+import { readWorld } from "@sequoia-leaf/world";
 
-import { squaresOf } from "../src/country/squares.ts";
 import { freeGates } from "../src/outposts/gates.ts";
 import { cardSamples } from "./card-room.ts";
 import { chargeYard } from "./charge.ts";
@@ -34,7 +33,7 @@ import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
 
 type Size = readonly [number, number, number];
-type Page = "inns" | "factory" | "clock" | "shares" | "tour" | "works";
+type Page = "factory" | "clock" | "shares" | "tour" | "works";
 interface Scene {
   readonly page: Page;
   readonly frame?: "#hand" | "#panel";
@@ -88,11 +87,11 @@ const yardAt = (tile: number): string => `
   works.zoom(step);
   works.look(...works.state().land.depot);
 `;
-const hallScene: Scene = {
+const capitalCard: Scene = {
   page: "works",
   stage: "orders",
-  open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-  visible: canvas,
+  open: () => 'document.querySelector("#corner .map-out").click()',
+  visible: ".c-dock",
 };
 const factoryRoom = (view: "shell" | "floor" | "wall" | "revisions" | "return" | "rates"): Scene => ({
   page: "factory",
@@ -287,16 +286,6 @@ const landBook: Scene = {
   visible: "#books .bad:not([hidden]), #more-books",
 };
 
-const roadViews = new Map([
-  ["wharf", "Saltby"],
-  ["stone-yard", "Stonebridge"],
-  ["windmill", "Windhill"],
-  ["sawmill", "Birchley"],
-  ["granary", "Cornton"],
-  ["bakehouse", "Wheatley"],
-  ["green", CAPITAL_NAME],
-]);
-
 const outer = new Map([
   ["country-town", { region: 1, zoom: 8 }],
   ["country-woods", { region: 2, zoom: 8 }],
@@ -336,22 +325,13 @@ const countryView = (x: number, y: number, desktop: number, mobile = desktop): S
   visible: canvas,
 });
 const scenes: Record<string, Scene> = {
-  "shop-floors": { page: "inns", open: () => "", visible: "#shop-floors" },
   ...Object.fromEntries([...outer].map(([n, { region, zoom }]) => [n, outerTown(region, zoom)])),
   "island-bridge": countryView(1104.5, 1648.5, 24, 12),
   "open-road": countryView(1887, 1680, 50, 36),
   "crop-edge": countryView(1978.5, 1732.5, 56, 32),
   "river-bend": countryView(1317, 2232, 24),
   "guild-approach": countryView(2014, 1824, 22, 7),
-  "green-stalls": countryView(2007.25, 1818.25, 64, 30),
-  "hall-approach": countryView(2016, 1812, 34, 14),
   "saltby-road": countryView(2168, 2640, 9, 6),
-  ...Object.fromEntries(
-    [...roadViews.keys()].map((k) => [
-      k,
-      { page: "tour", stage: "orders", open: () => "", visible: canvas } satisfies Scene,
-    ]),
-  ),
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
   "charger-empty": { ...lesson(-4, 0), stage: "charge" },
@@ -643,9 +623,6 @@ const scenes: Record<string, Scene> = {
     open: () => "works.sendTo()",
     visible: ".send-card, .c-towns, .c-status",
   },
-  // Catch a group crossing behind the redwood and a nap on the bench at its foot.
-  townsfolk: { page: "tour", stage: "orders", open: () => "works.hold(true, 0, 359.25)", visible: canvas },
-  flowers: { page: "tour", stage: "orders", open: () => "works.hold(false)", visible: canvas },
   "send-to": {
     page: "tour",
     stage: "orders",
@@ -654,44 +631,9 @@ const scenes: Record<string, Scene> = {
   },
   "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
   town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  "town-hall": hallScene,
-  "thanks-sign": hallScene,
-  "thanks-turn": hallScene,
-  "thanks-long": hallScene,
-  city: {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
-  "city-market": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "hall-loft": hallScene,
-  "hall-model": hallScene,
-  "inn-stairs": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  belfry: { page: "works", stage: "orders", open: () => "", visible: canvas },
-  songbird: { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "yard-gate": { page: "works", stage: "mid", open: (_, site) => `worksSeeSite(${site})`, visible: ".c-dock" },
-  "city-streets": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "city-sign": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "city-inn": {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
-  waypost: { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "country-route": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "country-miles": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "country-pin": { page: "works", stage: "orders", open: () => "", visible: canvas },
-  "city-map": {
-    page: "works",
-    stage: "orders",
-    open: (_, site) => (hasCity ? "" : `worksTownCard(${site})`),
-    visible: canvas,
-  },
-  square: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
-  keeper: { page: "works", stage: "orders", open: () => "", visible: canvas },
-  kites: { page: "works", stage: "orders", open: () => "", visible: canvas },
+  square: capitalCard,
+  "thanks-board": capitalCard,
+  kites: capitalCard,
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
   "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
   "map-home": {
@@ -744,36 +686,13 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-const band = name === "belfry" || name === "songbird" || name === "inn-stairs";
-const tradeWork =
-  (band || name === "keeper") &&
-  (await Bun.file(join(tree, "packages/country/src/city/interactions/counters.ts")).exists());
-const cityMarket = name === "city-market";
-const canvasSpeech = await Bun.file(join(tree, "apps/works/src/city/speech.ts")).exists();
-const hasCounters = cityMarket && (await Bun.file(join(tree, "apps/works/src/art/country/workplaces.ts")).exists());
-const atFork = name === "waypost";
-const signedFork = atFork && (await Bun.file(join(tree, "packages/country/src/city/interactions/forks.ts")).exists());
-const bentRoads = atFork && (await Bun.file(join(tree, "packages/world/src/lanes.ts")).exists());
-const marketVisit = name === "keeper" || name === "kites";
-const followingRoad = name === "country-route" || name === "country-miles";
-const letterVisit = name === "thanks-sign" || name === "thanks-turn" || name === "thanks-long";
-const loftVisit = name === "hall-loft" || name === "hall-model";
-const hallVisit = name === "town-hall" || letterVisit || loftVisit;
-const walkToHall = hallVisit && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists());
-const cityVisit =
-  walkToHall ||
-  followingRoad ||
-  marketVisit ||
-  band ||
-  name === "waypost" ||
-  cityMarket ||
-  name === "city" ||
-  name === "city-sign" ||
-  name === "city-inn" ||
-  name === "country-pin" ||
-  name === "city-map" ||
-  name === "city-streets";
-const hasCity = cityVisit && (await Bun.file(join(tree, "apps/works/src/city/visit.ts")).exists());
+if (name === "thanks-board" && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists())) {
+  const prior = Bun.spawn(
+    [process.execPath, join(tree, "apps/works/review/pictures.ts"), "thanks-sign", tree, to, sizes, browsers],
+    { cwd: tree, stdout: "inherit", stderr: "inherit" },
+  );
+  process.exit(await prior.exited);
+}
 const route = name === "research-route" || name === "research-road";
 const scene = scenes[name];
 if (!Object.hasOwn(scenes, name) || !scene) throw new Error("Unknown view");
@@ -784,7 +703,7 @@ const widths: Size[] = sizes.split(",").map((size) => {
   return [w, h, dpr];
 });
 const entry = scene.page;
-const standalone = entry === "inns" || entry === "factory" || entry === "clock" || entry === "shares";
+const standalone = entry === "factory" || entry === "clock" || entry === "shares";
 const path = entry === "tour" ? "/play/works-tour/tour.html" : "/play/works/";
 
 function build(): void {
@@ -909,10 +828,7 @@ function depotYard(): F.Yard {
 }
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
-async function prepare(
-  base: string,
-  fixture: Scene["stage"] = "mid",
-): Promise<{ at: number; focus?: string; outward?: string }> {
+async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
@@ -1147,8 +1063,11 @@ async function prepare(
   const text = F.encode(yard);
   await stage(base, "works", [{ text }]);
   const home = await placeHome(base, world, yard);
-  if (name === "yard-gate" && canvasSpeech)
-    return { at: home.id, outward: { n: "w", w: "a", s: "s", e: "d" }[home.faces] };
+  if (name === "thanks-board") {
+    await stage(base, "works", [{ text }], crowdName(0));
+    await placeHome(base, { ...world, sites: world.sites.filter((s) => s.id !== home.id) }, yard, crowdName(0));
+    await stageThanks(base);
+  }
   if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
@@ -1185,58 +1104,23 @@ async function prepare(
     }
     return { at: target.id };
   }
-  if (name === "flowers") {
-    const capital = world.towns.findIndex((t) => t.kind === "capital");
-    const stall = squaresOf(world)[capital]?.stands.find((s) => s.kind === "stall");
-    if (!stall) throw new Error("Missing market stall");
-    // All the lanterns and flags already hang. See just what the first order adds.
-    await stage(base, "world", [{ built: { town: capital, sold: { glass: 269 } } }]);
-    await stage(base, "orders", [{ flowers: 1 }]);
-    return { at: capital, focus: `worksCountryAt(${stall.x + stall.w / 2 - 0.6}, ${stall.y + stall.h - 1})` };
-  }
-  if (name === "townsfolk") {
-    const redwood = world.stands.find((s) => s.kind === "redwood");
-    const capital = world.towns.findIndex((t) => t.kind === "capital");
-    if (!redwood || capital < 0) throw new Error("No redwood in the capital");
-    await stage(base, "world", [{ built: { town: capital, sold: { glass: 10 } } }]);
-    return { at: capital, focus: `worksCountryAt(${redwood.x + redwood.w - 0.75}, ${redwood.y})` };
-  }
   if (fixture === "goods" || scene?.commission?.notice) await stage(base, "orders", []);
   if (fixture === "orders") {
-    const orders = await stage(
-      base,
-      "orders",
-      name === "square" ? [{ flowers: 8 }] : name === "town" ? [{ receipt: true }] : [],
-    );
+    const orders = await stage(base, "orders", name === "town" ? [{ receipt: true }] : []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
     if (name === "carts") {
       if (!("stone" in orders) || !orders.stone) throw new Error("Missing the dock sending stone");
       return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
     }
-    if (band) await stage(base, "world", [{ built: { town: 0, sold: { glass: goodsForMarks(13) } } }]);
-    if (marketVisit) await stage(base, "world", [{ built: { town: 0, sold: { glass: goodsForMarks(15) } } }]);
-    const road = roadViews.get(name);
-    if (road) {
-      const town = world.towns.find((t) => t.name === road);
-      if (!town) throw Error("No road stop at " + road);
-      const q = town.square;
-      await stage(base, "world", [{ built: { town: town.id, sold: { glass: 269 } } }]);
-      return {
-        at: town.id,
-        focus: `works.close();
-        const stops = worksRests();
-        works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=28) - stops.length + 1);
-        worksCountryAt(${q.x + q.w / 2}, ${q.y + q.h / 2 - 1});`,
-      };
-    }
-    // The last good opens the dye shop and lights the first houses.
-    const at =
-      name === "square" || cityVisit || hallVisit ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
+    const at = scene === capitalCard ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
+    if (name === "kites") await stage(base, "world", [{ built: { town: at, sold: { glass: goodsForMarks(15) } } }]);
     const square = world.towns[at]?.square;
     if (!square) throw new Error("No square for the staged town");
-    if (name === "square") await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
-    return { at, focus: hasCity ? "" : `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
+    if (name === "square" || name === "thanks-board")
+      await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
+    if (scene === capitalCard) return { at };
+    return { at, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
   return { at: home.id };
 }
@@ -1251,9 +1135,9 @@ const hasInputs =
   scene === breaker && Object.hasOwn(await import(join(tree, "packages/factory/src/index.ts")), "EVERY_SIDE");
 const button = (label: string) => {
   const selector =
-    name === "take-home" || name === "yard-gate"
+    name === "take-home"
       ? ".c-buttons button"
-      : hallVisit || marketVisit || followingRoad || name === "outpost-refund"
+      : scene === capitalCard || name === "outpost-refund"
         ? ".c-dock button"
         : name === "fika" || name === "outpost-fika"
           ? "#catsay button"
@@ -1269,62 +1153,6 @@ const tapElement = (target: string): Step => [
       return {x:r.x+r.width/2,y:r.y+r.height/2};
     })()`,
 ];
-const ink = (label: string) =>
-  `[...document.querySelectorAll("#words button")].find(b=>b.textContent===${JSON.stringify(label)})`;
-const useInk: Step = ["key", "e", "KeyE"];
-const streetPress = (label: string): Step[] => {
-  if (canvasSpeech) {
-    const c = ink(label);
-    return [until(c, "No " + label), ["wait", 300], ["eval", `(${c}.click(),true)`]];
-  }
-  const target = `[...document.querySelectorAll(".city-replies button")].find(b=>b.innerText.trim()==="${label}")`;
-  return [until(target, "No " + label), ["wait", 560], tapElement(target)];
-};
-function belfry(): Step[] {
-  const innStairs = ["tapAt", "worksScreenAt(1968.3,1805.5)"] as const;
-  const first: Step[] = [
-    useInk,
-    until(ink("Talk to Nell"), "No innkeeper"),
-    ["wait", 500],
-    innStairs,
-    until(ink("Downstairs"), "No first floor"),
-    ["wait", 680],
-  ];
-  if (name === "inn-stairs") return first;
-  return [
-    ...first,
-    innStairs,
-    until("!(" + ink("Upstairs") + ") && !!" + ink("Downstairs"), "No belfry"),
-    ["wait", 710],
-    ["tapAt", "worksScreenAt(1966,1806)"],
-    until(ink("Sing it for me"), "Bea did not answer"),
-    ["wait", 480],
-    ...(tradeWork
-      ? [
-          ...streetPress("Play a tune"),
-          until(ink("Do"), "The song is missing"),
-          ...streetPress("Do"),
-          ["wait", 360] as const,
-          ...streetPress("Mi"),
-          ["wait", 480] as const,
-        ]
-      : []),
-    ...(tradeWork && name === "songbird"
-      ? [
-          ...streetPress("So"),
-          ["wait", 330] as const,
-          ...streetPress("Mi"),
-          ["wait", 330] as const,
-          ...streetPress("La"),
-          ["wait", 330] as const,
-          ...streetPress("Do"),
-          ...streetPress("Take Songbird"),
-          until(ink("Hang at depot"), "Bea lost the sign"),
-          ["wait", 380] as const,
-        ]
-      : []),
-  ];
-}
 const press = (label: string): Step[] => [until(button(label), "Missing " + label), tapElement(button(label))];
 
 function changeYard(gate: number, label: string, home: boolean): Step[] {
@@ -1617,8 +1445,6 @@ const hasLand =
 const hasOrbit =
   (scene === project || scene === platform || name === "research-keel") &&
   (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
-const hasKites = name === "kites" && (await Bun.file(join(tree, "apps/works/src/country/flight.ts")).exists());
-const hasSign = hallVisit && (await Bun.file(join(tree, "apps/works/src/country/town-hall.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
   (await Bun.file(join(tree, "apps/api/migrations/0089_works_outpost_refunds.ts")).exists());
@@ -1873,7 +1699,7 @@ function samplePictures(size: string): Step[] {
   return shots;
 }
 
-function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
+function steps(view: Scene, at: number, focus = ""): Step[] {
   // As in the journeys, let the yard settle for two frames before
   // looking for a new control under a second press in the same place.
   const secondTap: Step = [
@@ -1924,18 +1750,15 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
       : null;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
-  const ready =
-    entry === "inns"
-      ? 'document.getElementById("shop-floors")'
-      : standalone
-        ? `window.${entry} && window.works`
-        : entry === "tour"
-          ? focus
-            ? "window.works && window.worksCountryAt"
-            : "window.works"
-          : view.visible === canvas
-            ? "true"
-            : "window.worksCountryAt";
+  const ready = standalone
+    ? `window.${entry} && window.works`
+    : entry === "tour"
+      ? focus
+        ? "window.works && window.worksCountryAt"
+        : "window.works"
+      : view.visible === canvas
+        ? "true"
+        : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =
@@ -1969,17 +1792,15 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && !marketVisit && !hallVisit);
+    (view.stage === "orders" && view !== capitalCard);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
       name.startsWith("plot-") ||
       name === "outpost" ||
-      name === "yard-gate" ||
       view === phonePlot ||
       view.lesson ||
-      hallVisit ||
-      cityVisit ||
+      view === capitalCard ||
       name === "goods-buyer" ||
       name === "sale-sign" ||
       name === "mill-aim" ||
@@ -2026,8 +1847,15 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
     ...(i === 0 && name === "outpost-house" ? visitHouse(at) : []),
     ...(i === 0 && (name === "cartdock" || name === "outpost" || name === "unpacker") ? deliverToHome(at) : []),
     ["eval", `(async()=>{${i && !reframe ? "" : focus + ";" + view.open(w < 660, at)};return true})()`],
+    ...(view === capitalCard && i === 0
+      ? [
+          until(`worksSigns().some(s => s.of.town === ${at})`, "No capital on the map"),
+          ["wait", 1200],
+          ["tapAt", `worksSigns().find(s => s.of.town === ${at})`],
+        ]
+      : []),
     until(
-      `[...document.querySelectorAll("${i && outward ? canvas : view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
+      `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
     ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
@@ -2134,246 +1962,10 @@ function steps(view: Scene, at: number, focus = "", outward = ""): Step[] {
           ["wait", 300],
         ]
       : []),
-    ...(outward && i === 0
-      ? [
-          ...press("Walk out of the gate"),
-          until(
-            canvasSpeech
-              ? ink("Through my gate")
-              : 'document.querySelector(".city-action")?.innerText === "Through my gate"',
-            "Did not arrive outside the gate",
-          ),
-          until(`worksSigns().find(s => s.of.site === ${at})`, "No sign by my gate"),
-          ["tapAt", `worksSigns().find(s => s.of.site === ${at})`],
-          until(
-            '!document.body.matches(".on-foot,.walking") && !document.body.classList.contains("on-map")',
-            "Did not enter my yard",
-          ),
-          ["wait", 340],
-          ["keyDown", outward],
-          until(
-            canvasSpeech
-              ? 'document.body.matches(".on-foot")'
-              : 'document.querySelector("body:is(.on-foot,.walking) .field-open")?.offsetHeight',
-            "Could not walk out of my yard",
-          ),
-          ["wait", 450],
-          ["keyUp", outward],
-        ]
+    ...(name === "thanks-board" && i === 0
+      ? [...press("Thank-you board"), until('document.querySelector(".t-wall article button")', "No signed letters")]
       : []),
-    ...(hasCity
-      ? [
-          until(
-            canvasSpeech
-              ? 'document.body.matches(".on-foot")'
-              : 'document.querySelector("body:is(.on-foot,.walking) .city-walk")',
-            "Guild City closed",
-          ),
-          ...(i === 0
-            ? [
-                until(
-                  canvasSpeech ? ink("Enter The Nightjar") : 'document.querySelector(".city-action")?.offsetWidth',
-                  "No welcome at the inn",
-                ),
-              ]
-            : []),
-          ...((name === "city-map" || name === "country-pin" || followingRoad) && i === 0
-            ? [
-                tapElement('document.querySelector(".city-atlas")??document.querySelector("#corner .map-out")'),
-                until(
-                  'document.body.matches(".walking") || (document.body.matches(".on-map") && worksSigns().some(s=>s.of.town!==undefined) && worksSigns().some(s=>s.of.site!==undefined))',
-                  "The town and home are not on the same map",
-                ),
-                ["wait", 2100] as const,
-              ]
-            : []),
-          ...(followingRoad && i === 0
-            ? [
-                ["tapAt", "worksSigns().find(s => s.of.town === 1)"] as const,
-                ...press("Walk there"),
-                until('!document.body.classList.contains("on-map")', "Still on the map"),
-                ["wait", 3300] as const,
-                ...(name === "country-route"
-                  ? [
-                      tapElement('document.querySelector("#corner .map-out")'),
-                      until('document.body.classList.contains("on-map")', "Did not return to the map"),
-                      ["wait", 2350] as const,
-                    ]
-                  : []),
-              ]
-            : []),
-          ...(name === "country-pin" && i === 0
-            ? [["tapAt", "worksScreenAt(2960,2060)"] as const, ["wait", 380] as const]
-            : []),
-          ...(name === "city-streets" && i === 0
-            ? [
-                [
-                  "eval",
-                  `(() => {
-                    window.streetScale = () => Math.round((worksScreenAt(1963,1816).x - worksScreenAt(1962,1816).x) * devicePixelRatio);
-                    const px = streetScale();
-                    const stops = worksRests().map(z => z * devicePixelRatio);
-                    for (const step of stops)
-                      if (step > 9 && step <= px) (document.querySelector(".city-zoom button:last-child") ? document.querySelector(".city-zoom button:last-child").click() : document.querySelector("#words").dispatchEvent(new WheelEvent("wheel",{deltaY:100,clientX:innerWidth/2,clientY:innerHeight/2})));
-                    return true;
-                  })()`,
-                ],
-                until("streetScale() === 9", "Did not reach the nine-pixel street view"),
-                ["wait", 1200],
-              ]
-            : []),
-          ...((name === "city-sign" || cityMarket || marketVisit || walkToHall) && i === 0
-            ? [
-                ["tapAt", "worksScreenAt(1962.25,1816.125)"],
-                until(
-                  canvasSpeech ? ink("The Nightjar") : 'document.querySelector(".city-talk")?.offsetWidth',
-                  "Sign did not open",
-                ),
-              ]
-            : []),
-          ...(i === 0 && atFork
-            ? [
-                ["eval", "(worksCountryAt(2010,1789),true)"] as const,
-                ["wait", 520] as const,
-                ...(signedFork
-                  ? [
-                      [
-                        "tapAt",
-                        bentRoads ? "worksScreenAt(2007.5625,1788.9375)" : "worksScreenAt(2011.3125,1786.625)",
-                      ] as const,
-                      until(ink("East · Fair Close"), "No directions at the Fair Close fork"),
-                      ["wait", 850] as const,
-                    ]
-                  : []),
-              ]
-            : []),
-          ...(cityMarket && i === 0
-            ? [
-                ...(canvasSpeech
-                  ? streetPress("Walk to Guild hall")
-                  : [
-                      tapElement(
-                        '[...document.querySelectorAll(".city-route")].find(b=>b.innerText.includes("Guild hall"))',
-                      ),
-                    ]),
-                until("worksScreenAt(2009.75,1817.35).x<innerWidth*0.68", "Could not walk from the inn to the market"),
-                ["tapAt", "worksScreenAt(2009.75,1817.35)"],
-                ...(hasCounters
-                  ? [
-                      until(
-                        canvasSpeech
-                          ? 'document.querySelector("#words")?.textContent.includes("Sid")'
-                          : 'document.querySelector(".city-talk")?.innerText.includes("Sid")',
-                        "The baker did not answer",
-                      ),
-                    ]
-                  : [["wait", 2300]]),
-              ]
-            : []),
-          ...(band && i === 0 ? belfry() : []),
-          ...(name === "city-inn" && i === 0
-            ? [
-                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
-                until(
-                  canvasSpeech
-                    ? ink("Talk to Nell")
-                    : 'document.querySelector(".city-action:not([hidden])")?.innerText.includes("Nell")',
-                  "Did not reach the counter",
-                ),
-                canvasSpeech ? useInk : tapElement('document.querySelector(".city-action")'),
-                until(
-                  canvasSpeech ? ink("What's upstairs?") : 'document.querySelector(".city-talk")?.offsetWidth',
-                  "Nell did not answer",
-                ),
-              ]
-            : []),
-          ["wait", 600],
-        ]
-      : []),
-    ...(walkToHall && i === 0
-      ? [
-          ...streetPress("City orders"),
-          ...streetPress("Walk to Guild hall"),
-          until(ink("Read the sign"), "No sign inside Guild hall"),
-          ["wait", 670],
-          ...(letterVisit
-            ? [
-                useInk,
-                until(ink("Next"), "No letter on the stand"),
-                ...(name === "thanks-turn" || name === "thanks-long"
-                  ? [...streetPress("Next"), until(ink("See their yard"), "No home on the sign")]
-                  : []),
-                ...(name === "thanks-long"
-                  ? [
-                      ...streetPress("Next"),
-                      until(
-                        'document.querySelector("#words [aria-live]")?.firstChild?.textContent?.startsWith("Clover")',
-                        "No long inscription",
-                      ),
-                    ]
-                  : []),
-                ["wait", 460],
-              ]
-            : loftVisit
-              ? [
-                  ["tapAt", "worksScreenAt(2019.5,1808)"],
-                  until(ink("Downstairs"), "No city clerk"),
-                  ["wait", 680],
-                  ...(name === "hall-model"
-                    ? [
-                        ["tapAt", "worksScreenAt(2013.7,1809.85)"],
-                        until(ink("Turn the crank"), "The model did not start"),
-                        ...streetPress("Turn the crank"),
-                        until(ink("Walk there"), "No route from the model"),
-                        ["wait", 480],
-                      ]
-                    : []),
-                ]
-              : []),
-        ]
-      : hallVisit && i === 0
-        ? [
-            ...press("Town hall"),
-            until(
-              hasSign ? 'document.querySelector(".t-sign")?.offsetWidth' : 'document.querySelector(".t-board")',
-              "Town hall closed",
-            ),
-            ...(letterVisit && hasSign
-              ? [
-                  tapElement('document.querySelector(".t-sign")'),
-                  until('document.querySelector(".t-board")', "No letter"),
-                ]
-              : []),
-            ["wait", 400],
-          ]
-        : []),
-    ...(marketVisit && i === 0
-      ? [
-          ...streetPress("City orders"),
-          ...streetPress("Open the counter"),
-          until(button("Market"), "No market in the Guild City counter"),
-          ...(name === "kites"
-            ? hasKites
-              ? press("Kites")
-              : []
-            : [...press("Market"), until(button("Next shop"), "Printer did not open")]),
-          ["wait", 810],
-          ...(name === "keeper" && tradeWork
-            ? [
-                ...press("Visit"),
-                until(ink("Talk to Ellis"), "The directions did not lead into Second Read"),
-                ["wait", 570],
-                ["tapAt", "worksScreenAt(1881.5,1775)"],
-                until(ink("Downstairs"), "No map room upstairs"),
-                ["wait", 570],
-                ["tapAt", "worksScreenAt(1884,1775.25)"],
-                ...streetPress("Run the press"),
-                until(ink("Middle"), "No printing press"),
-                ["wait", 580],
-              ]
-            : []),
-        ]
-      : []),
+    ...(name === "kites" && i === 0 ? [...press("Kites"), until('document.querySelector(".c-sky")', "No kite")] : []),
     ...(name === "fika-idle"
       ? [
           ["eval", "(works.pick(null), true)"],
@@ -2883,34 +2475,22 @@ async function take(browser: string, url: string, plan: Step[]): Promise<void> {
 
 async function shoot(browser: string, view: Scene, url?: string): Promise<void> {
   if (url) return take(browser, entry === "factory" ? url + "?designs" : url, steps(view, 0));
-  const sharedInn = name === "city-inn" && (await Bun.file(join(tree, "apps/api/src/live/street.ts")).exists());
-  const flags = sharedInn
-    ? ["--inn", "--crowd", "1"]
-    : hallVisit
-      ? ["--admin"]
-      : name === "top-yards"
-        ? ["--crowd", "1"]
-        : [];
+  const flags = name === "thanks-board" ? ["--admin", "--crowd", "1"] : name === "top-yards" ? ["--crowd", "1"] : [];
   const distant = outer.get(name);
   if (distant) flags.push(...(await outerRegion(distant.region)));
   const { base, stop } = await serve(tree, site, path, flags, view.stage === "free" || view.stage === "holding");
   try {
-    const { at, focus, outward } = await prepare(base, view.stage);
-    if (hallVisit) await stageThanks(base, name === "thanks-long");
+    const { at, focus } = await prepare(base, view.stage);
     await take(
       browser,
-      `${base}/sign-in?return_to=${encodeURIComponent(base + path + (hasCity ? "?at=city" : view === phonePlot ? "?designs" : ""))}`,
-      steps(view, at, focus, outward),
+      `${base}/sign-in?return_to=${encodeURIComponent(base + path + (view === phonePlot ? "?designs" : ""))}`,
+      steps(view, at, focus),
     );
   } finally {
     await stop();
   }
 }
 
-if (entry === "inns") {
-  const gallery = join(tree, "apps/works/review/inns.ts");
-  if (!(await Bun.file(gallery).exists())) await Bun.write(gallery, Bun.file(join(import.meta.dir, "inns.ts")));
-}
 const page = standalone ? await servePage(entry, site, join(tree, "apps/works")) : null;
 try {
   if (!preview && !page) build();

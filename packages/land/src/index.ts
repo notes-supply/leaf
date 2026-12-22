@@ -21,7 +21,6 @@
  * - `solid.ts`: what is solid at a place.
  * - `walk.ts`: how fast a character goes, and the pace a mover is held to (the walking rule itself
  *   is the Works' own, `packages/factory/src/footing.ts`); `byroad.ts`, the way by lane and road.
- * - `vehicles.ts`: the vehicles, and how fast they may go.
  * - `claim.ts`: from where a site may be claimed.
  * - `game.ts`: a region opened from a seed under what its land is made of, and the plan's mark.
  */
@@ -48,7 +47,6 @@ export * from "./solid.ts";
 export * from "./starter.ts";
 export * from "./town.ts";
 export * from "./towns.ts";
-export * from "./vehicles.ts";
 export * from "./walk.ts";
 export * from "./waters-bytes.ts";
 export type { RiverPoints, WatersSent } from "./waters.ts";

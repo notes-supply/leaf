@@ -7,11 +7,9 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
-import { deckAt, TILE_PX } from "@sequoia-leaf/factory";
+import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
-import { city } from "./city/state.ts";
-import { gateView, named } from "./country-behind.ts";
 import { Follow, onGrid } from "./figure/follow.ts";
 import { seenOf, you, youAt } from "./figure/you.ts";
 import type { Box } from "./ground-source.ts";
@@ -20,7 +18,7 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
 import { hudLayout } from "./ui/measure.ts";
-import { framing, madeBox, place } from "./view/camera.ts";
+import { framing, madeBox } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,
@@ -107,7 +105,6 @@ const eased: {
   y: number;
   pending: (() => void) | null;
 } = { from: 1, to: 1, t: 1, over: ZOOM_EASE, x: 0, y: 0, pending: null };
-export const travellingView = () => taken.now !== null;
 export const zooming = (): boolean => eased.t < 1;
 const taken: { now: { step: number; at: () => Pt; there: () => void } | null } = { now: null };
 const raster = { marks: 1, lower: false };
@@ -230,7 +227,7 @@ export function resize(windowChanged = false): void {
   steps = i - at;
   opening.wholeMap = framing.map && !S.world.inside && i === 0;
   const z = rests[i] ?? 1;
-  if (!city.walk && !S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
+  if (!S.world.inside && window.innerWidth > 0 && window.innerHeight > 0 && viewKept.now === null)
     opening.fitted = yardStepFor(base, z, yardFar(cw, clear));
   S.view = { w: Math.ceil(cw / z), h: Math.ceil(ch / z), z, dpr };
   resolution.origin.x = resolution.origin.y = resolution.from.x = resolution.from.y = 0;
@@ -417,21 +414,6 @@ export function frameAt(step: number, at: Pt): void {
   look(at.x, at.y, true);
 }
 
-/** Ease the view about the centre while the caller keeps following its own subject. */
-export function frameZoom(step: number, over: number): void {
-  settle();
-  if (step !== steps) zoomAbout(step - steps, { x: innerWidth / 2, y: innerHeight / 2 }, false, over);
-}
-/** Screen point before the temporary scale of an easing zoom around the centre. */
-export function framedPoint(x: number, y: number): Pt {
-  return { x: eased.x + (x - eased.x) / transform.f, y: eased.y + (y - eased.y) / transform.f };
-}
-
-/** The world lettering stays at native resolution while the picture eases. */
-export function onPicture({ x, y }: Pt): Pt {
-  return { x: eased.x + (x - eased.x) * transform.f, y: eased.y + (y - eased.y) * transform.f };
-}
-
 /** A step of the way somewhere, once the step before has settled. */
 function takeStep(): void {
   const t = taken.now;
@@ -570,7 +552,7 @@ export function track(dt: number): void {
   if (!figure) return;
   // Taking out a tool can change the height of both bars. A stationary
   // builder must keep the tile they just picked under the same finger.
-  const building = !city.walk && S.hand.is !== "idle";
+  const building = S.hand.is !== "idle";
   if (building && !edges.building && !figure.moving) follow.letGo();
   edges.building = building;
 
@@ -584,10 +566,8 @@ export function track(dt: number): void {
   Object.assign(edges, { at: r, w: S.view.w, h: S.view.h, z: S.view.z });
   const k = S.view.dpr / S.view.z;
   const clear = { w: S.view.w - (inset.left + inset.right) * k, h: S.view.h - (inset.top + inset.bottom) * k };
-  const c = seenOf({ w: clear.w / 2, h: clear.h / 2 });
+  const c = seenOf();
   if (!c) return;
-  // Crossing the gate hands the same person to Leaf. Keep the lag and the
-  // position under their feet. A distant arrival begins a fresh follow.
   if (figure !== edges.figure) {
     const p = edges.drawn;
     if (!p || Math.hypot(p.x - c.drawn.x, p.y - c.drawn.y) > 48) {
@@ -598,22 +578,7 @@ export function track(dt: number): void {
   }
   edges.arriving &&= hudLayout.due;
   edges.drawn = c.drawn;
-  const walk = city.walk;
-  const gate = walk && !walk.conversation && !walk.map ? walk.gateNearby(96) : undefined;
-  const board = gate && named.roadside.find((p) => p.site.id === gate.site);
-  let focus: Pt = c;
-  if (gate && board && walk) {
-    const [x, y, w, h] = board.box;
-    focus = gateView(
-      c,
-      c.drawn,
-      [x - place.x * TILE_PX, y - place.y * TILE_PX, w, h],
-      { w: clear.w / 2, h: clear.h / 2 },
-      6 * k,
-      Math.hypot(walk.body.drawX - gate.x, walk.body.drawY - gate.y),
-    );
-  }
-  const mid = follow.track(focus.x, focus.y, dt, c.moving, clear);
+  const mid = follow.track(c.x, c.y, dt, c.moving, clear);
   if (!goesWith()) follow.letGo();
   if (!mid) return;
   const grid = resolution.grid(S.view.z);
@@ -648,7 +613,7 @@ function middleAt(): Pt {
   return { x: S.cam.x + Math.round(m.x), y: S.cam.y + Math.round(m.y) };
 }
 
-const goesWith = (): boolean => S.view.z >= (city.walk ? YARD_AT_FURTHEST : 1);
+const goesWith = (): boolean => S.view.z >= 1;
 
 /** Whether the view goes with the member's figure now. */
 export const following = (): boolean => you() !== null && follow.following && goesWith();

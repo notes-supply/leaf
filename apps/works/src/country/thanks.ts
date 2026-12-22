@@ -1,4 +1,7 @@
-import { isRecord } from "@sequoia-leaf/kit/net.ts";
+import { dialog } from "@sequoia-leaf/kit/dialog.ts";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
+import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 export interface Plaque {
   readonly name: string;
@@ -31,61 +34,58 @@ export function readThanks(v: unknown): Thanks | null {
   return { title: v.title, from: v.from, plaques };
 }
 
-type Part = "title" | "name" | "text" | "from";
-export type PrintedLine = { kind: Part; words: string };
-type Fits = (text: string, bold: boolean) => boolean;
-
-function linesOf(words: string, bold: boolean, fits: Fits) {
-  const lines: string[] = [];
-  let row = "";
-  for (const token of words.match(/\r\n|[\r\n]|[^\S\r\n]+|\S+/gu) ?? []) {
-    if (token[0] === "\r" || token[0] === "\n") {
-      lines.push(row + token);
-      row = "";
-      continue;
-    }
-    if (fits(row + token, bold) || (row && /^\s+$/u.test(token))) {
-      row += token;
-      continue;
-    }
-    if (row) lines.push(row);
-    row = token;
-    if (fits(row, bold)) continue;
-    row = "";
-    for (const { segment } of new Intl.Segmenter().segment(token)) {
-      if (row && !fits(row + segment, bold)) {
-        lines.push(row);
-        row = "";
-      }
-      row += segment;
-    }
+export async function openThanks(life: Scope, seeYard: (site: number) => void): Promise<void> {
+  const close = () => life.close();
+  const controller = new AbortController();
+  life.hold(() => controller.abort());
+  const title = el("h2", "k-title", { text: "Thank-you board" });
+  const shut = el(
+    "button",
+    "k-btn icon sm slate",
+    { type: "button", "aria-label": "Close", onclick: close },
+    icon("close"),
+  );
+  const letters = el("div", "t-wall k-scroll", { tabIndex: 0 }, el("p", "k-read", { text: "Loading…" }));
+  const page = el("section", "t-board k-paper", { "aria-modal": "true" }, el("header", "", {}, title, shut), letters);
+  const scrim = el("div", "k-scrim t-scrim", {}, page);
+  document.body.append(scrim);
+  life.hold(() => scrim.remove());
+  life.hold(dialog(page, title, close, (e) => e.key !== "Tab" && e.key !== "Escape"));
+  life.on(scrim, "click", (e) => {
+    if (e.target === scrim) close();
+  });
+  const response = await ask("/v1/game/world/thanks", { cache: "no-cache", signal: controller.signal });
+  if (life.closed) return;
+  const board = response.status === 200 ? readThanks(response.body) : null;
+  if (!board) {
+    letters.replaceChildren(el("p", "k-read", { text: "Leaf could not open the board. Try again." }));
+    return;
   }
-  if (row) lines.push(row);
-  return lines;
-}
-export function sheets(board: Thanks, index: number, height: number, fits: Fits) {
-  const plaque = board.plaques[index];
-  if (!plaque) return [];
-  const pages: PrintedLine[][] = [];
-  let page: PrintedLine[] = [];
-  const place = (kind: Part, words: string) => {
-    const rows = linesOf(words, kind === "name" || kind === "title", fits);
-    if (
-      page.length &&
-      height > 1 &&
-      ((kind === "name" && page.length + rows.length >= height) ||
-        (kind === "from" && page.length + rows.length > height))
-    )
-      page = [];
-    for (const words of rows) {
-      if (page.length >= height) page = [];
-      if (!page.length) pages.push(page);
-      page.push({ kind, words });
-    }
-  };
-  if (index === 0) place("title", board.title);
-  place("name", plaque.name);
-  place("text", plaque.text);
-  if (index === board.plaques.length - 1) place("from", board.from);
-  return pages;
+  title.textContent = board.title;
+  letters.replaceChildren();
+  for (const { name, text, site } of board.plaques) {
+    const visit = () => {
+      if (site === null) return;
+      close();
+      seeYard(site);
+    };
+    letters.append(
+      el(
+        "article",
+        "",
+        {},
+        el(
+          "div",
+          "t-author",
+          {},
+          el("h3", "", { text: name }),
+          site === null
+            ? null
+            : el("button", "k-btn wood sm", { type: "button", onclick: visit, text: "See their yard" }),
+        ),
+        el("p", "k-read", { text }),
+      ),
+    );
+  }
+  letters.append(el("p", "t-from", { text: board.from }));
 }

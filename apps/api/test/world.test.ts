@@ -77,6 +77,12 @@ const merged = (leaf: Leaf, from: PlayerId, into: PlayerId) =>
   leaf.run(mergeInto(from, into, minecraftId("b0b0b0b0-0000-4000-8000-000000000569"), T0));
 const homes = (leaf: Leaf) => leaf.query((sql) => sql`SELECT site, player_id AS player FROM world_homes ORDER BY site`);
 
+it("answers a keeper request from an older Works page with the closed shop refusal", async () => {
+  const { send } = open();
+  const reply = await answer(send("POST", "/v1/game/world/keeper", alice, { action: "hang", town: 1, shop: 2 }));
+  expect(reply).toEqual([400, { code: "shop_shut", message: expect.any(String) }]);
+});
+
 it("refuses room actions from an older Works page and gives its key list no entries", async () => {
   const { send } = open();
   const companies = "/v1/game/world/companies";
@@ -395,6 +401,30 @@ describe("a merge of two players", () => {
     await claim(bob, two);
     await merged(leaf, bob, alice);
     expect(await homes(leaf)).toEqual([{ site: one, player: alice }]);
+  });
+
+  it("merges accounts without moving or losing old journeys, keys or signs", async () => {
+    const { leaf } = open();
+    await leaf.query((sql) =>
+      Effect.gen(function* () {
+        yield* sql`INSERT INTO works_travellers VALUES (${bob}, '{}'), (${alice}, '{}')`;
+        yield* sql`INSERT INTO works_buggies VALUES (${bob}, 'amber', 1), (${alice}, 'red', 2)`;
+        yield* sql`INSERT INTO market_signs VALUES (${bob}, 1, 2, 1), (${alice}, 1, 2, 2)`;
+        return yield* sql`INSERT INTO depot_sign VALUES (${bob}, 1, 2), (${alice}, 1, 2)`;
+      }),
+    );
+    expect((await merged(leaf, bob, alice)).status).toBe("merged");
+    expect(
+      await leaf.query(
+        (sql) => sql`
+      SELECT player_id AS player, paint FROM works_travellers JOIN works_buggies USING (player_id)
+      JOIN market_signs USING (player_id) JOIN depot_sign USING (player_id, town, shop) ORDER BY player_id
+    `,
+      ),
+    ).toEqual([
+      { player: alice, paint: "red" },
+      { player: bob, paint: "amber" },
+    ]);
   });
 
   it("passes on the other player's site when the kept player has none, leaving an old office untouched", async () => {

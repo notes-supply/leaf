@@ -4,7 +4,6 @@ import { makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 import { SIZE, STAND, type Stand, type StandKind } from "@sequoia-leaf/world";
 
 import { townPictures } from "../art/country/sprites.ts";
-import { loadingBays } from "../art/country/workplaces.ts";
 import { trunk } from "../art/nature.ts";
 import { DEEP, spr, type Sprite, tone } from "../art/pal.ts";
 import type { Camera } from "./camera.ts";
@@ -49,9 +48,8 @@ function greatRedwood(): Sprite {
 
 type Paint = () => Sprite;
 
-const art: Readonly<Partial<Record<StandKind, readonly Paint[]>>> = {
+const art: Readonly<Record<StandKind, readonly Paint[]>> = {
   ...townPictures,
-  ...loadingBays,
   redwood: [greatRedwood],
 };
 
@@ -66,7 +64,7 @@ export function* paintStands(stands: readonly Stand[]): Generator<void, StandPic
   const placed: [number, number, number][] = [];
   for (const s of stands) {
     const list = art[s.kind];
-    const draw = list?.[s.look % list.length];
+    const draw = list[s.look % list.length];
     if (!draw) throw new Error(`No picture for ${s.kind} ${s.look}`);
     let slot = slots.get(draw);
     if (slot === undefined) {

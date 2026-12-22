@@ -8,7 +8,7 @@ import { goalNamed, isFilled, isNode, item, ITEM_INFO, type News, NODES, type St
 import { CREAM, GOLD } from "@sequoia-leaf/kit/palette.ts";
 import { coinsText, num } from "@sequoia-leaf/kit/say.ts";
 import { tell } from "@sequoia-leaf/kit/shell.ts";
-import { hash, must, type Pt } from "@sequoia-leaf/kit/util.ts";
+import { hash, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { flights, send, speak, toss, type Walker, walker, walkers } from "./actors.ts";
 import { TILE } from "./art/belts.ts";
@@ -17,7 +17,7 @@ import { handOverAct, handOverDue } from "./auto.ts";
 import { designName, designsLit, designsOf, wasAwaited } from "./designs/designs.ts";
 import { doorOf } from "./figure/you.ts";
 import { burst, sparkle } from "./fx.ts";
-import { gateWalk, type Stretch, stretches, waitingPlaces, type Walk, walkerOrigin } from "./gate-walk.ts";
+import { gateWalk, waitingPlaces, type Walk, walkerOrigin } from "./gate-walk.ts";
 import { tellOutpostsOnce } from "./outposts/open.ts";
 import { buyLand } from "./plots.ts";
 import { buyDue } from "./queue-buys.ts";
@@ -65,7 +65,6 @@ export function callers(): boolean {
   const { board } = S.home;
   let walk: Walk | null = null;
   let places: Pt[] | null = null;
-  let road: Stretch | null = null;
   let next = 0;
   if (home.hands) {
     walk = gateWalk();
@@ -82,18 +81,12 @@ export function callers(): boolean {
     places ??= waitingPlaces(walk);
     const wait = places.find((q) => !walkers.some((p) => p.wait?.x === q.x && p.wait.y === q.y));
     if (!wait) continue;
-    if (!road) {
-      road = must(stretches(walk).next().value, "road to the gate");
-      road.path.reverse();
-    }
     const who = comer(order);
-    const p = walker(who.name, who.hat, must(road.path[0], "road"), order.id);
+    const p = walker(who.name, who.hat, walk.gate, order.id);
     p.wait = wait;
-    p.hidden = road.hidden;
     p.speed = PACE;
     p.pause = (next++ * TILE) / PACE;
-    send(p, [...road.path, walk.gate, walk.sill, wait], () => {
-      p.hidden = null;
+    send(p, [walk.sill, wait], () => {
       p.dir = 3;
       if (!walkers.some((w) => w.say))
         speak(p, who.sent ? `For ${order.from.replace(/^The /, "the ")}.` : "Is it ready?", 3.2);
@@ -112,20 +105,11 @@ export function callers(): boolean {
   return true;
 }
 
-/** Walk out through the arch. Recheck the edge at the end of each stretch in case the camera followed. */
 function leaveBy(p: Walker, walk: Walk): void {
   p.wait = null;
-  const road = stretches(walk);
-  const onward = (): void => {
-    const next = road.next();
-    if (next.done) {
-      p.gone = true;
-      return;
-    }
-    p.hidden = next.value.hidden;
-    send(p, next.value.path, onward);
-  };
-  send(p, [walk.sill, walk.gate], onward);
+  send(p, [walk.sill, walk.gate], () => {
+    p.gone = true;
+  });
 }
 
 /** The caller a point in the yard is on, if any. */
@@ -136,7 +120,7 @@ export function callerAt(x: number, y: number): Walker | null {
   let found: Walker | null = null;
   let best = Infinity;
   for (const p of walkers) {
-    if (p.order < 0 || p.hidden?.(p)) continue;
+    if (p.order < 0) continue;
     const dx = x - o.x - p.x;
     const dy = y - o.y - p.y + 7;
     const distance = dx * dx + dy * dy;

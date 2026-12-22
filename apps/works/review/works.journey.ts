@@ -5,7 +5,6 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
 import { goodsForMarks } from "@sequoia-leaf/core";
-import { FULL_STREET } from "@sequoia-leaf/core/keepers.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -69,12 +68,12 @@ const tunnelVisit = process.env.LEAF_JOURNEY_PART === "tunnel";
 const powerLines = process.env.LEAF_JOURNEY_PART === "power";
 const stallsVisit = process.env.LEAF_JOURNEY_PART === "stalls";
 const phoneTree = process.env.LEAF_JOURNEY_PART === "phone-tree";
-const hallVisit = process.env.LEAF_JOURNEY_PART === "hall";
+const thanksVisit = process.env.LEAF_JOURNEY_PART === "thanks";
 const phone = phoneVisit
   ? 360
   : Number(
       process.env.LEAF_JOURNEY_PHONE ??
-        (hallVisit ||
+        (thanksVisit ||
         crateVisit ||
         plotsVisit ||
         sideOrdersVisit ||
@@ -99,10 +98,8 @@ const phone = phoneVisit
           ? 360
           : 0),
     );
-const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
-const streetVisit = cityVisit || hallVisit;
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
-const neighbours = hallVisit ? 2 : framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
+const neighbours = thanksVisit ? 2 : framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
 async function enter(j: Journey): Promise<void> {
   // Aim after the letter rises. On a phone this used to put the dock's
@@ -126,18 +123,6 @@ async function enterYard(j: Journey): Promise<void> {
   else await welcome(j);
 }
 
-// The canvas exposes each painted sign as native fallback content. Use what it says
-// to decide when to press the same key a traveller sees.
-const ink = (label: string) =>
-  `[...document.querySelectorAll("#words button")].find(b => b.textContent===${JSON.stringify(label)})`;
-async function streetChoice(j: Journey, label: string) {
-  const b = ink(label);
-  await j.until(label, "!!" + b, 30000);
-  const key = await j.read(b + '.getAttribute("aria-keyshortcuts")');
-  if (typeof key !== "string" || !key) throw Error("No key shown for " + label);
-  await j.input("key", key.toLowerCase());
-}
-
 async function door(j: Journey): Promise<void> {
   await j.press("The Works");
   await j.press("Go in");
@@ -150,45 +135,6 @@ async function door(j: Journey): Promise<void> {
     20000,
   );
   j.inside = true;
-}
-
-async function cityWalk(j: Journey): Promise<void> {
-  await j.press("Map", button("Map", "#corner .map-out"));
-  await j.until(
-    "Guild City and my yard on one map",
-    `${centre(button("Back", "#corner .map-out"))} && win.worksSigns().some(s=>s.of.town!==undefined) && win.worksSigns().some(s=>s.of.site!==undefined)`,
-  );
-  await steadyCamera(j, "the shared map");
-  const from = await j.point("({x:Math.round(win.innerWidth*0.32),y:Math.round(win.innerHeight*0.63)})");
-  const pin = "win.worksScreenAt(1965,1816)";
-  const gate = await j.point(pin);
-  await j.input("down", from.x, from.y);
-  await j.input("move", from.x + 63, from.y);
-  await j.input("up", from.x + 63, from.y);
-  await j.until(
-    "the street stays where it was dragged",
-    `${pin}.x > ${gate.x + 40} && ${centre(button("Back", "#corner .map-out"))}`,
-  );
-  await j.press("Back", button("Back", "#corner .map-out"));
-  await j.until("the walker at the West Gate", "!!" + ink("Enter The Nightjar"));
-  await steadyCamera(j, "through the gate");
-  await j.tap("Read the signpost", await j.point("win.worksScreenAt(1962.25,1816.125)"));
-  await streetChoice(j, "The Nightjar");
-  await j.until("Nell sweeping behind the counter", "!!" + ink("Talk to Nell"));
-  await j.input("key", "e");
-  await streetChoice(j, "What's upstairs?");
-  await j.until("Nell tells me about the top room", 'document.querySelector("#words").textContent.includes("Bea")');
-  await j.input("key", "Escape");
-  // The click goes to the stairs inside the inn in country coordinates.
-  const at = (x: number, y: number) => `win.worksScreenAt(${x},${y})`;
-  await j.tap("Climb to the guest rooms", await j.point(at(1968.3, 1805.5)));
-  await j.until("the guest rooms", "!!" + ink("Downstairs"));
-  await j.tap("Walk down the stairs", await j.point(at(1968.3, 1807.1)));
-  await j.until("back on the ground floor", "!!" + ink("Upstairs"));
-  await j.tap("Step out of the Nightjar", await j.point(at(1965, 1812)));
-  await j.until("back outside", "!!" + ink("Enter The Nightjar"));
-  await j.press("My yard", button("My yard", "#corner .way-home"));
-  await welcome(j);
 }
 
 async function welcome(j: Journey): Promise<void> {
@@ -588,69 +534,23 @@ async function townSign(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
 }
 
-async function hallSign(j: Journey): Promise<void> {
+async function readBoard(j: Journey): Promise<void> {
   const { title, plaques, from, secondSite } = await stageThanks(String(await j.read("win.location.origin")), true);
   const site = testWorld.sites.find((s) => s.id === secondSite);
   if (!site || plaques.length !== 9) throw Error("Missing staged neighbour");
-  const capital = testWorld.towns.find((t) => t.kind === "capital");
-  if (!capital) throw Error("No capital");
-  await j.press("Map", button("Map", "#corner .map-out"));
-  const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
-  await j.until("Guild City on the map", sign);
-  await steadyCamera(j, "Guild City on the map");
-  await j.tap(capital.name, await j.point(sign));
-  await j.press("Guild hall", button("Guild hall", ".c-dock button"));
-  const atSign = "!!" + ink("Read the sign");
-  const text = 'document.querySelector("#words [aria-live]")?.firstChild?.textContent';
-  await j.until("through the door to the sign", atSign, 30000);
-  await steadyCamera(j, "in Guild hall");
-  await j.picture("town-hall");
-  await j.input("key", "e");
-  await j.until("start of the signed letter", text + "?.startsWith(" + JSON.stringify(title) + ")");
-  let previous = "";
-  for (const [i, plaque] of plaques.entries()) {
-    const parts = [i === 0 ? title : "", plaque.name, plaque.text, i === plaques.length - 1 ? from : ""].filter(
-      Boolean,
-    );
-    const inscription = parts.join("\n");
-    const breaks = new Set(parts.slice(1).map((_, n) => parts.slice(0, n + 1).join("\n").length));
-    let at = 0,
-      pages = 0;
-    while (at < inscription.length) {
-      if (previous) {
-        await streetChoice(j, "Next");
-        await j.until("turn to the next page", text + " && " + text + "!==" + JSON.stringify(previous));
-      }
-      const page = await j.read(text);
-      if (breaks.has(at)) at++;
-      if (typeof page !== "string" || !page || !inscription.startsWith(page, at))
-        throw Error("Wrong inscription on plaque " + (i + 1) + " at character " + at);
-      at += page.length;
-      pages++;
-      if (i === 1 && pages === 1) await j.picture("thanks-sign");
-      const link = Boolean(await j.read("!!" + ink("See their yard")));
-      if (link !== !!plaque.player) throw Error("Wrong yard link on plaque " + (i + 1));
-      previous = page;
-    }
-    if (i === 2 && (plaque.text.length !== 600 || pages < 2)) throw Error("The longest inscription should turn a page");
-  }
-  await j.until("end of the signed letter", "!" + ink("Next"));
-  await j.input("key", "Escape");
-  await j.until("still at the stand", atSign);
-  await j.input("key", "e");
-  await streetChoice(j, "Next");
-  await streetChoice(j, "See their yard");
+  await j.press("Thank-you board", button("Thank-you board", ".c-dock button"));
+  await j.until("all letters", `document.querySelectorAll(".t-wall article").length === ${plaques.length}`);
+  const expected = [title, ...plaques.map((p) => [p.name, p.text, !!p.player]), from];
+  const shown = await j.read(`[document.querySelector(".t-board h2").textContent,
+    ...[...document.querySelectorAll(".t-wall article")].map(a =>
+      [a.querySelector("h3").textContent, a.querySelector("p").textContent, !!a.querySelector("button")]),
+    document.querySelector(".t-from").textContent]`);
+  if (JSON.stringify(shown) !== JSON.stringify(expected)) throw Error("The board changed a letter or a yard link");
+  await j.press("See their yard", 'document.querySelector(".t-wall article button")');
   await j.until(
     "the second neighbour's yard card",
-    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)}) && ${centre(button("Back", "#corner .map-out"))}`,
+    `!document.querySelector(".t-board") && document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)})`,
   );
-  await steadyCamera(j, "the linked yard");
-  await j.press("Close", button("Close", ".c-dock button"));
-  await j.press("Back", button("Back", "#corner .map-out"));
-  await j.until("back at the same sign", atSign);
-  await steadyCamera(j, "back at the sign");
-  await j.tap("Walk back outside", await j.point("win.worksScreenAt(2016,1812.875)"));
-  await j.until("outside at the capital", "!!" + ink("Enter Guild hall"));
 }
 
 /** A member without docks can volunteer the depot's spares for just this order. */
@@ -2071,11 +1971,24 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  hall: (j: Journey) =>
-    hallVisit ? j.rows([["Step inside Guild City’s hall and read the sign", () => hallSign(j)]]) : Promise.resolve(),
-  city: (j: Journey) =>
-    cityVisit
-      ? j.rows([["Walk into the Nightjar, talk, climb the stairs and go home", () => cityWalk(j)]])
+  thanks: (j: Journey) =>
+    thanksVisit
+      ? j.rows([
+          [
+            "Open the old Guild City link on the map",
+            async () => {
+              await j.until(
+                "the capital card on the map",
+                `${onMap} && document.querySelector(".c-dock h2")?.textContent === "Guild City"`,
+                20000,
+              );
+              startup?.stop();
+              await steadyCamera(j, "the capital on the map");
+              if (await j.read('!!document.querySelector("#letter:not([hidden])")')) await j.press("Back to work");
+            },
+          ],
+          ["Open the thank-you board from the map and see a neighbour’s yard", () => readBoard(j)],
+        ])
       : Promise.resolve(),
   frames: (j: Journey) =>
     framesVisit
@@ -2297,27 +2210,11 @@ const visits = {
 
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
-  if (streetVisit) {
-    await j.rows([
-      [
-        "Open the Guild City link",
-        async () => {
-          await j.until(
-            "the West Gate in view",
-            `document.querySelector("#view")?.checkVisibility({ visibilityProperty: true }) && ${ink("Enter The Nightjar")}`,
-            20000,
-          );
-          await steadyCamera(j, "the West Gate");
-          startup?.stop();
-        },
-      ],
-    ]);
-  } else {
-    await j.rows([
-      ["Enter Town", () => enter(j)],
-      ["Go in opens my yard on the first playable picture", () => enterYard(j)],
-    ]);
-  }
+  if (thanksVisit) return visits.thanks(j);
+  await j.rows([
+    ["Enter Town", () => enter(j)],
+    ["Go in opens my yard on the first playable picture", () => enterYard(j)],
+  ]);
   const roll = process.env.LEAF_JOURNEY_ROLL;
   if (roll === "town" || roll === "visit") {
     await j.rows([
@@ -2370,7 +2267,7 @@ export async function visit(j: Journey): Promise<void> {
       if (part ? part === name : name !== "tenth") await play(j);
     }
   }
-  if (!streetVisit) await j.rows([["Back in Town and walking", () => leave(j)]]);
+  await j.rows([["Back in Town and walking", () => leave(j)]]);
 }
 
 /** A switch such as 1 or yes is never a directory. Only an absolute path outside Git can override scratch. */
@@ -2412,7 +2309,7 @@ if (import.meta.main) {
       repo,
       site,
       "/play/town/",
-      hallVisit
+      thanksVisit
         ? ["--admin", "--crowd", String(neighbours)]
         : neighbours
           ? ["--crowd", String(neighbours)]
@@ -2446,7 +2343,7 @@ if (import.meta.main) {
         const frame = document.querySelector("iframe.door-frame");
         if (e.data?.town !== "ready" || e.source !== frame?.contentWindow) return;
         const doc = frame.contentDocument;
-        window.firstYard ??= !doc.body.matches(".on-foot, .on-map, .visiting, .off-site") &&
+        window.firstYard ??= !doc.body.matches(".on-map, .visiting, .off-site") &&
           doc.querySelector("#view")?.checkVisibility({ visibilityProperty: true }) && !!doc.querySelector("#dock button");
       });
       window.addEventListener("pointerdown", (e) => {
@@ -2536,7 +2433,7 @@ if (import.meta.main) {
     const tier =
       part === "tenth"
         ? 9
-        : streetVisit
+        : thanksVisit
           ? 8
           : part === "outposts"
             ? 5
@@ -2599,9 +2496,9 @@ if (import.meta.main) {
     const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
     if (receipt) {
       if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
-        throw Error("No order staged for Market Street");
+        throw Error("No order staged for the fifteenth kite");
       const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: goodsForMarks(FULL_STREET) - orders.onArrival } } }]);
+      await stage(base, "world", [{ built: { town, sold: { glass: goodsForMarks(15) - orders.onArrival } } }]);
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
@@ -2612,7 +2509,7 @@ if (import.meta.main) {
       relay.sold = 1_123_456_789 * F.MILLI;
       await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
     }
-    const path = streetVisit ? "/play/works/?at=city" : "/play/town/";
+    const path = thanksVisit ? "/play/works/?at=city" : "/play/town/";
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + path);
     await child.stdin.write(url);
     await child.stdin.end();

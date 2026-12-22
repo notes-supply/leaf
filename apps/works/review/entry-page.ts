@@ -20,12 +20,10 @@ const works = (): Page | null =>
 const belt = '#dock [aria-label="Belt"]';
 const selected = belt + '[aria-pressed="true"]';
 let go = 0;
-let home = 0;
 let inside = 0;
 let hit = 0;
 let picked = 0;
 let pressed = false;
-let street = false;
 
 function until<T>(why: string, test: () => T | null): Promise<T> {
   const end = performance.now() + 30000;
@@ -43,7 +41,6 @@ function until<T>(why: string, test: () => T | null): Promise<T> {
           belt,
           selected,
           ".way-home",
-          ".on-foot",
           ".door-frame",
         ].filter((s) => d.querySelector(s));
         reject(Error("Timed out waiting for " + why + " on " + d.location.pathname + " with " + seen.join(", ")));
@@ -88,28 +85,17 @@ async function button(point: () => { x: number; y: number } | null, label: strin
 }
 
 async function fromTown() {
-  const w = await until("Town to open", () => {
+  await until("Town to open", () => {
     const page = works();
     return page?.entryView && !frame()?.inert ? page : null;
   });
   inside = performance.now();
-  street = w.document.body.classList.contains("on-foot");
-  if (!street) return null;
-  const p = await until("My yard", () => aim(w, "#corner .way-home"));
-  w.addEventListener(
-    "click",
-    (e) => {
-      if (e.isTrusted) home = performance.now();
-    },
-    { capture: true, once: true },
-  );
-  return p;
 }
 
 async function tool() {
   const w = await until("the first yard picture", () => {
     const page = works();
-    return page?.entryView && !page.document.body.matches(".on-foot,.visiting,.on-map,.off-site") ? page : null;
+    return page?.entryView && !page.document.body.matches(".visiting,.on-map,.off-site") ? page : null;
   });
   const point = await until("Belt in the yard", () => aim(w, belt));
   hit = performance.now();
@@ -138,7 +124,7 @@ function resource(r: PerformanceEntry): r is PerformanceResourceTiming {
 
 async function finish(cache: string, ms: number) {
   const w = works();
-  if (!w?.entryView || (w !== window && !go) || (street && !home)) throw Error("Missed the trusted press");
+  if (!w?.entryView || (w !== window && !go)) throw Error("Missed the trusted press");
   await until("Belt selected", () => (pressed && picked) || null);
   const clock = w.performance;
   const nav = clock.getEntriesByType("navigation").find(resource);
@@ -152,7 +138,7 @@ async function finish(cache: string, ms: number) {
   };
   await until("country drawn", () => (w.countryAt && performance.now() - picked >= ms) || null);
   const view = w.entryView();
-  const first = Math.max(view.firstFrame, (home || inside) - offset);
+  const first = Math.max(view.firstFrame, inside - offset);
   const frames = view.frames.filter((t) => t >= first && t <= picked - offset + ms);
   const gaps = frames.slice(1).map((t, i) => Math.round((t - (frames[i] ?? t)) * 10) / 10);
   if (!gaps.length) throw Error("No running frames");
@@ -186,7 +172,6 @@ async function finish(cache: string, ms: number) {
     landed: at("landed") - nav.fetchStart,
     country: (w.countryAt ?? 0) - nav.fetchStart,
     door: inside ? inside - start : 0,
-    home: home ? home - start : 0,
     hit: hit - start,
     press: picked - start,
     fps: (gaps.length * 1000) / gaps.reduce((sum, gap) => sum + gap, 0),
@@ -196,7 +181,6 @@ async function finish(cache: string, ms: number) {
   return {
     entry: go ? "door" : "direct",
     cache,
-    street,
     renderer: view.renderer,
     screen: [w.innerWidth, w.innerHeight, w.devicePixelRatio],
     js: scripts.reduce((sum, s) => sum + s.transferSize, 0),
@@ -206,4 +190,4 @@ async function finish(cache: string, ms: number) {
   };
 }
 
-Object.assign(window, { entry: { button, street: fromTown, tool, finish } });
+Object.assign(window, { entry: { button, fromTown, tool, finish } });

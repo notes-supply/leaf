@@ -8,7 +8,7 @@ import { SqlClient } from "effect/sql";
 
 import { Allowances } from "../../allowance.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
-import { ClaimRefused, JobRefused, OutpostRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
+import { ClaimRefused, OutpostRefused, SlowDown, StateUnreadable, WorldMissing } from "../../api/errors.ts";
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { namesShown } from "../../game/titles.ts";
@@ -22,7 +22,6 @@ import { Tuning } from "../../tuning/tuning.ts";
 import { WorldClaims } from "../../world/claims.ts";
 import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
-import { keepers } from "../../world/keepers.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
@@ -54,8 +53,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
   Effect.gen(function* () {
     const { worldOpen, worldOutposts } = yield* AppConfig;
     const open = worldOpen ? Effect.void : Effect.fail(shut);
-    const keeper = yield* keepers;
-    const jobUse = new Allowances([{ rate: 2, burst: 12 }], 1000);
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
     const orders = yield* TownOrders;
@@ -121,7 +118,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               ...named(c.playerId),
               rev: c.rev,
               ...(c.founder ? { founder: true } : {}),
-              ...(c.signTown !== null && c.signShop !== null ? { sign: { town: c.signTown, shop: c.signShop } } : {}),
             });
             const body = {
               claims: all.map(shown),
@@ -310,34 +306,9 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             const now = yield* Clock.currentTimeMillis;
-            return {
-              ...(yield* orders.shown(playerId, now)),
-              signs: yield* keeper.signs(playerId),
-            };
+            return yield* orders.shown(playerId, now);
           }),
         )
-        .handle("keeper", ({ payload }) =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            const now = yield* Clock.currentTimeMillis;
-            if (!jobUse.take(playerId, now, [1]))
-              return yield* new SlowDown({ code: "slow_down", message: "Give the keeper a moment" });
-            const answer = yield* keeper.change(playerId, payload, now);
-            if ("refused" in answer) {
-              const messages = {
-                no_home: "Take a home in the Works first",
-                away: "Visit the shop counter first",
-                shop_shut: "That shop has not opened here",
-                unfinished: "The keeper needs the finished job",
-                not_earned: "Earn that sign at its shop first",
-              };
-              return yield* new JobRefused({ code: answer.refused, message: messages[answer.refused] });
-            }
-            return answer;
-          }),
-        )
-        // The board in Guild Town's hall: each plaque with the site its member holds now, if any; never the member.
         .handle("thanks", () =>
           Effect.gen(function* () {
             yield* open;

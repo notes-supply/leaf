@@ -11,15 +11,14 @@ import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palet
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
-import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/city";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
+import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/roads";
 
 import { DEEP } from "../art/pal.ts";
 import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
 import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, windowHolds } from "../country/cells.ts";
 import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
 import type { Country, Pictures } from "../country/regions.ts";
-import { laySquares, townStands } from "../country/squares.ts";
 import { drawingFor } from "../resolution.ts";
 import { lap, spent } from "../spent.ts";
 import { atOnce, inSteps } from "../steps.ts";
@@ -727,15 +726,11 @@ function* timed<T>(part: WorksPart, steps: Generator<void, T>): Generator<void, 
 
 /** Lay out the towns and paint their buildings a few milliseconds at a time before linking. */
 export function prepareTowns(world: World, held: Scope): Promise<StandPictures> {
-  function* steps() {
-    yield* timed("map squares", laySquares(world));
-    return yield* timed("map stands", paintStands(townStands(world)));
-  }
-  return inSteps(steps(), held);
+  return inSteps(timed("map stands", paintStands(world.stands)), held);
 }
 
 const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
-  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(townStands(world))));
+  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(world.stands)));
 
 function quad(gl: WebGL2RenderingContext) {
   const vao = gl.createVertexArray();
@@ -970,7 +965,7 @@ export async function makeLooks(
     const frame = () => new Promise<void>((done) => held.frame(() => done()));
     await frame();
     if (!looks.stands) return looks;
-    const shape = await inSteps(timed("map roads", layRoads(world, first?.bridges)), held);
+    const shape = await inSteps(timed("map roads", layRoads(world)), held);
     if (!looks.stands) return looks;
     const roads = performance.now();
     p.custom((gl) => {
@@ -1110,7 +1105,7 @@ export class CountryView {
     this.#fade = ground.fade;
     this.#haze = ground.haze;
     took("map programs");
-    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world, country.picturesOn([0, 0])?.pictures.bridges)));
+    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)));
     took("map roads");
     this.#woods = looks.woods ?? makeWoods(gl);
     this.#hedges = new Hedges(
@@ -1497,6 +1492,7 @@ export class CountryView {
       // Made as it is drawn, the ways keep to their tiles.
       if (look === close) gl.uniform1i(uniforms(gl, look)("laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (look === this.#tinted) this.#stands.draw(cam, w, h);
       if (look === close) {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
@@ -1801,6 +1797,7 @@ export class CountryView {
       set(look, c, KEPT_SIDE, KEPT_SIDE);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (look === this.#tinted) this.#stands.draw(c, KEPT_SIDE, KEPT_SIDE);
       if (this.bake !== null) {
         // Over the ground as the painter lays them over the frame: premultiplied.
         gl.enable(gl.BLEND);

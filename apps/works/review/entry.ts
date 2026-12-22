@@ -71,7 +71,7 @@ export function entrySteps(url: string, door: boolean, shots: boolean, ms: numbe
         ["tapAt", `entry.button(() => (${arrived}) ? ${centre(button("The Works"))} : null, "The Works")`],
         ["tapAt", `entry.button(() => ${centre(button("Go in"))}, "Go in")`],
       );
-      steps.push(["tapIf", "entry.street()"]);
+      steps.push(["eval", "entry.fromTown()"]);
     }
     steps.push(["tapAt", "entry.tool()"], ["eval", `entry.finish("${cache}", ${ms})`]);
     if (door && shots && cache === "cold") steps.push(["shot", "ui-entry"]);

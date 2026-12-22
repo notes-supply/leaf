@@ -1,9 +1,6 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, type PlayerName, type StreetInput, whole } from "@sequoia-leaf/core";
-import { marksAt, nextMark } from "@sequoia-leaf/core/keepers.ts";
-import { civic } from "@sequoia-leaf/core/places.ts";
+import { clamp, marksAt, nextMark, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 
@@ -142,8 +139,6 @@ export interface Country {
   readonly help?: { readonly pending: boolean; readonly worth: number };
   /** A good's name as many of it ("pipes"); its own name where none is given. */
   readonly many?: (name: string) => string;
-  readonly visits?: readonly { label: string; trail: number }[];
-  readonly onFoot?: boolean;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -169,7 +164,7 @@ export type Does =
   | { readonly giveUp: number }
   | { readonly cancel: true }
   | { readonly later: true }
-  | { readonly visit: number }
+  | { readonly thanks: true }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
   /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
@@ -290,8 +285,6 @@ export interface Label {
   readonly y: number;
   /** What it names (none for a mark that names nothing to press). */
   readonly of?: Named;
-  /** A point on a walk, shared by the street sign and the map. */
-  readonly walk?: StreetInput;
   /**
    * For a held or free site's name: its box's width in tiles, which must carry the widest name among its kind with
    * margin (`hasRoom`), so that a step names every site of a kind clear of other labels, or none.
@@ -329,11 +322,6 @@ export function townLabel(w: World, t: Town): Label {
   const roofs = w.stands
     .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
     .map((s) => s.y - STAND[s.kind].reach);
-  if (t.kind === "capital")
-    for (const {
-      site: [, foot, , depth],
-    } of civic)
-      roofs.push(q.y + q.h / 2 + foot - depth);
   return {
     text: t.name,
     x: q.x + q.w / 2,
@@ -429,8 +417,6 @@ export interface Placed {
   readonly post: Box | null;
   /** What it names (`Label.of`). */
   readonly of?: Named;
-  /** A point on a walk, shared by the street sign and the map. */
-  readonly walk?: StreetInput;
   /** Its own board, where it has one (`Label.sign`). */
   readonly sign?: HTMLCanvasElement;
 }
@@ -453,7 +439,6 @@ export function placeLabels(
     readonly h: number;
     readonly clear: readonly Box[];
     readonly pxPerTile: number;
-    readonly walker?: Box;
   },
   sizeOf: (l: Label) => LabelSize,
   toScreen: (x: number, y: number) => { readonly x: number; readonly y: number },
@@ -483,14 +468,12 @@ export function placeLabels(
     );
   };
   const free = ({ board, post }: { board: Box; post: Box | null }): boolean =>
-    (!screen.walker || apart(board, screen.walker)) &&
     [board, post ?? board].every((b) => taken.every((t) => apart(b, t)));
   function nearby([left, top, w, h]: Box) {
     if (w > screen.w || h > screen.h) return;
     const xs = [left],
       ys = [top];
-    const room = screen.walker ? [...taken, screen.walker] : taken;
-    for (const [x, y, a, b] of room) {
+    for (const [x, y, a, b] of taken) {
       xs.push(Math.floor(x - w - LABEL_GAP), Math.ceil(x + a + LABEL_GAP));
       ys.push(Math.floor(y - h - LABEL_GAP), Math.ceil(y + b + LABEL_GAP));
     }
@@ -503,7 +486,7 @@ export function placeLabels(
         const d = dx + (y - top) ** 2;
         if (d >= distance || y < 0 || y + h > screen.h) continue;
         const board: Box = [x, y, w, h];
-        if (room.every((obstacle) => apart(board, obstacle))) {
+        if (taken.every((obstacle) => apart(board, obstacle))) {
           best = board;
           distance = d;
         }
@@ -524,14 +507,12 @@ export function placeLabels(
     if (!at && l.keep && stands[0]) at = nearby(stands[0].board);
     if (!at) continue;
     // A post ends at its destination. When you stand there, leave your feet clear for a tap.
-    if (at.post && screen.walker && !apart(at.post, screen.walker)) at.post = null;
     taken.push(at.board, ...(at.post ? [at.post] : []));
     out.push({
       text: look.text,
       ...at,
       ...(look.sign ? { sign: look.sign } : {}),
       ...(l.of ? { of: l.of } : {}),
-      ...(l.walk ? { walk: l.walk } : {}),
     });
   }
   return out;
@@ -814,16 +795,14 @@ function townCard(c: Country, town: Town): Card {
   const marks = marksAt(board);
   return {
     title: town.name,
-    under:
-      stopAt(town)?.trade ??
-      {
-        capital: "The capital",
-        harbour: "Harbour",
-        crossing: "River crossing",
-        hills: "Hill town",
-        "wood-edge": "Woodland",
-        open: "Farmland",
-      }[town.kind],
+    under: {
+      capital: "The capital",
+      harbour: "Harbour",
+      crossing: "River crossing",
+      hills: "Hill town",
+      "wood-edge": "Woodland",
+      open: "Farmland",
+    }[town.kind],
     lines: board?.order === null ? ["No order on the board yet."] : [],
     town: {
       homes: { free, of: homes.length },
@@ -835,10 +814,7 @@ function townCard(c: Country, town: Town): Card {
     },
     said: null,
     question: null,
-    buttons:
-      town.kind === "capital" && c.visits
-        ? c.visits.map(({ label, trail }) => ({ label, does: { visit: trail }, tone: "plain" }) as const)
-        : [],
+    buttons: town.kind === "capital" ? [{ label: "Thank-you board", does: { thanks: true }, tone: "plain" }] : [],
   };
 }
 

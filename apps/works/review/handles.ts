@@ -4,7 +4,6 @@
  * as Leaf reads one (`readCommand`). Only review pages install them (`tour.ts`, `bench.ts`,
  * `gallery.ts`); the page itself ships without them.
  */
-import { SHOPS } from "@sequoia-leaf/core/keepers.ts";
 import {
   at as tileAt,
   check,
@@ -36,7 +35,6 @@ import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "../src/art/belts.ts";
 import { fitAgain, following, holdView, look, zoom } from "../src/camera.ts";
-import { shelf } from "../src/country/signs.ts";
 import { forget } from "../src/events.ts";
 import { reachPlots } from "../src/figure/reach.ts";
 import { backToDoor, you } from "../src/figure/you.ts";
@@ -234,7 +232,6 @@ declare global {
 
 /** Puts the handles on `window.works`, working the page through `p`. */
 export function installHandles(p: Page): void {
-  const sample = new Scope().turns();
   /** Does a command as the wire has it, read as Leaf reads one, through `doNow`: why it was refused, or null. */
   function act(command: Record<string, unknown>): string | null {
     const read = readCommand({ ...command, tick: S.world.tick });
@@ -416,7 +413,6 @@ export function installHandles(p: Page): void {
     close() {
       closePanel();
       closeCard();
-      sample(null);
     },
     card: openCard,
     redrawCard: () => deck.refresh(),
@@ -424,14 +420,6 @@ export function installHandles(p: Page): void {
       const id = cardSamples[kind](S.world);
       if (id === undefined || id === -1) throw Error("No sample for " + kind);
       const ref = kind + ":" + id;
-      const life = sample(ref);
-      if (kind === "signs") {
-        const signs = shelf.signs;
-        life.hold(() => {
-          shelf.signs = signs;
-        });
-        shelf.signs = { earned: SHOPS.map((_, shop) => ({ town: 0, shop })), hung: null };
-      }
       deck.pin(ref, { x: x - 22, y: y - 22, w: 44, h: 44 }, "touch", canvasCard);
       const card = document.querySelector<HTMLElement>(".k-info.pinned");
       if (!card || card.dataset.kitCard !== ref) throw Error("No card for " + kind);

@@ -1,12 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
-import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import * as F from "@sequoia-leaf/factory";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
-import { facadeBounds, REDWOOD, type Shop } from "@sequoia-leaf/world/city";
 
 import {
   type Asked,
@@ -45,7 +42,6 @@ import {
   townLabel,
 } from "./card.ts";
 import type { Shown } from "./country.ts";
-import { doorUnder } from "./landmarks.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
@@ -220,33 +216,9 @@ describe("what the card offers", () => {
     }
   });
 
-  test("the capital card points to the same public doors as the street", () => {
-    const visits = [{ label: PLACES.assembly.name, trail: shopTrail("assembly") }];
-    expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
-    expect(labels({ ...at(NONE, { town: capital.id }), visits })).toEqual([PLACES.assembly.name]);
-    expect(labels({ ...at(NONE, { town: town.id }), visits })).toEqual([]);
-  });
-  test("the door and roof of the hall lead inside, leaving the outdoor board and neighbours alone", () => {
-    const place = PLACES.assembly;
-    const [x, y, w, h] = place.site;
-    const hall: Shop = {
-      x: REDWOOD.x + x - w / 2,
-      y: REDWOOD.y + y - h,
-      w,
-      h,
-      floors: place.rooms.length,
-      use: place.id,
-      stage: 0,
-      ward: 0,
-      look: 0,
-    };
-    const roof = facadeBounds(hall);
-    const mid = hall.x + w / 2;
-    expect(doorUnder([hall], { x: mid, y: hall.y + h - 0.2 })).toBe(shopTrail(hall.use));
-    expect(doorUnder([hall], { x: mid, y: roof.y + 0.5 })).toBe(shopTrail(hall.use));
-    expect(doorUnder([hall], { x: mid, y: roof.y - 0.5 })).toBeUndefined();
-    expect(doorUnder([hall], { x: mid + 3.875, y: hall.y + h + 3 })).toBeUndefined();
-    expect(doorUnder([hall], { x: hall.x - 1, y: hall.y + h - 1 })).toBeUndefined();
+  test("only the capital opens the thank-you board", () => {
+    expect(labels(at(NONE, { town: capital.id }))).toEqual(["Thank-you board"]);
+    expect(labels(at(NONE, { town: town.id }))).toEqual([]);
   });
 
   const board: Board = {
@@ -318,8 +290,8 @@ describe("what the card offers", () => {
         told: idle,
         gift: idle,
         land: idle,
-        visit: idle,
-        market: idle,
+        thanks: idle,
+        kites: idle,
         send: idle,
         back: idle,
         take: idle,
@@ -685,17 +657,16 @@ describe("placing the Map's labels", () => {
     expect(place(held, sited("Oak End", 60, 100, "free")).map((l) => l.text)).toEqual(["Oak End"]);
   });
 
-  test("crowded dock and outpost signs stay readable and individually pressable beside the walker", () => {
+  test("crowded dock and outpost signs stay readable and individually pressable", () => {
     const targets = ["Saltby", "Windhill", "Home", "High Meadow", "Green Field", "Fair Acre", "Wren Meadow"];
     const marks = targets.map((text, i) => ({ text, x: 200 + i, y: 100, keep: true, of: { site: i } }));
-    const walker = [186, 98, 36, 24] as const;
     const bars = [
       [0, 0, 400, 22],
       [300, 30, 100, 45],
     ] as const;
-    const placed = placeLabels(marks, { ...SCREEN, walker, clear: bars }, lettered, asPixels);
+    const placed = placeLabels(marks, { ...SCREEN, clear: bars }, lettered, asPixels);
     expect(placed.map((m) => m.text)).toEqual(targets);
-    const obstacles: Box[] = [walker, ...bars];
+    const obstacles: Box[] = [...bars];
     for (const { board, post } of placed) {
       const [x, y, w, h] = board;
       expect(x >= 0 && x + w <= SCREEN.w && y >= 0 && y + h <= SCREEN.h).toBeTrue();
@@ -726,8 +697,6 @@ describe("a town's name", () => {
     const name = townLabel(world, capital);
     expect(name.x).toBeWithin(hall.x, hall.x + hall.w);
     expect(name.y).toBeLessThanOrEqual(hall.y - STAND.hall.reach);
-    const [, door, , depth] = PLACES.assembly.site;
-    expect(name.y).toBeLessThanOrEqual(REDWOOD.y + door - depth);
     for (const t of world.towns) {
       const q = t.square;
       const row = world.stands.filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h === q.y - 1);

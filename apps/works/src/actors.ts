@@ -30,8 +30,6 @@ export interface Walker {
   /** Seconds before setting off, and the place kept for this caller until then. */
   pause: number;
   wait: Pt | null;
-  /** A trip all the way to the market can pass behind its stalls. */
-  hidden: ((p: Pt) => boolean) | null;
   /** The standing order they have come for, if any. */
   order: number;
   gone: boolean;
@@ -57,7 +55,6 @@ export function walker(name: string, hat: number, at: Pt, order = -1): Walker {
     hop: 0,
     pause: 0,
     wait: null,
-    hidden: null,
     order,
     gone: false,
   };

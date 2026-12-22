@@ -1,11 +1,4 @@
 /**
- * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
- * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
- * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
- * view. Drag from your figure to walk, from anywhere else to pan. A buggy can be steered
- * from either side of the screen. So building is never done by accident: a tap aims, and a second tap (or the Build
- * button) builds; an area is marked by tapping two opposite corners.
- *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
  * brings the view back to them; with nothing in hand a tap or a click on the ground walks there (and
  * the view takes hold of them again), and one on a piece, a redwood or land for sale opens its card.
@@ -26,13 +19,12 @@ import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { petAt } from "./art/mill.ts";
 import { bareHooks, isBare, toggleBare, unbare } from "./bare.ts";
 import { cardScale, fitFloor, holdView, pan, pinchZoom, track, zoom } from "./camera.ts";
-import { city } from "./city/state.ts";
 import { tickPick } from "./country/pick.ts";
-import { countryHome, countryPress, crossGate, mapShown, throughGate, toMap } from "./country/wired.ts";
+import { countryHome, countryPress, mapShown, toMap } from "./country/wired.ts";
 import { callerAt } from "./events.ts";
 import { Finger, type Held } from "./figure/finger.ts";
 import { stepOthers } from "./figure/others.ts";
-import { halt, releaseSteering, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
+import { halt, steerYou, stepYou, walkTo, you, youAt } from "./figure/you.ts";
 import { aimOf } from "./hand.ts";
 import { WORKS_KEYS, type WorksAction } from "./keymap.ts";
 import { activeYard } from "./outposts/active.ts";
@@ -92,8 +84,6 @@ export const inputHooks: {
 
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
-
-const last = { dx: 0, dy: 0, wheel: false, visitor: null as typeof city.walk };
 
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
@@ -193,11 +183,7 @@ const READING: ReadonlySet<WorksAction> = new Set([
 ]);
 /** Whether a key's action is done: under a letter only looking about; a visitor only looks about, and so does anyone with the building stepped back. */
 const takes = (id: WorksAction): boolean =>
-  (!inputHooks.reading() || READING.has(id)) &&
-  (!S.visiting || LOOKS.has(id)) &&
-  (building() ||
-    BARE.has(id) ||
-    (!!city.walk && (id === "depot" || id === "orders" || id === "board" || id === "tier" || id === "research")));
+  (!inputHooks.reading() || READING.has(id)) && (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
 
 interface Down {
   id: number;
@@ -244,7 +230,6 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   if (!S.world.inside && countryPress(pageX, pageY)) return;
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
-  if (city.controls) return city.controls.tap(pageX, pageY);
   S.brought = null;
   const p = toYard(pageX, pageY);
   if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
@@ -314,7 +299,6 @@ export function fingerTap(tx: number, ty: number): void {
  * not its pointer's (over already) is nothing.
  */
 function lift(e: PointerEvent): void {
-  if (city.targets?.up(e)) return;
   const d = downs.get(e.pointerId);
   downs.delete(e.pointerId);
   d?.hold.close();
@@ -357,11 +341,6 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
   for (const o of downs.values()) o.hold.close();
   const finger = e.pointerType !== "mouse";
   inputBy(finger);
-  if (city.controls ? city.controls.down(e) : city.targets?.down(e)) {
-    canvas.setPointerCapture(e.pointerId);
-    e.preventDefault();
-    return;
-  }
   mouse = finger ? null : { x: e.clientX, y: e.clientY };
   const t = tileAt(e.clientX, e.clientY);
   const d: Down = {
@@ -386,7 +365,6 @@ function pressed(e: PointerEvent, canvas: InputSurface, life: Scope): void {
 /** An empty hand can pick up the walker by its feet or its head. Leave the rest of the ground free to scroll. */
 function steering(d: Down): boolean {
   if (S.hand.is !== "idle" || isBare() || S.visiting || mapShown()) return false;
-  if (city.walk?.car?.driving) return true;
   const at = youAt();
   if (!at) return false;
   const feet = toPage(at.x, at.y);
@@ -583,18 +561,6 @@ export function initInput(canvas: InputSurface): void {
     unlock();
     // Enter or Space on a button is the button's, whatever the player has put on them.
     if (S.inInterior || typing(e) || inputHooks.settingsUp() || forControl(e)) return;
-    if (
-      !S.panel &&
-      !inputHooks.reading() &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey &&
-      !e.defaultPrevented &&
-      city.controls?.key(e.key.toLowerCase(), e.repeat)
-    ) {
-      e.preventDefault();
-      return;
-    }
     const act = WORKS_KEYS.of(e);
     // Enter, as Escape does, puts away the letter.
     if (act === undefined && e.key === "Enter") escape(e, true);
@@ -602,7 +568,6 @@ export function initInput(canvas: InputSurface): void {
     else if (act !== undefined && !act.again && takes(act.id)) DOES[act.id](e, act.nth);
   });
   onInput(window, "keyup", (e) => {
-    city.controls?.release(e.key.toLowerCase());
     held.delete(placeOf(e));
   });
   onInput(window, "blur", letGo);
@@ -662,33 +627,10 @@ function dropPresses(): void {
  */
 export function stepInput(dt: number): void {
   const { dx, dy } = wayHeld();
-  const walking = city.walk;
-  const reading = walking?.map || city.controls?.busy || S.inInterior;
-  if (walking && last.visitor === walking && reading && (last.dx || last.dy)) releaseSteering();
-  if (last.visitor !== walking || walking?.connecting || reading)
-    Object.assign(last, { visitor: walking, dx: 0, dy: 0, wheel: false });
-  if (walking) {
-    if (walking.map) {
-      if (dx || dy) pan(-dx * dt * 620, -dy * dt * 620);
-    } else if (!walking.connecting && !reading) {
-      const touch = [...downs.values()].some((d) => d.steer && (d.steer.held.dx || d.steer.held.dy));
-      city.controls?.move(dx, dy);
-      if (dx || dy) holdView(false);
-      if (!crossGate(dx, dy)) {
-        const wheel = !!walking.car?.driving && !touch;
-        if (dx !== last.dx || dy !== last.dy || (wheel !== last.wheel && !!(dx || dy))) {
-          walking.input({ kind: wheel ? "wheel" : "steer", x: dx, y: dy });
-          Object.assign(last, { dx, dy, wheel });
-        }
-      }
-    }
-    city.tick(dt);
-    if (city.walk) track(dt);
-  } else if (you() && !mapShown()) {
+  if (you() && !mapShown()) {
     steerYou(dx, dy);
     if (dx !== 0 || dy !== 0) holdView(false);
     if (stepYou(dt)) keepAim(true);
-    if (throughGate(dx, dy)) return;
     lap("walk");
     track(dt);
     lap("follow");
@@ -706,15 +648,8 @@ const pointed = { on: false };
 export function pointInFrame(): void {
   // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
   tickPick(mouse);
-  if (city.controls || city.targets?.hits.length) {
-    const pt = downs.size || isBare() ? null : mouse;
-    const can = city.controls ? city.controls.hover(pt) : city.targets?.hover(pt);
-    const cursor = can ? "pointer" : "";
-    const overlay = document.getElementById("words");
-    if (overlay && overlay.style.cursor !== cursor) overlay.style.cursor = cursor;
-  }
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
-  if (city.walk || !mouse || isBare()) {
+  if (!mouse || isBare()) {
     if (!S.hover && !pointed.on) return;
     pointed.on = false;
     if (S.hover && !running() && !S.finger && S.hand.is !== "idle") unaim();

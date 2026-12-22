@@ -133,7 +133,6 @@ import { perkCard } from "./perks.ts";
 import type { Connection, PylonPrint } from "./power.ts";
 import { itemNames, itemRef, machineMention, machineRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
 import { commissionPurpose, type ItemPurpose, type Purpose } from "./relations.ts";
-import { signCard, type SignHands, type SignPrint } from "./signs.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
 import type { Cause } from "./stoppage.ts";
@@ -272,8 +271,6 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly tier: number | null;
   /** The yard's current tier, even when the tier screen is hidden (such as during a visit). */
   readonly yardTier: number;
-  /** Signs earned in the markets, on the home depot only. */
-  readonly signs?: true;
   /**
    * The tips of its buttons, each with its key as the player's keyboard calls it where it has one
    * (`keymap.ts`): Another's only where it can be picked up as the tool in hand.
@@ -406,7 +403,6 @@ export type Print =
   | GiftPrint
   | ClockPrint
   | SharesPrint
-  | SignPrint
   | DesignsPrint;
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
@@ -447,7 +443,6 @@ export interface Hands extends LandHands {
   /** The Shares section of the shares `ref`, for their own card (`shares.ts`): one element, the same each time the card is drawn. */
   shares(ref: string): Node | null;
   /** What the designs' card does: a Factory of one taken in hand, one forgotten (`tools.ts`). */
-  readonly sign: SignHands;
   readonly mill: {
     inside: (id: number, port: number) => void;
     outside: (port?: number) => void;
@@ -1124,8 +1119,6 @@ function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]):
       return clockCard(art, p, hands);
     case "shares":
       return sharesCard(art, p, hands);
-    case "signs":
-      return signCard(p, hands.sign);
     case "designs":
       return designsCard(p, { ...hands.design, refuse: (why) => hands.refuse(why) });
   }

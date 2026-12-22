@@ -48,7 +48,6 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { clearLineAt } from "../belt-line.ts";
 import { type Box, pieceBox } from "../big.ts";
-import { chooseSign } from "../country/signs.ts";
 import { designsLit, designsOf } from "../designs/designs.ts";
 import { partnerOf } from "../kinds/index.ts";
 import { activeYard } from "../outposts/active.ts";
@@ -255,11 +254,6 @@ const HANDS: Hands = {
   statusRoom: (x, y) => (room.ref === tileRef(pieceOf(S.world, at(S.world, x, y))) ? room.px : 0),
   clock: clockNode,
   shares: sharesNode,
-  sign: async (s) => {
-    const why = await chooseSign(s ? { action: "hang", ...s } : { action: "clear" });
-    if (why) said(why);
-    else sfx.clank();
-  },
   mill: {
     inside: (id, port) => {
       closeCard();
@@ -333,7 +327,6 @@ export function initCard(art: Art): void {
     "clock",
     "shares",
     "designs",
-    "signs",
   ]) {
     register(
       kind,

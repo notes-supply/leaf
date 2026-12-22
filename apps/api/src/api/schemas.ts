@@ -10,7 +10,6 @@ import {
   REQUEST_KINDS,
   SLOTS,
 } from "@sequoia-leaf/core";
-import { MOST_MOVES } from "@sequoia-leaf/core/keepers.ts";
 import {
   FRAME_CHAR_LIMIT,
   FRAME_DPR_LIMIT,
@@ -124,18 +123,6 @@ const PlayerName = Schema.Struct({
   title: Schema.optionalKey(Schema.Struct({ id: Schema.String, at: Schema.Int })),
 });
 
-const ShopSign = Schema.Struct({ town: Schema.Int, shop: Schema.Int });
-export const Signs = Schema.Struct({ earned: Schema.Array(ShopSign), hung: Schema.NullOr(ShopSign) });
-export const KeeperBody = Schema.Union([
-  Schema.Struct({
-    action: Schema.Literal("finish"),
-    ...ShopSign.fields,
-    moves: Schema.Array(Schema.Int).check(Schema.isMaxLength(MOST_MOVES)),
-  }),
-  Schema.Struct({ action: Schema.Literal("hang"), ...ShopSign.fields }),
-  Schema.Struct({ action: Schema.Literal("clear") }),
-]);
-
 /** A claim on a home site of the world, as a page draws its plate: the site, whose, and their name (null for one Leaf does not know). */
 export const WorldClaim = Schema.Struct({
   site: Schema.Int,
@@ -144,7 +131,6 @@ export const WorldClaim = Schema.Struct({
   /** The holder's Works yard's revision as stored (0 before they have one): a page asks again for a yard only when it moved. */
   rev: Schema.Int,
   founder: Schema.optionalKey(Schema.Boolean),
-  sign: Schema.optionalKey(ShopSign),
 });
 
 /** An outpost gate to take: its site in `world.json`, and the price in Coins the page showed for it (`outpostPrice`). */
@@ -275,7 +261,6 @@ const Goods = Schema.Record(Schema.String, Schema.Number);
  */
 export const TownsShown = Schema.Struct({
   helpEarned: Schema.Int,
-  signs: Signs,
   towns: Schema.Array(
     Schema.Struct({
       town: Schema.Int,

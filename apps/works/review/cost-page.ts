@@ -244,7 +244,6 @@ async function measure(view: string, ms: number): Promise<Sample> {
         frame: diagnostic("worksFrameParts"),
         card: w.holds?.(),
         elapsed: time - first,
-        walking: document.body.classList.contains("on-foot"),
         map: document.body.classList.contains("on-map"),
       });
     previous = time;

@@ -40,7 +40,6 @@ function checkWaiting(): number {
   return furthest;
 }
 
-/** Only the depot doorway or the cover of a market stall can hide a walker inside the view. */
 function checkEdge(p: Walker): void {
   const o = homeAt();
   const x = p.x + o.x - eyeX();
@@ -48,7 +47,8 @@ function checkEdge(p: Walker): void {
   if (x < -8 || x > S.view.w + 8 || y < 0 || y > S.view.h + 24) return;
   const door = doorOf(S.home.land);
   if (p.x === door.x && p.y < door.y && p.y >= door.y - TILE) return;
-  if (p.hidden?.(p)) return;
+  const g = gate();
+  if (p.x + o.x === g.x && p.y + o.y === g.y) return;
   throw Error(`${p.name} appeared or disappeared in view at ${x},${y}`);
 }
 
@@ -130,7 +130,6 @@ export function installCallers(): void {
     finish() {
       advance(45);
       if (walkers.includes(caller)) throw Error("Caller never went home");
-      // Follow the hand beyond the original edge, all the way to the town's market.
       const door = doorOf(S.home.land);
       look(door.x, door.y, true);
       const node = must(NODES[0], "commission");
@@ -144,7 +143,7 @@ export function installCallers(): void {
         look(hand.x, hand.y, true);
         advance(1);
       }
-      if (walkers.includes(hand) || !hand.hidden?.(hand)) throw Error("The hand did not walk into the market");
+      if (walkers.includes(hand)) throw Error("The hand did not leave by the gate");
       return checkWaiting();
     },
   });

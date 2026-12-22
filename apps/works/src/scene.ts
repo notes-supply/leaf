@@ -61,23 +61,18 @@ import type { Art } from "./art/index.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
-import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
 import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
-import { city } from "./city/state.ts";
 import {
-  cityLights,
   countryShown,
+  drawCarts,
   drawCountry,
   drawCountryNames,
-  drawCountryTop,
-  drawStreets,
   gateDrawn,
   standSignposts,
   yardOnCountry,
 } from "./country-behind.ts";
-import { shelf } from "./country/signs.ts";
 import { drawPlan, drawPlanMarks, farStillGone, preparePlan } from "./far.ts";
 import { bits, rings, smoke, smokeTap } from "./fx.ts";
 import type { Box } from "./ground-source.ts";
@@ -102,7 +97,7 @@ import {
   plainFloor,
 } from "./made-ground.ts";
 import { boxCorners, corners, dashes, pixelRing } from "./marks.ts";
-import { neighboursIn, visitingSign, yoursIn } from "./neighbours.ts";
+import { neighboursIn, yoursIn } from "./neighbours.ts";
 import { eachPerson } from "./people.ts";
 import { picture, resizeSurface, stage } from "./picture.ts";
 import { hoverTiles, marking, pinMark } from "./pinned.ts";
@@ -726,7 +721,6 @@ export function drawYard(art: Art, now: Moment): boolean {
     if (!w.inside) overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));
     marksLayer(f);
     lap("marks");
-    if (!w.inside) drawCountryTop(g, f.view);
     lap("map top");
     if (!w.inside && !deck && !g.behind) {
       preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), stills);
@@ -756,7 +750,7 @@ export function drawYard(art: Art, now: Moment): boolean {
       lap("yard back");
       const [dx, dy] = back?.at ?? drawPlan(g, w, L, corner.x, corner.y, [W, H], around);
       lap("map stands");
-      inFrame(() => drawStreets(g, at));
+      inFrame(() => drawCarts(g, at));
       lap("map streets");
       // One light over the country and every yard's plan: the yard's dusk close in, the map's daylight
       // far out (`duskAt`). A yard alone, with no country, has its plan painted at dusk (`plan.ts`). On a kept
@@ -769,9 +763,6 @@ export function drawYard(art: Art, now: Moment): boolean {
         lap("plan ahead");
       }
       const dusk = DUSK;
-      // The street still shows at 8–15 pixels a tile. Keep the same pools of light on its
-      // doors and lamps, scaled by the same camera as the fronts and the walker.
-      if (back) cityLights(seen, seen.w, seen.h, (x, y, r, power) => light(x * z, y * z, r * z, power));
       if (inDaylight() && (laid.length > 0 || lit > 0)) {
         const s = duskAt(TILE * z);
         lamplight(g, on.dusk, W, H, lights, lit, S.t, at.x * z, laid, [
@@ -794,17 +785,15 @@ export function drawYard(art: Art, now: Moment): boolean {
       drawPlanMarks(g, w, dx, dy);
       lap("marks");
     } else {
-      inFrame(() => drawStreets(g, at));
+      inFrame(() => drawCarts(g, at));
       lap("map streets");
     }
     // Traffic passes behind the signs. The board a finger will hit must be readable.
-    inFrame(() => drawCountryTop(g, at));
     lap("map top");
     inFrame(() => drawCountryNames(g, at));
     lap("map names");
     if (!duskLaid) on.dusk.release();
   }
-  if (city.walk) city.paint?.ahead(g, city.walk, aheadUntil(spent.window?.start ?? t));
   // The pieces in hand have a layer as large as they are (a whole yard's is some 10 MB): let go of
   // once nothing is in hand, and at the plan's zoom, where they are boxes.
   if ((!near || !S.group) && held.for !== null) {
@@ -866,7 +855,7 @@ function floorLayer(
     f.w,
   );
   lap("floor");
-  drawStreets(g, view);
+  drawCarts(g, view);
   lap("map streets");
   drawCountryNames(g, view);
   lap("map names");
@@ -978,8 +967,6 @@ function flatLayer(f: Frame): void {
   }
 }
 
-const homeSign = () => (S.visiting ? visitingSign(S.visiting.id) : (shelf.signs?.hung ?? null));
-
 /** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
 /**
  * Lists what stands on a yard's land, far to near among everything else: its pieces, its depot with
@@ -1029,8 +1016,6 @@ function listYard(f: Frame, trunks: () => void): void {
     }
     // What it wears as it is now: its flywheel while it gives more than at first, its mast light on the beat.
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
-    const sign = !era.house && (w === S.home ? homeSign() : stillNow.of?.d.sign);
-    if (sign) put(enamelSign(sign), dl + 14, dt + 16, dz + 0.2);
   }
   if (deckAt(w.site)) return;
   trunks();
@@ -1049,7 +1034,7 @@ function listYard(f: Frame, trunks: () => void): void {
   if (gateDrawn(L)) stand(art.m.gate, L.gate.x - cx, L.gate.y - cy + 1, L.gate.y + 1 + lz);
   // A sign is drawn at the foot of its tile, in front of any undergrowth on the same tile: your own yard's alone, as a
   // neighbour's land is not for you to buy.
-  if (stillNow.of === null && !city.walk)
+  if (stillNow.of === null)
     for (const sign of L.signs) stand(art.sign(sign.price), sign.x - cx, sign.y - cy, sign.y + 2 + lz);
 
   // Undergrowth over land that is not the yard's, falling away where a plot has just been bought (the running yard's alone).
@@ -1127,7 +1112,6 @@ function lamps(f: Frame): void {
 function lampLayer(f: Frame, others: readonly Still[], kept: readonly StillDrawn[]): void {
   const { g, W, H, cx, cy } = f;
   lamps(f);
-  if (!f.w.inside && countryShown()) cityLights(f.view, W, H, light);
   for (const o of others) asStill(o, lamps);
   const laid = keptLaid(f, kept, 1, f.view);
   keptSmoke(kept, f.view, S.t);
@@ -1371,7 +1355,7 @@ const yardsHeld: { n: number } = { n: 0 };
 function ownStill(w: Yard, art: Art): StillDrawn {
   let id = yardIds.get(w);
   if (id === undefined) yardIds.set(w, (id = ++yardsHeld.n));
-  const tag = `own:${id}:${layoutRevision(w)}#${w === S.home ? signTag(homeSign()) : ""}`;
+  const tag = `own:${id}:${layoutRevision(w)}`;
   const had = ownStills.get(w);
   if (had?.tag === tag) return had;
   const d: StillDrawn = {

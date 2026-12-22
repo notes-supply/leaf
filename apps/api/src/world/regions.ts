@@ -8,10 +8,10 @@ import { fileURLToPath } from "node:url";
 
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import type { Site } from "@sequoia-leaf/world";
-import { layTown, streetsOf, surfaceRoads } from "@sequoia-leaf/world/city";
 import { readGrey } from "@sequoia-leaf/world/png";
 import { firstRegion, type Grown, joinCountry, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
-import { Context, Effect, Layer, Metric, Schema, type Scope } from "effect";
+import { bends, regradeRoads } from "@sequoia-leaf/world/roads";
+import { Context, Effect, Layer, Metric, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
 import { AppConfig } from "../config.ts";
@@ -59,15 +59,7 @@ const dataFile = (f: string): Uint8Array =>
   readFileSync(fileURLToPath(import.meta.resolve(`@sequoia-leaf/world/data/${f}`)));
 const tagOf = (r: RegionFiles): string =>
   `"${new Bun.CryptoHasher("sha256").update(r.text).update(r.ground).update(r.sites).update(r.height).digest("hex").slice(0, 32)}"`;
-const held = (files: RegionFiles, source: RegionFile): Region => {
-  if (!source.region || !source.towns.length) return { ...files, file: source, etag: tagOf(files) };
-  const ground = readGrey(files.ground).bytes;
-  const sites = readGrey(files.sites).bytes;
-  const towns = source.towns.map((town) => ({ ...town, district: layTown(town, source, ground, sites) }));
-  const file = { ...source, towns };
-  const page = { ...files, text: JSON.stringify(file) };
-  return { ...page, file, etag: tagOf(page) };
-};
+const held = (files: RegionFiles, file: RegionFile): Region => ({ ...files, file, etag: tagOf(files) });
 
 /** The world as the regions make it, with each site's region and place. */
 function countryOf(regions: readonly Region[]): Country & { readonly sited: ReadonlyMap<number, Sited> } {
@@ -85,9 +77,6 @@ export class WorldRegions extends Context.Service<
   {
     /** The world grown so far, while it is open; null while shut. */
     readonly now: () => Country | null;
-    readonly onGrowth: (tell: (world: Grown) => void) => Effect.Effect<void, never, Scope.Scope>;
-    /** Drawing and footing share the already decoded ground. Treat these arrays as immutable. */
-    readonly terrain: (region: number) => WorldGround | undefined;
     /** A site of the world, while it is open. */
     readonly site: (id: number) => Sited | undefined;
     /**
@@ -140,27 +129,13 @@ export class WorldRegions extends Context.Service<
           height: readGrey(region.height).bytes,
           sites: readGrey(region.sites).bytes,
         };
-        if (n && made.sites) surfaceRoads(streetsOf(region.file), made.ground, made.sites, region.file.size);
+        if (n && made.sites)
+          regradeRoads(bends(region.file), made.ground, made.sites, region.file.size, ...region.file.at);
         grounds.set(n, made);
         for (const k of grounds.keys()) if (grounds.size > KEPT_GROUNDS && k !== 0) grounds.delete(k);
         return made;
       };
-      const listeners = new Set<(world: Grown) => void>();
       return WorldRegions.of({
-        onGrowth: (tell) =>
-          Effect.acquireRelease(
-            Effect.sync(() => {
-              listeners.add(tell);
-            }),
-            () =>
-              Effect.sync(() => {
-                listeners.delete(tell);
-              }),
-          ),
-        terrain: (n) => {
-          const region = country?.regions[n];
-          return region && groundOf(region, n);
-        },
         now: () => country,
         site: (id) => country?.sited.get(id),
         ground: ({ site, region: n }) => {
@@ -180,7 +155,6 @@ export class WorldRegions extends Context.Service<
                       ${files.ground}, ${files.sites}, ${files.height}, ${now})
             `.pipe(sql.withTransaction, Effect.orDie);
             country = next;
-            for (const tell of listeners) tell(next.world);
             yield* Metric.update(worldRegions, next.regions.length);
             return region;
           }),

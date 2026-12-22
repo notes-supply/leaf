@@ -1,6 +1,4 @@
 import { whole } from "@sequoia-leaf/core";
-import { shopsAt } from "@sequoia-leaf/core/keepers.ts";
-import { workplace } from "@sequoia-leaf/country/city/interactions/counters.ts";
 import { type Item, ITEM_INFO, itemNamed, STUDY, TOWN_ORDERS } from "@sequoia-leaf/factory";
 import { markScroll, mentions, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
 import { choices } from "@sequoia-leaf/kit/choices.ts";
@@ -8,7 +6,6 @@ import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
-import { city } from "../city/state.ts";
 import { freightRows } from "../outposts/freight-card.ts";
 import { paid } from "../sends/prices.ts";
 import { townLink } from "../sends/road.ts";
@@ -31,8 +28,6 @@ import {
   type View,
 } from "./card.ts";
 import { type KitePage, makeFlight } from "./flight.ts";
-import { marketRows } from "./market-card.ts";
-import type { MarketAt, MarketView } from "./market.ts";
 import { type PickShown, pickWords } from "./pick.ts";
 
 export interface CountryOut {
@@ -55,8 +50,8 @@ export interface CountryOut {
   gift(): HTMLCanvasElement;
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
-  visit(trail: number): void;
-  readonly market: (at: MarketAt) => void;
+  thanks(): void;
+  kites(show: boolean): void;
   /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
   send(town: number): void;
   back(): void;
@@ -67,7 +62,7 @@ export interface CountryOut {
   home(): void;
 }
 export interface Shown extends Country {
-  readonly market?: MarketAt;
+  readonly kites?: boolean;
   readonly view: View;
   /** A loading dock picking a town: the line says so with Back, and the card is the town's shown (`pick.ts`). */
   readonly pick: PickShown | null;
@@ -145,26 +140,38 @@ function buildingRows({ builds, order }: Square): HTMLElement {
 }
 
 /** A sign shows the goods and payout. Open the order for the full receipt. */
-function townRows(town: Square, market: MarketView | undefined, reading: boolean, out: CountryOut): HTMLElement[] {
+function townRows(
+  town: Square,
+  kites: boolean,
+  flight: KitePage | null,
+  reading: boolean,
+  out: CountryOut,
+): HTMLElement[] {
   const { homes, order } = town;
-  const tabs =
-    market &&
-    choices(
-      [
-        { id: "orders", name: "Orders" },
-        { id: "market", name: "Market" },
-        ...(town.kite ? [{ id: "kites", name: "Kites" }] : []),
-      ],
-      {
-        kind: "tabs",
-        name: "Town square",
-        look: "sm",
-        chosen: market.at === "kites" ? "kites" : market.at === null ? "orders" : "market",
-        choose: (id) => market.visit(id === "orders" ? null : id === "kites" ? "kites" : 0),
-      },
-    );
-  const heading = el("div", "c-pair", {}, tabs?.el ?? null, freeHomes(homes));
-  if (market?.at != null) return [heading, ...marketRows(market, town.marks, town.place)];
+  const tabs = kites
+    ? choices(
+        [
+          { id: "orders", name: "Orders" },
+          { id: "kites", name: "Kites" },
+        ],
+        {
+          kind: "tabs",
+          name: "Town square",
+          look: "sm",
+          chosen: flight ? "kites" : "orders",
+          choose: (id) => out.kites(id === "kites"),
+        },
+      )
+    : null;
+  const heading = el(
+    "div",
+    "c-pair",
+    {},
+    tabs?.el ?? null,
+    town.marks ? el("span", "k-dim", {}, whole(town.marks), town.marks === 1 ? " mark" : " marks") : null,
+    freeHomes(homes),
+  );
+  if (flight) return [heading, flight.body];
   const buyers = el("div", "c-buyers k-col");
   if (order) buyers.append(orderRows(order, reading, out));
   if (town.builds.length) buyers.append(buildingRows(town));
@@ -394,7 +401,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else if ("visit" in d) out.visit(d.visit);
+    else if ("thanks" in d) out.thanks();
     else if ("send" in d) out.send(d.send);
     else if ("take" in d) out.take(d.take);
     else if ("nextGate" in d) out.nextGate(d.nextGate);
@@ -439,7 +446,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       figure(icon("coin", 2), el("span", "k-title", {}, gift.coins)),
     );
   };
-  const cardBody = (card: Card, market: MarketView | undefined, reading: boolean): Node[] =>
+  const cardBody = (card: Card, kites: boolean, reading: boolean): Node[] =>
     [
       el(
         "header",
@@ -467,7 +474,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               )
             : null,
         ),
-        ...(card.town ? card.buttons.map(button) : []),
         el(
           "button",
           "k-btn icon sm slate",
@@ -475,9 +481,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
           icon("close"),
         ),
       ),
-      card.town && market?.at == null
-        ? purpose(card.town.order?.collecting != null ? pickupPurpose : townPurpose)
-        : null,
+      card.town && !flight ? purpose(card.town.order?.collecting != null ? pickupPurpose : townPurpose) : null,
       card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
       card.outpost ? freightRows(card.outpost.freight) : null,
       ...card.lines.map((l) =>
@@ -495,7 +499,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, ...helpLinks(value))),
             ),
           ),
-      ...(card.town ? townRows(card.town, market, reading, out) : []),
+      ...(card.town ? townRows(card.town, kites, flight, reading, out) : []),
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
       card.given === undefined
@@ -518,7 +522,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
-    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-room", "0px");
+    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-limit", "");
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     const picking = state.shown?.pick != null;
     state.shown = s;
@@ -571,32 +575,23 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     // While a card is open the yard's own bars give way to it on a narrow or short screen (`country.css`).
     document.body.classList.toggle("carded", card !== null);
     root.classList.toggle("keyed", state.keyed);
-    let market: MarketView | undefined;
-    if (card?.town && !s.first && !s.homeless && s.claims.mine !== null) {
-      const { place, marks, kite } = card.town;
-      const here = s.world.towns[place];
-      const at = s.market === "kites" && !kite ? null : (s.market ?? null);
-      if (at === "kites" && kite && here) {
-        if (flight?.town !== kite.town) {
-          flight?.close();
-          flight = makeFlight(here, kite);
-        } else flight.sync(kite);
-      }
-      const address =
-        typeof at === "number" && at < shopsAt(marks) && s.onFoot && city.streets
-          ? workplace(city.streets, { town: place, shop: at })
-          : undefined;
-      market = { at, address, flight: at === "kites" ? flight : null, visit: out.market };
-    }
-    const drawn = card?.land !== undefined ? "" : JSON.stringify([state.busy, card, market?.at, market?.address]);
-    if (!market?.flight && flight) {
-      flight.close();
+    const town = card?.town;
+    const kite = !s.first && !s.homeless && s.claims.mine !== null ? town?.kite : null;
+    const here = town && s.world.towns[town.place];
+    if (s.kites && kite && here) {
+      if (flight?.town !== kite.town) {
+        flight?.close();
+        flight = makeFlight(here, kite);
+      } else flight.sync(kite);
+    } else {
+      flight?.close();
       flight = null;
     }
+    const drawn = card?.land !== undefined ? "" : JSON.stringify([state.busy, card, !!kite, flight?.town]);
     if (drawn === "" || drawn !== state.drawn) {
       const same = body.querySelector("h2")?.textContent === card?.title;
       const reading = same && !!body.querySelector('.c-order-toggle[aria-expanded="true"]');
-      const rows = card === null ? [] : cardBody(card, market, reading);
+      const rows = card === null ? [] : cardBody(card, !!kite, reading);
       const byPlace =
         card?.town === undefined &&
         card?.buttons.some(({ does }) => "buildHere" in does || "send" in does || "home" in does);
@@ -610,7 +605,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     }
     // A claims or board response between down and up must not take Home out from under the pointer.
     // Replace actions only when their labels, destinations or enabled state actually change.
-    const options = card?.town ? [] : (card?.buttons ?? []);
+    const options = card?.buttons ?? [];
     const actions = JSON.stringify([state.busy, options, flight?.town]);
     if (actions !== state.actions) {
       buttons.classList.toggle(
@@ -641,14 +636,12 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       item === undefined ? null : group.querySelector(`:is(.c-mix, .c-offer) [data-ref="${itemRef(item)}"]`);
     (target ?? group).scrollIntoView({ block: "nearest" });
   }
-  // Only on opening a town by touch. If a link would cover the sign, land
-  // the gap above it there instead. The travel buttons stay at the foot.
   function clearSign(x: number, y: number): void {
     if (innerWidth > 760 || !body.querySelector(".c-buyers")) return;
     const hit = document.elementFromPoint(x, y)?.closest("button, .k-link");
     if (!hit || !body.contains(hit)) return;
     const room = y - hit.getBoundingClientRect().top + unit();
-    dock.style.setProperty("--sign-room", `${Math.ceil(room)}px`);
+    dock.style.setProperty("--sign-limit", `${Math.floor(dock.getBoundingClientRect().height - room)}px`);
   }
   return { draw, clear, showBuyer, clearSign };
 }

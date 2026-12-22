@@ -3,8 +3,6 @@
  * One powered Gatherer, one Mill and a belt, each at the grades available on entering a tier.
  * Measure steady output, not the road or goods still going to the yard's own work.
  */
-import { goodsForMarks } from "@sequoia-leaf/core";
-import { SHOPS } from "@sequoia-leaf/core/keepers.ts";
 
 import * as F from "../src/index.ts";
 
@@ -72,15 +70,3 @@ for (const tier of F.TIERS.keys()) {
     ].join(" | "),
   );
 }
-const last = SHOPS[SHOPS.length - 1];
-if (!last) throw new Error("No shops");
-const need = goodsForMarks(last.at);
-console.log(
-  last.name,
-  last.at,
-  "marks,",
-  need,
-  "goods,",
-  Math.ceil(need / F.CART_HOLDS) / loads,
-  "hours at capacity without letters",
-);

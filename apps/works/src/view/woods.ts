@@ -8,7 +8,7 @@
 
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
-import { VERGE } from "@sequoia-leaf/world/city";
+import { VERGE } from "@sequoia-leaf/world/roads";
 
 import type { Sprite } from "../art/pal.ts";
 import { type WoodPictures, woodPictures } from "../art/woods.ts";

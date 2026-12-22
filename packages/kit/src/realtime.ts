@@ -51,7 +51,6 @@ export function sendIn(m: Motion, sent: Motion | null, sentAt: number, now: numb
 export type LiveStatus = "connecting" | "open" | "closed" | "replaced" | "signedout";
 
 export interface LiveEars {
-  street?(state: unknown): void;
   welcome?(you: number, room: string, roster: readonly LiveMember[], restarted: boolean, lines?: readonly Line[]): void;
   joined?(m: LiveMember): void;
   left?(id: number): void;
@@ -277,8 +276,6 @@ function said(l: Link, m: ToClient | string, ears: LiveEars, shown: boolean): vo
 
 function roomSaid(l: Link, m: Exclude<ToClient, Nudge>, ears: LiveEars): void {
   switch (m.t) {
-    case "street":
-      return ears.street?.(m.state);
     case "joined":
       l.people.set(m.member.id, person(m.member));
       return ears.joined?.(m.member);

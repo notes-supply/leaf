@@ -1,5 +1,3 @@
-import { type Crossing, isCrossing } from "@sequoia-leaf/country/city/crossings.ts";
-import { layStreets } from "@sequoia-leaf/country/city/surface.ts";
 // The country by region on the page (`view/country.ts` draws it): the first region from the page's own files, each
 // region grown since from Leaf by its tag (`/v1/game/world/regions`), the world joined from them all, and each region's
 // pictures fetched and read only once one of its squares comes into view (`want`), off the page's thread
@@ -9,7 +7,6 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { type StreetPlan, streetsOf } from "@sequoia-leaf/world/city";
 import {
   cellsOf,
   type Grown,
@@ -22,6 +19,7 @@ import {
   WORLD_SEED,
   type XY,
 } from "@sequoia-leaf/world/regions";
+import { type RoadPlan, roadsOf, surfaceRoads } from "@sequoia-leaf/world/roads";
 
 import { grey } from "../grey.ts";
 import { type Box, boxOfCells, cellKey, cellOf, cellsIn, extentOf, HAZE_CELL } from "./cells.ts";
@@ -33,8 +31,6 @@ import { blockColours, blockSites, FAR_BLOCK, litColours, WIDE_BLOCK } from "./c
  * `WIDE_BLOCK`.
  */
 export interface Pictures {
-  readonly city?: Int16Array;
-  readonly bridges?: readonly Crossing[];
   readonly ground: Uint8Array;
   readonly height: Uint8Array;
   readonly sites: Uint8Array;
@@ -69,7 +65,7 @@ export interface SiteIn {
 }
 
 interface Held {
-  readonly streets: StreetPlan;
+  readonly roads: RoadPlan;
   readonly region: Region;
   /** Its pictures' addresses: ground, heights, sites. */
   readonly urls: readonly [string, string, string];
@@ -146,8 +142,6 @@ const bytes = (v: unknown): Uint8Array | null => (v instanceof Uint8Array ? v : 
 export function picturesOf(said: readonly unknown[] | null): Pictures | null {
   if (said === null || said[0] !== "files") return null;
   const [ground, height, sites, far, wide, blocks] = said.slice(2).map(bytes);
-  const city = said[8];
-  const bridges = said[9];
   return ground && height && sites && far && wide && blocks
     ? {
         ground,
@@ -156,8 +150,6 @@ export function picturesOf(said: readonly unknown[] | null): Pictures | null {
         far,
         wide,
         blocks,
-        ...(city instanceof Int16Array ? { city } : {}),
-        ...(Array.isArray(bridges) && bridges.every(isCrossing) ? { bridges } : {}),
       }
     : null;
 }
@@ -202,7 +194,7 @@ export class Country {
     [this.#files, this.#wilds, this.#close] = [asking.files, asking.wilds, asking.close];
     this.#held = files.map((region, k) => ({
       region,
-      streets: streetsOf(region),
+      roads: roadsOf(region),
       urls: urls[k] ?? ["", "", ""],
       heights: null,
       far: null,
@@ -224,7 +216,7 @@ export class Country {
     first: { readonly file: RegionFile; readonly urls: readonly [string, string, string] },
     grown: Promise<{ readonly files: readonly RegionFile[]; readonly urls: readonly [string, string, string][] }>,
     tints: Uint8Array,
-    here: (urls: readonly [string, string, string], streets: StreetPlan) => Promise<Pictures>,
+    here: (urls: readonly [string, string, string], roads: RoadPlan) => Promise<Pictures>,
     workers?: { readonly files: Ask; readonly wilds: Ask },
   ): Promise<Country> {
     const [files, wilds] = [new Asking("country-files"), new Asking("country-wild")];
@@ -233,11 +225,11 @@ export class Country {
       wilds: workers?.wilds ?? ((said: (id: number) => unknown[], moved?: Transferable[]) => wilds.ask(said, moved)),
       close: () => [files, wilds].forEach((a) => a.close()),
     };
-    const streets = streetsOf(first.file);
-    const reading = asking.files((id) => ["files", id, ...first.urls, tints, streets]);
+    const roads = roadsOf(first.file);
+    const reading = asking.files((id) => ["files", id, ...first.urls, tints, roads]);
     const g = await grown;
     const country = new Country([first.file, ...g.files], [first.urls, ...g.urls], tints, asking);
-    const read = picturesOf(await reading) ?? (await here(first.urls, streets));
+    const read = picturesOf(await reading) ?? (await here(first.urls, roads));
     const held = country.#held[0];
     if (held !== undefined) country.#whole(held, read);
     return country;
@@ -370,7 +362,7 @@ export class Country {
   }
 
   async #readWhole(h: Held): Promise<void> {
-    const read = picturesOf(await this.#files((id) => ["files", id, ...h.urls, this.#tints, h.streets]));
+    const read = picturesOf(await this.#files((id) => ["files", id, ...h.urls, this.#tints, h.roads]));
     // Not read (a phone dropped it): asked again, its far colours and heights too, as anything not had.
     if (read === null) this.#notRead(h);
     else this.#whole(h, read);
@@ -392,7 +384,7 @@ export class Country {
   }
 
   async #readFar(h: Held): Promise<void> {
-    const said = await this.#files((id) => ["far", id, ...h.urls, this.#tints, h.streets]);
+    const said = await this.#files((id) => ["far", id, ...h.urls, this.#tints, h.roads]);
     const [height, wide, blocks] = (said ?? []).slice(2).map(bytes);
     if (height && wide && blocks) [h.far, h.heights] = [{ height, wide, blocks }, height];
     else this.#notRead(h);
@@ -515,13 +507,13 @@ export async function grownRegions(): Promise<{ files: RegionFile[]; urls: [stri
 }
 
 /** A region's pictures read on the page's own thread, where no worker can (some 100 ms each on a phone). */
-export async function readPictures(urls: readonly string[], tints: Uint8Array, streets: StreetPlan): Promise<Pictures> {
+export async function readPictures(urls: readonly string[], tints: Uint8Array, roads: RoadPlan): Promise<Pictures> {
   const [ground, height, sites] = await Promise.all(urls.map((u) => grey(u)));
   if (!ground || !height || !sites) throw new Error("a region's pictures could not be read");
-  const { city, bridges } = layStreets(ground, sites, streets);
   const side = Math.round(Math.sqrt(ground.length));
+  surfaceRoads(roads, ground, sites, side);
   const n = side / WIDE_BLOCK;
   const wide = litColours(blockColours(ground, side, tints, WIDE_BLOCK), n, height, side / HEIGHT_STEP, WIDE_BLOCK);
   const blocks = blockSites(sites, side, WIDE_BLOCK);
-  return { city, bridges, ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
+  return { ground, height, sites, far: blockColours(ground, side, tints, FAR_BLOCK), wide, blocks };
 }

@@ -16,6 +16,7 @@ import {
   playerId,
   readToClient,
   readWho,
+  visitRoom,
 } from "@sequoia-leaf/core";
 import { Deferred, type Duration, Effect, Fiber, Queue, Redacted, Schedule, Schema } from "effect";
 import { Socket } from "effect/socket";
@@ -380,6 +381,17 @@ describe("a live room", () => {
       "crab:5",
     ]);
     expect(a.texts.filter((m) => m.t === "act")).toEqual([]);
+  });
+
+  it("refuses an older Works street message without closing the yard connection", async () => {
+    await start();
+    const tab = await connect(page("alice"));
+    await tab.welcome();
+    await tab.join(visitRoom("works", alice));
+    tab.sendRaw(JSON.stringify({ t: "street", seq: 1, input: { kind: "begin" } }));
+    expect((await tab.next("error")).code).toBe("not_in_room");
+    await tab.settled();
+    expect((await tab.join()).room).toBe("town/1");
   });
 
   it("answers a ping with the game's clock and its own, and says what it cannot do", async () => {

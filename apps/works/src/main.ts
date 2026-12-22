@@ -54,8 +54,7 @@ import {
   yardZoomSteps,
   zooming,
 } from "./camera.ts";
-import { city } from "./city/state.ts";
-import { askCountry, countryFor, countryShown } from "./country-behind.ts";
+import { askCountry, countryFor } from "./country-behind.ts";
 import { drawCountryHud, firstHome, homeless, openWorldUi, showEquipmentRefund, tickCountry } from "./country/wired.ts";
 import { atTheGate, callers, handOver, onNews, yardFirsts } from "./events.ts";
 import { planBytes } from "./far.ts";
@@ -97,7 +96,7 @@ import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
 import { offSite } from "./view/location.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
-import { drawWords, forgetWords } from "./words.ts";
+import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen, waitingForLeaf } from "./yard.ts";
 
 /** What the page says where no Leaf answers: the yard is the guild's server's. */
@@ -593,7 +592,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
-  const country = { on: false };
+  const country = { on: false, waiting: false };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
     if (!art) return;
@@ -622,24 +621,27 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   activeYard.use(() => camera(picture.canvas));
 
   // The country failing to open leaves the yard as it is without it, and says so.
-  city.waiting =
+  country.waiting =
     country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
   if (country.on)
     askCountry(
       stage.on.p,
       held,
-      async (world, cityDoor) => {
-        const arrival = cityDoor(held, canvas, city.waiting);
+      async (world) => {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
-        await openWorldUi(world, () => {
-          country.on = false;
-          camera(picture.canvas);
-        });
-        arrival.ready();
+        await openWorldUi(
+          world,
+          () => {
+            country.on = false;
+            camera(picture.canvas);
+          },
+          country.waiting,
+        );
+        country.waiting = false;
       },
       (e: unknown) => {
-        city.waiting = false;
+        country.waiting = false;
         if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
         country.on = false;
         camera(picture.canvas);
@@ -650,7 +652,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
   picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
-  return { art, canvas, ctx };
+  return { art, canvas, ctx, country };
 }
 
 /** Everything over the yard, put up in three tasks, the browser given a turn between (`steps.ts`). */
@@ -688,7 +690,7 @@ async function boot(): Promise<Page | null> {
   const held = scope();
   const drawing = await openDrawing(params, held);
   if (!drawing) return cannotDraw();
-  const { art, canvas, ctx } = drawing;
+  const { art, canvas, ctx, country } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 
@@ -809,7 +811,7 @@ async function boot(): Promise<Page | null> {
       // What reached the depot is counted from its books, a row each second of the yard's clock.
       noteArrivals(S.world);
       // Leaf worked the yard on while nobody watched: its letter says what it did, to its owner.
-      if (S.world.away && !letter.reading() && !S.visiting && !city.waiting && !city.walk) {
+      if (S.world.away && !letter.reading() && !S.visiting && !country.waiting) {
         letter.show(S.world.away, refreshAll);
         lap("away");
       }
@@ -833,7 +835,7 @@ async function boot(): Promise<Page | null> {
     lap("figures");
     arrivals();
     lap("arrivals");
-    if (!city.walk && !city.waiting) nudges();
+    if (!country.waiting) nudges();
     lap("lessons");
     tickNotes(dt);
     lap("purse");
@@ -844,11 +846,7 @@ async function boot(): Promise<Page | null> {
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
-    if (city.waiting) return;
-    if (city.walk) {
-      refreshInterface(lap);
-      return;
-    }
+    if (country.waiting) return;
     if (!S.visiting) yardFirsts();
     lap("notices");
     atTheGate(letter.reading());
@@ -876,13 +874,7 @@ async function boot(): Promise<Page | null> {
     lap("map tick");
     const pictured = drawYard(art, { lead: S.held ? heldLead : leadAt(now), pace: power(S.world).pace });
     if (pictured) {
-      if (city.controls) {
-        forgetWords();
-        city.controls.draw(ctx, wordPx);
-      } else {
-        if (city.targets?.hits.length) city.targets.dismiss();
-        drawWords(ctx, wordPx, inset.top * S.view.dpr);
-      }
+      drawWords(ctx, wordPx, inset.top * S.view.dpr);
       lap("words");
     }
     drawCountryHud();
@@ -935,16 +927,13 @@ async function boot(): Promise<Page | null> {
     if (hidden && told) return;
     const pictured = draw(now);
     if (told || !pictured) return;
-    if (city.waiting || (city.walk && !countryShown())) {
+    if (country.waiting) {
       if (approaching === undefined) {
         approaching = now;
         tell({ town: "arriving" });
       }
       if (now - approaching < 7000) return;
-      // The street never drew. Leave the playable yard in the doorway and
-      // don't move the player out of it when a late reply finally arrives.
-      city.waiting = false;
-      city.end();
+      country.waiting = false;
     }
     told = true;
     picture.canvas.style.visibility = "";

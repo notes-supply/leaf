@@ -122,7 +122,6 @@ export async function serve(
   }
 }
 
-/** Synthetic copy for the town hall, with two neighbours whose names lead to their yards. */
 export async function stageThanks(base: string, long = false) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw Error("The staged sign needs its local play server");
   const seen: unknown = await (

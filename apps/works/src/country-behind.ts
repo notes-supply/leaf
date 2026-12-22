@@ -18,9 +18,6 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import { city } from "./city/state.ts";
-import type { Traffic } from "./city/street.ts";
-import type * as CountryData from "./country-data.ts";
 import {
   type Box,
   type Label,
@@ -30,6 +27,7 @@ import {
   placeLabels,
   widestOf,
 } from "./country/card.ts";
+import type { Traffic } from "./country/carts.ts";
 import { windowFor } from "./country/cells.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
@@ -45,16 +43,13 @@ import {
 } from "./view/country.ts";
 import { worldKnown } from "./world-known.ts";
 
-type Scenery = typeof CountryData;
 const shown: {
-  scenery: Scenery | null;
   view: CountryView | null;
   world: Grown | null;
   /** The country by region, once it has come: what the page holds of each (`country/regions.ts`). */
   country: Country | null;
   asked: (() => void) | null;
 } = {
-  scenery: null,
   view: null,
   world: null,
   country: null,
@@ -120,7 +115,6 @@ const bakeJoined: Bake = {
 export const named: {
   placed: readonly Placed[];
   posts: { readonly of: Named; readonly box: Box }[];
-  roadside: { readonly site: Site; readonly box: Box }[];
   left: number;
   top: number;
   kx: number;
@@ -128,7 +122,6 @@ export const named: {
 } = {
   placed: [],
   posts: [],
-  roadside: [],
   left: 0,
   top: 0,
   kx: 1,
@@ -138,11 +131,6 @@ export const named: {
 /** Whether box `b` (left, top, width, height) holds the point (`x`, `y`). */
 const holds = (b: Box | null, x: number, y: number): boolean =>
   b !== null && x >= b[0] && y >= b[1] && x < b[0] + b[2] && y < b[1] + b[3];
-
-// Close to a gate, the same sign can be approached on foot in world pixels.
-export function walkingSign(x: number, y: number): Site | undefined {
-  return named.roadside.findLast((post) => holds(post.box, x, y))?.site;
-}
 
 /**
  * The name placed under a point of the page (CSS pixels), board or post, as the last frame drew it: the one drawn last
@@ -175,7 +163,7 @@ export const countryFor = (o: {
 export function askCountry(
   p: Painter,
   held: Scope,
-  opened: (world: World, cityDoor: Scenery["cityDoor"]) => unknown,
+  opened: (world: World) => unknown,
   failed: (e: unknown) => void,
   waiting: () => boolean,
 ): void {
@@ -185,7 +173,7 @@ export function askCountry(
     if (!part) return failed(null);
     const country = await part.countryData();
     warmTerrain(p);
-    return opened(await openCountry(p, held, country, part), part.cityDoor);
+    return opened(await openCountry(p, held, country));
   }
   shown.asked = () => {
     held.frame(() => void open().catch(failed));
@@ -193,9 +181,8 @@ export function askCountry(
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope, country: Country, scenery: Scenery): Promise<Grown> {
+async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
   const { world } = country;
-  await scenery.makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
@@ -209,7 +196,6 @@ async function openCountry(p: Painter, held: Scope, country: Country, scenery: S
   shown.world = world;
   worldKnown.now = world;
   shown.country = country;
-  shown.scenery = scenery;
   const lay = (prepared?: Looks): void => {
     shown.view = null;
     p.custom((gl) => {
@@ -236,12 +222,18 @@ export function drawCountry(p: Painter, corner: Pt): void {
   joined.over(p, corner);
 }
 
-export function drawStreets(p: Painter, corner: Pt): void {
-  if (countryShown()) shown.scenery?.drawCapital(p, corner, joined.traffic);
+export function drawCarts(p: Painter, corner: Pt): void {
+  if (!joined.traffic || !countryShown()) return;
+  const k = framing.k;
+  const left = corner.x + place.x * TILE,
+    top = corner.y + place.y * TILE;
+  const traffic = joined.traffic({ left, top, w: p.canvas.width / p.scale, h: p.canvas.height / p.scale, k });
+  for (const { x, y, art, marker = 1 } of traffic.toSorted((a, b) => a.y - b.y)) {
+    const u = Math.round((x - left - art.ax * marker) * k);
+    const v = Math.round((y - top - art.ay * marker) * k);
+    p.stretch(art.c, u, v, art.c.width * k * marker, art.c.height * k * marker);
+  }
 }
-
-export const cityLights: Scenery["cityLights"] = (corner, w, h, light) =>
-  shown.scenery?.cityLights(corner, w, h, light);
 
 /** Whether this frame's country came from tiles kept with the map's marks painted in: then only the marks not painted are drawn over it. */
 export const countryBaked = (): boolean => shown.view?.baked === true;
@@ -273,22 +265,12 @@ export const gateDrawn = (L: {
 /** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
 export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();
 
-export function drawCountryTop(p: Painter, corner: Pt): void {
-  shown.scenery?.overCapital(p, corner);
-}
-
 /** The country's name plates over the yards on their sites (`drawCountry` lays the country under them); out where the yard is its plan, its signposts too. */
 export function drawCountryNames(p: Painter, corner: Pt): void {
-  if (city.walk?.reveal && !city.walk.map) {
-    named.placed = [];
-    named.roadside.length = 0;
-    return;
-  }
   const v = shown.view;
   if (v === null || !v.ready() || !joined.behind()) return;
   // Close in they stand among the yard's things (`standSignposts`).
   if (framing.k < 1) {
-    named.roadside.length = 0;
     signposts(corner, framing.k, { w: p.canvas.width, h: p.canvas.height }, (s, x, y, by) =>
       p.stretch(s.c, x - s.ax * by, y - s.ay * by, s.c.width * by, s.c.height * by),
     );
@@ -309,7 +291,6 @@ export function standSignposts(
   view: { readonly w: number; readonly h: number },
   lay: Lay,
 ): void {
-  named.roadside.length = 0;
   if (shown.view?.ready() === true && joined.behind()) signposts(corner, z, view, lay);
 }
 
@@ -319,26 +300,6 @@ export function signpostAt(s: Site, half: number): Pt {
   if (s.faces === "s") return { x: x + 1.2 + half, y: y + 1 };
   if (s.faces === "n") return { x: x + 1.2 + half, y: y - 0.2 };
   return { x: s.faces === "w" ? x + 0.4 + half : x - 0.4 - half, y: y - 1.3 };
-}
-
-export function gateView(
-  focus: Pt,
-  feet: Pt,
-  [x, y, w, h]: Box,
-  half: { w: number; h: number },
-  pad: number,
-  distance: number,
-): Pt {
-  const amount = clamp((96 - distance) / (96 - 33), 0, 1);
-  if (!amount) return focus;
-  function adjust(aim: number, foot: number, side: number, start: number, size: number) {
-    const space = side - pad;
-    if (space <= 0 || size > 2 * space) return aim;
-    const limit = side * 0.68;
-    const target = clamp(clamp(aim, start + size - space, start + space), foot - limit, foot + limit);
-    return aim + (target - aim) * amount;
-  }
-  return { x: adjust(focus.x, feet.x, half.w, x, w), y: adjust(focus.y, feet.y, half.h, y, h) };
 }
 
 export function entranceView(
@@ -405,13 +366,6 @@ function signposts(corner: Pt, z: number, view: { readonly w: number; readonly h
     const s = gateSign(text, true, founder);
     const at = signpostAt(site, (s.ax * by) / fk / TILE);
     put(s, at.x, at.y, by, OVER_ALL + (at.y - place.y) * TILE);
-    if (city.walk) {
-      const k = by / fk;
-      named.roadside.push({
-        site,
-        box: [at.x * TILE - s.ax * k, at.y * TILE - s.ay * k, s.c.width * k, s.c.height * k],
-      });
-    }
     // Where it stands, for a press on it (`signUnder`).
     const [fx, fy] = [((at.x - place.x) * TILE - corner.x) * fk, ((at.y - place.y) * TILE - corner.y) * fk];
     named.posts.push({ of: { site: site.id }, box: [fx - s.ax * by, fy - s.ay * by, s.c.width * by, s.c.height * by] });
@@ -518,13 +472,11 @@ function names(p: Painter, corner: Pt): void {
     x: Math.round(((x - place.x) * TILE - corner.x) * framing.k),
     y: Math.round(((y - place.y) * TILE - corner.y) * framing.k),
   });
-  const feet = city.walk?.body;
   const screen = {
     w: W,
     h: H,
     clear,
     pxPerTile: TILE * framing.k,
-    ...(feet ? { walker: walkerBounds(toScreen(feet.drawX / TILE, feet.drawY / TILE), k, framing.k) } : {}),
   };
   joined.under(p, toScreen, k);
   // The labels whose foot may be on the screen, in their order, each one's size worked out once for the list.
@@ -542,11 +494,4 @@ function names(p: Painter, corner: Pt): void {
   named.placed = placed;
   // Where the canvas lies on the page, for a press on a name or a signpost (`signUnder`).
   if (placed.length || named.posts.length) Object.assign(named, page ?? measure());
-}
-
-/** Room for the body, or its pin below street scale, including its tap target. */
-export function walkerBounds(foot: Pt, sign: number, scale: number): Box {
-  const x = Math.max(8 * sign, 10 * scale);
-  const y = Math.max(8 * sign, 26 * scale);
-  return [foot.x - x, foot.y - y, 2 * x, y + 6 * sign];
 }
