@@ -363,7 +363,8 @@ impl Fight {
         if let Some(i) = self.ships[s].target.and_then(|id| foe.unit(id)).filter(|&i| !foe.units[i].gone) {
             return Some(i as u8);
         }
-        if let Some(f) = self.ships[s].focus.filter(|&f| stands(f as usize)) {
+        let shoots = |i: usize| foe.units[i].state == State::Works || !foe.units[i].kind.is_weapon();
+        if let Some(f) = self.ships[s].focus.filter(|&f| stands(f as usize) && shoots(f as usize)) {
             return Some(f);
         }
         let likes = |k: Kind| match self.ships[s].orders.aim {
@@ -388,7 +389,8 @@ impl Fight {
                 50.0
             } else {
                 0.0
-            } + u.kind.spec().price as f32 * 0.05
+            } + if shoots(i) { 0.0 } else { -70.0 }
+                + u.kind.spec().price as f32 * 0.05
                 - near
                 + self.rng.f() * 4.0;
             if score > top {
@@ -531,7 +533,7 @@ impl Fight {
         let (shot, speed, base) = if kind == Kind::LongGun {
             (Shot::Bolt, BOLT_SPEED, 0.012)
         } else {
-            (Shot::Shell, SHELL_SPEED, 0.035)
+            (Shot::Shell, SHELL_SPEED, 0.045)
         };
         let far = unit(at.0 - from.0, at.1 - from.1).2;
         let time = far / speed;
@@ -570,7 +572,7 @@ impl Fight {
         self.ships[s].units[i].busy = share;
         let foe = 1 - s;
         let gun = self.ships[s].units[i].id;
-        let reach = (12.0 / far.max(12.0)).min(1.0);
+        let reach = 17.0 / far.max(17.0);
         let power = reach * self.ships[s].units[i].load / (1.0 + 2.5 * self.haze(from, at));
         let beam = |f: &mut Fight, to: (f32, f32)| {
             f.beams.push(Beam {

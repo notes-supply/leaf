@@ -159,6 +159,7 @@ fn main() {
             }
             println!("{:?} after {:.0}s, {:.0} apart", f.end, f.t as f32 / 20.0, f.apart());
         }
+        "prints" => println!("{}", serde_json::to_string(&rules::prints(72)).unwrap()),
         "evolve" => evolve::main(arg(1).parse().unwrap_or(40), arg(2)),
         _ => println!("stock | table | speed | duel A B [seed] | evolve [rounds] [out.json]"),
     }

@@ -10,7 +10,7 @@ pub const PLATE: u8 = 254;
 pub const CAP: i32 = 1200;
 pub const ROOM_CELL_PRICE: i32 = 3;
 pub const PLATE_PRICE: i32 = 8;
-pub const PLATE_MASS: f32 = 3.5;
+pub const PLATE_MASS: f32 = 5.0;
 pub const CELL_MASS: f32 = 0.8;
 pub const WALL_MASS: f32 = 0.3;
 

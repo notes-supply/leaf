@@ -13,19 +13,19 @@ pub const LAST: u32 = 150 * TICKS;
 
 const HULL: f32 = 6.0;
 const WALL: f32 = 4.0;
-const CELL_HP: f32 = 50.0;
-const PLATE_HP: f32 = 70.0;
+const CELL_HP: f32 = 80.0;
+const PLATE_HP: f32 = 85.0;
 const WORKS_AT: f32 = 0.4;
 
-const BOLT: f32 = 52.0;
+const BOLT: f32 = 56.0;
 const BOLT_SPEED: f32 = 170.0;
 const SHELL: f32 = 26.0;
-const SHELL_SPEED: f32 = 45.0;
+const SHELL_SPEED: f32 = 33.0;
 const SHELL_REACH: f32 = 1.6;
 const MISSILE: f32 = 34.0;
-const MISSILE_SPEED: f32 = 24.0;
+const MISSILE_SPEED: f32 = 27.0;
 const MISSILE_REACH: f32 = 1.5;
-const BURN: f32 = 130.0;
+const BURN: f32 = 300.0;
 const PELLET: f32 = 5.0;
 const SCATTER_RANGE: f32 = 13.0;
 
@@ -681,6 +681,25 @@ impl Fight {
             }
             Command::GiveUp { side } => self.ships[side as usize & 1].gave_up = true,
         }
+    }
+
+    pub fn print(&self) -> u32 {
+        let mut h = 2_166_136_261u32;
+        let mut eat = |v: u32| h = (h ^ v).wrapping_mul(16_777_619);
+        eat(self.t);
+        for s in &self.ships {
+            for v in [s.x, s.y, s.vx, s.vy, s.cos, s.sin, s.mass] {
+                eat(v.to_bits());
+            }
+            for v in s.heat.iter().chain(&s.hp).chain(&s.air) {
+                eat(v.to_bits());
+            }
+            for u in &s.units {
+                eat(u.hp.to_bits());
+            }
+        }
+        eat(self.events.len() as u32);
+        h
     }
 
     pub fn run(&mut self) -> End {
@@ -1398,7 +1417,7 @@ impl Fight {
             self.cook(side, i, Some(k));
         }
         for i in burnt {
-            self.harm(side, i, 4.0 * dt, Shot::Heat, None);
+            self.harm(side, i, 8.0 * dt, Shot::Heat, None);
         }
         self.flames(side, dt);
     }
@@ -1411,7 +1430,7 @@ impl Fight {
                 continue;
             }
             if ship.heat[c] > 240.0 {
-                let melt = (ship.heat[c] - 240.0) * 0.12 * dt;
+                let melt = (ship.heat[c] - 240.0) * 0.3 * dt;
                 self.dent(side, c, melt, Shot::Heat, None);
                 if self.ships[side].layout.room[c] == NONE {
                     continue;
@@ -1789,6 +1808,9 @@ impl Fight {
             Task::Fix(p) => {
                 let u = &mut ship.units[p as usize];
                 u.hp = (u.hp.max(0.0) + 3.6 * hands * DT).min(u.kind.spec().hp);
+                for &c in &u.cells {
+                    ship.hp[c as usize] = (ship.hp[c as usize] + 2.5 * hands * DT).min(CELL_HP);
+                }
             }
             Task::Splice(w) => {
                 let i = w as usize;

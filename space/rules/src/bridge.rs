@@ -39,6 +39,9 @@ enum Ask {
     Story {
         side: usize,
     },
+    Prints {
+        n: u32,
+    },
     Odds {
         a: Design,
         b: Design,
@@ -95,6 +98,7 @@ fn answer(ask: Ask) -> Value {
             None => json!([]),
         }),
         Ask::Story { side } => FIGHT.with_borrow(|f| f.as_ref().map_or(json!(null), |f| json!(f.story(side)))),
+        Ask::Prints { n } => json!(crate::prints(n)),
         Ask::Odds { a, b, n } => {
             let mut won = 0.0;
             for seed in 0..n {
@@ -238,7 +242,7 @@ fn show(f: &Fight, v: &mut Vec<f32>) {
             let light = room < PLATE && lit[room as usize] && !dark[room as usize];
             v.extend([
                 s.heat[c],
-                if room == NONE { 0.0 } else { (s.hp[c] / 50.0).clamp(0.02, 1.0) },
+                if room == NONE { 0.0 } else { (s.hp[c] / 80.0).clamp(0.02, 1.0) },
                 air,
                 flag(room == NONE) + 2.0 * flag(s.fire[c]) + 4.0 * flag(s.hole[c]) + 8.0 * flag(light),
             ]);

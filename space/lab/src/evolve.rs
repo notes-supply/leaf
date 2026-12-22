@@ -5,7 +5,8 @@ use rules::parts::{Kind, PARTS, PEOPLE};
 use rules::stock;
 use std::collections::BTreeMap;
 
-const LANES: usize = 32;
+const LANES: usize = 35;
+const IDEAS: [&str; 5] = ["bolts", "shells", "heat", "missiles", "mixed"];
 const BROOD: usize = 10;
 const FIRST: usize = 12;
 
@@ -139,12 +140,16 @@ fn add(d: &mut Design, kind: Kind, r: &mut Rng) {
     }
 }
 
-pub fn idea(d: &Design) -> String {
+pub fn main_gun(d: &Design) -> &'static str {
     let spend = |k: Kind| d.count(k) as i32 * k.spec().price;
     let guns = [(Kind::LongGun, "bolts"), (Kind::Cannon, "shells"), (Kind::Burner, "heat"), (Kind::Rack, "missiles")];
     let total: i32 = guns.iter().map(|g| spend(g.0)).sum();
     let (best, name) = guns.iter().map(|g| (spend(g.0), g.1)).max().unwrap();
-    let main = if best * 3 >= total * 2 { name.to_string() } else { "mixed".into() };
+    if best * 3 >= total * 2 { name } else { "mixed" }
+}
+
+pub fn idea(d: &Design) -> String {
+    let main = main_gun(d);
     let how = match d.orders.range {
         Range::Close => "close",
         Range::Middle => "middle",
@@ -156,7 +161,12 @@ pub fn idea(d: &Design) -> String {
 pub fn main(rounds: usize, out: &str) {
     let start = std::time::Instant::now();
     let base = stock::all();
-    let mut lanes: Vec<Design> = (0..LANES).map(|i| base[i % base.len()].clone()).collect();
+    let mut lanes: Vec<Design> = (0..LANES)
+        .map(|i| {
+            let from: Vec<&Design> = base.iter().filter(|d| IDEAS[i % 5] == "mixed" || main_gun(d) == IDEAS[i % 5]).collect();
+            from[(i / 5) % from.len()].clone()
+        })
+        .collect();
     let mut kept: Vec<Design> = vec![];
     for round in 0..rounds {
         let rivals = &lanes;
@@ -176,6 +186,9 @@ pub fn main(rounds: usize, out: &str) {
             let mut r = Rng::new((round * jobs + j) as u32 + 77);
             let d = if k == 0 { Some(rivals[lane].clone()) } else { mutate(&rivals[lane], &mut r) };
             let d = d?;
+            if k > 0 && IDEAS[lane % 5] != "mixed" && main_gun(&d) != IDEAS[lane % 5] {
+                return None;
+            }
             let mine = Ship::new(&d);
             let first = trial(lane, &mine, 0, FIRST);
             if k > 0 && first <= start_of[lane] {
@@ -192,7 +205,7 @@ pub fn main(rounds: usize, out: &str) {
             next.push(if best.0 > own + 0.02 { best.1.clone() } else { lanes[lane].clone() });
         }
         lanes = next;
-        if round * 3 >= rounds && round % 4 == 0 {
+        if round * 5 >= rounds * 3 && round % 2 == 0 {
             kept.extend(lanes.iter().cloned());
         }
     }
