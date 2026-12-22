@@ -1,9 +1,9 @@
+import type { Walker } from "@sequoia-leaf/country/figure/walker.ts";
 /** Read the actual sprite submitted for the walker on each step of a held-key walk and its stop. */
 import { FOOT_X, FOOT_Y } from "@sequoia-leaf/kit/skin.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 
 import { holdView, look, lowerResolution, restPicture, zoom } from "../src/camera.ts";
-import type { OnFoot } from "../src/figure/you.ts";
 import { drawYou } from "../src/figure/you.ts";
 import type { Page } from "../src/main.ts";
 import { picture } from "../src/picture.ts";
@@ -12,7 +12,7 @@ import { corner } from "../src/scene.ts";
 import { eyeX, eyeY, S } from "../src/state.ts";
 import { row, start } from "./aisle.ts";
 
-function foot(who: OnFoot) {
+function foot(who: Walker) {
   const z = S.view.z;
   const area = picture.canvas.getBoundingClientRect();
   let at: { x: number; y: number } | null = null;
@@ -30,7 +30,7 @@ function foot(who: OnFoot) {
   return must<{ x: number; y: number }>(at, "drawn walker");
 }
 
-function walk(page: Page, who: OnFoot, hz: number, dir: number) {
+function walk(page: Page, who: Walker, hz: number, dir: number) {
   who.put(start * 16 + 8.375, row * 16 + 8.375);
   look(who.x, who.y, true);
   holdView(true);
@@ -81,7 +81,7 @@ function walk(page: Page, who: OnFoot, hz: number, dir: number) {
 }
 
 /** On a fresh motion page, await checkView(z). Try ?view=art too. Lowering exercises every affordable divisor. */
-export function checkView(page: Page, who: OnFoot, z: number) {
+export function checkView(page: Page, who: Walker, z: number) {
   page.hold(true, 0, 0);
   while (S.view.z !== z && zoom(Math.sign(z - S.view.z), innerWidth / 2, innerHeight / 2)) {}
   if (S.view.z !== z) throw Error("Zoom unavailable in this viewport");

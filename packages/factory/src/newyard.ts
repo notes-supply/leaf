@@ -122,9 +122,7 @@ export function emptyPlace(land: Land): YardPlace {
  * parts. Without `depot`, none stands: a design lifted out to be measured (`designs.ts`).
  */
 export function emptyYard(land: Land, tier = 0, depot = true): Yard {
-  // A yard started at a later tier has the production lines of the earlier
-  // tiers. Its owner still chooses which personal drawings to study.
-  const done = goalsBelow(tier).filter((g) => !GOALS[g]?.equipment);
+  const done = goalsBelow(tier);
   const projects = PROJECTS_OPEN ? newBook() : null;
   const y: Yard = {
     ...emptyPlace(land),

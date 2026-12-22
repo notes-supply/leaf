@@ -1,7 +1,7 @@
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 export interface Plaque {
   readonly name: string;
@@ -39,7 +39,12 @@ export async function openThanks(life: Scope, seeYard: (site: number) => void): 
   const controller = new AbortController();
   life.hold(() => controller.abort());
   const title = el("h2", "k-title", { text: "Thank-you board" });
-  const shut = el("button", "k-btn icon sm slate", { type: "button", "aria-label": "Close", onclick: close }, icon("close"));
+  const shut = el(
+    "button",
+    "k-btn icon sm slate",
+    { type: "button", "aria-label": "Close", onclick: close },
+    icon("close"),
+  );
   const letters = el("div", "t-wall k-scroll", { tabIndex: 0 }, el("p", "k-read", { text: "Loading…" }));
   const page = el("section", "t-board k-paper", { "aria-modal": "true" }, el("header", "", {}, title, shut), letters);
   const scrim = el("div", "k-scrim t-scrim", {}, page);
@@ -64,11 +69,23 @@ export async function openThanks(life: Scope, seeYard: (site: number) => void): 
       close();
       seeYard(site);
     };
-    letters.append(el("article", "", {},
-      el("div", "t-author", {}, el("h3", "", { text: name }), site === null ? null :
-        el("button", "k-btn wood sm", { type: "button", onclick: visit, text: "See their yard" })),
-      el("p", "k-read", { text }),
-    ));
+    letters.append(
+      el(
+        "article",
+        "",
+        {},
+        el(
+          "div",
+          "t-author",
+          {},
+          el("h3", "", { text: name }),
+          site === null
+            ? null
+            : el("button", "k-btn wood sm", { type: "button", onclick: visit, text: "See their yard" }),
+        ),
+        el("p", "k-read", { text }),
+      ),
+    );
   }
   letters.append(el("p", "t-from", { text: board.from }));
 }

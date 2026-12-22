@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { roadsOf } from "@sequoia-leaf/world/roads";
 import file from "@sequoia-leaf/world/data/world.json";
 import { firstRegion } from "@sequoia-leaf/world/regions";
+import { roadsOf } from "@sequoia-leaf/world/roads";
 
 import { picturesOf, readPictures } from "./country/regions.ts";
 import { TINTS } from "./view/country.ts";

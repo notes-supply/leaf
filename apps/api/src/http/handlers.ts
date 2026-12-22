@@ -103,7 +103,11 @@ const noKey = HttpServerResponse.jsonUnsafe(
 );
 
 export const Fallbacks = Layer.mergeAll(
-  HttpRouter.add("POST", "/v1/game/world/keeper", HttpServerResponse.jsonUnsafe({ code: "shop_shut", message: "This shop is closed." }, { status: 400 })),
+  HttpRouter.add(
+    "POST",
+    "/v1/game/world/keeper",
+    HttpServerResponse.jsonUnsafe({ code: "shop_shut", message: "This shop is closed." }, { status: 400 }),
+  ),
   HttpRouter.add("POST", "/v1/game/world/office", noKey),
   HttpRouter.add("GET", "/v1/game/world/companies", HttpServerResponse.jsonUnsafe({ companies: [] })),
   HttpRouter.add("POST", "/v1/game/world/companies", noKey),

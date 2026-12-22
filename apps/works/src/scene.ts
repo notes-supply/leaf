@@ -66,9 +66,9 @@ import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } fr
 import { overYard, planOutlines } from "./borders.ts";
 import {
   countryShown,
+  drawCarts,
   drawCountry,
   drawCountryNames,
-  drawCarts,
   gateDrawn,
   standSignposts,
   yardOnCountry,
@@ -763,8 +763,6 @@ export function drawYard(art: Art, now: Moment): boolean {
         lap("plan ahead");
       }
       const dusk = DUSK;
-      // The street still shows at 8–15 pixels a tile. Keep the same pools of light on its
-      // doors and lamps, scaled by the same camera as the fronts and the walker.
       if (inDaylight() && (laid.length > 0 || lit > 0)) {
         const s = duskAt(TILE * z);
         lamplight(g, on.dusk, W, H, lights, lit, S.t, at.x * z, laid, [
@@ -968,7 +966,6 @@ function flatLayer(f: Frame): void {
     if (v) g.pic(v, (i % land.w) * TILE - cx + 5, Math.floor(i / land.w) * TILE - cy + 5);
   }
 }
-
 
 /** Everything that stands up, far to near; then what hops into the depot, the lines between pylons and the bits that fly. */
 /**

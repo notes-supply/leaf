@@ -12,7 +12,6 @@ import { firstRegion } from "@sequoia-leaf/world/regions";
 import { Country, grownRegions, readPictures } from "./country/regions.ts";
 import { TINTS } from "./view/country.ts";
 
-
 const at = (u: string): string => new URL(u, document.baseURI).href;
 
 export async function countryData(): Promise<Country> {

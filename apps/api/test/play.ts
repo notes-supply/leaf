@@ -2,15 +2,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import {
-  CLIENT_HZ,
-  Flag,
-  leaf as leafOf,
-  type PlayerId,
-  playerId,
-  TALK_DEFAULT,
-  utcDay,
-} from "@sequoia-leaf/core";
+import { CLIENT_HZ, Flag, leaf as leafOf, type PlayerId, playerId, TALK_DEFAULT, utcDay } from "@sequoia-leaf/core";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
@@ -1153,9 +1145,7 @@ if (talk) {
   });
   console.log(`Talk is open (${opened.status}): a line with "unkind" in it is held.`);
 }
-await Promise.all(
-  crowd.map((member, n) => wander(member, n % 3 === 0, talk && n === 0)),
-);
+await Promise.all(crowd.map((member, n) => wander(member, n % 3 === 0, talk && n === 0)));
 
 const state = `${guest ? " (Tester is a guest)" : down ? " (the backend is down)" : ""}${spending ? " (Leaf's spending is on)" : ""}`;
 console.log(

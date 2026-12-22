@@ -78,7 +78,7 @@ function sayings({ ctx, px, z, cx, cy, wide }: Words): string {
   const o = walkers.length ? walkerOrigin() : null;
   if (!o) return key;
   for (const a of walkers) {
-    if (!a.say || a.hidden?.(a)) continue;
+    if (!a.say) continue;
     const hx = Math.round((o.x + a.x - cx) * z);
     const hy = Math.round((o.y + a.y - cy - 18 - (a.carrying ? 7 : 0)) * z);
     if (hx < 0 || hx >= wide || hy < 0 || hy >= ctx.canvas.height) continue;

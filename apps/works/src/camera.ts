@@ -7,7 +7,7 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
-import { deckAt, TILE_PX } from "@sequoia-leaf/factory";
+import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { Follow, onGrid } from "./figure/follow.ts";
@@ -18,7 +18,7 @@ import { resolution } from "./resolution.ts";
 import { corner, sizeBuffers } from "./scene.ts";
 import { eyeX, eyeY, S, toPage } from "./state.ts";
 import { hudLayout } from "./ui/measure.ts";
-import { framing, madeBox, place } from "./view/camera.ts";
+import { framing, madeBox } from "./view/camera.ts";
 import {
   boundCorner,
   countryRests,

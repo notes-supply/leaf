@@ -26,7 +26,10 @@ test("read each letter unchanged, then visit the first author with a yard", asyn
     const { body } = page;
     expect(body.querySelector("h2")?.textContent).toBe(board.title);
     expect(body.querySelectorAll("h3").map((h) => h.textContent)).toEqual(board.plaques.map((p) => p.name));
-    expect(body.querySelectorAll("p").map((p) => p.textContent)).toEqual([...board.plaques.map((p) => p.text), board.from]);
+    expect(body.querySelectorAll("p").map((p) => p.textContent)).toEqual([
+      ...board.plaques.map((p) => p.text),
+      board.from,
+    ]);
     const links = body.querySelectorAll("button").filter((b) => b.textContent === "See their yard");
     expect(links).toHaveLength(2);
     links[0]?.dispatchEvent(new Event("click"));

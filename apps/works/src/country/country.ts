@@ -140,25 +140,37 @@ function buildingRows({ builds, order }: Square): HTMLElement {
 }
 
 /** A sign shows the goods and payout. Open the order for the full receipt. */
-function townRows(town: Square, kites: boolean, flight: KitePage | null, reading: boolean, out: CountryOut): HTMLElement[] {
+function townRows(
+  town: Square,
+  kites: boolean,
+  flight: KitePage | null,
+  reading: boolean,
+  out: CountryOut,
+): HTMLElement[] {
   const { homes, order } = town;
-  const tabs =
-    kites ?
-    choices(
-      [
-        { id: "orders", name: "Orders" },
-        { id: "kites", name: "Kites" },
-      ],
-      {
-        kind: "tabs",
-        name: "Town square",
-        look: "sm",
-        chosen: flight ? "kites" : "orders",
-        choose: (id) => out.kites(id === "kites"),
-      },
-    ) : null;
-  const heading = el("div", "c-pair", {}, tabs?.el ?? null,
-    town.marks ? el("span","k-dim",{},whole(town.marks), town.marks === 1 ? " mark" : " marks") : null, freeHomes(homes));
+  const tabs = kites
+    ? choices(
+        [
+          { id: "orders", name: "Orders" },
+          { id: "kites", name: "Kites" },
+        ],
+        {
+          kind: "tabs",
+          name: "Town square",
+          look: "sm",
+          chosen: flight ? "kites" : "orders",
+          choose: (id) => out.kites(id === "kites"),
+        },
+      )
+    : null;
+  const heading = el(
+    "div",
+    "c-pair",
+    {},
+    tabs?.el ?? null,
+    town.marks ? el("span", "k-dim", {}, whole(town.marks), town.marks === 1 ? " mark" : " marks") : null,
+    freeHomes(homes),
+  );
   if (flight) return [heading, flight.body];
   const buyers = el("div", "c-buyers k-col");
   if (order) buyers.append(orderRows(order, reading, out));
@@ -470,9 +482,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
           icon("close"),
         ),
       ),
-      card.town && !flight
-        ? purpose(card.town.order?.collecting != null ? pickupPurpose : townPurpose)
-        : null,
+      card.town && !flight ? purpose(card.town.order?.collecting != null ? pickupPurpose : townPurpose) : null,
       card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
       card.outpost ? freightRows(card.outpost.freight) : null,
       ...card.lines.map((l) =>

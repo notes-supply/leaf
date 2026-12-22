@@ -23,7 +23,7 @@ edited: its files are pinned by hashes, and the pins say when anything moved.
 | parts as bytes, and kept on disk                                                | `src/plan-bytes.ts`, `src/cache.ts` (reads files: not in the index)                                                 |
 | the two far maps                                                                | `src/map.ts`                                                                                                        |
 | what is solid on the land; a mover's pace                                       | `src/solid.ts` (`Standing`: what the caller says stands; the Works walks by its own), `src/walk.ts`                 |
-| the trap and other vehicles; the way home by road                               | `src/vehicles.ts`, `src/byroad.ts`                                                                                  |
+| a route home by road                               | `src/byroad.ts`                                                                                  |
 | from where a site may be claimed                                                | `src/claim.ts`                                                                                                      |
 | that the land is the same on every engine                                       | `test/exact.test.ts`; in Chromium and Firefox, `test/engines.ts` and `tools/engines.ts`                             |
 | the pins: the land's and the plan's hashes                                      | `test/alone.test.ts` (in every check), `test/land.pins.ts`, `test/plan.pins.ts`                                     |
@@ -87,15 +87,13 @@ this:
   and the plan's mark; `STARTER` is the starter land's.
 - `src/solid.ts` asks the caller what stands on a tile (`Standing`); nothing stands by default.
   Outworks asked its plot.
-- `src/vehicles.ts` reads the road's ground from the land's data (`roadsOf(region)`).
 - `src/noise.ts` takes `hashU`, `hash` and `vnoise` from Leaf's `packages/core/src/plane.ts`, which
   already had them, the same arithmetic. That file now has a say in the plan: the code's mark hashes
   it too, and `test/exact.test.ts` reads it.
 - Outworks' walking rule (`unsound`, `blocked`, `freed` in `walk.ts`) and its way-finder (`way.ts`)
   are not copied. Leaf already walks by copies of them, tuned for the Works
   (`packages/factory/src/footing.ts`, `apps/works/src/figure/way.ts`); two walking rules would feel
-  different and drift apart. The country walks by the Works' one over the land's `Solids`. `walk.ts`
-  keeps the pace (`inPace`), which `vehicles.ts` uses.
+  different and drift apart. `walk.ts` keeps the pace (`inPace`).
 - `src/land.ts` and `src/waters.ts` were over 500 lines; their tails moved unchanged into
   `src/land-chunks.ts` and `src/waters-near.ts`.
 - `check.ts` and `planchecks.ts`, the soundness checks the tests use, are in `test/`.

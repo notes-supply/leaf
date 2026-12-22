@@ -381,7 +381,6 @@ export function bookNames(
     ["tier", said(title("tier"), p.open, "to take")],
     ["research", said(title("research"), p.study, "to study")],
     ["depot", title("depot")],
-    ["equipment", title("equipment")],
     ["yard", said("The yard", p.wrong, "in trouble")],
   ]);
 }
@@ -406,7 +405,6 @@ function bookButtons(gear: HTMLElement): () => void {
     return b;
   };
   // The leftmost book can be put away indoors without moving Orders or Research.
-  const equipment = make("equipment", "equipment", () => "Equipment", "equipment");
   const ordersBtn = make("orders", "orders", () => "Orders", "orders");
   const board = make("board", "board", () => "Top yards", "board");
   const tierBtn = make("tier", "projects", tierName, "tier");
@@ -445,7 +443,7 @@ function bookButtons(gear: HTMLElement): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
-  bookDrawer([equipment, board, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
+  bookDrawer([board, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);

@@ -25,10 +25,7 @@ const tellRoom = (snapshot: Told, tally: Tally): Effect.Effect<boolean> =>
     return Effect.map(writes, () => tally.direct + tally.queued > before);
   });
 
-export const ticking = (
-  rooms: Rooms,
-  counts: LiveCounts,
-): Effect.Effect<void, never, Scope.Scope> =>
+export const ticking = (rooms: Rooms, counts: LiveCounts): Effect.Effect<void, never, Scope.Scope> =>
   Effect.gen(function* () {
     const meter = yield* LiveMeter;
     const clock = yield* Clock.Clock;

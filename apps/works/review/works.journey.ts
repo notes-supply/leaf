@@ -547,10 +547,11 @@ async function readBoard(j: Journey): Promise<void> {
     document.querySelector(".t-from").textContent]`);
   if (JSON.stringify(shown) !== JSON.stringify(expected)) throw Error("The board changed a letter or a yard link");
   await j.press("See their yard", 'document.querySelector(".t-wall article button")');
-  await j.until("the second neighbour's yard card",
-    `!document.querySelector(".t-board") && document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)})`);
+  await j.until(
+    "the second neighbour's yard card",
+    `!document.querySelector(".t-board") && document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)})`,
+  );
 }
-
 
 /** A member without docks can volunteer the depot's spares for just this order. */
 async function townPickup(j: Journey): Promise<void> {
@@ -1970,15 +1971,24 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  thanks: (j: Journey) => thanksVisit ? j.rows([
-    ["Open the old Guild City link on the map", async () => {
-      await j.until("the capital card on the map",
-        `${onMap} && document.querySelector(".c-dock h2")?.textContent === "Guild City"`, 20000);
-      startup?.stop();
-      await welcome(j);
-    }],
-    ["Open the thank-you board from the map and see a neighbour’s yard", () => readBoard(j)],
-  ]) : Promise.resolve(),
+  thanks: (j: Journey) =>
+    thanksVisit
+      ? j.rows([
+          [
+            "Open the old Guild City link on the map",
+            async () => {
+              await j.until(
+                "the capital card on the map",
+                `${onMap} && document.querySelector(".c-dock h2")?.textContent === "Guild City"`,
+                20000,
+              );
+              startup?.stop();
+              await welcome(j);
+            },
+          ],
+          ["Open the thank-you board from the map and see a neighbour’s yard", () => readBoard(j)],
+        ])
+      : Promise.resolve(),
   frames: (j: Journey) =>
     framesVisit
       ? frameVisit(
@@ -2200,10 +2210,10 @@ const visits = {
 export async function visit(j: Journey): Promise<void> {
   const part = process.env.LEAF_JOURNEY_PART;
   if (thanksVisit) return visits.thanks(j);
-    await j.rows([
-      ["Enter Town", () => enter(j)],
-      ["Go in opens my yard on the first playable picture", () => enterYard(j)],
-    ]);
+  await j.rows([
+    ["Enter Town", () => enter(j)],
+    ["Go in opens my yard on the first playable picture", () => enterYard(j)],
+  ]);
   const roll = process.env.LEAF_JOURNEY_ROLL;
   if (roll === "town" || roll === "visit") {
     await j.rows([

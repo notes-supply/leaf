@@ -9,8 +9,8 @@ import { fileURLToPath } from "node:url";
 import type { WorldGround } from "@sequoia-leaf/country/world";
 import type { Site } from "@sequoia-leaf/world";
 import { readGrey } from "@sequoia-leaf/world/png";
-import { bends, regradeRoads } from "@sequoia-leaf/world/roads";
 import { firstRegion, type Grown, joinCountry, readRegion, type RegionFile } from "@sequoia-leaf/world/regions";
+import { bends, regradeRoads } from "@sequoia-leaf/world/roads";
 import { Context, Effect, Layer, Metric, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -129,7 +129,8 @@ export class WorldRegions extends Context.Service<
           height: readGrey(region.height).bytes,
           sites: readGrey(region.sites).bytes,
         };
-        if (n && made.sites) regradeRoads(bends(region.file), made.ground, made.sites, region.file.size, ...region.file.at);
+        if (n && made.sites)
+          regradeRoads(bends(region.file), made.ground, made.sites, region.file.size, ...region.file.at);
         grounds.set(n, made);
         for (const k of grounds.keys()) if (grounds.size > KEPT_GROUNDS && k !== 0) grounds.delete(k);
         return made;

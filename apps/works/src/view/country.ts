@@ -11,8 +11,8 @@ import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palet
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
-import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/roads";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
+import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/roads";
 
 import { DEEP } from "../art/pal.ts";
 import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";

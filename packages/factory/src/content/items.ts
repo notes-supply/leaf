@@ -28,8 +28,6 @@
  * A new thing goes at the end of the list: a thing riding a belt is kept by its place in it.
  */
 
-import { gearName, gearTable, type Good, patterns, products } from "./gear/index.ts";
-
 /** First tier where depot arrival payouts scale with item depth (`DEPOT_SHARES`); earlier tiers pay flat 1%. */
 export const DEPOT_SCALE_TIER = 4;
 /** The share of a thing's worth the depot pays on arrival from tier 4, by how many machines deep it is (`ItemInfo.step`, 0 to 5). */
@@ -48,7 +46,7 @@ export type LoadName = `${GroundName}${SeamSize}`;
 /** The name of the load of `size` of a thing from the ground: "tar20". */
 export const loadName = (thing: GroundName, size: SeamSize): LoadName => `${thing}${size}` as const;
 
-const stock = [
+export const ITEMS = [
   ...RAW,
   "plank",
   "brick",
@@ -148,8 +146,7 @@ const stock = [
   "rod",
   "spent",
 ] as const;
-export type StockName = (typeof stock)[number];
-export const ITEMS = [...stock, ...products.map(gearName)] as const;
+export type StockName = (typeof ITEMS)[number];
 export type ItemName = (typeof ITEMS)[number];
 
 /** A count of things, by what they are. */
@@ -163,8 +160,6 @@ export interface ItemInfo {
   readonly step: 0 | 1 | 2 | 3 | 4 | 5;
   /** What an order pays for one, in Coins. The depot pays a step-scaled share of it on arrival (`DEPOT_SHARES`). */
   readonly worth: number;
-  /** A made-to-order good. Arrival dresses the owner or registers a vehicle. */
-  readonly equipment?: Good;
   /** A folio, which the Study takes in. */
   readonly folio?: true;
   /** The town does not buy it: the depot and cart stops do not take it, the board never asks for it, and it is worth nothing. */
@@ -183,11 +178,6 @@ export interface ItemInfo {
 }
 
 const OWN: Record<Exclude<ItemName, LoadName>, ItemInfo> = {
-  ...gearTable<ItemInfo>((id) => {
-    const equipment = patterns[id];
-    const { name, many, step } = equipment;
-    return { equipment, name, many, step, worth: 0, noAsk: true };
-  }),
   deadfall: { name: "Deadfall", many: "deadfall", step: 0, worth: 0.1 },
   stone: { name: "Stone", many: "stone", step: 0, worth: 0.1 },
   ore: { name: "Ore", many: "ore", step: 0, worth: 0.1 },

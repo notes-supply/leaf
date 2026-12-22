@@ -95,7 +95,6 @@ const readClaim = (v: unknown): Claim | null =>
     ? { site: v.site, player: v.player, rev: v.rev }
     : null;
 
-
 export function neighbourClaims(body: unknown): void {
   if (!isRecord(body) || !Array.isArray(body.claims)) return;
   // The held outpost gates beside the homes: one site, one holder, as for a home.
@@ -329,12 +328,7 @@ export function yoursIn(view: Box, lead: number): readonly StillDrawn[] {
     if (siteGateOf(yard.land) === null) tellGate(yard.land, s.gate.x - s.x, s.gate.y - s.y);
     let held = yoursHeld.get(yard);
     const at = held?.still?.at;
-    if (
-      held === undefined ||
-      at === undefined ||
-      at.x !== box.x ||
-      at.y !== box.y
-    ) {
+    if (held === undefined || at === undefined || at.x !== box.x || at.y !== box.y) {
       const tag = `yours:${yard.land.id ?? ""}:${++yoursLaid.n}`;
       const still: StillDrawn = { yard, at: { x: box.x, y: box.y }, t: S.t, lead, runs: true, art: null, tag };
       held = { player: "", asked: 0, still, lands: [], asking: false, laid: false, ground: false };

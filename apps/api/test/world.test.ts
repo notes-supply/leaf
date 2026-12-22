@@ -414,10 +414,17 @@ describe("a merge of two players", () => {
       }),
     );
     expect((await merged(leaf, bob, alice)).status).toBe("merged");
-    expect(await leaf.query((sql) => sql`
+    expect(
+      await leaf.query(
+        (sql) => sql`
       SELECT player_id AS player, paint FROM works_travellers JOIN works_buggies USING (player_id)
       JOIN market_signs USING (player_id) JOIN depot_sign USING (player_id, town, shop) ORDER BY player_id
-    `)).toEqual([{ player: alice, paint: "red" }, { player: bob, paint: "amber" }]);
+    `,
+      ),
+    ).toEqual([
+      { player: alice, paint: "red" },
+      { player: bob, paint: "amber" },
+    ]);
   });
 
   it("passes on the other player's site when the kept player has none, leaving an old office untouched", async () => {

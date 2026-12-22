@@ -12,8 +12,10 @@ import { join } from "node:path";
 
 import type { CoinChange } from "@sequoia-leaf/core";
 
+import { packKept } from "../src/cells.ts";
 import * as F from "../src/index.ts";
 import { REASON } from "../src/reasons.ts";
+import { bareLand } from "./land.ts";
 import { roadbedYard } from "./roadbed.ts";
 import { give } from "./yards.ts";
 
@@ -97,6 +99,82 @@ describe("the research gone with smog", () => {
     expect(F.decode(F.encode(back), y.land)?.till).toBe(till);
     expect(collected(back)).toEqual({ [REASON.till]: Math.floor(till / F.MILLI), [REASON.back]: 435_760 });
     expect(F.decode(F.encode(back), y.land)).not.toBeNull();
+  });
+});
+
+describe("retired equipment and vehicles", () => {
+  test("pays finished studies and depot pieces once and keeps the ordinary gear and ridge project", () => {
+    const y = F.create({ seed: 3, tier: 8 });
+    const rec = record(y);
+    const kept = {
+      ...rec,
+      v: F.JOINED_MACHINES,
+      makerNotes: ["weaver"],
+      done: ["fieldmallet", ...list(rec.done), "fieldbuggy", "fieldmallet"],
+      told: y.told + 1,
+      got: { fieldmallet: { plank: 3 } },
+      depot: { gear: 7, fieldmallet: 2 },
+    };
+    const pending = read(kept, y.land);
+    expect([pending.done, pending.told, pending.depot[F.item("gear")]]).toEqual([y.done, y.told, 7]);
+    expect(pending.done).toContain(F.goal("ridgepath"));
+    expect(F.GOALS[F.goal("ridgepath")]?.pay).toBe(60_000);
+    const back = read(record(pending), y.land);
+    const price = (name: F.ItemName) => F.arrivalOf(F.item(name), y.open.tier);
+    const refund = Math.ceil((4800 * price("star") + 8 * price("plank") + 2 * price("ingot")) / F.MILLI);
+    expect(collected(back)).toEqual({ [REASON.equipment]: refund });
+    expect(record(back).v).toBe(F.JOINED_MACHINES);
+    expect(record(back).depot).toEqual({ gear: 7 });
+    expect(record(back).makerNotes).toEqual(kept.makerNotes);
+    expect(record(back).done).toEqual(rec.done);
+    expect(collected(read(record(back), y.land))).toEqual({});
+    expect(F.keptLater(JSON.stringify({ ...rec, line: ["fieldfuture"] }))).toBe(true);
+  });
+
+  test("returns the actual goods given, including substitutes, and advances the rest of the line", () => {
+    const y = F.create({ seed: 1, tier: 3 });
+    const back = read(
+      {
+        ...record(y),
+        line: ["fieldhook", "oilpress", "fieldcanvas", "flywheel"],
+        got: { fieldhook: { gear: 2, brick: 3 }, oilpress: { timber: 24 } },
+      },
+      y.land,
+    );
+    expect(back.line).toEqual([F.goal("oilpress"), F.goal("flywheel")]);
+    expect(back.got[F.goal("oilpress")]?.[F.item("timber")]).toBe(24);
+    const owed = 2 * F.arrivalOf(F.item("gear"), 3) + 3 * F.arrivalOf(F.item("brick"), 3);
+    expect(collected(read(record(back), y.land))).toEqual({ [REASON.equipment]: Math.ceil(owed / F.MILLI) });
+  });
+
+  test("keeps a bench in place, in blueprints and in factory plans with its old recipe unset", () => {
+    const land = bareLand(32, 22, [], [28, 18]);
+    const y = F.create({ seed: 1, tier: 8, land });
+    const tile = F.at(y, 4, 4);
+    const cells = F.toBase64(packKept([{ tile, kind: F.BENCH, dir: 1, recipe: 102, grade: 2 }]));
+    const pieces = Uint8Array.of(F.BENCH, 0, 0, 193, 102, 2);
+    const plan = Uint8Array.of(F.WORKSHOP, 1, 1, 64, 146);
+    const back = read(
+      {
+        ...record(y),
+        v: F.FACTORY_FLOORS,
+        cells,
+        blueprints: [F.toBase64(pieces)],
+        factorySerial: 1,
+        floors: [],
+        factoryPlans: [
+          { id: 1, version: 1, walls: true, name: "West", kind: F.FACTORY1, print: { whole: F.toBase64(plan) } },
+        ],
+      },
+      land,
+    );
+    expect([back.kind[tile], back.set[tile], back.grade[tile]]).toEqual([F.BENCH, F.NONE, 2]);
+    const blueprint = back.blueprints[0];
+    const factory = back.factoryPlans[0];
+    if (!blueprint || !factory) throw new Error("Missing plan");
+    expect(F.blueprintPieces(blueprint)).toEqual([{ kind: F.BENCH, x: 0, y: 0, dir: 1, span: 0, grade: 2 }]);
+    expect(F.blueprintPieces(factory.print)).toEqual([{ kind: F.WORKSHOP, x: 1, y: 1, dir: 0, span: 0 }]);
+    expect(F.codePrint(F.packedCode(pieces))?.pieces).toEqual(F.blueprintPieces(blueprint));
   });
 });
 

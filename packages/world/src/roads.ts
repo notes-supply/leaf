@@ -5,6 +5,7 @@ import { type Point, SIZE, type Town } from "./world.ts";
 
 export { bends, regradeRoads };
 
+const ROAD = 5;
 export const SETTS = 0xf3;
 export const PAVEMENT = 0xe3;
 export const VERGE = 0xd0;
@@ -38,14 +39,7 @@ function meadowEdges(
   for (const k of edges) land[k] = 0;
 }
 
-function approaches(
-  street: HighStreet,
-  ground: Uint8Array,
-  sites: Uint8Array,
-  stride: number,
-  left = 0,
-  top = 0,
-) {
+function approaches(street: HighStreet, ground: Uint8Array, sites: Uint8Array, stride: number, left = 0, top = 0) {
   const t = street.town,
     q = t.square,
     c = middleOf(t);

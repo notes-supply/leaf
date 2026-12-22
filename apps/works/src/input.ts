@@ -2,8 +2,7 @@
  * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
  * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
  * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
- * view. Drag from your figure to walk, from anywhere else to pan. A buggy can be steered
- * from either side of the screen. So building is never done by accident: a tap aims, and a second tap (or the Build
+ * view. Drag from your figure to walk, from anywhere else to pan. So building is never done by accident: a tap aims, and a second tap (or the Build
  * button) builds; an area is marked by tapping two opposite corners.
  *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
@@ -92,7 +91,6 @@ export const inputHooks: {
 /** The places of the keys held down that walk the member, or move the view (`WORKS_KEYS.isDown`). */
 const held = new Set<string>();
 
-
 /** A key that walks the member (or in a visit moves the view), held until it comes up. */
 function moveView(e: KeyboardEvent): void {
   held.add(placeOf(e));
@@ -157,7 +155,6 @@ const DOES: Readonly<Record<WorksAction, (e: KeyboardEvent, nth: number) => void
   tier: () => togglePanel("tier"),
   research: () => togglePanel("research"),
   depot: () => toggleView("needs"),
-  equipment: () => togglePanel("equipment"),
   back: (e) => escape(e, false),
 };
 
@@ -192,9 +189,7 @@ const READING: ReadonlySet<WorksAction> = new Set([
 ]);
 /** Whether a key's action is done: under a letter only looking about; a visitor only looks about, and so does anyone with the building stepped back. */
 const takes = (id: WorksAction): boolean =>
-  (!inputHooks.reading() || READING.has(id)) &&
-  (!S.visiting || LOOKS.has(id)) &&
-  (building() || BARE.has(id));
+  (!inputHooks.reading() || READING.has(id)) && (!S.visiting || LOOKS.has(id)) && (building() || BARE.has(id));
 
 interface Down {
   id: number;
@@ -241,7 +236,6 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
   if (!S.world.inside && countryPress(pageX, pageY)) return;
   // With the interface put away, a tap or a click brings it back, and does nothing else.
   if (unbare()) return;
-  const found = S.brought;
   S.brought = null;
   const p = toYard(pageX, pageY);
   if (S.world.inside && petAt(S.world.land, p.x, p.y, S.t)) return;
@@ -261,8 +255,6 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
     closeCard();
     return;
   }
-  if (found?.drawing !== undefined && !found.card && found.tile === at(S.world, t.x, t.y))
-    S.brought = { ...found, card: true };
   openCard(t.x, t.y, false, { x: pageX, y: pageY });
 }
 

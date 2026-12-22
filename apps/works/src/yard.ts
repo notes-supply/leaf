@@ -671,6 +671,8 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
   const mine = l.sent.filter((sent) => done.some((d) => d.command === sent.command));
   go({ do: "answered", commands: mine.map((sent) => sent.command) });
   namesHeard(done);
+  for (const { answer } of done)
+    if ("notes" in answer) for (const note of answer.notes) if (note.kind === "equipmentRefund") target.told.push(note);
   const refused = done.some(({ answer }) => "refused" in answer);
   for (const said of refusalsSaid(done)) for (const fn of refusalHearers) fn(said);
   const alone = l.leaf.rev <= seen + 1;

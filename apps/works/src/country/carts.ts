@@ -9,7 +9,6 @@ import { cartLook, ROLL, TURNS_A_SECOND } from "../art/cart.ts";
 import type { Sprite } from "../art/pal.ts";
 import { S } from "../state.ts";
 
-
 interface Window {
   left: number;
   top: number;

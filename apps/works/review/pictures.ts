@@ -686,9 +686,11 @@ if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
 }
-if (name === "thanks-board" && await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists()) {
-  const prior = Bun.spawn([process.execPath, join(tree, "apps/works/review/pictures.ts"), "thanks-sign", tree, to, sizes, browsers],
-    { cwd: tree, stdout: "inherit", stderr: "inherit" });
+if (name === "thanks-board" && (await Bun.file(join(tree, "apps/works/src/city/reading.ts")).exists())) {
+  const prior = Bun.spawn(
+    [process.execPath, join(tree, "apps/works/review/pictures.ts"), "thanks-sign", tree, to, sizes, browsers],
+    { cwd: tree, stdout: "inherit", stderr: "inherit" },
+  );
   process.exit(await prior.exited);
 }
 const route = name === "research-route" || name === "research-road";
@@ -826,10 +828,7 @@ function depotYard(): F.Yard {
 }
 
 /** Reuse the home and gate choices from the map tour. The browsers get independent live rooms. */
-async function prepare(
-  base: string,
-  fixture: Scene["stage"] = "mid",
-): Promise<{ at: number; focus?: string }> {
+async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{ at: number; focus?: string }> {
   if (fixture === "first") return { at: 0 };
   const world = readWorld(await Bun.file(join(tree, "packages/world/data/world.json")).text());
   const gates = fixture === "free" || fixture === "holding";
@@ -1107,11 +1106,7 @@ async function prepare(
   }
   if (fixture === "goods" || scene?.commission?.notice) await stage(base, "orders", []);
   if (fixture === "orders") {
-    const orders = await stage(
-      base,
-      "orders",
-      name === "town" ? [{ receipt: true }] : [],
-    );
+    const orders = await stage(base, "orders", name === "town" ? [{ receipt: true }] : []);
     if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
       throw new Error("Could not stage town orders");
     if (name === "carts") {
@@ -1119,10 +1114,11 @@ async function prepare(
       return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
     }
     const at = scene === capitalCard ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
-    if (name === "kites") await stage(base,"world",[{ built: { town: at, sold: { glass: goodsForMarks(15) } } }]);
+    if (name === "kites") await stage(base, "world", [{ built: { town: at, sold: { glass: goodsForMarks(15) } } }]);
     const square = world.towns[at]?.square;
     if (!square) throw new Error("No square for the staged town");
-    if (name === "square" || name === "thanks-board") await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
+    if (name === "square" || name === "thanks-board")
+      await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
     return { at, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
   return { at: home.id };
@@ -1753,16 +1749,15 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       : null;
   const checkUndo = (w: number) => !preview && name === "room" && hasHistory && w === 412;
   const markCorner: Step = ["tapAt", "(() => {const {x,y}=works.where('leapfrog')[0];return works.page(x,y)})()"];
-  const ready =
-    standalone
-        ? `window.${entry} && window.works`
-        : entry === "tour"
-          ? focus
-            ? "window.works && window.worksCountryAt"
-            : "window.works"
-          : view.visible === canvas
-            ? "true"
-            : "window.worksCountryAt";
+  const ready = standalone
+    ? `window.${entry} && window.works`
+    : entry === "tour"
+      ? focus
+        ? "window.works && window.worksCountryAt"
+        : "window.works"
+      : view.visible === canvas
+        ? "true"
+        : "window.worksCountryAt";
   // The camera fits a site to the space left by the card. Reframe after a
   // phone sheet moves to the desktop edge, keeping the same server and yard.
   const reframe =

@@ -18,7 +18,6 @@ import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
 import { gate } from "./art/machines.ts";
 import type { Sprite } from "./art/pal.ts";
-import type { Traffic } from "./country/carts.ts";
 import {
   type Box,
   type Label,
@@ -28,6 +27,7 @@ import {
   placeLabels,
   widestOf,
 } from "./country/card.ts";
+import type { Traffic } from "./country/carts.ts";
 import { windowFor } from "./country/cells.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
@@ -225,7 +225,8 @@ export function drawCountry(p: Painter, corner: Pt): void {
 export function drawCarts(p: Painter, corner: Pt): void {
   if (!joined.traffic || !countryShown()) return;
   const k = framing.k;
-  const left = corner.x + place.x * TILE, top = corner.y + place.y * TILE;
+  const left = corner.x + place.x * TILE,
+    top = corner.y + place.y * TILE;
   const traffic = joined.traffic({ left, top, w: p.canvas.width / p.scale, h: p.canvas.height / p.scale, k });
   for (const { x, y, art, marker = 1 } of traffic.toSorted((a, b) => a.y - b.y)) {
     const u = Math.round((x - left - art.ax * marker) * k);
@@ -494,4 +495,3 @@ function names(p: Painter, corner: Pt): void {
   // Where the canvas lies on the page, for a press on a name or a signpost (`signUnder`).
   if (placed.length || named.posts.length) Object.assign(named, page ?? measure());
 }
-

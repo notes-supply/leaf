@@ -162,6 +162,7 @@ export interface Standing {
 
 /** Something that happened which a screen will want to make a moment of: a node finished or research known, a standing order filled or handed over, a line cleared, a blueprint named. */
 export type News =
+  | { readonly kind: "equipmentRefund"; readonly pay: number }
   | { readonly kind: "done"; readonly goal: string; readonly title: string; readonly pay: number }
   | { readonly kind: "filled"; readonly id: number; readonly title: string; readonly pay: number }
   | { readonly kind: "standing"; readonly id: number; readonly title: string; readonly pay: number }
@@ -528,10 +529,8 @@ export interface Yard {
   hand: Goal | -1;
   queue: Goal[];
   line: Goal[];
-  /** A bit for each maker and specimen discussed in Guild City. Set by Leaf. */
   makerNotes?: readonly string[];
   got: (Counts | null)[];
-  /** The research gone with smog the yard was kept naming, not yet paid for (`retired.ts`): kept as it was, paid by the next command that pays the till in. */
   retired: Retired;
   board: Standing[];
   serial: number;

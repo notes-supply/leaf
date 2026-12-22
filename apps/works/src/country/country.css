@@ -28,8 +28,7 @@
 }
 body.visiting #corner .way-home,
 body #corner .way-home.choosing,
-body.off-site
-  :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
+body.off-site :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-history, [data-toggle="borders"]) {
   display: none;
 }
 /* The status line along the top; the card docked on the right, or a sheet along the bottom on a phone. */
@@ -555,7 +554,8 @@ body.on-map.c-picking #power * {
   padding: var(--k-group-gap) var(--k-gutter);
   overflow-wrap: anywhere;
 }
-.t-board header, .t-author {
+.t-board header,
+.t-author {
   display: flex;
   align-items: center;
   justify-content: space-between;

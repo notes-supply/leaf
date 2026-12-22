@@ -40,10 +40,6 @@ const HOURS: readonly (readonly [string, number])[] = [
   ["breaker2", 3.3],
   ["breaker3", 12.8],
   ["planroom", 11.7],
-  ["fieldhammer", 0.28],
-  ["fieldarc", 0.28],
-  ["fieldmesh", 0.28],
-  ["fieldspur", 0.28],
 ];
 
 const byName = (a: string, b: string): number => a.localeCompare(b);

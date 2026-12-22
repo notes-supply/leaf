@@ -24,7 +24,6 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
-import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
@@ -133,8 +132,8 @@ import {
   sendAsk,
   unpick,
 } from "./pick.ts";
-import { openThanks } from "./thanks.ts";
 import { siteLands } from "./site-lands.ts";
+import { openThanks } from "./thanks.ts";
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
 const NONE: Claims = {
@@ -315,7 +314,6 @@ function draw(): void {
   });
 }
 
-
 /** A new yard's homestead with its clearance (`yardNeeds`): what "See their yard" frames. */
 const HOMESTEAD = yardNeeds(null);
 
@@ -329,12 +327,7 @@ function seeYard(id: number): void {
   const available = () => ({ w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom });
   const room = available();
   let n = restAt(0).closest;
-  while (
-    n > furthestStep() &&
-    (      w * restAt(n).scale > room.w ||
-      h * restAt(n).scale > room.h)
-  )
-    n--;
+  while (n > furthestStep() && (w * restAt(n).scale > room.w || h * restAt(n).scale > room.h)) n--;
   // After Take, frame the depot even on a wide screen. It can sit right at the
   // edge of a homestead. Above a phone's sheet keep it at least a tile across.
   const land = s.kind === "outpost" ? yardAt(S.home, id)?.land : undefined;
@@ -716,10 +709,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
   joined.behind = () =>
-    !homeless.alone &&
-    !S.world.inside &&
-    !deckAt(S.site) &&
-    (mapShown() || runningHome(w) !== undefined);
+    !homeless.alone && !S.world.inside && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.traffic = (win) => {
     const running = runningHome(w)?.id;
@@ -735,16 +725,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     const picks = picking() ? pickInputs() : [];
     const outposts = yourOutposts();
     return keptLabels(
-      [
-        world,
-        on.claims,
-        on.picked,
-        scale >= PLATES_FROM,
-        signs,
-        picking(),
-        outposts.join(),
-        ...picks,
-      ],
+      [world, on.claims, on.picked, scale >= PLATES_FROM, signs, picking(), outposts.join(), ...picks],
       () => {
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) return all;
@@ -1117,19 +1098,19 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   // the page, and whether a site lies under that middle (a press there opens the sign's card, not the site's).
   Reflect.set(globalThis, "worksSigns", () =>
     named.placed.flatMap((l) => {
-          if (l.of === undefined) return [];
-          const [bx, by, bw, bh] = l.board;
-          const [x, y] = [named.left + (bx + bw / 2) / named.kx, named.top + (by + bh / 2) / named.ky];
-          return [
-            {
-              text: l.text,
-              of: l.of,
-              x,
-              y,
-              over: on.world !== null && siteUnder(on.world, worldAt(x, y)) !== undefined,
-            },
-          ];
-        }),
+      if (l.of === undefined) return [];
+      const [bx, by, bw, bh] = l.board;
+      const [x, y] = [named.left + (bx + bw / 2) / named.kx, named.top + (by + bh / 2) / named.ky];
+      return [
+        {
+          text: l.text,
+          of: l.of,
+          x,
+          y,
+          over: on.world !== null && siteUnder(on.world, worldAt(x, y)) !== undefined,
+        },
+      ];
+    }),
   );
   // For a review page: `n` tiles of the yard you build in a piece could go on, nearest its depot and apart: on a plot it
   // owns, with nothing on, under or beside them (the eight round each clear too), so a script builds where a player could.
@@ -1248,6 +1229,16 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
  */
 const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed: null };
 
+export function showEquipmentRefund(coins: number): void {
+  const card = { refund: coins, equipment: true };
+  if (saidOf(on.picked)) waiting.queue.unshift(card);
+  else {
+    waiting.queue = [on.picked];
+    on.picked = card;
+    draw();
+  }
+}
+
 /**
  * The card the page shows, picked: the one way it changes while a card said once is up, so that leaving it however it is
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
@@ -1257,7 +1248,8 @@ function pickCard(p: Picked): void {
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {
-    void ask(`/v1/game/world/${next.told}`, { method: "POST" });
+    if (!on.picked || !("equipment" in on.picked && on.picked.equipment))
+      void ask(`/v1/game/world/${next.told}`, { method: "POST" });
     // The next card said once shows, the rest still behind it; or the card held back, and nothing more is held.
     if (next.shown && saidOf(next.picked) !== null) waiting.queue = rest;
     else {

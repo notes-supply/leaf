@@ -59,11 +59,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)        |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                         |
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`       |
-| the gate between a yard and its road        | `figure/you.ts`, `country/wired.ts`, `city/network.ts`                                |
-| walking and driving                         | `../../packages/country/src/figure/walker.ts`, `../../packages/country/src/city/`     |
-| people and signs                            | `figure/others.ts`, `city/street.ts`, `city/controls.ts`, `city/speech.ts`            |
-| gear and maker sketches                     | `ui/equipment.ts`, `../../packages/factory/src/content/gear/`                         |
-| city residents, shops and animals           | `../../packages/core/src/places/`, `../../packages/core/src/hunts/`                   |
+| walking in a yard and visiting              | `figure/you.ts`, `figure/others.ts`, `../../packages/country/src/figure/walker.ts` |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`             |
 
 ## What must hold
@@ -123,7 +119,7 @@ test` over several files stops at once and says so; one file alone runs as it is
   for the camera, culling and a first guess. On the guild land each plot is one rectangle, and is
   drawn exactly as it was when the page took plots for boxes.
 - **One camera covers the country.** A yard's corner is its local origin. `country-behind.ts` keeps
-  that corner in world tiles as `place`. The Works draws the road, city and other yards relative to it.
+  that corner in world tiles as `place`. The Works draws the roads, towns and other yards relative to it.
   `camera.ts` handles zoom and pan. The distant view draws the same yards from their plans.
   A standalone yard can still run when the country is unavailable.
 - **A lesson is taken only when it is learnt** (`stepLessons`). Opening the map or a panel pauses
@@ -138,7 +134,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 
 The page remembers screen preferences, lessons, grades, zoom, borders and automatic handover in
 `works.screen.v1`. Views, folded cards, pinned card help and Fika's first question have their own
-keys. Ownership, place in the country, purchases, research and equipment come from Leaf.
+keys. Ownership, place in the country, purchases and research come from Leaf.
 
 ## The ground source
 
@@ -162,21 +158,15 @@ negative places or far past the land.
   for changed chunks out of view.
 - A chunk is 128 by 96 pixels (`CHUNK`), painted ahead in what is left of the page's one budget for
   what is made ahead (`aheadUntil`, `@sequoia-leaf/kit/pace.ts`: from a frame's beginning half the
-  screen's frame time, at most 8 ms). Yard plans and city drawings share that budget.
+  screen's frame time, at most 8 ms). Yard plans and town scenery share that budget.
 - At street scale the country is drawn below the yard. Other yards keep small pictures of the parts
   in view. The camera can move and zoom while the page prepares missing pictures.
 
-## How things move
+## Towns on the map
 
-Leaf runs the country clock, owns the traveller and resolves doors, shops, drives, attacks, hits
-and rewards. The page predicts movement with the same rules. Player input passes through
-`input.ts` and `city/network.ts`. On foot, both sides use `Walker`. Crossing a gate carries the
-last foot position into the next part of the walk while the welcome is on its way.
-
-`packages/country/src/city/` contains steering, road contact, hunt rules, ballistics and interactions.
-Each vehicle supplies its own motion and art. An automatic shipment or a postal ride can still be
-in transit while the owner is doing something else. `city/words.ts` supplies keyboard and pointer
-targets for the actions drawn in the world. The Works cards handle management.
+The town card shows orders, pay, goods and kites. Guild City's card opens the thank-you board.
+`country/thanks.ts` reads the letters when the board opens. Each link points to the writer's
+current yard. Carts travel along the roads in `country/carts.ts`.
 
 ## Looking at it from outside
 
@@ -253,10 +243,6 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
 - `review/queue.ts`: the line of clearings (`src/queue.ts`, drawn by `ui/clearing.ts` and `ui/land.ts`,
   bought by `queue-buys.ts`) on the game's own land, a yard that owns the first ring with a line of
   three. `bun review/queue-shots.ts <out-dir> [chromium|firefox]` plays its plan the same way.
-- `review/expedition.play.ts` starts with a synthetic home and four outposts. It enters from
-  Town's Works door, makes a weapon, walks to a hunt, visits a maker, then drives home.
-  Run `bun apps/works/review/expedition.play.ts <out-dir> desktop film` at the repository root.
-  Replace `desktop` with `phone` for the touch journey.
 - `review/cost.ts` accepts `--estate --scene door-lap --seconds 65` for zooming through the
   same yard and taking live updates. Add `--phone --size 390x664 --dpr 2` for pinch gestures.
 - `review/real-firefox.ts` drives Firefox journeys and timing runs. Use `yard` for a stationary

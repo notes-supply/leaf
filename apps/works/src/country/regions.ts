@@ -7,7 +7,6 @@ import { askText, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { type PageWorker, startWorker } from "@sequoia-leaf/kit/worker.ts";
 import { HEIGHT_STEP } from "@sequoia-leaf/world";
-import { type RoadPlan, roadsOf, surfaceRoads } from "@sequoia-leaf/world/roads";
 import {
   cellsOf,
   type Grown,
@@ -20,6 +19,7 @@ import {
   WORLD_SEED,
   type XY,
 } from "@sequoia-leaf/world/regions";
+import { type RoadPlan, roadsOf, surfaceRoads } from "@sequoia-leaf/world/roads";
 
 import { grey } from "../grey.ts";
 import { type Box, boxOfCells, cellKey, cellOf, cellsIn, extentOf, HAZE_CELL } from "./cells.ts";

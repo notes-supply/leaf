@@ -11,7 +11,6 @@ import { dot, Dust, floorOf } from "./dust.ts";
 import { siteGateOf, siteSolid } from "./gate.ts";
 import { squaresOf } from "./way.ts";
 
-
 interface You {
   readonly character: Walker;
   body: Body | null;
@@ -23,7 +22,6 @@ const here: { you: You | null } = { you: null };
 
 /** Your figure, or nothing: in a visit, on a review page's own yard, or before the yard has opened. */
 export const you = (): Walker | null => here.you?.character ?? null;
-
 
 /** The same figure on a workshop floor, without moving the one outside. */
 export const yourLook = (): Body | null => here.you?.body ?? null;
