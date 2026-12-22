@@ -1,7 +1,5 @@
 /**
- * A sorter's own parts of its card: the choice
- * of what goes out of its side (only that item, or everything except it), and the buttons that set
- * the item, one for each item it may be set to and one for none.
+ * The Sorter card chooses an item, which goods go to the branch and what to do if it is full.
  */
 import { type Dir, direction, type Item, ITEM_INFO } from "@sequoia-leaf/factory";
 import type { Block, Setting } from "@sequoia-leaf/kit/card.ts";
@@ -14,7 +12,7 @@ import { itemRef } from "./refs.ts";
 
 /**
  * What a sorter's parts are drawn from: the item it is set to, the items it may be, both ways out,
- * whether it sends everything except its item there, and whether it is a visit.
+ * the two routing choices and whether it is a visit.
  */
 export interface SorterPrint {
   readonly set: Item | null;
@@ -22,12 +20,20 @@ export interface SorterPrint {
   readonly straight: Dir;
   readonly branch: Dir;
   readonly but: boolean;
+  readonly pass: boolean;
   readonly visiting: boolean;
 }
 
-const selected = (p: SorterPrint) => direction(p.but ? p.straight : p.branch);
-const others = (p: SorterPrint) => direction(p.but ? p.branch : p.straight);
 const empty = (p: SorterPrint) => `With nothing set it carries everything ${direction(p.straight)}.`;
+
+function routes(p: SorterPrint): string {
+  const ahead = direction(p.straight);
+  const side = direction(p.branch);
+  const branch = p.pass ? `${side} if possible, otherwise ${ahead}` : side;
+  return p.but
+    ? `It goes ${ahead}. Everything else goes ${branch}.`
+    : `It goes ${branch}. Everything else goes ${ahead}.`;
+}
 
 /** The item it sends to its side, chosen as a machine's recipe is, or none: `sort` sets it. */
 export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null) => void): Setting["options"] {
@@ -50,31 +56,29 @@ export function sorterActions(art: Art, p: SorterPrint, sort: (item: Item | null
       icon: art.item(t),
       lit: p.set === t,
       hint: ITEM_INFO[t]?.name ?? "",
-      about: `It goes ${selected(p)}. Everything else goes ${others(p)}.`,
+      about: routes(p),
       on: () => pick(p.set === t ? null : t),
     })),
   ];
 }
 
-/**
- * The choice of what goes out of its side: only its item, or everything except its item (`sortBut`,
- * which says whether it was done; refused, the choice goes back). None on a visit.
- */
-export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean): Block[] {
-  if (p.visiting) return [];
-  const chosen = p.but ? "but" : "only";
+type SetOption = (on: boolean) => boolean;
+
+/** Restore the previous choice if the command is refused. */
+function mode(title: string, off: string, on: string, enabled: boolean, change: SetOption): Block {
+  const chosen = enabled ? "on" : "off";
   const row = choices(
     [
-      { id: "only", name: "Only this item" },
-      { id: "but", name: "Everything except this item" },
+      { id: "off", name: off },
+      { id: "on", name: on },
     ],
     {
       kind: "radio",
-      name: `What goes ${direction(p.branch)}`,
+      name: title,
       chosen,
       look: "sm",
       choose: (id) => {
-        if (setBut(id === "but")) {
+        if (change(id === "on")) {
           sfx.tap();
           return;
         }
@@ -83,7 +87,13 @@ export function sorterBlocks(p: SorterPrint, setBut: (but: boolean) => boolean):
       },
     },
   );
+  return { title, together: "from-top", body: el("div", "sorter-mode", {}, row.el) };
+}
+
+export function sorterBlocks(p: SorterPrint, setBut: SetOption, setPass: SetOption): Block[] {
+  if (p.visiting) return [];
   return [
-    { title: `What goes ${direction(p.branch)}`, together: "from-top", body: el("div", "sorter-mode", {}, row.el) },
+    mode(`What goes ${direction(p.branch)}`, "Only this item", "Everything except this item", p.but, setBut),
+    mode("If the branch is full", "Wait", "Pass straight on", p.pass, setPass),
   ];
 }

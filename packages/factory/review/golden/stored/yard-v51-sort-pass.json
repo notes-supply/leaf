@@ -1,0 +1,110 @@
+{
+  "text": "{\"v\":51,\"land\":{\"w\":144,\"h\":108,\"x\":64,\"y\":48},\"seed\":39,\"tick\":0,\"charge\":0,\"at\":0,\"till\":0,\"bank\":0,\"told\":31,\"seen\":{\"tick\":0,\"till\":0,\"depot\":{}},\"plots\":[\"yard\"],\"done\":[\"planks\",\"ingots\",\"tools\",\"gears\",\"boiler\",\"crates\",\"culvert\",\"signs\",\"banners\",\"stew\",\"chain\",\"drawing\",\"rakes\",\"windows\",\"shells\",\"hall\",\"rollers\",\"wax\",\"oilpress\",\"workshop\",\"flywheel\",\"tooling\",\"sorter\",\"planchest\",\"carttrack\",\"nightshift\",\"upgrading\",\"brassfolio\",\"lanterns\",\"longreach\",\"gearedlines\"],\"hand\":\"kits\",\"line\":[],\"got\":{\"kits\":{}},\"board\":[{\"id\":0,\"title\":\"Engines for the Treasury\",\"from\":\"The Treasury\",\"line\":\"The vault's winch gave out again. Cinfy has been looking at it and sighing.\",\"want\":{\"engine\":120},\"pay\":2295,\"filled\":{},\"starts\":50},{\"id\":1,\"title\":\"Tools and banner poles for Pipwick\",\"from\":\"Pipwick\",\"line\":\"Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.\",\"want\":{\"tool\":125,\"pole\":70},\"pay\":2495,\"filled\":{},\"starts\":50},{\"id\":2,\"title\":\"Gears for the quest board\",\"from\":\"The quest board\",\"line\":\"The board's little crank fell off and the quests are stuck at the top.\",\"want\":{\"gear\":230},\"pay\":1390,\"filled\":{},\"starts\":50}],\"serial\":3,\"handed\":0,\"swapAt\":0,\"depot\":{},\"sold\":0,\"paid\":0,\"cells\":\"AcU/j8AgBkA=\",\"history\":[\"BmNhc2UtMQAAA8I8ggABgAEBxT+PAQY=\"],\"stamp\":\"076eb38f07a0e0.1iofy2u\"}",
+  "read": {
+    "coins": { "till": 0, "bank": 0, "paid": 0, "sold": 0, "handed": 0, "serial": 3 },
+    "told": 31,
+    "depot": [],
+    "seen": { "tick": 0, "till": 0, "depot": [] },
+    "plots": ["yard"],
+    "cleared": [],
+    "clearing": null,
+    "begun": 0,
+    "felled": [],
+    "spare": [
+      ["belt", 12],
+      ["gatherer", 1],
+      ["mill", 1]
+    ],
+    "goals": {
+      "done": [
+        "planks",
+        "ingots",
+        "tools",
+        "gears",
+        "boiler",
+        "crates",
+        "culvert",
+        "signs",
+        "banners",
+        "stew",
+        "chain",
+        "drawing",
+        "rakes",
+        "windows",
+        "shells",
+        "hall",
+        "rollers",
+        "wax",
+        "oilpress",
+        "workshop",
+        "flywheel",
+        "tooling",
+        "sorter",
+        "planchest",
+        "carttrack",
+        "nightshift",
+        "upgrading",
+        "brassfolio",
+        "lanterns",
+        "longreach",
+        "gearedlines"
+      ],
+      "hand": "kits",
+      "queue": [],
+      "line": []
+    },
+    "got": [],
+    "board": {
+      "orders": [
+        [
+          0,
+          "Engines for the Treasury",
+          "The Treasury",
+          "The vault's winch gave out again. Cinfy has been looking at it and sighing.",
+          2295,
+          50,
+          [["engine", 120]],
+          []
+        ],
+        [
+          1,
+          "Tools and banner poles for Pipwick",
+          "Pipwick",
+          "Pipwick borrowed a hammer, and now nobody can find Pipwick's hammer.",
+          2495,
+          50,
+          [
+            ["pole", 70],
+            ["tool", 125]
+          ],
+          []
+        ],
+        [
+          2,
+          "Gears for the quest board",
+          "The quest board",
+          "The board's little crank fell off and the quests are stuck at the top.",
+          1390,
+          50,
+          [["gear", 230]],
+          []
+        ]
+      ],
+      "swapAt": 0
+    },
+    "blueprints": { "open": 3, "kept": [] },
+    "away": null,
+    "pieces": [
+      {
+        "at": [5, 8],
+        "kind": "sorter",
+        "set": [0, 1, 0, 0, 0, 0, 2, "plank"],
+        "free": 0,
+        "span": 0,
+        "carries": [null, 0],
+        "holds": null,
+        "under": null
+      }
+    ]
+  }
+}

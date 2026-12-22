@@ -164,7 +164,7 @@ import {
   type Yard,
 } from "./yard.ts";
 
-export { ALL_BUT, sortedWay, sortsAllBut, sortWay } from "./kinds/sorter.ts";
+export { ALL_BUT, PASS_WHEN_FULL, passesWhenFull, sortedWay, sortsAllBut, sortWay } from "./kinds/sorter.ts";
 export { ahead, behind, WAY_TURN, wayIn } from "./tiles.ts";
 export { outsOf, pieceOf, sendsThing, takesAt } from "./sizes.ts";
 

@@ -66,6 +66,7 @@ import { type Clock, restoreClocks } from "./clocks.ts";
 import type { Act, ActOf } from "./commands.ts";
 import { factoryLand, makeFactory } from "./floors.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
+import { PASS_WHEN_FULL } from "./kinds/sorter.ts";
 import { SIDE_MOST } from "./land.ts";
 import { lineOf } from "./lines.ts";
 import { yardAt } from "./outposts.ts";
@@ -98,6 +99,7 @@ import {
   LEAPFROG,
   NONE,
   SHUTS,
+  SORTER,
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
@@ -451,6 +453,7 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   paint: (y, a) => lineOf(y, tileOf(y, a)),
   side: one,
   sortBut: one,
+  sortPass: one,
   hop: one,
   crateHolds: one,
   frontInputs: one,
@@ -516,7 +519,9 @@ function readId(r: Reader): string | null {
 }
 
 /** What an entry asks of each piece it would stand again: its span, kind and grade (above the first, where it is kept). */
-type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways">;
+type Asked = Pick<Named, "paidFactory" | "span" | "kind" | "grade" | "recipe" | "ways"> & {
+  readonly sortPass?: boolean;
+};
 function hopKept(pieces: readonly Asked[]): Entry["hop"] {
   let hop: Entry["hop"] = null;
   for (const p of pieces) {
@@ -533,11 +538,17 @@ const entry = (bytes: Uint8Array, pieces: readonly Asked[], site: number | null)
   span: pieces.reduce((most, p) => Math.max(most, Math.abs(p.span)), 0),
   top: pieces.reduce((most, p) => Math.max(most, p.kind), -1),
   hop: hopKept(pieces),
+  ...(pieces.some((p) => p.sortPass || (p.kind === SORTER && (p.ways ?? 0) & packWays(0, 0, PASS_WHEN_FULL)))
+    ? { sortPass: true }
+    : {}),
   ...(pieces.some((p) => p.paidFactory) ? { paidFactory: true } : {}),
   grade: pieces.reduce((most, p) => Math.max(most, p.grade ?? 1), 1),
 });
 /** What an entry asks of a piece as it stood. */
 const asked = (s: Setting): Asked => ({
+  ...(s.interior?.pieces.some((p) => p.kind === SORTER && (p.kept.ins ?? 0) & PASS_WHEN_FULL)
+    ? { sortPass: true }
+    : {}),
   ...(s.interior?.paid ? { paidFactory: true } : {}),
   span: s.span,
   kind: s.kind,

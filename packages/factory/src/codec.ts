@@ -78,6 +78,7 @@ import {
   needsMouthWays,
   needsShares,
   needsSortBut,
+  needsSortPass,
   needsTransport,
   pastTen,
   regraded,
@@ -325,6 +326,8 @@ export const FACTORY_FLOORS = 48;
 /** A reader must keep the distinction between loads in flight and loads ready to unload. */
 export const DOCK_QUEUES = 49;
 export const JOINED_MACHINES = 50;
+/** Older readers ignore the second sorter option in the ways byte. */
+export const SORT_PASS = 51;
 /** Whether a state is kept as version 27 keeps one: its stores of power in thousandths (`CLOCKED`, `TOWN_BUILT`, `SHARES_KEPT`). */
 const inThousandths = (v: unknown): boolean =>
   v === CLOCKED ||
@@ -350,7 +353,8 @@ const inThousandths = (v: unknown): boolean =>
   v === SOCKET_FLOORS ||
   v === FACTORY_FLOORS ||
   v === DOCK_QUEUES ||
-  v === JOINED_MACHINES;
+  v === JOINED_MACHINES ||
+  v === SORT_PASS;
 /** The highest grade a Leaf of version 12 builds: a yard keeping one past it is kept as `FOURTH`. */
 const GRADE_AT_12 = 3;
 /** 10: a kind past 15 kept anywhere. It still reads; nothing keeps a yard as it now. */
@@ -435,7 +439,9 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     y.seen.depot.some((v) => v > 1e12);
   const townHelp =
     y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
-  const version = y.minimumVersion ?? (y.routes.some((r) => r.queued) ? DOCK_QUEUES : null);
+  const version = needsSortPass(y)
+    ? SORT_PASS
+    : (y.minimumVersion ?? (y.routes.some((r) => r.queued) ? DOCK_QUEUES : null));
   const clocked =
     version !== null ||
     y.factorySerial > 0 ||
@@ -766,6 +772,7 @@ function firstPiece(v: unknown): KeptPiece | null {
 
 /** The versions this one reads as its own. */
 const READS: ReadonlySet<unknown> = new Set([
+  SORT_PASS,
   JOINED_MACHINES,
   DOCK_QUEUES,
   FACTORY_FLOORS,
@@ -1104,7 +1111,8 @@ function* vouchSteps(
   earn(y, yield* stand(y, pieces, studied, ungraded, preTransport));
   // Its outposts, each on its own land, before its board is filled and its history read (`OUTPOSTS`).
   if (!(yield* outpostsOnto(y, raw.outposts, lands, studied, inThousandths(raw.v)))) return null;
-  const purchased = raw.v === FACTORY_FLOORS || raw.v === DOCK_QUEUES || raw.v === JOINED_MACHINES;
+  const purchased =
+    raw.v === FACTORY_FLOORS || raw.v === DOCK_QUEUES || raw.v === JOINED_MACHINES || raw.v === SORT_PASS;
   if (raw.factorySerial !== undefined) {
     const serial = whole(raw.factorySerial, 0xffffffff);
     if (
@@ -1186,7 +1194,8 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
     raw.v === SOCKET_FLOORS ||
     raw.v === FACTORY_FLOORS ||
     raw.v === DOCK_QUEUES ||
-    raw.v === JOINED_MACHINES
+    raw.v === JOINED_MACHINES ||
+    raw.v === SORT_PASS
   )
     y.redo = yield* historyOf(raw.redo, raw.stamp, y);
   y.news = [];

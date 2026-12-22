@@ -3,7 +3,6 @@
  * on that side; flat with the floor. Set to send everything but that thing, the thing is struck through.
  */
 import {
-  ALL_BUT,
   BACK,
   type Dir,
   LEFT,
@@ -31,11 +30,10 @@ export const sendsRight = (y: Yard, i: number): boolean => y.kind[i] === SORTER 
 export const keepsRight = (p: Piece): boolean => p.kind === SORTER && p.first === 2;
 /** Whether the piece on a tile is a sorter that sends everything but the thing it is set to to its side. */
 export const sendsAllBut = (y: Yard, i: number): boolean => y.kind[i] === SORTER && sortsAllBut(y, i);
-/** Whether a piece, as kept or in hand, is a sorter that sends everything but the thing it is set to to its side. */
-const keepsAllBut = (p: Piece): boolean => p.kind === SORTER && ((p.ins ?? 0) & ALL_BUT) !== 0;
-/** Whether a kept piece set down on a tile would set the sorter there otherwise: to its other side, or to send the other things. */
+/** Pasting a different side, filter mode or full-branch choice changes the sorter. */
 export const sortsOtherwise = (y: Yard, i: number, p: Piece): boolean =>
-  sendsRight(y, i) !== keepsRight(p) || sendsAllBut(y, i) !== keepsAllBut(p);
+  sendsRight(y, i) !== keepsRight(p) ||
+  (y.kind[i] === SORTER ? y.ins[i] : 0) !== (p.kind === SORTER ? (p.ins ?? 0) : 0);
 /** The side of its tile a sorter sends the thing it is set to out by: its left, or its right. */
 export const sortSide = (y: Yard, i: number): Dir => (sendsRight(y, i) ? RIGHT : LEFT)[dirAt(y, i)];
 /** The side of its tile a sorter sends the thing `n` out by, as the rules send it: its side, or ahead. */
@@ -64,6 +62,13 @@ export const sorter: KindPage = {
       label: "Sort",
       options: sorterActions(art, p, (item) => hands.act({ do: "sort", x: p.x, y: p.y, item })),
     }),
-    blocks: (p, hands) => (hands ? sorterBlocks(p, (but) => hands.act({ do: "sortBut", x: p.x, y: p.y, but })) : []),
+    blocks: (p, hands) =>
+      hands
+        ? sorterBlocks(
+            p,
+            (but) => hands.act({ do: "sortBut", x: p.x, y: p.y, but }),
+            (pass) => hands.act({ do: "sortPass", x: p.x, y: p.y, pass }),
+          )
+        : [],
   },
 };

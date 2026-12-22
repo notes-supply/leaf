@@ -145,9 +145,9 @@ describe("what a visitor is told", () => {
                 },
               ]
             : [];
-        // And a sorter set to send everything but its thing, and back again twenty batches on.
+        // Exercise both independent choices on the same sorter.
         const sorterAt = batch % 20 === 7 ? y.kind.indexOf(F.SORTER) : -1;
-        const allBut =
+        const sorterOptions =
           sorterAt >= 0
             ? [
                 {
@@ -155,6 +155,12 @@ describe("what a visitor is told", () => {
                   x: sorterAt % y.land.w,
                   y: Math.floor(sorterAt / y.land.w),
                   but: !F.sortsAllBut(y, sorterAt),
+                },
+                {
+                  do: "sortPass",
+                  x: sorterAt % y.land.w,
+                  y: Math.floor(sorterAt / y.land.w),
+                  pass: !F.passesWhenFull(y, sorterAt),
                 },
               ]
             : [];
@@ -314,7 +320,7 @@ describe("what a visitor is told", () => {
             ...tipped,
             ...handed,
             ...backed,
-            ...allBut,
+            ...sorterOptions,
             ...sized,
             ...studied,
             ...cleared,

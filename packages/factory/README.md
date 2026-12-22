@@ -515,13 +515,11 @@ a yard back.
 - **The sorter** (`sorter`): takes things in from behind; the one thing it is set to (`sort`) goes out
   to its left, or once flipped (`side`) to its right, everything else ahead. Set to everything but
   (`sortBut`), the other way round: that thing goes ahead, and everything else out of its side. With
-  nothing set it is a belt, whatever it is set to send. One rule says the way each thing goes
-  (`sortedWay`), for the tick, the plumbing and the page alike. Its side is kept as a way put first,
-  and everything but as its first way in (`ins`, `ALL_BUT`), in the ways' byte a sorter always had,
-  so blueprints, their codes, copies, plans of the whole yard, Undo and the check carry it as they
-  were. A yard keeping one set to everything but anywhere (standing, in a blueprint or a plan, or in
-  Undo) is kept as version 18 (`SORT_BUT`), which a Leaf of version 17, which would read it as sending
-  only its thing, leaves as a newer Leaf's; every other yard is kept byte for byte as before.
+  nothing set it is a belt. By default it waits for the exit chosen by `sortedWay`. With **Pass
+  straight on** (`sortPass`), a load the branch cannot take tries ahead before waiting. A load meant
+  for the main belt never goes to the branch. The ways byte keeps the side in `first` and both
+  choices in `ins` (`ALL_BUT` and `PASS_WHEN_FULL`). The latter needs save version 51 (`SORT_PASS`)
+  wherever it is kept, including blueprints, plans, Undo and Redo.
 - **A crate's size** (`crateHolds`): a crate may be told to hold at most one of the sizes
   (`CRATE_SIZES`: 16, 64, 256 or 1,024), or with none all a crate holds (`Open.crate`), so that a crate
   can be a small buffer on a line. It holds the smaller of its size and what every crate holds

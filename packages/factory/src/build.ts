@@ -504,6 +504,13 @@ export function setSortBut(y: Yard, x: number, z: number, on: boolean): boolean 
   return s !== null;
 }
 
+/** Lets a sorter pass an item straight on when its branch cannot take it. */
+export function setSortPass(y: Yard, x: number, z: number, on: boolean): boolean {
+  const s = setter(y, x, z, "pass");
+  s?.set(KIT, y, s.i, on);
+  return s !== null;
+}
+
 /** Empties what a machine, crate or boiler holds, all of it or one kind of thing. Says how many went. */
 export function tipOut(y: Yard, x: number, z: number, only: Item | null = null): number {
   const t = at(y, x, z);

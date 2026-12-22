@@ -107,6 +107,8 @@ describe("what the page writes for an act", () => {
     { do: "side", right: false, x: 4, y: 5 },
     { do: "sortBut", but: true, x: 4, y: 5 },
     { do: "sortBut", but: false, x: 4, y: 5 },
+    { do: "sortPass", pass: true, x: 4, y: 5 },
+    { do: "sortPass", pass: false, x: 4, y: 5 },
     { do: "hop", reach: 2, x: 4, y: 5 },
     { do: "hop", item: F.DEADFALL, x: 4, y: 5 },
     { do: "hop", item: null, x: 4, y: 5 },

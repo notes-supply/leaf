@@ -1,4 +1,4 @@
-import { sortedWay } from "../kinds/sorter.ts";
+import { passesWhenFull, sortedWay } from "../kinds/sorter.ts";
 /**
  * Taking a thing that waits at a way in of a fast carrier (faster than a tile a tick) into it: from a
  * belt's head, a tunnel's far mouth, or a holder's finished piece, and the ways in of such a carrier.
@@ -9,6 +9,7 @@ import { mostHeld } from "../stock.ts";
 import { ACROSS, BELT, CARRIES, CARRY, CRATE, HOLDS, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
 import { ahead, farInDir, farInTile, farOut, otherMouth, WAY_TURN, wayIn } from "../tiles.ts";
 import { holderOf, take, tunnelOf, type Wire, type Yard } from "../yard.ts";
+import { hasRoom } from "./ahead.ts";
 import {
   clearTunnelSlot,
   type Delivery,
@@ -142,13 +143,28 @@ export function isSingle(y: Yard, src: number, wire: Wire): boolean {
   return wayInTile >= 0 && wire.tunnelTurns[tunnelOf(y, wayInTile)] === 1;
 }
 
+/** A joiner ahead can reserve a turn for overflow. Never ask a second joiner
+ * whose turn it is from inside that check, or make an Arm pick up a load. */
+export function sorterTarget(y: Yard, i: number, n: number, del: Delivery): number {
+  const way = sortedWay(y, i, n);
+  const to = del.wayOut(y, i, way);
+  const wire = y.wire;
+  if (!way || !passesWhenFull(y, i) || !wire) return to;
+  const side = ((y.dir[i] ?? 0) + (WAY_TURN[way] ?? 0) + 2) & 3;
+  const taken = wire.taken[to] ?? 0;
+  if (taken & (16 << side)) return to;
+  if (!(taken & (1 << side))) return ahead(y, i);
+  const room = del.takesTurns(y, to) ? hasRoom(y, to, wire) : del.accepts(y, to, n, side, wire);
+  return room ? to : ahead(y, i);
+}
+
 /** Whether the carrier `i` (of kind `k`) hands what it holds to the tile `to`. */
 export function feedsTarget(y: Yard, i: number, k: number, to: number, del: Delivery): boolean {
   if (k === SPLITTER) return del.wayOut(y, i, 0) === to || del.wayOut(y, i, 1) === to || del.wayOut(y, i, 2) === to;
   if (k === SORTER) {
     const n = y.item[i] ?? NONE;
     if (n === NONE) return false;
-    return del.wayOut(y, i, sortedWay(y, i, n)) === to;
+    return sorterTarget(y, i, n, del) === to;
   }
   if (SPANS[k] === 1) return (y.span[i] ?? 0) < 0 && farOut(y, i) === to;
   return ahead(y, i) === to;

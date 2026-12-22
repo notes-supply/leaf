@@ -76,6 +76,7 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.ARM_ENDS,
     F.TOWN_HELP,
     F.DOCK_QUEUES,
+    F.SORT_PASS,
   ],
   cells: [F.VERSION, F.CLOCKED, F.SHARES_KEPT, F.BOXES, F.GOODS_STUDIED],
   standing: [1],
@@ -821,6 +822,11 @@ export function cases(seen: Seen): void {
   watch(seen, fullV23(), "full");
   watch(seen, fullV24(), "full");
   watch(seen, dockQueueYard(), "dock-queue");
+  const sorter = F.create({ tier: 4, seed: 39 });
+  stood(sorter, "sorter", -3, 2);
+  sent(sorter, { do: "sort", ...near(-3, 2), item: "plank" });
+  sent(sorter, { do: "sortPass", ...near(-3, 2), pass: true });
+  watch(seen, sorter, "sort-pass");
   watch(seen, queuedYard(), "queued");
   watch(seen, designedYard(), "designed");
   watch(seen, boxedYard(), "boxed");

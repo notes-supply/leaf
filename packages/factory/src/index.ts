@@ -100,6 +100,7 @@ export {
   ROUTES,
   SITED,
   SORT_BUT,
+  SORT_PASS,
   TO_TOWNS,
   TOWN_GIFTS,
   TRANSPORT,
@@ -282,6 +283,8 @@ export type { Kit } from "./kinds/kit.ts";
 export {
   ahead,
   ALL_BUT,
+  PASS_WHEN_FULL,
+  passesWhenFull,
   carries,
   closedWays,
   KIT,

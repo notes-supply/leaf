@@ -2,12 +2,11 @@
  * The sorter: takes things in from behind; the one thing it is set to (`set`) goes out to its left,
  * or once flipped to its right, everything else ahead. Set to everything but (`but`), the other way
  * round: the thing it is set to goes ahead, and everything else to its side. With nothing set it is a
- * belt, whatever it is set to send. While the tile a thing goes to has no room, it waits.
+ * belt. It waits for room unless told to try straight ahead when the branch refuses an item.
  *
  * Which side it sends to is kept as a splitter keeps the way it puts first, 1 + the way, but only 3
- * is kept: 0 is the left, the way every sorter sent before one could be set to the right. Everything
- * but is kept as a splitter keeps its first way turned in (`ins`, `ALL_BUT`): a sorter has no way in
- * but its back, so the bit was free, and the ways' byte carries it wherever a piece is kept.
+ * is kept: 0 is the left. A sorter takes only from behind, so the splitter's ways in (`ins`)
+ * carry both choices in the same byte wherever a piece is kept.
  */
 import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
@@ -22,6 +21,8 @@ import { nowhere } from "./say.ts";
 
 /** The bit of a sorter's `ins` that sets it to send everything but the thing it is set to to its side. */
 export const ALL_BUT = 1;
+export const PASS_WHEN_FULL = 2;
+const OPTIONS = ALL_BUT | PASS_WHEN_FULL;
 /** Nothing set (the tables' `NONE`): a kind's module imports none of the rules at run time. */
 const NOTHING: typeof NONE = 255;
 
@@ -30,9 +31,10 @@ export const sortWay = (y: { readonly first: Uint8Array }, i: number): 1 | 2 => 
 
 /** Whether the sorter on a tile is set to send everything but the thing it is set to to its side. */
 export const sortsAllBut = (y: { readonly ins: Uint8Array }, i: number): boolean => ((y.ins[i] ?? 0) & ALL_BUT) !== 0;
+export const passesWhenFull = (y: Pick<Yard, "ins">, i: number): boolean => ((y.ins[i] ?? 0) & PASS_WHEN_FULL) !== 0;
 
 /**
- * The way the sorter on a tile sends the thing `n`: its side's (`sortWay`) or ahead (0). The thing it
+ * The first way the sorter tries for `n`: its side (`sortWay`) or ahead (0). The thing it
  * is set to goes to its side, and anything else ahead; set to everything but, the other way round;
  * with nothing set, everything ahead. The tick and the plumbing ask it alike, and it makes nothing.
  */
@@ -42,7 +44,7 @@ export function sortedWay(y: Pick<Yard, "set" | "ins" | "first">, i: number, n: 
   return (n === set) !== but ? sortWay(y, i) : 0;
 }
 
-/** Advances and hands on what it carries, the one way it goes, when the tile there takes it. */
+/** Advances and hands on what it carries. */
 function hands(k: Kit, y: Yard, i: number, wire: Wire): void {
   k.stepJunction(y, i, wire);
 }
@@ -55,12 +57,11 @@ function sideTo(k: Kit, y: Yard, i: number, right: boolean): void {
   k.changed(y);
 }
 
-/** Sets it to send everything but the thing it is set to to its side, or only that thing. */
-function butTo(k: Kit, y: Yard, i: number, on: boolean): void {
-  const ins = on ? ALL_BUT : 0;
-  if (y.ins[i] === ins) return;
-  y.ins[i] = ins;
-  k.changed(y);
+function option(bit: number) {
+  return (k: Kit, y: Yard, i: number, on: boolean): void => {
+    const ins = y.ins[i] ?? 0;
+    k.insTo(y, i, on ? ins | bit : ins & ~bit);
+  };
 }
 
 /** Sets the one thing it sends to its side, or with nothing makes it a belt. */
@@ -69,26 +70,25 @@ function sort(k: Kit, y: Yard, i: number, n: Item | null): void {
   k.changed(y);
 }
 
-/**
- * What it keeps: what it sends to its side, its colour, its side where it is the right (2), whether
- * it sends everything but that thing (`ins`, `ALL_BUT`), and its grade.
- */
-const keeps = (k: Kit, _kind: number, v: Unchecked): Kept => ({
-  ...(typeof v.recipe === "number" && k.isItem(v.recipe) ? { recipe: v.recipe } : {}),
-  ...tintKept(k, v),
-  ...(v.first === 2 ? { first: 2 } : {}),
-  ...(typeof v.ins === "number" && (v.ins & ALL_BUT) !== 0 ? { ins: ALL_BUT } : {}),
-  ...gradeKept(k, v),
-});
+function keeps(k: Kit, _kind: number, v: Unchecked): Kept {
+  const ins = typeof v.ins === "number" ? v.ins & OPTIONS : 0;
+  return {
+    ...(typeof v.recipe === "number" && k.isItem(v.recipe) ? { recipe: v.recipe } : {}),
+    ...tintKept(k, v),
+    ...(v.first === 2 ? { first: 2 } : {}),
+    ...(ins ? { ins } : {}),
+    ...gradeKept(k, v),
+  };
+}
 
-/** Sets its side and whether it sends everything but its thing as kept: neither needs anything unlocked. */
+/** The side and both options need no further unlocks. */
 function waysTo(_k: Kit, y: Yard, i: number, kept: Kept): void {
   y.shut[i] = 0;
-  y.ins[i] = (kept.ins ?? 0) & ALL_BUT;
+  y.ins[i] = (kept.ins ?? 0) & OPTIONS;
   if (kept.first !== undefined) y.first[i] = kept.first + 1;
 }
 
-/** A kept sorter's thing, side and whether it sends everything but its thing, as it may keep them. */
+/** Restore the item, side and routing options together. */
 function onto(k: Kit, y: Yard, i: number, _r: number, o: KeptPiece): void {
   const kept = keeps(k, y.kind[i] ?? k.NONE, { ...k.unpackWays(k.whole(o.ways, 255) ?? 0), recipe: o.recipe });
   if (kept.recipe !== undefined) y.set[i] = kept.recipe;
@@ -102,7 +102,7 @@ export const sorter = kind({
     cost: 12,
     draw: 0,
     gives: 0,
-    what: "Pick an item to send along the branch. Everything else follows the main belt. Flip moves the branch to the opposite side. Choose Everything except this item to swap what goes each way. While the belt an item goes to is full, the sorter waits.",
+    what: "Pick an item to send along the branch. Everything else follows the main belt. Flip moves the branch to the opposite side. Choose Everything except this item to swap what goes each way. If the branch is full, the sorter waits unless you choose Pass straight on.",
   },
   graded: true,
   carries: true,
@@ -112,7 +112,7 @@ export const sorter = kind({
   rules: {
     sides: behindOnly,
     closed: (_k, y, i) => (sortWay(y, i) === 1 ? 4 : 2),
-    sends: (_k, y, i, n) => 1 << sortedWay(y, i, n),
+    sends: (_k, y, i, n) => (1 << sortedWay(y, i, n)) | (passesWhenFull(y, i) ? 1 : 0),
     wants: anything,
     room: empty,
     give: lay,
@@ -126,7 +126,7 @@ export const sorter = kind({
         ? { line: nowhere(k, y, i, n, false, 0), stuck: n }
         : carrierWords(k, y, i, state);
     },
-    set: { sort, side: sideTo, but: butTo },
+    set: { sort, side: sideTo, but: option(ALL_BUT), pass: option(PASS_WHEN_FULL) },
     laid: (k, y, i, l: Lay) => void (l.right === undefined || sideTo(k, y, i, l.right)),
     asLaid: (_k, p: Piece): Lay => ({ ...p, right: p.first === 2 }),
     keeps,
