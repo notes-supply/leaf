@@ -1,0 +1,15 @@
+{
+  "name": "shipyard",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build.ts",
+    "league": "bun league.ts",
+    "check": "tsc --noEmit && bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "playwright": "1.65.2",
+    "typescript": "6.0.3"
+  }
+}
