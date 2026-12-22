@@ -30,7 +30,7 @@ const SHELL_REACH: f32 = 1.6;
 const MISSILE: f32 = 34.0;
 const MISSILE_SPEED: f32 = 27.0;
 const MISSILE_REACH: f32 = 1.5;
-const BURN: f32 = 300.0;
+const BURN: f32 = 340.0;
 const PELLET: f32 = 5.0;
 const SCATTER_RANGE: f32 = 17.0;
 

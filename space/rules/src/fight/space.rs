@@ -2,7 +2,7 @@ use super::{BURN, Beam, Cloud, DT, Fight, Flying, Kind, Rock, SCATTER_RANGE, Sho
 use crate::design::{Aim, TURNS, cell};
 use crate::fight::{BOLT_SPEED, MISSILE_SPEED, SHELL_SPEED, Ship};
 
-const RANGES: [f32; 3] = [15.0, 27.0, 42.0];
+const RANGES: [f32; 3] = [13.0, 24.0, 35.0];
 const BURST: f32 = 0.6;
 const CRUISE: f32 = 0.2;
 const TOP_SPEED: f32 = 15.0;
@@ -525,6 +525,16 @@ impl Fight {
         ax * ux + ay * uy >= u.kind.spec().arc
     }
 
+    pub fn bearing(&self, s: usize) -> bool {
+        let foe = &self.ships[1 - s];
+        (0..self.ships[s].units.len()).any(|i| {
+            let u = &self.ships[s].units[i];
+            let from = self.muzzle(s, i);
+            let (ux, uy, _) = unit(foe.x - from.0, foe.y - from.1);
+            u.kind.is_weapon() && self.bears(s, i, ux, uy)
+        })
+    }
+
     fn fire(&mut self, s: usize, i: usize, kind: Kind, t: u8) -> bool {
         let from = self.muzzle(s, i);
         let at = self.spot_on(1 - s, t);
@@ -592,7 +602,8 @@ impl Fight {
         self.ships[s].units[i].busy = share;
         let foe = 1 - s;
         let gun = self.ships[s].units[i].id;
-        let reach = 17.0 / far.max(17.0);
+        let spread = 17.0 / far.max(17.0);
+        let reach = spread * spread;
         let power = reach * self.ships[s].units[i].load / (1.0 + 2.5 * self.haze(from, at));
         let beam = |f: &mut Fight, to: (f32, f32)| {
             f.beams.push(Beam {

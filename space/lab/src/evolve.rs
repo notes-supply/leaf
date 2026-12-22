@@ -357,3 +357,27 @@ pub fn ladder(files: &[String]) {
         println!("{:>4.0} {:<14} {:<16} price {} parts {} plates {} crew {}", v * 100.0, named[i].0, idea(d), d.price(), d.parts.len(), d.plates.len(), d.crew.len());
     }
 }
+
+pub fn study(file: &str) {
+    let list: Vec<Design> = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let me = Ship::new(&list[0]);
+    for d in stock::all() {
+        let foe = Ship::new(&d);
+        let n = 60;
+        let rows = spread(n, |i| {
+            let mut f = Fight::between(me.clone(), foe.clone(), i as u32 + 1);
+            let (mut apart, mut bearing, mut rocks) = (0.0, [0.0f32; 2], 0.0);
+            while f.end.is_none() {
+                f.step();
+                apart += f.apart();
+                for s in 0..2 {
+                    bearing[s] += f32::from(f.bearing(s));
+                }
+                rocks += 1.0;
+            }
+            (f.end == Some(End::Left), rocks / 20.0, apart / rocks, bearing[0] / rocks, bearing[1] / rocks, f.ships[1].units.iter().map(|u| u.kind.spec().warms * 0.0).sum::<f32>())
+        });
+        let mean = |g: fn(&(bool, f32, f32, f32, f32, f32)) -> f32| rows.iter().map(g).sum::<f32>() / n as f32;
+        println!("{:<9} won {:>3.0}%  {:>3.0} s  {:>4.1} apart  my guns bear {:>3.0}%  theirs {:>3.0}%", d.name, mean(|r| f32::from(r.0)) * 100.0, mean(|r| r.1), mean(|r| r.2), mean(|r| r.3) * 100.0, mean(|r| r.4) * 100.0);
+    }
+}

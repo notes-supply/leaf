@@ -149,8 +149,8 @@ const PLANS: &[Plan] = &[
 const BRED: &[(&str, &str)] = &[
     ("Anvil", include_str!("../rivals/anvil.json")),
     ("Hydra", include_str!("../rivals/hydra.json")),
-    ("Lance", include_str!("../rivals/lance.json")),
     ("Furnace", include_str!("../rivals/furnace.json")),
+    ("Lance", include_str!("../rivals/lance.json")),
     ("Swarm", include_str!("../rivals/swarm.json")),
 ];
 
