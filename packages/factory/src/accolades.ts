@@ -1,6 +1,5 @@
 import type { AccoladeId } from "@sequoia-leaf/core";
 
-import { machineRow } from "./joined.ts";
 import { fitsOrder } from "./kinds/maker.ts";
 import { TROUBLE } from "./kinds/say.ts";
 import { CHARGED, ROCKET_OF } from "./launch.ts";
@@ -20,7 +19,7 @@ import {
   type Recipe,
 } from "./tables.ts";
 import { floorPace, KIT } from "./wire.ts";
-import { type Counts, counts, type Yard } from "./yard.ts";
+import { type Counts, counts, holderOf, type Yard } from "./yard.ts";
 
 const loads = ALL_ITEMS.flatMap((n) => {
   const load = loadHolds(n);
@@ -43,10 +42,9 @@ function batch(y: Yard, i: number, r: number): Recipe | null {
   if (!h.work[r]) return null;
   if (set !== NONE) return RECIPE[set] ?? null;
   if (!h.count[r]) return null;
-  const copies = y.joined.get(i)?.inputs ?? 1;
   let only: Recipe | null = null;
   for (const rec of recipes) {
-    if (!fitsOrder(KIT, y, i, rec, copies)) continue;
+    if (!fitsOrder(KIT, y, i, rec)) continue;
     if (only) return null;
     only = rec;
   }
@@ -62,7 +60,7 @@ function production(y: Yard) {
     if (state === "unpowered") return;
     let previous: Recipe | null = null;
     if (state !== "working" && state !== "giving") {
-      const r = machineRow(w, i);
+      const r = holderOf(w, i);
       if (r < 0) return;
       if (isMaker(w.kind[i] ?? NONE)) {
         previous = batch(w, i, r);

@@ -74,7 +74,6 @@ import {
   needsCrateSizes,
   needsFrontInputs,
   needsGoods,
-  needsJoined,
   needsMouths,
   needsMouthWays,
   needsShares,
@@ -436,11 +435,9 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     y.seen.depot.some((v) => v > 1e12);
   const townHelp =
     y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
-  const dockQueues = y.routes.some((r) => r.queued);
-  const joined = needsJoined(y);
+  const version = y.minimumVersion ?? (y.routes.some((r) => r.queued) ? DOCK_QUEUES : null);
   const clocked =
-    joined ||
-    dockQueues ||
+    version !== null ||
     y.factorySerial > 0 ||
     townHelp ||
     y.redo.length > 0 ||
@@ -485,7 +482,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
       y.history.some((e) => e.paidFactory) ||
       y.redo.some((e) => e.paidFactory);
     return JSON.stringify({
-      v: joined ? JOINED_MACHINES : dockQueues ? DOCK_QUEUES : purchased ? FACTORY_FLOORS : SOCKET_FLOORS,
+      v: version ?? (purchased ? FACTORY_FLOORS : SOCKET_FLOORS),
       ...rec,
       factorySerial: y.factorySerial,
       floors,
@@ -499,8 +496,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
       })),
     });
   }
-  if (joined) return JSON.stringify({ v: JOINED_MACHINES, ...rec });
-  if (dockQueues) return JSON.stringify({ v: DOCK_QUEUES, ...rec });
+  if (version !== null) return JSON.stringify({ v: version, ...rec });
   if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
@@ -1040,6 +1036,7 @@ function* vouchSteps(
     return null;
 
   const y = roomFor(land, pieces);
+  if (raw.v === JOINED_MACHINES) y.minimumVersion = raw.v;
   Object.assign(y, { seed, tick, charge, at, till, bank, away: keptAway(raw.away) });
   Object.assign(y, {
     serial,

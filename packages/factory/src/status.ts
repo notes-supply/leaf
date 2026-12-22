@@ -1,6 +1,5 @@
 import { BURNS, type Fuel } from "./burns.ts";
 import { clockAt } from "./clocks.ts";
-import { machineAt, machineRow } from "./joined.ts";
 /**
  * How a piece in the yard stands, and whether it is in trouble: decided in one place (`condition`,
  * a number, making nothing, so that a screen can ask it of every piece in view each frame), and put
@@ -30,12 +29,12 @@ export { secondsTo };
  * What the grower on a tile holds and is doing (`kinds/grower.ts`): the one reading its status, its
  * picture, its lamps and its card take. Nothing for a tile with no grower.
  */
-export const growthAt = (y: Yard, i: number): Growth => growth(KIT, y, machineAt(y, i));
+export const growthAt = (y: Yard, i: number): Growth => growth(KIT, y, pieceOf(y, i));
 /**
  * What the launch pad on a tile holds and is doing (`kinds/launchpad.ts`): the one reading its words,
  * its picture and its card take. Nothing for a tile with no pad.
  */
-export const padAt = (y: Yard, i: number): PadReading | null => padReading(KIT, y, machineAt(y, i));
+export const padAt = (y: Yard, i: number): PadReading | null => padReading(KIT, y, pieceOf(y, i));
 
 export interface Status extends Words {
   readonly state: State;
@@ -48,13 +47,13 @@ export const holding = (y: Yard, r: number): string => holdingOf(KIT, y, r);
 /** The recipe a machine is working toward: the one it is pinned to, or the first that uses everything it holds. */
 export function aim(y: Yard, i: number): Recipe | null {
   const r = RULES[y.kind[i] ?? NONE];
-  return r ? r.aim(KIT, y, machineAt(y, i)) : null;
+  return r ? r.aim(KIT, y, pieceOf(y, i)) : null;
 }
 
 /** The recipe a machine last began, while it stands: what it is counted for while it holds nothing and is told nothing (`flow`); none before it has begun one. */
 export function lastRecipe(y: Yard, i: number): Recipe | null {
   const r = i >= 0 ? RULES[y.kind[i] ?? NONE] : undefined;
-  return r ? r.last(KIT, y, machineAt(y, i)) : null;
+  return r ? r.last(KIT, y, pieceOf(y, i)) : null;
 }
 
 /**
@@ -68,7 +67,7 @@ export function keepLast(from: Yard, into: Yard): void {
   for (let i = 0; i < into.kind.length; i++) {
     const k = into.kind[i] ?? NONE;
     if (!isMaker(k) || from.kind[i] !== k) continue;
-    const [was, now] = [machineRow(from, i), machineRow(into, i)];
+    const [was, now] = [holderOf(from, i), holderOf(into, i)];
     if (was < 0 || now < 0 || (into.holders.last[now] ?? NONE) !== NONE) continue;
     into.holders.last[now] = from.holders.last[was] ?? NONE;
   }
@@ -89,7 +88,7 @@ export const countedFor = (y: Yard, i: number): Recipe | null => aim(y, i) ?? la
  * it and none where it does not. Anything else does nothing a minute.
  */
 export const machineRate = (y: Yard, i: number, recipe: Recipe | null = countedFor(y, i)): MachineRate =>
-  rateOf(KIT, y, i < 0 ? i : machineAt(y, i), recipe);
+  rateOf(KIT, y, i < 0 ? i : pieceOf(y, i), recipe);
 
 /**
  * What the pieces standing in a yard can make of each thing a minute, and what they need of each a
@@ -130,10 +129,10 @@ export function flow(y: Yard, made: Counts, needed: Counts): void {
 }
 
 /** Whether the burner on a tile (any of a big one's tiles) is burning, as its card and its picture say it: power reaches it, and it is alight (`alight`). */
-export const burningAt = (y: Yard, i: number): boolean => litAt(y, i) && alight(KIT, y, machineAt(y, i));
+export const burningAt = (y: Yard, i: number): boolean => litAt(y, i) && alight(KIT, y, pieceOf(y, i));
 
 /** What the burner on a tile (any of a big one's tiles) burns now, as its card says it (`fuelNow`). */
-export const fuelAt = (y: Yard, i: number): Fuel | undefined => fuelNow(KIT, y, machineAt(y, i));
+export const fuelAt = (y: Yard, i: number): Fuel | undefined => fuelNow(KIT, y, pieceOf(y, i));
 
 /** The kinds that burn for power, in the tables' order. */
 const BURNING: readonly Kind[] = ALL_KINDS.filter((k) => BURNS[k] !== null);
@@ -146,7 +145,6 @@ const flowAt = (y: Yard, i: number, made: Counts, needed: Counts): void =>
 const FLAT_OUT: Kit = {
   ...KIT,
   litAt: () => true,
-  individual: true,
   pace: () => 1,
   clockAt: () => null,
   carries: (_kind: number): _kind is Kind => false,
@@ -173,7 +171,7 @@ export function condition(y: Yard, i: number): number {
   const r = i < 0 ? undefined : RULES[y.kind[i] ?? NONE];
   if (!r) return -1;
   // A piece of more than one tile stands as one, from any of its tiles.
-  return r.condition(KIT, y, machineAt(y, i), litAt(y, i));
+  return r.condition(KIT, y, pieceOf(y, i), litAt(y, i));
 }
 
 /**
@@ -186,5 +184,5 @@ export function status(y: Yard, i: number): Status | null {
   const state = STATES[c % TROUBLE];
   const r = RULES[y.kind[i] ?? NONE];
   if (c < 0 || state === undefined || !r) return null;
-  return { state, trouble: c >= TROUBLE, ...r.words(KIT, y, machineAt(y, i), state) };
+  return { state, trouble: c >= TROUBLE, ...r.words(KIT, y, pieceOf(y, i), state) };
 }

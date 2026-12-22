@@ -66,6 +66,30 @@ const wide = (high: number): number[] => [1, 5, F.SPLITTER | 128, 0x80, 0x80, 0x
 const withCells = (good: string, bytes: Uint8Array | readonly number[]): string =>
   JSON.stringify({ ...record(good), cells: F.toBase64(Uint8Array.from(bytes)) });
 
+test("version 50 opens joined Mills and their blueprint as separate Mills with their own goods and work", () => {
+  const land = bareLand(16, 12, [], [8, 6]);
+  const saved = {
+    ...record(F.encode(F.create({ land, seed: 39, tier: 4 }))),
+    v: 50,
+    cells: "AiKi2igBAAIHBgYBALLGYAEAAwYGBAI=",
+    blueprints: ["AgAAUgEGAgEA0wQGAg=="],
+  };
+  const y = F.decode(JSON.stringify(saved), land);
+  if (!y) throw new Error("could not open the Mills");
+  const plank = F.item("plank");
+  const mill = { kind: F.MILL, recipe: plank };
+  expect(keptPieces(y)).toEqual([
+    { ...mill, tile: F.at(y, 2, 2), dir: 2, free: true, held: [[F.DEADFALL, 2]], making: plank, work: 7 },
+    { ...mill, tile: F.at(y, 3, 2), dir: 3, grade: 2, held: [[F.DEADFALL, 3]], out: plank },
+  ]);
+  expect(F.blueprintAt(y, 0, 0, 2, 2)).toEqual([
+    { ...mill, x: 2, y: 2, dir: 2, span: 0 },
+    { ...mill, x: 3, y: 2, dir: 3, span: 0, grade: 2 },
+  ]);
+  expect(record(F.encode(roundTrip(y))).v).toBe(50);
+  expect(F.FACTORY.command({ do: "joinMachines", tick: y.tick, x: 2, y: 2, on: true })).toBeNull();
+});
+
 test("packed pieces keep zero-valued numbers and omit false flags", () => {
   const bare = { tile: 2, kind: F.BELT, dir: 0 };
   const pieces: KeptPiece[] = [

@@ -97,7 +97,7 @@
       {
         "at": [5, 8],
         "kind": "mill",
-        "set": [0, 1, 0, 0, 1, 0, 0, null],
+        "set": [0, 1, 0, 0, 0, 0, 0, null],
         "free": 1,
         "span": 0,
         "carries": [null, 0],
@@ -117,7 +117,7 @@
       {
         "at": [6, 8],
         "kind": "mill",
-        "set": [0, 2, 0, 0, 4, 0, 0, null],
+        "set": [0, 2, 0, 0, 0, 0, 0, null],
         "free": 0,
         "span": 0,
         "carries": [null, 0],

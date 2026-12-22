@@ -84,7 +84,6 @@ export function emptyPlace(land: Land): YardPlace {
     via: new Uint8Array(n),
     tint: new Uint8Array(n),
     turn: new Uint8Array(n),
-    joined: new Map(),
     shut: new Uint8Array(n),
     ins: new Uint8Array(n),
     first: new Uint8Array(n),

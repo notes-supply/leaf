@@ -21,7 +21,6 @@ import {
   type Kind,
   locked,
   machineRate,
-  machineRow,
   needs,
   NONE,
   RECIPE,
@@ -114,7 +113,7 @@ export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null, d
   const maker = isKind(here) ? here : recipe.by;
   const { nominal, share, effective, most } = machineRate(w, i, recipe);
   const h = w.holders;
-  const r = machineRow(w, i);
+  const r = holderOf(w, i);
   const state = st?.state;
   // What it makes now, the power's share first and then the belt it hands to (`machineRate`): its parts
   // a minute are of that, and the machines before them are counted for it at the same share of power,

@@ -6,16 +6,7 @@ import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { benchBlock, designYard, factoryLine, keep } from "./designed.ts";
-import {
-  boardFilled,
-  clearingFilled,
-  clocksOpen,
-  joiningLine,
-  outpostless,
-  Player,
-  projectStart,
-  withLaunches,
-} from "./player.ts";
+import { boardFilled, clearingFilled, clocksOpen, outpostless, Player, projectStart, withLaunches } from "./player.ts";
 import { generated } from "./yards.ts";
 
 /**
@@ -87,13 +78,6 @@ describe("random play", () => {
       { do: "swapBox", x: 36, y: 15, design: b.id },
     ]);
     expect(took.has("swapBox")).toBe(true);
-  });
-
-  test("joining and splitting Mills changes the owner's hand", () => {
-    const y = F.create({ seed: 3, tier: 4 });
-    new Player(y, 7919, took, true).play(joiningLine.length, undefined, joiningLine);
-    expect(took.has("hand joinMachines")).toBe(true);
-    expect(y.joined.size).toBe(0);
   });
 
   test("reached every kind of command and piece", () => {
