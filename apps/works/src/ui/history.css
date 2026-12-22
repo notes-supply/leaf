@@ -104,7 +104,7 @@ body:is(.visiting, .hq-pending, .in-hq) #yard-history {
 }
 /* On a phone the purse wraps beside Undo and Redo. Keep their space on the map
    so the doorway never slides up under the finger that pressed Map. */
-body:is(.on-map, .at-post, .at-gate) #yard-history {
+body:is(.on-map, .at-gate) #yard-history {
   visibility: hidden;
   pointer-events: none;
 }

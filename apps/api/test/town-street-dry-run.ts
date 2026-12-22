@@ -1,10 +1,10 @@
-// leaf-dry: town_orders town_gifts town_built post_received -> towns marks goods receipts help partial missing
+// leaf-dry: town_orders town_gifts town_built -> towns marks goods receipts help partial missing
 // Replay the migration on anonymous amounts in memory. Compare each street and its
 // partial load with the old rules, and each grant with the untouched receipt.
 import { Database } from "bun:sqlite";
 
 import { SqliteClient } from "@effect/sql-sqlite-bun";
-import { postGoods, postMarks } from "@sequoia-leaf/core";
+import { goodsForMarks, marksForGoods } from "@sequoia-leaf/core";
 import { Effect } from "effect";
 import { SqlClient } from "effect/sql";
 
@@ -14,12 +14,11 @@ const path = process.argv[2];
 if (!path) throw new Error("Missing snapshot");
 const db = new Database(path, { readonly: true });
 const streets = db
-  .query<{ town: number; sold: number; orders: number; letters: number; filled: number }, []>(
+  .query<{ town: number; sold: number; orders: number; filled: number }, []>(
     `
   SELECT DISTINCT o.town,
     (SELECT coalesce(sum(sold),0) FROM town_built WHERE town=o.town) AS sold,
     (SELECT coalesce(sum(counted),0) FROM town_gifts WHERE town=o.town) AS orders,
-    coalesce((SELECT received FROM post_received WHERE town=o.town),0) AS letters,
     (SELECT count(filled_at) FROM town_orders WHERE town=o.town) AS filled
   FROM town_orders o`,
   )
@@ -52,12 +51,12 @@ const check = Effect.gen(function* () {
     const goods = t.sold + t.orders;
     const marks = Math.floor(goods / 10) + 9 * t.filled;
     totals.goods += goods;
-    totals.marks += marks + t.letters;
+    totals.marks += marks;
     totals.partial += goods % 10;
     if (
       !start ||
       start.goods !== goods - (goods % 10) ||
-      postMarks(t.letters, goods - start.goods + postGoods(start.marks)) !== marks + t.letters
+      marksForGoods(goods - start.goods + goodsForMarks(start.marks)) !== marks
     )
       totals.missing++;
   }

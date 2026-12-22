@@ -56,7 +56,7 @@ export function paintJob(g: Ctx, town: Town, job: KeeperJob): void {
     },
     sparkle: (x, y) => sparkle(g, x, y),
     stamp(x, y, fromX = 0, fromY = 0, w = 36, h = 27) {
-      g.drawImage(printStamp(town, "colour"), fromX, fromY, w, h, x, y, w, h);
+      g.drawImage(printStamp(town), fromX, fromY, w, h, x, y, w, h);
     },
     icon(rows, x, y, { ink, zoom = 1, outline = false } = {}) {
       const art = bitmap(rows, { ...PAL, ...ink }),

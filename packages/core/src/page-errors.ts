@@ -193,7 +193,6 @@ export const WORKS_TIMERS = [
   "islands",
   "study map",
   "workshop",
-  "rides",
   "carts",
   "boards",
   "picture check",

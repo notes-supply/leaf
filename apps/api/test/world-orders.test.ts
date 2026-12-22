@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { CATCHING_UP, playerId, postGoods, postMarks } from "@sequoia-leaf/core";
+import { CATCHING_UP, goodsForMarks, marksForGoods, playerId } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { readWorld } from "@sequoia-leaf/world";
 import { Effect } from "effect";
@@ -418,9 +418,9 @@ describe("an order open to all", () => {
     );
     expect(start).toEqual({ goods: 80, marks: 17 });
     if (!start) throw new Error("Missing street");
-    const goods = 85 + postGoods(start.marks) - start.goods;
-    expect(postMarks(2, goods)).toBe(19);
-    expect(postGoods(18) - goods).toBe(3405);
+    const goods = 85 + goodsForMarks(start.marks) - start.goods;
+    expect(marksForGoods(goods)).toBe(17);
+    expect(goodsForMarks(18) - goods).toBe(3405);
     await keep(solo, { pot: 69 }, T0 + HOUR);
     expect(await leaf.run(TownOrders.use((o) => o.earned(solo)))).toBe(4256000);
   });

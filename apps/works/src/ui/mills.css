@@ -35,7 +35,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-body:is(.on-map, .at-post, .at-gate, .in-hq, .hq-pending) .mill-bar {
+body:is(.on-map, .at-gate, .in-hq, .hq-pending) .mill-bar {
   display: none;
 }
 @media (max-width: 659px) and (min-height: 501px) {

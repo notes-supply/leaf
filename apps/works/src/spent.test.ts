@@ -230,14 +230,14 @@ test("a late draw, its tail, other frames and timers are charged only inside eac
   w.reached("pace", 16);
   w.reached("layout", 65);
   w.reached("finish", 78);
-  w.between("rides", 80, 80);
+  w.between("carts", 80, 80);
   w.between("other frame", 81, 87);
   w.between("card hover", 90, 112);
   w.between("live ping", 113, 114);
   w.count(100, true, true);
   expect(w.take().worst).toMatchObject({
     ms: { delivery: 15, pace: 1, layout: 49, finish: 13, "other frame": 6, "card hover": 10, after: 6 },
-    timers: { count: 0, ran: { rides: 1, "card hover": 1 } },
+    timers: { count: 0, ran: { carts: 1, "card hover": 1 } },
   });
   w.begin(100, 140);
   w.reached("pace", 141);

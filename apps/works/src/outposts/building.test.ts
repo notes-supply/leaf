@@ -27,7 +27,7 @@ const { artOf } = await import("../stills/land-art.ts");
 const { place, worldBox } = await import("../view/camera.ts");
 const { siteGateOf } = await import("../figure/gate.ts");
 const { youAt, doorOf } = await import("../figure/you.ts");
-const { setCamera, resize, takeTo, ease, pan, zoom, keepView, following, zooming, track, inView, holdView } =
+const { setCamera, resize, ease, pan, zoom, keepView, following, zooming, track, inView } =
   await import("../camera.ts");
 
 const post = 42;
@@ -118,21 +118,10 @@ test("Build here and Home give the same view as opening on that yard", async () 
   await switchTo(null, freshHome);
 });
 
-const actions = ["Go", "Build here", "Home", "Back to town"] as const;
+const actions = ["Build here", "Home", "Back to town"] as const;
 type Action = (typeof actions)[number];
-// Each row starts mid-ride at home. A second Go redirects that ride.
-// Once Back has been pressed, the door is closing and takes no more destinations.
-const outcomes = [
-  ["home riding", "post building", "home building", "town"],
-  ["post riding", "post building", "home building", "town"],
-  ["home riding", "post building", "home building", "town"],
-  ["town", "town", "town", "town"],
-];
-const far = () => ({ x: (800 - place.x) * 16, y: (900 - place.y) * 16 });
 async function press(action: Action) {
   switch (action) {
-    case "Go":
-      return takeTo(0, far, "ride");
     case "Home":
       return buildOn(null);
     case "Build here":
@@ -142,30 +131,26 @@ async function press(action: Action) {
   }
 }
 
-for (const [i, a] of actions.entries())
-  for (const [j, b] of actions.entries()) {
-    test(`on the road, ${a} then ${b}`, async () => {
+for (const a of actions)
+  for (const b of actions) {
+    test(a + " then " + b, async () => {
       activeYard.enter(null);
-      await press("Go");
-      frames();
       await press(a);
       frames();
       await press(b);
       frames();
-      const at = S.site === null ? "home" : "post";
-      const door = doorOf(S.world.land);
-      const riding = inView(far().x, far().y);
-      if (!activeYard.leaving) {
-        expect(inView(door.x, door.y)).toBe(!riding);
-        expect(following()).toBe(!riding);
+      if (a === "Back to town" || b === "Back to town") {
+        expect(activeYard.leaving).toBe(true);
+      } else {
+        expect(S.site).toBe(b === "Home" ? null : post);
+        const door = doorOf(S.world.land);
+        expect(inView(door.x, door.y)).toBe(true);
+        expect(following()).toBe(true);
       }
-      expect(activeYard.leaving ? "town" : at + (riding ? " riding" : " building")).toBe(
-        must(outcomes[i]?.[j], "outcome"),
-      );
     });
   }
 
-for (const after of ["Home", "Go", "Back to town"] as const)
+for (const after of ["Home", "Back to town"] as const)
   test(`${after} supersedes a pending Build here`, async () => {
     activeYard.enter(null);
     const pending = buildOn(post);
@@ -173,16 +158,3 @@ for (const after of ["Home", "Go", "Back to town"] as const)
     await pending;
     expect(S.site).toBeNull();
   });
-
-test("Space takes the camera back from a ride already at walking zoom", async () => {
-  activeYard.enter(null);
-  await press("Go");
-  frames();
-  expect(inView(far().x, far().y)).toBe(true);
-  holdView(true);
-  frames();
-  expect(following()).toBe(true);
-  const door = doorOf(S.world.land);
-  expect(inView(door.x, door.y)).toBe(true);
-  expect(inView(far().x, far().y)).toBe(false);
-});

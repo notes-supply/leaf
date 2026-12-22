@@ -57,10 +57,8 @@ import { WorldClaims } from "./world/claims.ts";
 import { Companies } from "./world/companies.ts";
 import { WorldGrowth } from "./world/growth.ts";
 import { TownOrders } from "./world/orders.ts";
-import { PostRuns } from "./world/post.ts";
 import { WorldRegions } from "./world/regions.ts";
 import { Relays } from "./world/relay.ts";
-import { Rides } from "./world/rides.ts";
 
 export const Routes = Layer.mergeAll(
   Layer.mergeAll(ApiRoutes, Pages, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
@@ -121,10 +119,6 @@ export const serveLeaf = (options: {
     ),
   );
 
-/** The world's claims, one store for the routes and the towns' post (`world/post.ts`). */
-const Claims = WorldClaims.layer;
-const Orders = TownOrders.layer.pipe(Layer.provide(Coins.layer));
-
 export const Stores = Layer.mergeAll(
   Quests.layer,
   ActivityReport.layer.pipe(Layer.provideMerge(Visits.layer)),
@@ -139,11 +133,9 @@ export const Stores = Layer.mergeAll(
   Purchases.layer,
   SignIns.layer,
   LeafRole.layer,
-  Claims,
+  WorldClaims.layer,
   Companies.layer,
-  Orders,
-  PostRuns.layer.pipe(Layer.provide([Coins.layer, Claims, Orders])),
-  Rides.layer,
+  TownOrders.layer.pipe(Layer.provide(Coins.layer)),
   Feedback.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(

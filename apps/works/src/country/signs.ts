@@ -50,7 +50,7 @@ export async function chooseSign(choice: Choice): Promise<string | null> {
       return null;
     }
     const code = isRecord(answer.body) ? answer.body.code : null;
-    if (code === "away") return "Visit the counter and finish any letter first.";
+    if (code === "away") return "Visit the counter first.";
     if (code === "shop_shut") return "This shop is closed.";
     if (code === "not_earned") return "Earn this sign at the shop first.";
     return retry;

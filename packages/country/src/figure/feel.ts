@@ -1,14 +1,3 @@
-/**
- * The numbers that tune how being somebody in the yard feels, together, each with what it is and its
- * unit. Paces themselves are core's table (`PACES`: a walk, a run, the trap's road and lane), read by
- * the rules and Leaf too; everything else here is the page's own. They were carried over from
- * Outworks (`apps/page/src/feel.ts`), which took most of them from the town.
- */
-import { PACES, PIXEL_UNITS, TILE_UNITS } from "@sequoia-leaf/core";
-
-/** Art pixels a tile. */
-const TILE_PX = TILE_UNITS / PIXEL_UNITS;
-
 /** How a figure walks and runs. */
 export const GAIT = {
   /** Pixels walked between two poses of a walk: a walk's four poses are 20 pixels, and a foot comes down every 10. */
@@ -49,41 +38,6 @@ export const STRIDE = {
   ease: 8,
   /** How far aside, in pixels, you look to round the corner of something you walk into head on. */
   round: 6,
-} as const;
-
-/** How the pony trap is driven (`trap.ts`, `reins.ts`). Leaf allows a trap its road pace (core's `PACE`). */
-export const DRIVE = {
-  /** Its paces, in pixels a second: on a road between towns and in a lane or a town's square (core's `PACES`, which Leaf's allowance reads), and off both. */
-  road: PACES.trap.road * TILE_PX,
-  lane: PACES.trap.lane * TILE_PX,
-  off: 288,
-  /** Seconds its pace takes to settle on a new one (a change of ground, setting off): about a second, eased in and out. */
-  settle: 1,
-  /** Seconds it takes to draw up to standing when nothing is asked of it. */
-  stop: 0.6,
-  /** Seconds a road's pace is kept after the trap has left it: a breath. */
-  breath: 0.5,
-  /** How far beside a road's or a lane's breadth still counts as on it, in pixels: the trap's own breadth. */
-  beside: 20,
-  /**
-   * How fast it turns, in radians a second: a right angle in about 0.4 seconds; and at speed as fast as its
-   * tightest circle asks (`circle`, pixels of radius: a road's bends taken on the same line at any pace).
-   */
-  turn: 4,
-  circle: 208,
-  /** Asked to head this far or more from where it heads (radians), it turns back: it slows to standing, turns where it stands, and sets off. */
-  back: 2.4,
-  /** How fast it turns where it stands, in radians a second: round in about a third of a second. */
-  pivot: 9,
-  /** Asked to go within this of a road's own way (radians), it is turned to the road and kept on it; once on it, until asked further off than `keep`, or a branch is nearer the way asked by `branch`. */
-  join: (35 * Math.PI) / 180,
-  keep: (50 * Math.PI) / 180,
-  branch: (12 * Math.PI) / 180,
-  /** How far along the road it heads for, in pixels: so many seconds of its pace, and never less than `ahead.least`. */
-  ahead: { seconds: 0.25, least: 40 },
-  /** How fast it slows to stand at the end of a way it is driven by itself, and for a road's bend, in pixels a second each second. */
-  brake: 1100,
-  bend: 1600,
 } as const;
 
 /**
@@ -158,20 +112,7 @@ export const VIEW = {
   bringIn: 7,
   /** How far inside the screen's edge a figure must be to count as in sight, in pixels: a figure and a half. */
   inSight: 36,
-  /**
-   * How the view looks ahead of a moving trap, so the road is seen coming: the way it heads, where its
-   * pace takes it in so many seconds, but never more than a third of half the clear part of the view
-   * each way (`most`), so the trap is never nearer an edge of what the interface leaves clear than a
-   * third of its length that way; worked out in fixed steps, settling without overshoot in `settle` seconds.
-   */
-  ahead: { seconds: 0.35, most: 1 / 3, settle: 0.8 },
 } as const;
 
 /** The shade on the ground under a figure: its colour, the town's. */
 export const SHADE = "rgba(20,10,28,0.34)";
-
-/** How fast the trap may turn at a pace, in radians a second: `DRIVE.turn`, and at speed as its tightest circle asks. */
-export const turnAt = (pace: number): number => Math.max(DRIVE.turn, pace / DRIVE.circle);
-
-/** The fastest the trap takes an arc of radius `r` (pixels): any pace where it is no tighter than its circle; else as `DRIVE.turn` allows. */
-export const arcPace = (r: number): number => (r >= DRIVE.circle ? Number.POSITIVE_INFINITY : DRIVE.turn * r);

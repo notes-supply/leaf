@@ -5,7 +5,6 @@
   "exports": {
     ".": "./src/world.ts",
     "./city": "./src/city.ts",
-    "./ride": "./src/ride.ts",
     "./regions": "./src/regions.ts",
     "./grow": "./src/grow.ts",
     "./make": "./src/make.ts",

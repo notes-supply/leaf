@@ -143,7 +143,6 @@ export const WorldClaim = Schema.Struct({
   ...PlayerName.fields,
   /** The holder's Works yard's revision as stored (0 before they have one): a page asks again for a yard only when it moved. */
   rev: Schema.Int,
-  /** Said, as true, only for a holder of the founder accolade: their gate flies a founder's banner, their trap a pennant. */
   founder: Schema.optionalKey(Schema.Boolean),
   sign: Schema.optionalKey(ShopSign),
 });
@@ -267,28 +266,6 @@ export const ClaimBody = Schema.Struct({ site: Schema.Int });
 /** The caller's site once a claim is done or given up (null for none). */
 export const MySite = Schema.Struct({ site: Schema.NullOr(Schema.Int) });
 
-/** Where a ride leaves from, as the world's rides have it: on a way (`edge`, `s` tiles along it, going `dir`), at `speed`, heading `heading`. */
-export const RideFrom = Schema.Struct({
-  edge: Schema.Number,
-  s: Schema.Number,
-  dir: Schema.Number,
-  speed: Schema.Number,
-  heading: Schema.Number,
-});
-
-/** A ride: where it leaves from, the node it goes to, and how long ago it left (seconds, never a time of day). */
-export const RideWire = Schema.Struct({ from: RideFrom, to: Schema.Number, ago: Schema.Number });
-
-/** The caller's ride now, or none (null): arrived or stopped. */
-export const RideBody = Schema.Struct({ ride: Schema.NullOr(RideWire) });
-
-/** Whether Leaf now keeps a ride of the caller's. */
-export const RideKept = Schema.Struct({ kept: Schema.Boolean });
-
-/**
- * Every ride Leaf keeps but the caller's, of members present and not yet over: whose, their name, its number (up with
- * each ride a member sends: a page knows a new ride by it alone), and the ride.
- */
 const Goods = Schema.Record(Schema.String, Schema.Number);
 /**
  * Each town's open order, as its board card shows it: what it wants, what all members have given toward it (each good no
@@ -296,33 +273,9 @@ const Goods = Schema.Record(Schema.String, Schema.Number);
  * its orders have filled; what you were paid when its last order you gave to filled; and how many of each good it
  * builds with all members, and you, have sold to its building for ever. No names.
  */
-/**
- * A member's post (`world/post.ts`): runs they delivered from each town (the next from a square is that plus one), runs
- * every member delivered into each town, both by the town's place, and the ride under way (milliseconds left on Leaf's
- * clock), or null.
- */
-export const PostShown = Schema.Struct({
-  sent: Schema.Array(Schema.Int),
-  received: Schema.Array(Schema.Int),
-  riding: Schema.NullOr(Schema.Struct({ from: Schema.Int, to: Schema.Int, n: Schema.Int, ms: Schema.Int })),
-});
-
-/** `POST /world/post`: start run `n` from `from` to `to` (`ride`, box 0), or deliver it there at box `box` (`deliver`). */
-export const PostBody = Schema.Struct({
-  from: Schema.Int,
-  to: Schema.Int,
-  n: Schema.Int,
-  action: Schema.Literals(["ride", "deliver"]),
-  box: Schema.Int,
-});
-
-/** `POST /world/post`: the member's post after, and the Coins it paid (0 for a ride). */
-export const PostDone = Schema.Struct({ post: PostShown, paid: Schema.Int, marks: Schema.optional(Schema.Int) });
-
 export const TownsShown = Schema.Struct({
   helpEarned: Schema.Int,
   signs: Signs,
-  post: PostShown,
   towns: Schema.Array(
     Schema.Struct({
       town: Schema.Int,
@@ -364,19 +317,6 @@ export const CartsShown = Schema.Struct({
       length: Schema.Int,
       carts: Schema.Int,
       since: Schema.Number,
-    }),
-  ),
-});
-
-export const RidesShown = Schema.Struct({
-  rides: Schema.Array(
-    Schema.Struct({
-      player: Schema.String,
-      name: Schema.String,
-      n: Schema.Int,
-      from: RideFrom,
-      to: Schema.Number,
-      ago: Schema.Number,
     }),
   ),
 });

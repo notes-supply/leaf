@@ -8,7 +8,6 @@
 // `tools/estates.ts` adds them to a folder of the country's files; `make.ts` adds them to the first region it makes.
 import { chain, farOff, fit, Heap, paintWays, simplify, siteName, unit, wrap } from "./lay.ts";
 import type { XY } from "./regions.ts";
-import { go, seconds } from "./ride.ts";
 import {
   along,
   type Edge,
@@ -16,11 +15,12 @@ import {
   ESTATE_YARD,
   GROUNDS,
   HEIGHT_STEP,
+  PACE,
+  reach,
   type Rect,
   type Site,
   STAND,
   WIDTH,
-  type World,
   type WorldFile,
 } from "./world.ts";
 
@@ -84,8 +84,8 @@ const TOWNS_APART = 108;
 /** How far an estate's box's middle may stand from its town's square: near it, within its reach. */
 const NEAR = 1100;
 const NEAR_CAPITAL = 1300;
-/** Its gate this much inside the minute's ride from the capital's square. */
-const RIDE = 59;
+const MAX_ROUTE = 57;
+const TURN_COST = 1.5;
 /** Tiles past a great estate's levelled yard box over which its ground eases back to the land's own heights. */
 const EASE = 24;
 /** How far the land's noise moves the distance a great estate's ground eases by, at most, in tiles (`addEstates`). */
@@ -480,16 +480,18 @@ export function addEstates(
     return cost;
   };
   let laneCost = cellCost();
-
-  // ---- Ride time from the capital's square, as a player is told.
-  const worldNow = (): World => ({
-    ...c.file,
-    nodes: nodes.map(([x, y]) => ({ x, y })),
-    edges,
-    sites,
+  const { seconds, via } = reach({ ...c.file, nodes: nodes.map(([x, y]) => ({ x, y })) }, capital.node);
+  const approach = seconds.map((cost, node) => {
+    let edge = edges[via[node] ?? -1];
+    while (edge) {
+      node = edge.a === node ? edge.b : edge.a;
+      const previous = edges[via[node] ?? -1];
+      if (previous && Math.cos(outOf(previous, node) - outOf(edge, node)) > -0.5) cost += TURN_COST;
+      edge = previous;
+    }
+    return cost;
   });
 
-  /** A lane from a join to a gate, out of a box: its pieces and join, clear of everything, its gate within the ride; or null. */
   function laneTo(box: Rect, gate: XY, out: XY): { pieces: Edge["pieces"]; join: Join } | null {
     const outAt: XY = [gate[0] + out[0] * GATE_RUN, gate[1] + out[1] * GATE_RUN];
     const start = (Math.floor(outAt[1]) >> 3) * BAD + (Math.floor(outAt[0]) >> 3);
@@ -581,15 +583,8 @@ export function addEstates(
               ? Math.atan2(first.line[3] - first.line[1], first.line[2] - first.line[0])
               : NaN;
           if (Number.isNaN(leaves) || Math.abs(Math.cos(leaves - join.through)) > 0.26 || !clearOf(pieces)) continue;
-          // Within the ride: timed over the ways with this lane on them.
-          const w = worldNow();
-          const gateNode = w.nodes.length;
-          const timed: World = {
-            ...w,
-            nodes: [...w.nodes, { x: gate[0], y: gate[1] }],
-            edges: [...w.edges, { a: join.node, b: gateNode, kind: "lane", pieces }],
-          };
-          if (seconds(timed, go(timed, capital?.node ?? 0, gateNode, 0)) > RIDE) continue;
+          const lane = edgeLength({ a: join.node, b: nodes.length, kind: "lane", pieces });
+          if ((approach[join.node] ?? Infinity) + lane / PACE.lane > MAX_ROUTE) continue;
           return { pieces, join };
         }
       }
@@ -1040,7 +1035,6 @@ export function addEstates(
       const n = nodes[j.node];
       return n === undefined ? [] : [n];
     });
-    // Of the places by a crossroads, the more open half, the nearest the capital's square first (within the ride).
     const [kx, ky] = [capital.square.x + capital.square.w / 2, capital.square.y + capital.square.h / 2];
     const byJoin = candidates().filter(({ box }) => leads.some(([x, y]) => fromRect(box, x, y) < 700));
     const median = byJoin.map((p) => p.open).toSorted((a, b) => a - b)[Math.floor(byJoin.length / 2)] ?? 0;

@@ -31,9 +31,7 @@ import {
   widestOf,
 } from "./country/card.ts";
 import { windowFor } from "./country/cells.ts";
-import type { PostScene } from "./country/post.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
-import { prepareTraps } from "./country/trap.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import {
   type Bake,
@@ -81,14 +79,11 @@ export const joined: {
   behind: () => boolean;
   traffic?: Traffic;
   over: (p: Painter, corner: Pt) => void;
-  /** Drawn last of the frame, over the yard and the names (the trap). */
-  top: (p: Painter, corner: Pt) => void;
   /** The names to draw, best first; and what of the page they keep clear of (the status line, the card, the key). */
   labels: (world: World) => readonly Label[];
   clear: () => readonly Cover[];
   /** What a site's signpost says, whether somebody holds it (its gate is drawn over the yard), and whether a founder does. */
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
-  posts: ReadonlyMap<number, PostScene>;
   /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
   /** Before the country is drawn: what changed of the marks painted into its kept tiles is said (`countryMarksMoved`). */
@@ -99,7 +94,6 @@ export const joined: {
   home: () => undefined,
   behind: () => true,
   over: () => undefined,
-  top: () => undefined,
   labels: (world) => [
     ...world.towns.map((t) => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y })),
     ...(TILE * framing.k >= 1 ? world.sites : [])
@@ -108,7 +102,6 @@ export const joined: {
   ],
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false, founder: false }),
-  posts: new Map(),
   under: () => undefined,
   before: () => undefined,
   bake: null,
@@ -204,7 +197,6 @@ async function openCountry(p: Painter, held: Scope, country: Country, scenery: S
   const { world } = country;
   await scenery.makeCapital(country, held);
   const pictures = p.webgl ? await prepareTowns(world, held) : undefined;
-  prepareTraps(p);
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
@@ -281,9 +273,7 @@ export const gateDrawn = (L: {
 /** Whether the country is drawn behind the yard this frame (its view made, and behind as the Map or a home asks). */
 export const countryShown = (): boolean => shown.view?.ready() === true && joined.behind();
 
-/** What is drawn over everything else of the frame (`joined.top`), the picture's corner at `corner`. */
 export function drawCountryTop(p: Painter, corner: Pt): void {
-  if (shown.view?.ready() === true && joined.behind()) joined.top(p, corner);
   shown.scenery?.overCapital(p, corner);
 }
 

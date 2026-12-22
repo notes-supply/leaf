@@ -1,24 +1,21 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, type StreetInput, whole } from "@sequoia-leaf/core";
-import { nextMark } from "@sequoia-leaf/core/keepers.ts";
+import { marksAt, nextMark } from "@sequoia-leaf/core/keepers.ts";
 import { civic } from "@sequoia-leaf/core/places.ts";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { stopAt } from "@sequoia-leaf/country/city/stops.ts";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
 import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
-import { WEST_GATE } from "@sequoia-leaf/world/city";
-import { go, type Ride, seconds } from "@sequoia-leaf/world/ride";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import type { Freight } from "../outposts/freight.ts";
 import type { Sale } from "../sends/prices.ts";
 import { buildingGoods } from "./buyers.ts";
-import { type Post, postAt, type PostCard, type PostReceipt, type Run } from "./post.ts";
+import { type Kite, townKite } from "./kites.ts";
 
 export interface Claim extends PlayerName {
   readonly site: number;
   readonly player: string;
-  /** A founder's (here before the country opened): their gate flies the founder's banner, and their trap. */
   readonly founder?: boolean;
 }
 
@@ -69,15 +66,13 @@ export interface Board {
   /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
   readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
 }
-/** Where the trap is: standing at a node, or on a ride (`left` on the same clock as `now`). */
-export type Trap = { readonly at: number } | { readonly ride: Ride };
 /**
  * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a card
  * said once: a founder's `gift`, or a Works `refund`.
  */
 export type Picked =
   | { readonly site: number }
-  | { readonly town: number; readonly viaPost?: true }
+  | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
   | ({ readonly refund: number } & RefundReasons)
@@ -115,10 +110,7 @@ export interface Country {
   readonly world: World;
   readonly claims: Claims;
   readonly me: string;
-  readonly trap: Trap;
   readonly picked: Picked;
-  /** Seconds, on the clock rides are made on. */
-  readonly now: number;
   /** A new member with no yard yet (`no_yard`): a free home's card offers it as where their yard is made, and nothing else. */
   readonly first?: boolean;
   /** Outposts: whether they are offered (dark till the server holds them), the sites of yours, the one you build on (none: your home), and who holds a gate. */
@@ -143,9 +135,6 @@ export interface Country {
   readonly room?: Room;
   /** The towns' boards, by the town's place, once Leaf has told them. */
   readonly boards?: readonly Board[];
-  readonly post?: Post | null;
-  readonly postError?: string | null;
-  readonly receipt?: PostReceipt | null;
   /** The home yard's tier sets what its building goods sell for. */
   readonly tier?: number;
   /** A home before the loading dock opens can send its spare depot goods to one order. */
@@ -155,7 +144,6 @@ export interface Country {
   readonly many?: (name: string) => string;
   readonly visits?: readonly { label: string; trail: number }[];
   readonly onFoot?: boolean;
-  readonly traveller?: { x: number; y: number; driving: boolean; yard?: number };
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -175,7 +163,6 @@ export interface Asked {
 export const NOTHING_ASKED: Asked = { asking: null, refused: null };
 
 export type Does =
-  | { readonly go: number }
   | { readonly claim: number }
   | { readonly askMove: number }
   | { readonly askGiveUp: number }
@@ -183,8 +170,6 @@ export type Does =
   | { readonly cancel: true }
   | { readonly later: true }
   | { readonly visit: number }
-  | { readonly post: Run }
-  | { readonly follow: number }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
   /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
@@ -198,10 +183,6 @@ export interface Button {
   readonly label: string;
   readonly does: Does;
   readonly tone: "go" | "yes" | "no" | "plain" | "send";
-  /**
-   * Greyed where it does not apply now (Go where the trap is, or rides to; Build here where you build), kept in its place:
-   * a press never leaves another button where the one pressed was.
-   */
   readonly off?: boolean;
 }
 /** A card's row: its label, and its one value. */
@@ -224,16 +205,13 @@ export interface Card {
   readonly land?: number;
   readonly town?: {
     readonly homes: { readonly free: number; readonly of: number };
-    readonly away: number | null;
-    readonly distance?: string;
-    readonly riding: boolean;
+    readonly place: number;
+    readonly marks: number;
+    readonly kite: Kite | null;
     readonly order: ReturnType<typeof orderOf>;
     readonly builds: ReturnType<typeof buildingGoods>;
-    readonly post?: PostCard;
-    readonly viaPost?: true;
   };
-  /** The captions under the three pictures of a founder's gift. */
-  readonly gift?: { readonly banner: string; readonly trap: string; readonly coins: string };
+  readonly gift?: { readonly banner: string; readonly coins: string };
   /** Coins the card gives, shown under the coin picture as `coinsGiven` says them. */
   readonly given?: number;
   /** Facts of one value each, a row each under the lines: a town's road from the dock that picks it. */
@@ -241,15 +219,7 @@ export interface Card {
 }
 export interface Status {
   readonly text: string;
-  /**
-   * The line's own buttons, each kept in its place and greyed where it does not apply, so that a press never leaves
-   * another where it was: Go home to the home's gate (none with no home), greyed where the trap stands or is going.
-   */
-  readonly goHome: { readonly node: number; readonly off: boolean } | null;
-  /** Your outposts' gates the trap may go to, each with its site's name: greyed where it stands or is going. */
-  readonly goOutposts: readonly { readonly node: number; readonly name: string; readonly off: boolean }[];
-  /** Build at home, while you hold an outpost, from anywhere on the map: greyed while you build at home. */
-  readonly buildAtHome: { readonly off: boolean } | null;
+  readonly outposts: readonly { readonly site: number; readonly name: string }[];
 }
 /** A box in tiles. */
 export interface Size {
@@ -279,71 +249,19 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
   failed: "Leaf did not answer. Try again.",
 };
 
-export const secondsText = (n: number): string => (n === 1 ? "1 second" : `${whole(n)} seconds`);
-
 const siteOf = (w: World, id: number): Site | undefined => w.sites.find((s) => s.id === id);
 const townOf = (w: World, id: number): Town | undefined => w.towns.find((t) => t.id === id);
 
-/** Seconds left on a ride at `now`, whole and rounded up; 0 once it has arrived. */
-export function secondsLeft(c: Country, ride: Ride): number {
-  return Math.max(0, Math.ceil(seconds(c.world, ride) - (c.now - ride.left) - 1e-9));
-}
-
-/** The node the trap stands at, or null while it rides. */
-export function standing(c: Country): number | null {
-  if ("at" in c.trap) return c.trap.at;
-  return secondsLeft(c, c.trap.ride) === 0 ? c.trap.ride.to : null;
-}
-
-/** Whole seconds from where the trap is to node `to`: 0 there, and the rest of the ride where it is going there. */
-export function rideTo(c: Country, to: number): number {
-  if (standing(c) === to) return 0;
-  if ("ride" in c.trap && c.trap.ride.to === to) return secondsLeft(c, c.trap.ride);
-  const from = "at" in c.trap ? c.trap.at : c.trap.ride;
-  return Math.ceil(seconds(c.world, go(c.world, from, to, c.now)) - 1e-9);
-}
-
-/** A node as a sentence names it: a site's gate by the site, a town's middle as its square. */
-function placeAt(w: World, node: number): string {
-  const site = w.sites.find((s) => s.node === node);
-  if (site !== undefined) return site.name;
-  const town = w.towns.find((t) => t.node === node);
-  return town === undefined ? "the road" : `${town.name} square`;
-}
-
-/** The country's status line, shown from where the yard's building steps back (`COUNTRY_FROM`, `wired.ts`). */
 export function statusOf(c: Country): Status {
-  const at = standing(c);
-  const where =
-    at === null && "ride" in c.trap
-      ? `Riding to ${placeAt(c.world, c.trap.ride.to)}: ${secondsText(secondsLeft(c, c.trap.ride))}.`
-      : `At ${placeAt(c.world, at ?? -1)}.`;
-  if (c.homeless === true) return { text: `${where} ${NO_HOME_YET}`, goHome: null, goOutposts: [], buildAtHome: null };
+  if (c.homeless) return { text: NO_HOME_YET, outposts: [] };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
-  if (home === undefined)
-    return {
-      text: `${where} Press a free site to make it your home.`,
-      goHome: null,
-      goOutposts: [],
-      buildAtHome: null,
-    };
+  if (!home) return { text: "Press a free site to make it your home.", outposts: [] };
   const town = townOf(c.world, home.town)?.name ?? "";
-  const yard = c.traveller?.yard === undefined ? undefined : siteOf(c.world, c.traveller.yard);
-  const there = (node: number): boolean =>
-    yard ? yard.node === node : at === node || (at === null && "ride" in c.trap && c.trap.ride.to === node);
-  const mine = c.outposts?.mine ?? [];
-  const goOutposts = mine.flatMap((id) => {
-    const s = siteOf(c.world, id);
-    return s === undefined ? [] : [{ node: s.node, name: s.name, off: there(s.node) }];
+  const outposts = (c.outposts?.mine ?? []).flatMap((site) => {
+    const held = siteOf(c.world, site);
+    return held ? [{ site, name: held.name }] : [];
   });
-  return {
-    text: yard
-      ? yard.name + " · " + (townOf(c.world, yard.town)?.name ?? town)
-      : `${where} Your home: ${home.name}, ${town}.`,
-    goHome: { node: home.node, off: there(home.node) },
-    goOutposts,
-    buildAtHome: mine.length > 0 ? { off: (c.outposts?.building ?? null) === null } : null,
-  };
+  return { text: home.name + " · " + town, outposts };
 }
 
 /** What the map marks for this member: their home, or every free home site while they have none, those too small for their yard (`need`) apart. */
@@ -681,39 +599,6 @@ export function signOf(
   return plateOf(site, claims);
 }
 
-function distance(c: Country, node: number) {
-  const pos = c.traveller;
-  const to = c.world.towns.some((t) => t.kind === "capital" && t.node === node) ? WEST_GATE : c.world.nodes[node];
-  if (!pos || !to) return;
-  const tiles = Math.round(Math.hypot(pos.x - to.x, pos.y - to.y));
-  return tiles <= 2 ? "Here" : whole(tiles) + " tiles";
-}
-function rideLine(c: Country, node: number): string {
-  const d = distance(c, node);
-  if (d) return d === "Here" ? "You’re here." : d + " away.";
-  const n = rideTo(c, node);
-  if (n === 0) return "Your trap is here.";
-  const going = standing(c) === null && "ride" in c.trap && c.trap.ride.to === node;
-  return going ? `On the way: ${secondsText(n)}.` : `${secondsText(n)} away.`;
-}
-
-/** Go: greyed where the trap stands or rides to already, so that the buttons after it keep their places. */
-const goButton = (c: Country, node: number, label: string): Button[] => {
-  const pos = c.traveller;
-  if (pos?.yard !== undefined && siteOf(c.world, pos.yard)?.node === node)
-    return [{ label: "Walk out", does: { go: node }, tone: "go" }];
-  return [
-    {
-      label: c.traveller?.driving ? "Drive there" : c.traveller ? "Walk there" : label,
-      does: { go: node },
-      tone: "go",
-      ...(!c.traveller && (rideTo(c, node) === 0 || ("ride" in c.trap && c.trap.ride.to === node))
-        ? { off: true }
-        : {}),
-    },
-  ];
-};
-
 function siteCard(c: Country, site: Site, asked: Asked): Card {
   const claim = c.claims.claims.find((k) => k.site === site.id);
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
@@ -747,7 +632,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   const card = {
     title: site.name,
     under: townOf(c.world, site.town)?.name ?? "",
-    lines: [who, rideLine(c, site.node)],
+    lines: [who],
     said,
   };
   // An outpost of yours: Build here builds on it, Build at home on your home again (`outposts/building.ts`).
@@ -768,7 +653,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       ...card,
       outpost: { town, freight: c.outposts?.freight?.(site.id) ?? null },
       question: null,
-      buttons: [...goButton(c, site.node, "Go"), ...build],
+      buttons: build,
     };
   }
   // A free home that does not hold the member's yard says so, with both sizes, and offers no take or move.
@@ -777,9 +662,9 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     if (!fits(site, need))
       return {
         ...card,
-        lines: [who, tooSmall(site, need), rideLine(c, site.node)],
+        lines: [who, tooSmall(site, need)],
         question: null,
-        buttons: goButton(c, site.node, "Go"),
+        buttons: [],
       };
   }
   // Whether the member's yard lays on a free home it could be moved to: seen first, as the move lays it.
@@ -793,14 +678,14 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   if (c.homeless === true && site.kind === "home" && (claim === undefined || mine))
     return {
       ...card,
-      lines: [MOVE_HERE, ...layLine, rideLine(c, site.node)],
+      lines: [MOVE_HERE, ...layLine],
       question: null,
       buttons: [...moveYard, { label: "Later", does: { later: true }, tone: "no" }],
     };
   if (c.first === true && site.kind === "home" && claim === undefined)
     return {
       ...card,
-      lines: [FIRST_HOME, rideLine(c, site.node)],
+      lines: [FIRST_HOME],
       land: site.id,
       question: null,
       buttons: [{ label: "Make my home here", does: { claim: site.id }, tone: "yes" }],
@@ -829,10 +714,9 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
         who,
         ...(picked ? [PICKED] : []),
         ...(c.claims.returned.length > 0 ? [givenBack(c.claims.returned)] : []),
-        rideLine(c, site.node),
       ],
       question: null,
-      buttons: picked ? [{ label: "Map", does: { map: true }, tone: "go" }] : goButton(c, site.node, "Go"),
+      buttons: picked ? [{ label: "Map", does: { map: true }, tone: "go" }] : [],
     };
   const offer: Button[] =
     site.kind === "outpost" || (claim !== undefined && !mine) || (mine && c.claims.placed)
@@ -858,9 +742,9 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       : [];
   return {
     ...card,
-    lines: [...card.lines.slice(0, -1), ...layLine, ...card.lines.slice(-1)],
+    lines: [...card.lines, ...layLine],
     question: null,
-    buttons: [...goButton(c, site.node, "Go"), ...buildHome, ...offer],
+    buttons: [...buildHome, ...offer],
   };
 }
 
@@ -927,35 +811,7 @@ function townCard(c: Country, town: Town): Card {
   const free = homes.filter((s) => !held.has(s.id)).length;
   const place = c.world.towns.indexOf(town);
   const board = c.boards?.find((b) => b.town === place);
-  const away = c.onFoot ? 0 : c.traveller ? null : rideTo(c, town.node);
-  const fromHere = distance(c, town.node);
-  const post =
-    c.post && c.claims.mine !== null && !c.homeless && !c.first
-      ? postAt(c.world, town, c.post, board, c.receipt)
-      : null;
-  const route = post?.route;
-  const buttons = c.onFoot ? [] : goButton(c, town.node, "Ride there");
-  if (route?.carrying) {
-    if (route.node !== town.node || away === 0 || ("ride" in c.trap && c.trap.ride.to === route.node)) {
-      buttons.push({
-        label: c.onFoot
-          ? route.destination
-            ? "Find the boxes"
-            : "Walk to " + route.to
-          : standing(c) === route.node
-            ? "Show boxes"
-            : "Follow post",
-        does: { follow: route.run.to },
-        tone: "send",
-      });
-    }
-  } else if (away === 0 && route) {
-    buttons.push({
-      label: c.onFoot ? `Take post to ${route.to}` : `Ride to ${route.to}`,
-      does: { post: route.run },
-      tone: "send",
-    });
-  }
+  const marks = marksAt(board);
   return {
     title: town.name,
     under:
@@ -971,22 +827,18 @@ function townCard(c: Country, town: Town): Card {
     lines: board?.order === null ? ["No order on the board yet."] : [],
     town: {
       homes: { free, of: homes.length },
-      ...(fromHere ? { distance: fromHere } : {}),
-      away,
-      riding: away !== null && away > 0 && "ride" in c.trap && c.trap.ride.to === town.node,
+      place,
+      marks,
+      kite: townKite(town, marks, board),
       builds: buildingGoods(town, c.tier ?? 1),
       order: board === undefined ? null : orderOf(board, c),
-      ...(post ? { post } : {}),
-      ...(c.picked && "town" in c.picked && c.picked.viaPost ? { viaPost: true } : {}),
     },
-    said: post ? (c.postError ?? null) : null,
+    said: null,
     question: null,
-    buttons: [
-      ...buttons,
-      ...(town.kind === "capital" && c.visits
+    buttons:
+      town.kind === "capital" && c.visits
         ? c.visits.map(({ label, trail }) => ({ label, does: { visit: trail }, tone: "plain" }) as const)
-        : []),
-    ],
+        : [],
   };
 }
 
@@ -1004,7 +856,7 @@ export function giftCard(coins: number): Card {
     said: null,
     question: null,
     buttons: [{ label: "Thanks", does: { told: true }, tone: "yes" }],
-    gift: { banner: "Banner", trap: "Trap", coins: whole(coins) },
+    gift: { banner: "Banner", coins: whole(coins) },
   };
 }
 /**

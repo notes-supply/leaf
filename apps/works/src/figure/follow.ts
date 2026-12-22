@@ -14,19 +14,6 @@ import { VIEW } from "@sequoia-leaf/country/figure/feel.ts";
 import type { Place } from "@sequoia-leaf/factory";
 
 /**
- * A look ahead (`look`, from the mover) kept within the clear part of the view, `half` of it across
- * and down: at most `VIEW.ahead.most` of that each way, so the mover is never nearer an edge of the
- * clear part than a third of its length that way, whichever way it goes.
- */
-export function within(look: Place, half: { readonly w: number; readonly h: number }): Place {
-  return { x: capped(look.x, half.w), y: capped(look.y, half.h) };
-}
-
-/** A look ahead one way, kept within `VIEW.ahead.most` of `half` that way, either side. */
-const capped = (v: number, half: number): number =>
-  Math.max(-half * VIEW.ahead.most, Math.min(half * VIEW.ahead.most, v));
-
-/**
  * One rounding, for everything moved by the new model: the view's corner on the screen's grid (`grid`
  * of its pixels to an art pixel), worked out from the mover it goes with, so that the mover drawn at
  * `round(mover × grid)` and the ground drawn from the corner step together. `view` is where the corner
@@ -48,32 +35,19 @@ export interface Clear {
 const NOWHERE: Place = { x: 0, y: 0 };
 const isNothing = (p: Place): boolean => p.x === 0 && p.y === 0;
 
-/**
- * The view going with a figure. Its middle is one quantity made of parts, each kept once and nothing
- * else kept: `at`, where the mover is drawn; `lead`, how far its look ahead goes from there; `lag`, how
- * far the view trails that point, as the town's view trails a walker; and `gather`, what is left to
- * close between the view and that, from a hold taken elsewhere, a step of zoom about the figure, or
- * the interface's edges moving. The middle is `at + lead - lag + gather`, worked out when asked, never
- * kept. `track` moves `at`, `lead` and `lag` and closes `gather`; `hold`, `rebase`, `shift` and `home`
- * each set `gather` alone, so none of them can count another's part twice.
- */
 export class Follow {
   /** Whether the view goes with the figure. Dragging the view, or sending it elsewhere, lets go; `hold` and `home` take hold again. */
   following = true;
-  /** Where the mover is drawn, and how far its look ahead goes from there (`track`); null before the first frame. */
   #at: Place | null = null;
-  #lead: Place = NOWHERE;
-  /** How far the view's point trails the mover's look ahead: what the walk leaves it behind. */
   #lag: Place = NOWHERE;
   /** What is left to close between the view and where it goes with the figure. */
   #gather: Place = NOWHERE;
   /** Whether what is left closes while the figure stands too: the player asked for the view back. */
   #homing = false;
 
-  /** Where the view goes with the mover, but for what is left to gather: its look ahead less its lag. */
   #goes(): Place | null {
     const at = this.#at;
-    return at === null ? null : { x: at.x + this.#lead.x - this.#lag.x, y: at.y + this.#lead.y - this.#lag.y };
+    return at === null ? null : { x: at.x - this.#lag.x, y: at.y - this.#lag.y };
   }
 
   /** The middle of the view: where it goes with the mover and what is left to gather; null before the first frame. */
@@ -91,7 +65,7 @@ export class Follow {
   forget(): void {
     this.following = true;
     this.#at = null;
-    [this.#lead, this.#lag, this.#gather] = [NOWHERE, NOWHERE, NOWHERE];
+    [this.#lag, this.#gather] = [NOWHERE, NOWHERE];
     this.#homing = false;
   }
 
@@ -140,21 +114,9 @@ export class Follow {
     this.#homing = this.gathering;
   }
 
-  /**
-   * Each frame, with where the figure stands (`x`, `y`: the point the view goes with, the mover and its
-   * look ahead) and `dt` seconds since the last: where the middle of the view goes, or null while it has
-   * let go. The lag is worked out for the whole of the time passed with the figure moving evenly through
-   * it, so the view is as far behind at any frame rate; and it closes faster when the figure runs, so as
-   * never to be left further behind than a walk leaves it. Only the first frame puts the view on the
-   * figure at once; a frame in which no time has passed changes nothing. `walking` says whether the
-   * figure is on its way somewhere. With `mover` (a trap driven, where it is drawn), and nothing left to
-   * gather, the view is kept within the share of the clear part a look ahead may take (`within`) of the
-   * mover: its lag gives way.
-   */
-  track(x: number, y: number, dt: number, walking: boolean, clear: Clear, mover?: Place): Place | null {
-    const was = this.#at === null ? null : { x: this.#at.x + this.#lead.x, y: this.#at.y + this.#lead.y };
-    const at = mover ?? { x, y };
-    [this.#at, this.#lead] = [at, { x: x - at.x, y: y - at.y }];
+  track(x: number, y: number, dt: number, walking: boolean, clear: Clear): Place | null {
+    const was = this.#at;
+    this.#at = { x, y };
     if (!this.following) return null;
     if (was === null) [this.#lag, this.#gather] = [NOWHERE, NOWHERE];
     else if (dt > 0) {
@@ -171,11 +133,6 @@ export class Follow {
       };
       this.#lag = { x: lag(vx, this.#lag.x), y: lag(vy, this.#lag.y) };
       this.#close(walking, dt, clear);
-    }
-    if (mover !== undefined && !this.gathering) {
-      const goes = this.#goes() ?? at;
-      const near = within({ x: goes.x - at.x, y: goes.y - at.y }, { w: clear.w / 2, h: clear.h / 2 });
-      this.#lag = { x: x - at.x - near.x, y: y - at.y - near.y };
     }
     return this.#middle();
   }

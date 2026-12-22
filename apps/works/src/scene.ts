@@ -726,7 +726,6 @@ export function drawYard(art: Art, now: Moment): boolean {
     if (!w.inside) overYard(g, w, cx, cy, W, H, S.borders, plotAsked(w));
     marksLayer(f);
     lap("marks");
-    // Last, over the yard's own picture: the trap (`country/wired.ts`).
     if (!w.inside) drawCountryTop(g, f.view);
     lap("map top");
     if (!w.inside && !deck && !g.behind) {

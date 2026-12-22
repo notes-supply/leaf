@@ -277,7 +277,6 @@ const WAY_ROOM = 8;
 const NEAR_CROSSING = 48;
 /** The least angle between it and a way it leaves a crossing beside. */
 const APART = (50 * Math.PI) / 180;
-/** The tightest and widest arc it is laid with: the tightest a trap takes at a road's pace, and wide enough to keep near its line. */
 const RADII: XY = [MIN_RADIUS, 80];
 const OPEN = new Set(
   GROUNDS.flatMap((g, k) =>

@@ -10,7 +10,6 @@ import type { KeeperBody } from "../api/schemas.ts";
 import { Live } from "../live/live.ts";
 import { WorldClaims } from "./claims.ts";
 import { TownOrders } from "./orders.ts";
-import { PostRuns } from "./post.ts";
 import { WorldRegions } from "./regions.ts";
 
 const Sign = Schema.Struct({ town: Schema.Int, shop: Schema.Int });
@@ -20,7 +19,6 @@ export const keepers = Effect.gen(function* () {
   const claims = yield* WorldClaims;
   const live = yield* Live;
   const orders = yield* TownOrders;
-  const post = yield* PostRuns;
   const regions = yield* WorldRegions;
 
   const earned = SqlSchema.findAll({
@@ -32,11 +30,6 @@ export const keepers = Effect.gen(function* () {
     Request: Schema.String,
     Result: Sign,
     execute: (player) => sql`SELECT town, shop FROM depot_sign WHERE player_id = ${player} AND shop IS NOT NULL`,
-  });
-  const stop = SqlSchema.findOneOption({
-    Request: Schema.String,
-    Result: Schema.Struct({ town: Schema.Int, arrivesAt: Schema.Int }),
-    execute: (player) => sql`SELECT town, arrives_at AS arrivesAt FROM market_stop WHERE player_id = ${player}`,
   });
   const signs = (player: PlayerId): Effect.Effect<Signs> =>
     Effect.gen(function* () {
@@ -64,14 +57,7 @@ export const keepers = Effect.gen(function* () {
             const { town, shop } = job;
             if (!regions.now()?.world.towns[town] || !keeperJob(job, job.moves)?.solved)
               return { refused: "unfinished" as const };
-            const present = live.onFoot(player, (w) => atCounter(w, job));
-            if (present === false) return { refused: "away" as const };
-            if (present === undefined) {
-              const here = Option.getOrNull(yield* stop(player));
-              if (here?.town !== town || here.arrivesAt > now) return { refused: "away" as const };
-            }
-            const letter = yield* post.shown(player, now);
-            if (letter.riding) return { refused: "away" as const };
+            if (!live.onFoot(player, (w) => atCounter(w, job))) return { refused: "away" as const };
             const marks = yield* orders.marks(town);
             if (shop >= shopsAt(marks)) return { refused: "shop_shut" as const };
             yield* sql`
@@ -101,12 +87,6 @@ export const moveSigns = (sql: SqlClient.SqlClient, from: PlayerId, into: Player
       SELECT ${into}, town, shop FROM depot_sign WHERE player_id = ${from}
       ON CONFLICT (player_id) DO NOTHING
     `;
-    yield* sql`
-      INSERT INTO market_stop (player_id, town, arrives_at)
-      SELECT ${into}, town, arrives_at FROM market_stop WHERE player_id = ${from}
-      ON CONFLICT (player_id) DO NOTHING
-    `;
     yield* sql`DELETE FROM depot_sign WHERE player_id = ${from}`;
     yield* sql`DELETE FROM market_signs WHERE player_id = ${from}`;
-    yield* sql`DELETE FROM market_stop WHERE player_id = ${from}`;
   });

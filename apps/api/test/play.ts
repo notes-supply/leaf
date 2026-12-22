@@ -1,4 +1,3 @@
-// bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--talk] [--crowd <n> [--inn]] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]
 // Leaf on this machine for trying the game: the real app on a database in memory, seeded with a day of play for Tester, serving the built pages under `/play`. The backend, Sierra and Mojang are stand-ins, so nothing leaves the machine.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -15,7 +14,6 @@ import {
 } from "@sequoia-leaf/core";
 import { exampleOffice } from "@sequoia-leaf/core/review/office.ts";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
-import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Effect, Layer, Redacted, Schema } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
 import { SqlClient } from "effect/sql";
@@ -33,7 +31,6 @@ import type { WorldClaims } from "../src/world/claims.ts";
 import { Companies } from "../src/world/companies.ts";
 import type { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
-import { Rides } from "../src/world/rides.ts";
 import { journeyLog } from "./journey-log.ts";
 import { LiveClient } from "./live-client.ts";
 import { stageCritters } from "./stage-critters.ts";
@@ -61,7 +58,7 @@ import {
 } from "./support.ts";
 
 const USAGE =
-  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n> [--inn]] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--riders <n>] [--regions <dir>:<n>]]";
+  "Usage: bun apps/api/test/play.ts <port> <public-dir> [--guest] [--down] [--busy] [--admin] [--spending] [--log] [--talk] [--crowd <n> [--inn]] [--at <place>:<n>[:<away>],...] [--dice <n>] [--leaf <n>] [--discord <name>[:member]] [--still] [--origin <url>] [--world <n> [--regions <dir>:<n>]]";
 
 const [portText = "", publicDirText = "", ...given] = process.argv.slice(2);
 const port = Number(portText);
@@ -88,17 +85,12 @@ const originGiven = originAt < 0 ? undefined : given[originAt + 1];
 // The world open, with this many neighbours holding homes over its towns (`stage-world.ts`).
 const worldAt = given.indexOf("--world");
 const worldSize = worldAt < 0 ? 0 : Number(given[worldAt + 1]);
-// So many of the crowd riding the world's ways, one ride after another (`Rides`): the country seen with others about.
-const ridersAt = given.indexOf("--riders");
-const ridersSize = ridersAt < 0 ? 0 : Number(given[ridersAt + 1]);
 // The first `n` regions grown past the first, from a folder the world's grow tool wrote (`packages/world/tools/grow.ts`).
 const regionsAt = given.indexOf("--regions");
 const [regionsDir = "", regionsText = "0"] = regionsAt < 0 ? [] : (given[regionsAt + 1] ?? "").split(":");
 const regionsCount = Number(regionsText);
 const valued = new Set(
-  [crowdAt, diceAt, leafAt, busyAt, discordAt, originAt, worldAt, ridersAt, regionsAt].flatMap((i) =>
-    i >= 0 ? [i, i + 1] : [],
-  ),
+  [crowdAt, diceAt, leafAt, busyAt, discordAt, originAt, worldAt, regionsAt].flatMap((i) => (i >= 0 ? [i, i + 1] : [])),
 );
 const flags = given.filter((_, i) => !valued.has(i));
 if (
@@ -117,10 +109,6 @@ if (
   !Number.isInteger(worldSize) ||
   worldSize < 0 ||
   worldSize > 120 ||
-  !Number.isInteger(ridersSize) ||
-  ridersSize < 0 ||
-  ridersSize > crowdSize ||
-  (ridersSize > 0 && worldSize === 0) ||
   !Number.isInteger(regionsCount) ||
   regionsCount < 0 ||
   (regionsCount > 0 && (worldAt < 0 || !existsSync(join(regionsDir, String(regionsCount), "world.json")))) ||
@@ -756,7 +744,6 @@ const stagingRoute = (
     | Play
     | PlayStore
     | TownOrders
-    | Rides
   >,
 ) =>
   HttpRouter.add(
@@ -853,10 +840,9 @@ const others = [
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
 // Each split visit needs the same occupied sites, signs and company neighbours.
-// Only Post also needs the neighbours' loading docks and carts.
 if (!resume && neighbours.length > 0) {
   const visit = process.env.LEAF_JOURNEY_PART;
-  await leaf.run(seedNeighbours(neighbours, visit && visit !== "post" ? ["small", "short"] : undefined));
+  await leaf.run(seedNeighbours(neighbours, visit && visit !== "deliveries" ? ["small", "short"] : undefined));
 }
 // Restore the settled yard on its own land. Taking the site again would try
 // to move the yard. All identities and spending money belong to this rig.
@@ -930,34 +916,6 @@ const served = await leaf.serve(
     ),
   ),
 );
-
-/** Each rider on a ride from where the last one left them to a town or a home site, a few seconds' rest between. */
-async function ride(riders: readonly Member[]): Promise<void> {
-  const world = await leaf.run(Rides.use((r) => Effect.succeed(r.world())));
-  if (world === null) return;
-  const places = [
-    ...world.towns.map((t) => t.node),
-    ...world.sites.filter((x) => x.kind === "home").map((x) => x.node),
-  ];
-  const standing = riders.map(() => chance(places));
-  const until = riders.map(() => 0);
-  const next = (): void => {
-    riders.forEach((member, n) => {
-      if (Date.now() < (until[n] ?? 0)) return;
-      const from = standing[n] ?? 0;
-      const to = chance(places.filter((p) => p !== from));
-      const r = go(world, from, to, clock.now / 1000);
-      void leaf.run(
-        Rides.use((rides) =>
-          Effect.succeed(rides.keep(member.id, member.name, { from: r.from, to, ago: 0 }, clock.now)),
-        ),
-      );
-      [standing[n], until[n]] = [to, Date.now() + seconds(world, r) * 1000 + between(1, 4) * 1000];
-    });
-  };
-  next();
-  setInterval(next, 1000);
-}
 
 let stopping = false;
 const stop = (): void => {
@@ -1243,7 +1201,6 @@ if (talk) {
 await Promise.all(
   crowd.map((member, n) => (flags.includes("--inn") ? visitInn(member) : wander(member, n % 3 === 0, talk && n === 0))),
 );
-if (ridersSize > 0) await ride(crowd.slice(0, ridersSize));
 
 const state = `${guest ? " (Tester is a guest)" : down ? " (the backend is down)" : ""}${spending ? " (Leaf's spending is on)" : ""}`;
 console.log(

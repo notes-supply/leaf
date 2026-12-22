@@ -4,12 +4,10 @@ import { lessMotion } from "@sequoia-leaf/kit/dom.ts";
 import type { Stand, Town, World } from "@sequoia-leaf/world";
 
 import { workplaces } from "../art/country/workplaces.ts";
-import { postArt } from "../art/post.ts";
 import type { Put } from "../figure/you.ts";
 import { smoke } from "../fx.ts";
 import { place } from "../view/camera.ts";
-import { boxesAt, type PostScene } from "./post.ts";
-import { type Spot, townStands } from "./squares.ts";
+import { townStands } from "./squares.ts";
 
 export type Glow = (x: number, y: number, radius: number, power: number) => void;
 
@@ -18,8 +16,6 @@ const PUFF = [0.3, 0.3] as const;
 const SMOKE = "#9a82a8";
 
 interface StopArt {
-  readonly centre: Spot;
-  readonly boxes: ReturnType<typeof boxesAt>;
   readonly houses: readonly Stand[];
   readonly work: Stand | undefined;
   readonly lamps: readonly Stand[];
@@ -42,8 +38,6 @@ function artAt(world: World, town: Town): StopArt {
     (s) => s.x > q.x - 40 && s.x < q.x + q.w + 40 && s.y > q.y - 40 && s.y < q.y + q.h + 40,
   );
   const art = {
-    centre: world.nodes[town.node] ?? q,
-    boxes: boxesAt(town),
     houses: stands.filter((s) => s.kind === "house"),
     lamps: stands.filter((s) => s.kind === "lamp"),
     work: stands.find((s) => s.kind === "workplace"),
@@ -52,39 +46,12 @@ function artAt(world: World, town: Town): StopArt {
   return art;
 }
 
-/** Delivery boxes, and a short hop on arrival at the right one. */
-function postLife(
-  f: StopArt,
-  post: PostScene,
-  t: number,
-  draw: (c: HTMLCanvasElement, x: number, y: number, up: number, lamp?: number) => void,
-): void {
-  const art = postArt();
-  for (const p of f.boxes) {
-    const box = art.boxes[p.box];
-    if (box) draw(box, p.x, p.y, 0, 27);
-  }
-  const landed = post.landing;
-  const age = landed && t > 0 ? t - landed.start : Infinity;
-  // The passenger leaps down at its own box before joining the residents.
-  if (landed && age >= 0 && age < 1) {
-    const target = f.boxes[landed.box];
-    const c = art.steps[1];
-    if (target && c) {
-      const x = f.centre.x + (target.x - f.centre.x) * age;
-      const y = f.centre.y + (target.y + 0.25 - f.centre.y) * age;
-      draw(c, x, y, Math.round(14 * (1 - age) + Math.sin(age * Math.PI) * 32));
-    }
-  }
-}
-
 export function townLife(
   world: World,
   put: Put,
   view: { readonly x: number; readonly y: number; readonly w: number; readonly h: number },
   seen: (v: number) => number,
   t: number,
-  posts: ReadonlyMap<number, PostScene>,
   light: Glow,
 ): void {
   const m = 112;
@@ -118,16 +85,6 @@ export function townLife(
         }
       }
     }
-    const post = posts.get(town.id);
-    if (post)
-      postLife(f, post, still ? 0 : t, (c, x, y, up, lamp) => {
-        const p = onPage(x, y);
-        if (!inView(p)) return;
-        const px = seen(p.x) - view.x;
-        const py = seen(p.y) - view.y - up;
-        put(c, px - Math.floor(c.width / 2), py - c.height, p.y + 0.1);
-        if (lamp) light(px, py - c.height + Math.ceil(c.height / 2), lamp, 0.94);
-      });
     if (still) continue;
     for (const h of f.houses) {
       // The chimney's top, as the house's picture has it (`art/country/sprites.ts`): 46 pixels over its foot.

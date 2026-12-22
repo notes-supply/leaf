@@ -23,11 +23,9 @@ import {
   PageErrorBodyErrorsLive,
   PlayBodyErrorsLive,
   PlayerLive,
-  PostBodyErrorsLive,
   PresenceBodyErrorsLive,
   RequestBodyErrorsLive,
   RerollBodyErrorsLive,
-  RideBodyErrorsLive,
   SessionLive,
   TalkReportBodyErrorsLive,
   TradeBodyErrorsLive,
@@ -91,8 +89,6 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     CompanyBodyErrorsLive,
     OutpostBodyErrorsLive,
     KeeperBodyErrorsLive,
-    PostBodyErrorsLive,
-    RideBodyErrorsLive,
     TuningBodyErrorsLive,
     MuteBodyErrorsLive,
     TalkReportBodyErrorsLive,
@@ -105,8 +101,19 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
   ]),
 );
 
-export const NotFound = HttpRouter.add(
-  "*",
-  "/*",
-  HttpServerResponse.jsonUnsafe({ code: "not_found", message: "No such route" }, { status: 404 }),
+export const NotFound = Layer.mergeAll(
+  HttpRouter.add(
+    "POST",
+    "/v1/game/world/post",
+    HttpServerResponse.jsonUnsafe({
+      refused: "retired",
+      paid: 0,
+      post: { sent: [], received: [], riding: null },
+    }),
+  ),
+  HttpRouter.add(
+    "*",
+    "/*",
+    HttpServerResponse.jsonUnsafe({ code: "not_found", message: "No such route" }, { status: 404 }),
+  ),
 );

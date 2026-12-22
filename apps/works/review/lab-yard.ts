@@ -95,8 +95,6 @@ const rig: Rig = {
   tap(to) {
     walkTo(to.x, to.y);
   },
-  call() {},
-  along() {},
   frame(dt) {
     opened.advance(dt, null);
   },
@@ -114,7 +112,6 @@ const rig: Rig = {
       speed: who.speed,
       face: who.way,
       phase: "foot",
-      road: false,
     };
   },
 };
@@ -124,7 +121,6 @@ const SCENES: readonly Scene[] = [
   {
     name: "walk east",
     start: here,
-    trap: false,
     acts: [
       { at: 0.5, steer: [1, 0] },
       { at: 2.5, steer: [0, 0] },
@@ -134,7 +130,6 @@ const SCENES: readonly Scene[] = [
   {
     name: "walk a square",
     start: here,
-    trap: false,
     acts: [
       { at: 0.25, steer: [1, 0] },
       { at: 1.25, steer: [0, 1] },
@@ -147,7 +142,6 @@ const SCENES: readonly Scene[] = [
   {
     name: "walk a diagonal",
     start: here,
-    trap: false,
     acts: [
       { at: 0.25, steer: [1, -1] },
       { at: 2.25, steer: [0, 0] },
@@ -157,7 +151,6 @@ const SCENES: readonly Scene[] = [
   {
     name: "a tap round a machine",
     start: here,
-    trap: false,
     acts: [{ at: 0.25, tap: { x: here.x + 8, y: here.y - 48 } }],
     seconds: 4,
   },
@@ -182,7 +175,7 @@ window.lab = {
   /** Gets a scene ready: you at its start, the page held. Then `next` steps and draws a frame of it at a time. */
   begin(name: string): string {
     Object.assign(stepped, { scene: named(name), t: 0, next: 0 });
-    rig.start(named(name).start, false, 0);
+    rig.start(named(name).start);
     return "ready";
   },
   /** A frame of the scene, `dt` seconds, drawn: the scene's seconds so far, or -1 once it is over. */

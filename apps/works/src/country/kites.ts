@@ -1,6 +1,3 @@
-/** The same silk on the sign, over the square and on a rider's print. The cut is
- * local to the town. Its tail follows what has brought in the most marks so far. */
-import { postGoods } from "@sequoia-leaf/core";
 import type { Town } from "@sequoia-leaf/world";
 
 import type { Board } from "./card.ts";
@@ -17,17 +14,17 @@ export interface Kite {
   readonly town: number;
   readonly cut: (typeof cuts)[keyof typeof cuts] | "Fox" | "Hare";
   readonly n: number;
-  readonly tail: "Glass" | "Paper" | "Brass";
+  readonly tail: "Glass" | "Brass";
 }
 
 const count = (goods: Readonly<Record<string, number>> = {}) => Object.values(goods).reduce((a, b) => a + b, 0);
 
-export function townKite(town: Town, marks: number, board: Board | undefined, received: number): Kite | null {
+export function townKite(town: Town, marks: number, board: Board | undefined): Kite | null {
   if (!marks) return null;
   const cut = town.kind === "open" ? (town.id % 2 ? "Fox" : "Hare") : cuts[town.kind];
   const orders = board?.orderGoods ?? count(board?.order?.given);
   const building = count(board?.built?.all);
-  const tail = postGoods(received) >= Math.max(orders, building) ? "Paper" : orders >= building ? "Brass" : "Glass";
+  const tail = orders >= building ? "Brass" : "Glass";
   return { town: town.id, cut, n: marks, tail };
 }
 

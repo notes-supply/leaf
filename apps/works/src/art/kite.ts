@@ -11,7 +11,6 @@ import { PAL } from "./pal.ts";
 import { dye, silk } from "./silk.ts";
 
 const TAILS = {
-  Paper: ["YwwwwwY", "wowwwow", "wwrrrww", "wwrRrww", "YaaaaaY"],
   Brass: ["..YY...", "oYYYY.o", "Yy..oyy", ".o..yy.", ".yoyyy.", "y.yyo.y", "...oy.."],
   Glass: ["...w...", "..wWU..", ".wWUUm.", "wWUUuum", ".UUuum.", "..uum..", "...m..."],
 };

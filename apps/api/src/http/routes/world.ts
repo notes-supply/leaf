@@ -7,16 +7,13 @@ import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
 import { SqlClient } from "effect/sql";
 
-import { Visits } from "../../activity/visits.ts";
 import { Allowances } from "../../allowance.ts";
 import { CurrentIdentity, LeafApi } from "../../api/api.ts";
 import {
   ClaimRefused,
   CompanyRefused,
-  Invalid,
   JobRefused,
   OutpostRefused,
-  PostRefused,
   SlowDown,
   StateUnreadable,
   WorldMissing,
@@ -24,7 +21,7 @@ import {
 import { AppConfig } from "../../config.ts";
 import { PlayerNames } from "../../game/names.ts";
 import { namesShown } from "../../game/titles.ts";
-import { worldClaims, worldGiveUps, worldOutpostTakes, worldRides } from "../../metrics.ts";
+import { worldClaims, worldGiveUps, worldOutpostTakes } from "../../metrics.ts";
 import { Coins } from "../../play/coins.ts";
 import { GAMES } from "../../play/games.ts";
 import { Play } from "../../play/service.ts";
@@ -40,10 +37,8 @@ import { landRefund, landRefundTold } from "../../world/land-refund.ts";
 import { offices } from "../../world/offices.ts";
 import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
-import { type PostCode, PostRuns } from "../../world/post.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
-import { marketStop, Rides } from "../../world/rides.ts";
 import { worldSwitch } from "../../world/switch.ts";
 import { homes } from "../../world/take.ts";
 import { RequestNote } from "../observe.ts";
@@ -58,25 +53,10 @@ const counted = (series: typeof worldClaims, result: string) => Metric.update(se
 const YARD_READS = { rate: 4, burst: 160 } as const;
 // Each claim makes a site's land in the yard's lane: 20 at once, then one each 3 seconds, far past a member choosing a home.
 const CLAIMS = { rate: 1 / 3, burst: 20 } as const;
-// A member sends a ride at each Go and each arrival: a few a minute; ten at once, then one a second, past any rider.
-const RIDES = { rate: 1, burst: 10 } as const;
 /** A site or region as a path names it: a whole number written plainly. */
 const SITE = /^(0|[1-9]\d{0,8})$/;
 /** A region's files never change once made: kept a year by the page, asked for again only by tag. */
 const KEPT = "private, max-age=31536000, immutable";
-/** What each refused post command says (`PostRefused`). */
-const POST_WHY: Readonly<Record<PostCode, string>> = {
-  no_home: "Take a home in the Works first",
-  no_such_town: "The world has no such town, or a ride takes box 0",
-  not_next: "That is not your next run from that square",
-  all_done: "You have ridden every run from that square",
-  wrong_town: "That run is not addressed there",
-  riding: "You have a run under way",
-  not_riding: "You have no such run under way",
-  early: "Your ride is not there yet",
-  wrong_box: "That is not the box its seal names",
-  no_way: "No road joins those squares",
-};
 const REFUSALS = ["taken", "gone", "settled", "too_small", "no_room", "not_placed", "not_laid"] as const;
 /** A placing's refusal as the claim answers it: `not_placed` for any the answer does not name. */
 const refusal = (code: string): (typeof REFUSALS)[number] => REFUSALS.find((r) => r === code) ?? "not_placed";
@@ -96,7 +76,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
         return yield* new SlowDown({ code: "slow_down", message: "Give the paint a moment to dry" });
       return { playerId, now };
     });
-    const post = yield* PostRuns;
     const keeper = yield* keepers;
     const jobUse = new Allowances([{ rate: 2, burst: 12 }], 1000);
     const sql = yield* SqlClient.SqlClient;
@@ -109,11 +88,8 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const play = yield* Play;
     const reads = new Allowances([YARD_READS], 1000);
     const claiming = new Allowances([CLAIMS], 1000);
-    const riding = new Allowances([RIDES], 1000);
-    const rides = yield* Rides;
     const regions = yield* WorldRegions;
     const growth = yield* WorldGrowth;
-    const visits = yield* Visits;
     const tuning = yield* Tuning;
     /** A region by the number a path names, while the world is open. */
     const regionNamed = (named: string) =>
@@ -333,23 +309,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             });
           }),
         )
-        .handle("ride", ({ payload }) =>
-          Effect.gen(function* () {
-            yield* open;
-            const identity = yield* CurrentIdentity;
-            const now = yield* Clock.currentTimeMillis;
-            if (!riding.take(identity.playerId, now, [1]))
-              return yield* new SlowDown({ code: "slow_down", message: "Rides are sent faster than anybody rides" });
-            const checked = rides.keep(identity.playerId, identity.username, payload.ride, now);
-            if (typeof checked === "string") return yield* new Invalid({ code: "invalid_ride", message: checked });
-            if (checked && payload.ride) {
-              const town = regions.now()?.world.towns.findIndex((t) => t.node === payload.ride?.to) ?? -1;
-              yield* marketStop(sql, identity.playerId, town, checked.arrival).pipe(Effect.orDie);
-            }
-            yield* counted(worldRides, payload.ride === null ? "ended" : "kept");
-            return { kept: payload.ride !== null };
-          }).pipe(Effect.tapError((e) => counted(worldRides, e.code))),
-        )
         // The founder's page said their gift: it is not said again.
         .handle("gift", () =>
           Effect.gen(function* () {
@@ -364,16 +323,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             yield* open;
             const { playerId } = yield* CurrentIdentity;
             return yield* landRefundTold(playerId);
-          }),
-        )
-        // Every other member's ride, while it goes on and they are present.
-        .handle("rides", () =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            const now = yield* Clock.currentTimeMillis;
-            const { here } = yield* visits.lists(now);
-            return { rides: rides.shown(playerId, new Set(here.present.map((p) => p.playerId)), now) };
           }),
         )
         // The world's regions as grown so far, and each's file and pictures by tag.
@@ -431,7 +380,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             const { playerId } = yield* CurrentIdentity;
             const now = yield* Clock.currentTimeMillis;
             return {
-              post: yield* post.shown(playerId, now),
               ...(yield* orders.shown(playerId, now)),
               signs: yield* keeper.signs(playerId),
             };
@@ -448,7 +396,7 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             if ("refused" in answer) {
               const messages = {
                 no_home: "Take a home in the Works first",
-                away: "Ride to this square and finish any post run first",
+                away: "Visit the shop counter first",
                 shop_shut: "That shop has not opened here",
                 unfinished: "The keeper needs the finished job",
                 not_earned: "Earn that sign at its shop first",
@@ -456,25 +404,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
               return yield* new JobRefused({ code: answer.refused, message: messages[answer.refused] });
             }
             return answer;
-          }),
-        )
-        // A post run started or delivered, on Leaf's clock: the member's post after, what it paid, and the purse after.
-        .handle("post", ({ payload }) =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            const now = yield* Clock.currentTimeMillis;
-            const { from, to, n, box } = payload;
-            const done =
-              payload.action === "ride"
-                ? yield* post.ride(playerId, from, to, n, box, now)
-                : yield* post.deliver(playerId, from, to, n, box, now);
-            if ("refused" in done)
-              return yield* new PostRefused({ code: done.refused, message: POST_WHY[done.refused] });
-            return HttpApiSchema.withHeaders({
-              body: done,
-              headers: { [PURSE_HEADER]: yield* coins.balances(playerId) },
-            });
           }),
         )
         // The board in Guild Town's hall: each plaque with the site its member holds now, if any; never the member.

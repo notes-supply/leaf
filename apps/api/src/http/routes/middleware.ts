@@ -18,11 +18,9 @@ import {
   PageErrorBodyErrors,
   PlayBodyErrors,
   Player,
-  PostBodyErrors,
   PresenceBodyErrors,
   RequestBodyErrors,
   RerollBodyErrors,
-  RideBodyErrors,
   Session,
   SessionCookie,
   TalkReportBodyErrors,
@@ -407,28 +405,6 @@ export const OutpostBodyErrorsLive = Layer.succeed(OutpostBodyErrors)(
 
 export const KeeperBodyErrorsLive = Layer.succeed(KeeperBodyErrors)(
   payloadError(new Invalid({ code: "invalid_job", message: "Send the job and its moves, or the choice of sign" })),
-);
-
-/** A post command whose body is not `{ "from", "to", "n", "action": "ride" | "deliver", "box" }` gets `invalid_post`. */
-export const PostBodyErrorsLive = Layer.succeed(PostBodyErrors)(
-  payloadError(
-    new Invalid({
-      code: "invalid_post",
-      message:
-        'Send the post as { "from": <town>, "to": <town>, "n": <run>, "action": "ride" | "deliver", "box": <box> }',
-    }),
-  ),
-);
-
-/** A ride whose body is not `{ "ride": { "from": {...}, "to": <node>, "ago": <seconds> } | null }` gets `invalid_ride`. */
-export const RideBodyErrorsLive = Layer.succeed(RideBodyErrors)(
-  payloadError(
-    new Invalid({
-      code: "invalid_ride",
-      message:
-        'Send a ride as { "ride": { "from": { "edge", "s", "dir", "speed", "heading" }, "to", "ago" } } or { "ride": null }',
-    }),
-  ),
 );
 
 /** A batch whose body is not `{ "commands": [...] }` gets `invalid_command`. */

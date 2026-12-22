@@ -51,7 +51,7 @@ export function markEntry(tree: string): void {
   probe("country-behind.ts", [
     after("const { world } = country;", "capital"),
     before("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "towns"),
-    before("prepareTraps(p);", "terrain"),
+    after("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "terrain"),
     after("lay(looks);", "landed"),
     ["joined.over(p, corner);", "joined.over(p, corner); if (ready) window.countryAt ??= performance.now();"],
   ]);

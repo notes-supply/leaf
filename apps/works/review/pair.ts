@@ -14,9 +14,8 @@
  * `left/<view>.png`, `right/<view>.png` and `sheet-<view>.png`, each sheet captioned with the refs, the
  * view, its scale and the browser's WebGL renderer. `--sites 188,193` adds each of those sites (as this checkout's world
  * has them) whole, and its north side close enough for hedgerows, on the desktop and on a phone: the same place on both sides, so a site one side lacks
- * shows what lay there before it. Fetch a pull request's head first
- * (`git fetch origin +pull/633/head:refs/remotes/origin/pr/633`). `--serve right="--crowd 22 --riders 20"` gives a
- * side's play server more flags (each ref's own server knows only its own). It is a heavy run: start it under a
+ * shows what lay there before it. https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/reviewing-changes-in-pull-requests/checking-out-pull-requests-locally
+ * Run each side's play server under a
  * memory cap and a slot, as the project's rules say. `--yard large` stages Tester's yard as that staged yard
  * (`packages/factory/test/yards.ts`) instead, on the first home site that fits it (`fits`), the capital's first;
  * `--yard docks`, the large one with three loading docks at its south end (`docked`). Each is staged as its text, so a
@@ -769,13 +768,10 @@ function yardViews(world: WorldData, home: number): View[] {
       },
     ];
   });
-  // On the phone, at the zoom the yard opens at: the capital's card, then a neighbour's site's (the held site nearest
-  // yours), each opened by a tap where it is, then its first button pressed ("Go to the square", "Go").
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const yards = Object.fromEntries(
     world.sites.map((x) => [x.id, [x.yard.x + x.yard.w / 2, x.yard.y + x.yard.h / 2]] as const),
   );
-  const firstButton = `(() => { const r = document.querySelector('.c-dock .c-buttons > button')?.getBoundingClientRect(); return r && r.width > 0 ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
   const sq = capital === undefined ? middle(site) : middle(capital.square);
   const neighbour = `(async () => { const at = ${JSON.stringify(yards)}; const b = await (await fetch('/v1/game/world')).json(); const mine = at[b.mine]; const d = (s) => Math.hypot(at[s][0] - mine[0], at[s][1] - mine[1]); const c = b.claims.filter((x) => x.site !== b.mine && at[x.site]).sort((p, q) => d(p.site) - d(q.site))[0]; window.__at = at[c.site]; worksCountryAt(window.__at[0], window.__at[1]); return { neighbour: c.site }; })()`;
   const ph = { w: PHONE.w, h: PHONE.h, ratio: PHONE.ratio };
@@ -793,15 +789,6 @@ function yardViews(world: WorldData, home: number): View[] {
       ],
     },
     {
-      name: "phone-town-go",
-      what: "Go to the square pressed",
-      ...ph,
-      acts: [
-        ["tapAt", firstButton],
-        ["wait", 2000],
-      ],
-    },
-    {
       name: "phone-site-card",
       what: "the nearest neighbour's site card, tapped at yard zoom",
       ...ph,
@@ -811,15 +798,6 @@ function yardViews(world: WorldData, home: number): View[] {
         ["wait", 2500],
         ["tapAt", "worksScreenAt(window.__at[0], window.__at[1])"],
         ["wait", 1500],
-      ],
-    },
-    {
-      name: "phone-site-go",
-      what: "Go pressed",
-      ...ph,
-      acts: [
-        ["tapAt", firstButton],
-        ["wait", 2000],
       ],
     },
   ];
