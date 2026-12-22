@@ -11,9 +11,9 @@
  */
 import { coinsText } from "@sequoia-leaf/core";
 
-import { priceAt, type Spent } from "./build.ts";
+import type { Spent } from "./build.ts";
 import { piecesAt, upgrade, upgradePrice } from "./pieces.ts";
-import { highest, isGraded, isKind, type Kind, KIND_INFO, kindName, NONE } from "./tables.ts";
+import { type Kind, KIND_INFO, kindName } from "./tables.ts";
 import { numeral } from "./unlocks.ts";
 import type { Yard } from "./yard.ts";
 
@@ -22,24 +22,11 @@ export interface Raise {
   readonly kind: Kind;
   readonly from: number;
   readonly grade: number;
-  readonly joined?: number;
-}
-
-export function cardRaise(y: Yard, i: number): { raise: Raise; price: number } | null {
-  const kind = y.kind[i] ?? NONE;
-  if (!isKind(kind) || !isGraded(kind)) return null;
-  const g = y.joined.get(i);
-  const from = g
-    ? g.tiles.reduce((min, t) => Math.min(min, y.grade[t] ?? 0), highest(y.open, kind))
-    : (y.grade[i] ?? 0);
-  if (!from || from >= highest(y.open, kind)) return null;
-  const grade = from + 1;
-  const price = g ? upgradePrice(y, [i], "next") : priceAt(y, kind, i % y.land.w, Math.floor(i / y.land.w), grade);
-  return { raise: { kind, from, grade, ...(g ? { joined: g.tiles.length } : {}) }, price };
 }
 
 /** A card's Raise as the wire has it: the grade raised to, and the kind (by name) and grade the piece was seen at. */
-export const raiseWire = (r: Raise | undefined) => r && { ...r, kind: kindName(r.kind) };
+export const raiseWire = (r: Raise | undefined): { grade: number; kind: string; from: number } | undefined =>
+  r && { grade: r.grade, kind: kindName(r.kind), from: r.from };
 
 /** "a Study". */
 const named = (k: Kind): string => {
@@ -49,13 +36,6 @@ const named = (k: Kind): string => {
 
 /** Why the piece on some tiles is no longer the one its card was of, or null while it is. */
 function changedSince(y: Yard, tiles: readonly number[], r: Raise): string | null {
-  const tile = tiles[0] ?? -1;
-  if (r.joined !== undefined || y.joined.has(tile)) {
-    const now = tiles.length === 1 ? cardRaise(y, tile)?.raise : null;
-    return now && now.joined === r.joined && now.kind === r.kind && now.from === r.from && now.grade === r.grade
-      ? null
-      : "The building has changed since";
-  }
   const [p, more] = piecesAt(y, tiles);
   if (!p || more) return "It has changed since: nothing stands there now.";
   if (p.kind !== r.kind) return `It has changed since: it is now ${named(p.kind)}.`;
@@ -67,7 +47,7 @@ function changedSince(y: Yard, tiles: readonly number[], r: Raise): string | nul
  * Why raising what stands on some tiles (to `to`) would not cost `shown`, the price the player was
  * shown, or null if it would. Where nothing can be raised, raising says so itself.
  */
-function priceChanged(y: Yard, tiles: readonly number[], shown: number, to?: number | "next"): string | null {
+function priceChanged(y: Yard, tiles: readonly number[], shown: number, to?: number): string | null {
   const now = upgradePrice(y, tiles, to);
   return now === 0 || now === shown ? null : `The price has changed: it is now ${coinsText(now)}`;
 }
@@ -77,7 +57,6 @@ function priceChanged(y: Yard, tiles: readonly number[], shown: number, to?: num
  * is still the one the card was of; either at the price the player was shown (`shown`), or not at all.
  */
 export function upgradeAs(y: Yard, tiles: readonly number[], shown: number, coins: number, r?: Raise): Spent {
-  const to = r?.joined ? "next" : r?.grade;
-  const why = (r ? changedSince(y, tiles, r) : null) ?? priceChanged(y, tiles, shown, to);
-  return why === null ? upgrade(y, tiles, coins, to) : { ok: false, why };
+  const why = (r ? changedSince(y, tiles, r) : null) ?? priceChanged(y, tiles, shown, r?.grade);
+  return why === null ? upgrade(y, tiles, coins, r?.grade) : { ok: false, why };
 }

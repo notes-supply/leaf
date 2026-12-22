@@ -62,8 +62,6 @@ const lessonVisit = process.env.LEAF_JOURNEY_PART === "lesson";
 const studyVisit = process.env.LEAF_JOURNEY_PART === "study";
 const goodsVisit = process.env.LEAF_JOURNEY_PART === "goods";
 const makersVisit = process.env.LEAF_JOURNEY_PART === "makers";
-const joiningPhone = process.env.LEAF_JOURNEY_PART === "joining";
-const joiningVisit = joiningPhone || process.env.LEAF_JOURNEY_PART === "joining-desktop";
 const joinerVisit = process.env.LEAF_JOURNEY_PART === "joiner";
 const cartStopVisit = process.env.LEAF_JOURNEY_PART === "cart-stop";
 const routingVisit = process.env.LEAF_JOURNEY_PART === "routing";
@@ -88,7 +86,6 @@ const phone = phoneVisit
         lessonVisit ||
         studyVisit ||
         stallsVisit ||
-        joiningPhone ||
         joinerVisit ||
         cartStopVisit ||
         routingVisit ||
@@ -128,7 +125,7 @@ async function enterYard(j: Journey): Promise<void> {
   await door(j);
   // The lessons and the first commission precede the Outposts notice.
   if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
-  else if (commissionsVisit || sideOrdersVisit || studyVisit || joiningVisit)
+  else if (commissionsVisit || sideOrdersVisit || studyVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
 }
@@ -2938,28 +2935,9 @@ async function buyCarts(j: Journey): Promise<void> {
   await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
 }
 
-async function joinAndSplit(j: Journey): Promise<void> {
-  const spot = await nearDepot(j, -2, 2);
-  await j.input("tap", spot.x, spot.y);
-  const join = button("Join", ".k-info.pinned button");
-  const split = button("Split", ".k-info.pinned button");
-  await j.until("Join on the Mill", centre(join));
-  const point = await j.point(centre(join));
-  const underPress = (control: string) => `${control}?.contains(document.elementFromPoint(${point.x},${point.y}))`;
-  await j.tap("Join", point);
-  await j.until("Split under the same press", underPress(split));
-  await j.tap("Split", point);
-  await j.until("Join back under the same press", underPress(join));
-}
-
-const joining = (j: Journey) =>
-  joiningVisit ? j.rows([["Join six Mills and split them in place", () => joinAndSplit(j)]]) : Promise.resolve();
-
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  joining,
-  "joining-desktop": joining,
   hunt: (j: Journey) =>
     huntVisit
       ? j.rows([["Follow a trail and take a burr to a maker for Research", () => firstHunt(j)]])
@@ -3448,13 +3426,11 @@ if (import.meta.main) {
           ? 8
           : part === "outposts"
             ? 5
-            : joiningVisit
-              ? 4
-              : plotsVisit || tunnelVisit
-                ? 7
-                : commissionsVisit
-                  ? 1
-                  : null;
+            : plotsVisit || tunnelVisit
+              ? 7
+              : commissionsVisit
+                ? 1
+                : null;
     const early = lessonVisit || studyVisit || pickupVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")
@@ -3485,14 +3461,6 @@ if (import.meta.main) {
                               : tier === null
                                 ? TESTER
                                 : F.create({ tier, seed: 3 });
-    if (joiningVisit) {
-      const [x, z] = yard.land.depot;
-      for (const dx of [-3, -2, -1])
-        for (const dz of [2, 3]) {
-          const built = F.build(yard, F.MILL, x + dx, z + dz, 0, Infinity);
-          if (!built.ok) throw Error(built.why);
-        }
-    }
     if (yard === TESTER) crossing(yard);
     if (growerVisit) growerLine(yard);
     if (commissionsVisit) oneBeltShort(yard);

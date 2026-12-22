@@ -10,7 +10,6 @@ import { boxDesignAt, boxPrice } from "./boxes.ts";
 import { fellPriceAt } from "./content/plots.ts";
 import { factoryWhy, filledFactory, makeFactory, shellPrice } from "./floors.ts";
 import { coverRefusal } from "./footprint.ts";
-import { detach, restoreJoined } from "./joined.ts";
 import type { Hop } from "./kinds/hop.ts";
 import type { Setters } from "./kinds/kind.ts";
 import { RULES } from "./kinds/list.ts";
@@ -126,7 +125,7 @@ export function worthAt(y: Yard, t: number): number {
 
 /** The building's own receipt plus what the spade would return for its contents.
  * Count a large piece at its anchor and a tunnel at its entrance only. */
-export function pieceRefund(y: Yard, tile: number): number {
+export function refundAt(y: Yard, tile: number): number {
   let total = worthAt(y, tile);
   const floor = y.factories.get(pieceOf(y, tile))?.floor;
   if (floor)
@@ -136,11 +135,6 @@ export function pieceRefund(y: Yard, tile: number): number {
       total += worthAt(floor, i);
     }
   return total;
-}
-
-export function refundAt(y: Yard, tile: number): number {
-  const group = y.joined.get(tile);
-  return group ? group.tiles.reduce((sum, i) => sum + worthAt(y, i), 0) : pieceRefund(y, tile);
 }
 
 /** Whether a kind may be set down in the place of what stands: one its kind says it goes over (a splitter on a belt). */
@@ -210,7 +204,6 @@ export function refusal(
   const i = at(y, x, z);
   const there = y.kind[i] ?? NONE;
   if (FIXED[there] === 1) return `The ${lower(there)} stands here`;
-  if (there !== NONE && y.joined.has(i)) return "Split these machines first";
   const why = standsOver(y, k, i, d, g, lay);
   if (why !== null) return why;
   if (there !== k && MOST[k] === "stops") {
@@ -381,7 +374,7 @@ const farMouthAt = (y: Yard, i: number): boolean => i >= 0 && SPANS[y.kind[i] ??
 export function turnable(y: Yard, x: number, z: number): boolean {
   const i = at(y, x, z);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
-  if (there === NONE || FIXED[there] === 1 || y.joined.has(i)) return false;
+  if (there === NONE || FIXED[there] === 1) return false;
   if (FAST[there] !== 1) return true;
   return farMouthAt(y, i) && y.open.mouths;
 }
@@ -417,8 +410,6 @@ export function turn(y: Yard, x: number, z: number, d: Dir): boolean {
 export function takeAway(y: Yard, t: number): void {
   // What a piece is, as its own tile keeps it, whichever of its tiles is named.
   const i = pieceOf(y, t);
-  const g = y.joined.get(i);
-  if (g) detach(y, g, true);
   const k = y.kind[i] ?? NONE;
   if (y.free[i] === 1) y.spare[k] = (y.spare[k] ?? 0) + 1;
   const f = y.factories.get(i);
@@ -433,15 +424,6 @@ export function takeAway(y: Yard, t: number): void {
 
 /** Takes something away and says what comes back. Whatever it was holding is lost. The depot stays. */
 export function remove(y: Yard, x: number, z: number, dismantle = false): Refund {
-  const i = at(y, x, z);
-  const group = y.joined.get(i);
-  if (!group) return removePiece(y, x, z, dismantle);
-  const refund = refundAt(y, i);
-  for (const tile of group.tiles) takeAway(y, tile);
-  return { ok: true, refund };
-}
-
-export function removePiece(y: Yard, x: number, z: number, dismantle = false): Refund {
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   const there = i < 0 ? NONE : (y.kind[i] ?? NONE);
@@ -449,7 +431,7 @@ export function removePiece(y: Yard, x: number, z: number, dismantle = false): R
   if (FIXED[there] === 1) return { ok: false, why: `The ${lower(there)} cannot be removed` };
   if (!dismantle && filledFactory(y, i))
     return { ok: false, why: "Confirm removal of the Modular Machine and its contents" };
-  const refund = pieceRefund(y, i);
+  const refund = refundAt(y, i);
   // Both mouths of a tunnel go together.
   const mouth = KIT.otherMouth(y, i);
   takeAway(y, i);
@@ -495,17 +477,6 @@ export function hasRoomForOrder(y: Yard, i: number, out: Item): boolean {
  * with `was`, the rocket its card showed (`kinds/launchpad.ts`). Says why it could not, or nothing.
  */
 export function setRecipe(y: Yard, x: number, z: number, out: Item | null, was?: Item): string | null {
-  const g = y.joined.get(at(y, x, z));
-  if (g) {
-    detach(y, g);
-    let why: string | null = null;
-    for (const t of g.tiles) {
-      why = setRecipe(y, t % y.land.w, Math.floor(t / y.land.w), out, was);
-      if (why) break;
-    }
-    restoreJoined(y, g.tiles);
-    return why;
-  }
   const s = setter(y, x, z, "recipe");
   return s ? s.set(KIT, y, s.i, out, was) : "That cannot make it";
 }
@@ -543,14 +514,6 @@ export function tipOut(y: Yard, x: number, z: number, only: Item | null = null):
   const t = at(y, x, z);
   const i = t < 0 ? t : pieceOf(y, t);
   if (i < 0 || !holds(y.kind[i] ?? NONE)) return 0;
-  const g = y.joined.get(i);
-  if (g) {
-    detach(y, g);
-    let total = 0;
-    for (const tile of g.tiles) total += tipOut(y, tile % y.land.w, Math.floor(tile / y.land.w), only);
-    restoreJoined(y, g.tiles);
-    return total;
-  }
   const h = y.holders;
   const r = holderOf(y, i);
   if (h.count[r] === 0) return 0;

@@ -188,7 +188,6 @@ const flagOf = (f: (d: KindDef) => unknown): Uint8Array => Uint8Array.from(KIND_
 /** The kinds with a grade, that hold things (a row in `holders`), that may be shut, that carry a thing across their tile. */
 export const GRADED = flagOf((d) => d.graded);
 export const HOLDS = flagOf((d) => d.holds);
-export const JOINABLE = flagOf((d) => d.joinable);
 export const SHUTS = flagOf((d) => d.shuts);
 /** Machines with room for an input beside an outlet. Other pieces keep their own rules for sides. */
 export const FRONT_INPUTS = flagOf(
@@ -681,7 +680,6 @@ export interface Open {
   /** Whether a splitter may put one of its ways first, and turn its ways out to take things in. */
   readonly first: boolean;
   readonly ins: boolean;
-  readonly joining: boolean;
   /** Whether redwoods may be felled; whether a tunnel's way in takes things in from its sides too. */
   readonly felling: boolean;
   readonly mouths: boolean;
@@ -794,7 +792,6 @@ export function openOf(goals: readonly Goal[]): Open {
     board: unlocks.some((u) => u.board === true),
     first: unlocks.some((u) => u.first === true),
     ins: unlocks.some((u) => u.ins === true),
-    joining: unlocks.some((u) => u.joining === true),
     felling: unlocks.some((u) => u.felling === true),
     mouths: unlocks.some((u) => u.mouths === true),
     autohand: unlocks.some((u) => u.autohand === true),
@@ -820,7 +817,6 @@ export type Lock =
   /** Put one of a splitter's ways first, or turn one of its ways out to take things in. */
   | { readonly first: true }
   | { readonly ins: true }
-  | { readonly joining: true }
   /** Fell a redwood. */
   | { readonly fell: true }
   /** Wide tunnel mouths: four-sided way in and turned far mouth. */
@@ -860,7 +856,6 @@ function opensWith(gives: (u: Unlocks) => boolean | undefined, purpose?: string)
 const FLAGS = [
   ["first", "first", "To put a way first"],
   ["ins", "ins", "To turn a splitter's ways in"],
-  ["joining", "joining", "To join machines"],
   ["fell", "felling"],
   ["mouths", "mouths"],
   ["autohand", "autohand", "To hand orders over automatically"],

@@ -183,11 +183,7 @@ export function fieldsOf(v: Record<string, unknown>): Fields {
 function raiseOf(v: Record<string, unknown>): { readonly raise: Raise } | null {
   const [grade, kind] = [gradeOf(v.grade), kindNamed(v.kind)];
   const from = whole(v.from, TOP) && v.from >= 1 ? v.from : null;
-  const joined = v.joined;
-  if (joined !== undefined && (!whole(joined, TILES) || joined < 2)) return null;
-  return grade === null || kind === null || from === null
-    ? null
-    : { raise: { kind, from, grade, ...(joined === undefined ? {} : { joined }) } };
+  return grade === null || kind === null || from === null ? null : { raise: { kind, from, grade } };
 }
 
 /** A piece as the wire names it: its kind, and what it is set to make. */

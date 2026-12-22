@@ -10,7 +10,7 @@ import { deckAt, litAt, litOf, NONE, REACH, type Yard } from "@sequoia-leaf/fact
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
-import { drawnFrom, middle, pieceBox } from "./big.ts";
+import { drawnFrom, pieceBox } from "./big.ts";
 import { gateDrawn } from "./country-behind.ts";
 import { pageOf } from "./kinds/index.ts";
 import type { LampsAt } from "./kinds/kind.ts";
@@ -90,10 +90,7 @@ export function lampsIn(
     for (let tx = tx0; tx <= tx1; tx++) {
       const i = ty * land.w + tx;
       // Each kind's own lamps and fires, where power reaches it (`KindPage.lamps`).
-      const group = w.joined.get(i);
-      if (group) {
-        if (middle(group, land.w) === i && litAt(w, i)) tileLamps(w, i, tx, ty, at, out);
-      } else if (w.part[i] !== 0) bigLamps(w, i, at, out);
+      if (w.part[i] !== 0) bigLamps(w, i, at, out);
       else if (powered[i] === 1) pageOf(w.kind[i] ?? NONE)?.lamps?.(w, i, tx * TILE + 8, (ty + 1) * TILE, at, out);
     }
   return out;
@@ -113,11 +110,7 @@ const lampInView = (
 function tileLamps(w: Yard, i: number, tx: number, ty: number, at: LampsAt, out: Lamp[]): void {
   const fn = pageOf(w.kind[i] ?? NONE)?.lamps;
   if (!fn) return;
-  const group = w.joined.get(i);
-  if (group) {
-    const b = pieceBox(w, i);
-    fn(w, group.i, b.x * TILE + b.w * 8, b.y * TILE + b.h * 8 + 8, at, out);
-  } else if (w.part[i] !== 0) {
+  if (w.part[i] !== 0) {
     const b = pieceBox(w, i);
     fn(w, i, b.x * TILE + (b.w * TILE) / 2, (b.y + b.h) * TILE, at, out);
   } else fn(w, i, tx * TILE + 8, (ty + 1) * TILE, at, out);

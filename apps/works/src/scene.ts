@@ -35,7 +35,6 @@ import {
   LINED,
   litAt,
   litOf,
-  machineRow,
   NONE,
   pickupForHop,
   type Plot,
@@ -59,13 +58,12 @@ import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
-import { joinedRoof } from "./art/joined.ts";
 import { DEPOT as DEPOT_ART, lookOf } from "./art/machines.ts";
 import { BEYOND_WALL, paintMill } from "./art/mill.ts";
 import type { Sprite } from "./art/pal.ts";
 import { enamelSign, signTag } from "./art/signs.ts";
 import { depotOf, depotWears, notesOn } from "./art/spark.ts";
-import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, middle, pointersOn } from "./big.ts";
+import { aimBox, boxIn, drawnFrom, heldIn, inletsOn, markCovers, pointersOn } from "./big.ts";
 import { overYard, planOutlines } from "./borders.ts";
 import { city } from "./city/state.ts";
 import {
@@ -405,12 +403,7 @@ function piece(
   onTile.span = span;
   onTile.open = open;
   boxIn(onTile, k, d, x, top);
-  const group = real ? y.joined.get(i) : undefined;
-  if (group) {
-    onTile.cx = x + group.w * 8;
-    onTile.foot = top + group.h * 8 + 8;
-  }
-  onTile.z = group ? top + group.h * TILE + camY + 0.1 : onTile.foot + camY;
+  onTile.z = onTile.foot + camY;
   onTile.a = ghost > 0 ? ghost : 1;
   onTile.real = real;
   onTile.ghost = ghost;
@@ -420,7 +413,7 @@ function piece(
   onTile.own = stillNow.of === null;
   onTile.powered = !real || litAt(y, i);
   onTile.working = c >= 0 && c % TROUBLE === WORKING;
-  heldIn(onTile, y, real ? machineRow(y, i) : -1);
+  heldIn(onTile, y, real ? holderOf(y, i) : -1);
   onTile.t = S.t;
   onTile.pace = now.pace;
   onTile.lead = now.lead;
@@ -429,7 +422,7 @@ function piece(
   onTile.mem = mem;
   const head = page.draw(art, y, onTile);
   if (head === null) return;
-  wear(art, page, k, c, head, !!group);
+  wear(art, page, k, c, head);
 }
 
 /**
@@ -438,12 +431,12 @@ function piece(
  * its way out, and whatever it holds there with nowhere to send it; and over its head, trouble that
  * has lasted.
  */
-function wear(art: Art, page: KindPage, k: number, c: number, head: number, joined: boolean): void {
+function wear(art: Art, page: KindPage, k: number, c: number, head: number): void {
   const { i, x, top, cx, z, a, real } = onTile;
-  const pip = joined || LINED[k] === 1 ? undefined : art.m.pips[onTile.grade - 2];
+  const pip = LINED[k] === 1 ? undefined : art.m.pips[onTile.grade - 2];
   if (pip) put(pip, x, top, z + 0.55, a);
   const picked = onTile.ghost > 0 || (stillNow.of === null && S.picked === i);
-  if (!joined && page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", picked);
+  if (page.pointer) pointersOn(art, onTile, k, page.pointer === "holding", picked);
   if (!real) return;
   // Trouble that has lasted says so over the machine's head: but over one that shows where power does not reach in its own way.
   if (troubled(i) && !(page.sleeps && !onTile.powered)) {
@@ -1011,29 +1004,6 @@ function listYard(f: Frame, trunks: () => void): void {
     if (pad && k !== LEAPFROG && (tx < tx0 || tx > tx1 || i < ty0 * land.w || i >= (ty1 + 1) * land.w)) continue;
     const x = tx * TILE - cx;
     const y = ((i - tx) / land.w) * TILE - cy;
-    const group = w.joined.size ? w.joined.get(i) : undefined;
-    if (group) {
-      const dx = (i - group.i) % land.w;
-      const dy = Math.floor((i - group.i) / land.w);
-      const page = pageOf(k);
-      if (page) put(joinedRoof(page, group, dx, dy), x, y, y + (group.h - dy) * TILE + camY);
-      if (i === middle(group, land.w))
-        piece(
-          art,
-          w,
-          group.i,
-          k,
-          dirAt(w, group.i),
-          w.grade[group.i] ?? 0,
-          0,
-          true,
-          x - dx * TILE,
-          y - dy * TILE,
-          now,
-          0,
-        );
-      continue;
-    }
     piece(art, w, i, k, dirAt(w, i), w.grade[i] ?? 0, w.span[i] ?? 0, isOpenAt(w, i, k), x, y, now, 0);
   }
 

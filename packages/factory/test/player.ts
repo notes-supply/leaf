@@ -6,18 +6,10 @@ import { expect } from "bun:test";
 import * as F from "../src/index.ts";
 import { answerAsks } from "./designed.ts";
 import { learn } from "./goals.ts";
-import { near } from "./near.ts";
 import { rng } from "./random.ts";
 import { buying, delivering, must, walked } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
-
-export const joiningLine = [
-  { do: "build", kind: "mill", dir: 0, ...near(-3, 2) },
-  { do: "build", kind: "mill", dir: 0, ...near(-2, 2) },
-  { do: "joinMachines", on: true, ...near(-2, 2) },
-  { do: "joinMachines", on: false, ...near(-3, 2) },
-];
 /** The places for blueprints random play picks from: as many as any yard had when its replays were kept (`replayed.ts`). */
 const PLACES = 6;
 /** The clocks a player told to name everything sets: under 100%, back to it, and over it by one to three slots. */
