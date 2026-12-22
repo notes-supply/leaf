@@ -25,7 +25,6 @@ import {
   InternalError,
   Invalid,
   ItemRefused,
-  JobRefused,
   MembersOnly,
   Missing,
   Moved,
@@ -68,7 +67,6 @@ import {
   ItemGranted,
   ItemsShown,
   ItemsUnchanged,
-  KeeperBody,
   LeafRoleAnswer,
   Me,
   MuteBody,
@@ -102,7 +100,6 @@ import {
   Requests,
   RerollBody,
   Rerolled,
-  Signs,
   Standings,
   TalkRead,
   TalkReportBody,
@@ -187,10 +184,6 @@ export class RerollBodyErrors extends HttpApiMiddleware.Service<RerollBodyErrors
 }) {}
 
 export class PlayBodyErrors extends HttpApiMiddleware.Service<PlayBodyErrors>()("leaf/api/PlayBodyErrors", {
-  error: Invalid,
-}) {}
-
-export class KeeperBodyErrors extends HttpApiMiddleware.Service<KeeperBodyErrors>()("leaf/api/KeeperBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -688,11 +681,6 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("refund", "/world/refund", { success: RefundTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
     HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
-    HttpApiEndpoint.post("keeper", "/world/keeper", {
-      payload: KeeperBody,
-      success: Signs,
-      error: [Invalid, WorldMissing, SlowDown, JobRefused],
-    }).middleware(KeeperBodyErrors),
     HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { goodsForMarks, marksForGoods } from "./marks.ts";
+import { goodsForMarks, marksAt, marksForGoods, nextMark } from "./marks.ts";
 
 test("orders and building goods earn the next mark together, at one cart more each time", () => {
   expect(goodsForMarks(0)).toBe(0);
@@ -13,4 +13,13 @@ test("orders and building goods earn the next mark together, at one cart more ea
     expect(marksForGoods(goods - 1)).toBe(mark - 1);
     expect(marksForGoods(goods)).toBe(mark);
   }
+});
+
+test("building goods, orders and earlier credit count together toward the next mark", () => {
+  const board = { orderGoods: 23, order: { given: { glass: 10 } }, built: { all: { plank: 6 } } };
+  expect(marksAt(board)).toBe(1);
+  expect(nextMark(board)).toBe(goodsForMarks(2) - 29);
+  const kept = { ...board, streetCredit: goodsForMarks(5) - 20 };
+  expect(marksAt(kept)).toBe(5);
+  expect(nextMark(kept)).toBe(goodsForMarks(6) - goodsForMarks(5) - 9);
 });

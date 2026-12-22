@@ -20,5 +20,4 @@ export const cardSamples = {
   clock: (w: Yard) => w.kind.indexOf(kind("smelter")),
   shares: (w: Yard) => w.kind.indexOf(kind("splitter")),
   designs: () => "all",
-  signs: () => "all",
 };

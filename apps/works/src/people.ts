@@ -1,6 +1,5 @@
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
-import { city } from "./city/state.ts";
 import { countryShown, countryWorld } from "./country-behind.ts";
 import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers } from "./figure/others.ts";
@@ -13,7 +12,7 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Gl
   const o = walkers.length ? walkerOrigin() : null;
   if (o)
     for (const a of walkers) {
-      if (!inPicture(a, o) || a.hidden?.(a)) continue;
+      if (!inPicture(a, o)) continue;
       const hat = a.carrying ? 1 : 0;
       const frame = a.moving
         ? m.waddle[a.hat]?.[hat]?.[Math.floor(a.walked / 4) % 2]
@@ -25,10 +24,9 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Gl
       put(frame.c, x - frame.ax, y - frame.ay, o.y + a.y);
       if (a.carrying) put(art.parcel.c, x - art.parcel.ax, y - 14 - art.parcel.ay, o.y + a.y + 0.1);
     }
-  if (!city.walk) drawYou(put, cx, cy);
+  drawYou(put, cx, cy);
   drawOthers(put, cx, cy);
   const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
-  // Chimneys, mill sails and the post.
   const world = countryWorld();
-  if (world !== null && countryShown()) townLife(world, put, view, seenFrom, S.t, light);
+  if (world !== null && countryShown()) townLife(world, view, seenFrom, S.t, light);
 }

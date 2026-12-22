@@ -569,8 +569,6 @@ function replay(
   const world = joinRegions([firstRegion(JSON.stringify(first)), ...regions.map((r) => readRegion(r.file))]);
   const country = Layer.succeed(WorldRegions, {
     now: () => ({ world, regions: [] }),
-    onGrowth: () => Effect.void,
-    terrain: () => undefined,
     site: (id) => {
       const site = world.sites.find((s) => s.id === id);
       return site && { site, region: 0, place: 0 };

@@ -59,7 +59,6 @@ function tick(room: Room, n: number, time: number): boolean {
 
 const AFTER: Record<ToClient["t"], "not told" | "without them" | "as it is"> = {
   welcome: "not told",
-  street: "as it is",
   left: "without them",
   joined: "as it is",
   act: "as it is",

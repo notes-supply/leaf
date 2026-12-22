@@ -1,11 +1,10 @@
-import { goodsForMarks, marksForGoods, type PlayerId, type WorldOrder } from "@sequoia-leaf/core";
+import { goodsForMarks, type PlayerId, type WorldOrder } from "@sequoia-leaf/core";
 /**
  * One open order and a preview per town. The existing mix stays on file. The choices now
  * share a target. Each write tallies the server's cumulative postcard and settles a fill
  * in that same transaction, including contributors who are away. A later write can sell
  * goods already in transit, but cannot reopen a receipt or claim a second match.
  */
-import type { CityOrder } from "@sequoia-leaf/country/city/neighbours.ts";
 import * as F from "@sequoia-leaf/factory";
 import { Context, Effect, Layer, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -127,9 +126,6 @@ export class TownOrders extends Context.Service<
       player: PlayerId,
       now: number,
     ) => Effect.Effect<{ towns: readonly TownShown[]; helpEarned: number }>;
-    /** Read all the public boards together, without posting any missing orders. */
-    readonly notices: Effect.Effect<readonly CityOrder[]>;
-    readonly marks: (town: number) => Effect.Effect<number>;
     /** The goods each town of the world builds with, by the town's place, by name (`F.TOWN_BUILDS`), as a yard is told them. */
     readonly builds: () => readonly (readonly string[])[];
   }
@@ -407,20 +403,6 @@ export class TownOrders extends Context.Service<
           yield* built(player, card.value.built ?? [], now);
         }).pipe(Effect.orDie);
 
-      const street = SqlSchema.findOne({
-        Request: Schema.Int,
-        Result: Schema.Struct({ built: Schema.Int, orderGoods: Schema.Int }),
-        execute: (town) => sql`
-          SELECT (SELECT coalesce(sum(sold), 0) FROM town_built WHERE town = ${town}) AS built,
-            (SELECT coalesce(sum(counted), 0) FROM town_gifts WHERE town = ${town}) AS orderGoods
-        `,
-      });
-      const marks = (town: number) =>
-        street(town).pipe(
-          Effect.map(({ built: sold, orderGoods }) => marksForGoods(sold + orderGoods + (streetCredit.get(town) ?? 0))),
-          Effect.orDie,
-        );
-
       const shown = (player: PlayerId, now: number) =>
         Effect.gen(function* () {
           const rows = yield* boards(now, player);
@@ -473,38 +455,7 @@ export class TownOrders extends Context.Service<
 
       const builds = () => (regions.now()?.world.towns ?? []).map((t) => F.buildsOfKind(t.kind));
 
-      // Read the open order the loading dock sees. Looking at a sign never posts a new one.
-      const totals = SqlSchema.findAll({
-        Request: Schema.Void,
-        Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int }),
-        execute: () => sql`
-          SELECT town, sum(goods) AS goods FROM (
-            SELECT town, sum(counted) AS goods FROM town_gifts GROUP BY town
-            UNION ALL SELECT town, sum(sold) FROM town_built GROUP BY town
-          ) GROUP BY town
-        `,
-      });
-      const notices = Effect.all([orders(null), totals(undefined)]).pipe(
-        Effect.map(([rows, amounts]) => {
-          const tradeTotals = new Map(amounts.map((r) => [r.town, r]));
-          return (regions.now()?.world.towns ?? []).map((_t, town): CityOrder => {
-            const amount = tradeTotals.get(town);
-            const shared = marksForGoods((amount?.goods ?? 0) + (streetCredit.get(town) ?? 0));
-            const open = openOf(rows, town)[0];
-            if (!open) return { filled: 0, marks: shared };
-            const { order, target } = offer(open);
-            const goods = new Intl.ListFormat("en").format(
-              Object.keys(order.want).map((name) => {
-                const item = F.itemNamed(name);
-                return item === null ? name : (F.ITEM_INFO[item]?.many ?? name);
-              }),
-            );
-            return { filled: open.n - 1, marks: shared, goods, left: Math.max(0, target - open.others) };
-          });
-        }),
-        Effect.orDie,
-      );
-      return TownOrders.of({ told, earned, keep, shown, marks, builds, notices });
+      return TownOrders.of({ told, earned, keep, shown, builds });
     }),
   );
 }

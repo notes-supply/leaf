@@ -2,9 +2,6 @@
  * How fast a character goes, and the pace a world holds a mover to. A character's place is where
  * its feet are, in pixels of the art, sixteen to a tile.
  *
- * A world lets a stretch stand if it is no longer than running allows (`inPace`, `atARun`); a
- * vehicle's stretches are paced the same way (`vehicles.ts`).
- *
  * Outworks' `walk.ts` also held the walking rule itself (feet that fit, a way blocked, the clear
  * ground nearest), and `way.ts` the way-finder on it. Leaf walks by its own copies of those, tuned
  * for the Works (`packages/factory/src/footing.ts`, `apps/works/src/figure/way.ts`), so they are not
@@ -35,12 +32,6 @@ export interface Pace {
 /** Milliseconds. */
 export const freshPace = (now: number): Pace => ({ left: BANKED_SECONDS, at: now });
 
-/**
- * Whether a character may have done `seconds` of going by `now` (milliseconds), and if so takes them
- * from what it has in hand: a second is earned each second. For a walker a stretch's seconds are
- * its length at a run (`atARun`); for a vehicle, what its kind takes over it (`driven`). Going not
- * done is kept for a moment and no longer, so a message that comes late is let pass and a leap is not.
- */
 export function inPace(pace: Pace, now: number, seconds: number): boolean {
   pace.left = Math.min(BANKED_SECONDS, pace.left + Math.max(0, now - pace.at) / 1000);
   pace.at = now;

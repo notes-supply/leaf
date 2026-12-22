@@ -94,7 +94,6 @@ export interface Hall {
   move(id: number, seq: number, m: Motion, time: number): boolean;
   reconnected(id: number): void;
   halt(id: number): void;
-  abroad(id: number, away: boolean): void;
   act(id: number, kind: string, arg: string): void;
   said(id: number, line: Line, c: number): void;
   used(id: number, used: Used, at: number, c: number): void;
@@ -291,15 +290,6 @@ export class Room implements Hall {
   reconnected(id: number): void {
     const o = this.occupants.get(id);
     if (o) o.shown = reconnected(o.shown);
-  }
-
-  abroad(id: number, away: boolean): void {
-    const o = this.occupants.get(id);
-    if (!o || o.shown.state !== "seen") return;
-    const shown = stood(o.shown);
-    const flags = away ? shown.motion.flags | Flag.InCountry : shown.motion.flags & ~Flag.InCountry;
-    o.shown = { ...shown, changed: true, motion: { ...shown.motion, flags } };
-    this.busy.add(this);
   }
 
   halt(id: number): void {

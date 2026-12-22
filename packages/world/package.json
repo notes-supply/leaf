@@ -4,7 +4,7 @@
   "type": "module",
   "exports": {
     ".": "./src/world.ts",
-    "./city": "./src/city.ts",
+    "./roads": "./src/roads.ts",
     "./regions": "./src/regions.ts",
     "./grow": "./src/grow.ts",
     "./make": "./src/make.ts",

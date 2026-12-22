@@ -1,26 +1,19 @@
 import { sliceBegins } from "@sequoia-leaf/country/figure/asking.ts";
 import { SHADE } from "@sequoia-leaf/country/figure/feel.ts";
 import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
-import { freed, type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid } from "@sequoia-leaf/factory";
+import { type Land, NONE, type Place, type Solid, TILE_PX, type Yard, yardSolid } from "@sequoia-leaf/factory";
 import { bake, type Body, FOOT_X, FOOT_Y, lookFor, paintSkin, posed, skinFigure } from "@sequoia-leaf/kit/skin.ts";
 import { makeCanvas, must } from "@sequoia-leaf/kit/util.ts";
 
-import { wardrobe } from "../city/attire.ts";
-import { clothing, hatHeight, headwear } from "../city/equipment.ts";
-import { city } from "../city/state.ts";
 import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
-import { place } from "../view/camera.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
-import { gateOf, siteGateOf, siteSolid } from "./gate.ts";
+import { siteGateOf, siteSolid } from "./gate.ts";
 import { squaresOf } from "./way.ts";
 
-/** On either side of the gate the same body handles keys, paths, steps and aim. */
-export type OnFoot = Walker;
 
 interface You {
-  readonly character: OnFoot;
-  departure?: { gate: Place; finish: (arrived: boolean) => void };
+  readonly character: Walker;
   body: Body | null;
   readonly dust: Dust | null;
   plot: number;
@@ -29,9 +22,8 @@ interface You {
 const here: { you: You | null } = { you: null };
 
 /** Your figure, or nothing: in a visit, on a review page's own yard, or before the yard has opened. */
-export const you = (): OnFoot | null => city.walk?.body ?? here.you?.character ?? null;
+export const you = (): Walker | null => here.you?.character ?? null;
 
-export const relative = (at: Place): Place => ({ x: at.x - place.x * TILE_PX, y: at.y - place.y * TILE_PX });
 
 /** The same figure on a workshop floor, without moving the one outside. */
 export const yourLook = (): Body | null => here.you?.body ?? null;
@@ -55,38 +47,6 @@ function solidOf(y: Yard): Solid {
   return ground;
 }
 
-/** Crossing the mouth of a site is the hand-off to Leaf's public walker. */
-export function leavingGate(dx: number, dy: number): boolean {
-  const { land } = S.world;
-  const c = you();
-  if (!c || !siteGateOf(land)) return false;
-  const g = gateOf(land, []);
-  return Math.hypot(c.x - g.x, c.y - g.y) < 15 && dx * g.out[0] + dy * g.out[1] > 0;
-}
-/** A route out of the yard begins at your feet. A new tap or steering overrides it. */
-export function walkOut(finish: (arrived: boolean) => void) {
-  const y = here.you;
-  const { land } = S.world;
-  if (!y || !siteGateOf(land) || S.world.inside) return false;
-  const gate = gateOf(land, []);
-  if (!walkTo(gate.x - gate.out[0] * 5, gate.y - gate.out[1] * 5)) return false;
-  y.departure = { gate, finish };
-  return true;
-}
-
-export function insideGate(from?: Place) {
-  const { land } = S.world;
-  const c = you();
-  if (!c || !siteGateOf(land)) return;
-  const g = gateOf(land, []);
-  const at = freed(solidOf(S.world), g.x - g.out[0] * 22, g.y - g.out[1] * 22);
-  halt();
-  c.put(at.x, at.y);
-  c.way = g.out[0] > 0 ? 1 : g.out[0] < 0 ? 2 : g.out[1] > 0 ? 3 : 0;
-  if (from) c.crossFrom(from);
-  if (here.you) here.you.plot = plotAt(land, at);
-}
-
 /** The plot a place is on, as a place in the land's list; `NONE` off the map. */
 function plotAt(land: Land, p: Place): number {
   const [tx, ty] = [Math.floor(p.x / TILE_PX), Math.floor(p.y / TILE_PX)];
@@ -103,7 +63,7 @@ export function yourPlot(): number | null {
  * Puts you at a place of the yard, with no look yet and nothing raised by your feet: what `arrive`
  * does on a page, and the tests do without one. Gives back your figure.
  */
-export function placeYou(at: Place, ground: YardGround | null = null): OnFoot {
+export function placeYou(at: Place, ground: YardGround | null = null): Walker {
   const dust = ground ? new Dust(floorOf(ground)) : null;
   const feet = {
     step: (run: boolean) => dust?.footfall(character, run),
@@ -117,8 +77,6 @@ export function placeYou(at: Place, ground: YardGround | null = null): OnFoot {
 }
 
 export function youAt(drawn = true): Place | null {
-  const b = city.walk?.body;
-  if (b) return relative(drawn ? { x: b.drawX, y: b.drawY } : b);
   const y = here.you;
   if (!y) return null;
   const c = y.character;
@@ -134,26 +92,14 @@ export interface Seen {
   readonly drawn: Place;
 }
 
-/** Whether you are on your way anywhere: walking, steered or sent, or driven. */
 export function onTheWay(): boolean {
-  const b = city.walk?.body;
-  if (b) return b.moving || b.steered || b.going || !!city.walk?.car?.driving;
   const y = here.you;
   if (!y) return false;
   const c = y.character;
   return c.moving || c.steered || c.going;
 }
 
-export function seenOf(most: { readonly w: number; readonly h: number }): Seen | null {
-  if (city.walk) {
-    const { body } = city.walk;
-    const at = relative(city.walk.focus(2 * most.w, 2 * most.h));
-    return {
-      ...at,
-      moving: onTheWay(),
-      drawn: relative({ x: body.drawX, y: body.drawY }),
-    };
-  }
+export function seenOf(): Seen | null {
   const y = here.you;
   if (!y) return null;
   const c = y.character;
@@ -163,7 +109,6 @@ export function seenOf(most: { readonly w: number; readonly h: number }): Seen |
 
 export function steerYou(dx: number, dy: number): void {
   const y = here.you;
-  if (y && (dx || dy)) delete y.departure;
   y?.character.steer(dx, dy);
 }
 
@@ -197,7 +142,6 @@ export function comeIn(name: string, ground: YardGround | null): You {
 /** You are put back at the depot's door, as when the Works opens: a yard was put in place of the one you stood in. */
 export function backToDoor(): void {
   const at = doorOf(S.world.land);
-  if (here.you) delete here.you.departure;
   here.you?.character.put(at.x, at.y);
 }
 
@@ -207,23 +151,15 @@ export function backToDoor(): void {
  */
 export function walkTo(x: number, y: number): boolean {
   const { land } = S.world;
-  if (here.you) delete here.you.departure;
   return here.you?.character.goTo(solidOf(S.world), x, y, squaresOf(land.w, land.h)) ?? false;
 }
 
 export function releaseSteering(): void {
-  if (city.walk?.drive.goal || you()?.going) city.controls?.clear();
-  else halt();
+  if (!you()?.going) halt();
 }
 
 /** You stop where you were going: the yard is put away behind the settings menu, or the window lost the focus. */
 export function halt(): void {
-  if (city.walk) {
-    city.controls?.clear();
-    if (!city.walk.conversation && !city.walk.seat) city.walk.input({ kind: "stop" });
-    return;
-  }
-  if (here.you) delete here.you.departure;
   here.you?.character.halt();
 }
 
@@ -234,14 +170,6 @@ export function stepYou(dt: number): boolean {
   if (y.character.going) sliceBegins();
   y.character.step(dt, solidOf(S.world));
   y.dust?.step(dt);
-  if (y.departure) {
-    const { gate, finish } = y.departure;
-    const arrived = Math.hypot(y.character.x - gate.x, y.character.y - gate.y) < 11;
-    if (arrived || !y.character.going) {
-      delete y.departure;
-      finish(arrived);
-    }
-  }
   const plot = plotAt(S.world.land, y.character);
   if (plot === y.plot) return false;
   y.plot = plot;
@@ -306,16 +234,6 @@ export function drawYou(put: Put, cx: number, cy: number): void {
   put(shadeOf(c.lift > 2), x - 4 - cx, foot - 2 - cy, c.y - 3);
   const frame = posed(y.body, c.way, c.pose);
   if (frame) put(frame, x - FOOT_X - cx, seenFrom(c.drawY - c.lift) - FOOT_Y - cy, c.y);
-  const wear = wardrobe.worn;
-  if (frame && wear) {
-    const py = seenFrom(c.drawY - c.lift) - cy;
-    const cloth = clothing(wear.book.outfit, c.way, c.pose);
-    if (cloth) put(cloth.c, x - cloth.ax - cx, py - cloth.ay, c.y + 0.01);
-    if (wear.hat) {
-      const cap = headwear(wear.hat);
-      put(cap.c, x - cap.ax - cx, py - cap.ay - hatHeight(c.way, c.pose), c.y + 0.02);
-    }
-  }
   for (const b of y.dust?.bits ?? []) {
     const size = Dust.sizeOf(b);
     const inset = (b.size - size) / 2;

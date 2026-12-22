@@ -1,13 +1,10 @@
-/** The walk from the home depot, through its gate, to its town. All points are in home pixels. */
 import { deckAt, NONE, redwoodAt } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { groundOf, type Site } from "@sequoia-leaf/world";
 
-import type { Walker } from "./actors.ts";
 import { TILE } from "./art/belts.ts";
 import { countryGroundAt, countryShown, joined } from "./country-behind.ts";
 import { pointOn, wayOf } from "./country/carts.ts";
-import { hidesFolk, squaresOf } from "./country/squares.ts";
 import { GATE_VERGE, tellGate } from "./figure/gate.ts";
 import { doorOf } from "./figure/you.ts";
 import { laneTd } from "./lane.ts";
@@ -40,7 +37,6 @@ export interface Walk {
   readonly sill: Pt;
   /** A point on the country road, in these same pixels. */
   readonly road: ((tiles: number) => Pt) | null;
-  readonly length: number;
   /** Door to the inside of the gate. The lane continues a little past the arch. */
   readonly lane: readonly Pt[];
 }
@@ -77,7 +73,7 @@ export function gateWalk(): Walk | null {
           return { x: (p.x - site.x) * TILE, y: (p.y - site.y) * TILE };
         }
       : null;
-  return { site, gate, sill, door, lane, road, length: way?.total ?? Infinity };
+  return { site, gate, sill, door, lane, road };
 }
 
 export function waitingPlaces(walk: Walk): Pt[] {
@@ -121,45 +117,4 @@ export function waitingPlaces(walk: Walk): Pt[] {
     return Math.hypot(dx, dy) + Math.min(2 * TILE, Math.max(0, 1.5 * TILE - inward(dx, dy)));
   };
   return places.toSorted((a, b) => distance(a) - distance(b));
-}
-
-export interface Stretch {
-  path: Pt[];
-  hidden: Walker["hidden"];
-}
-
-/**
- * A named sender has no address on the board. The home town sends someone by the
- * same road as the carts. Take the whole walk from a nearby square (six seconds
- * at three tiles a second), otherwise as far as the first point beyond the view.
- * Keep walking if the member follows a departing gnome with the camera.
- */
-export function* stretches({ site, gate, road, length }: Walk): Generator<Stretch, undefined> {
-  let leg: Pt[] = [];
-  let o = walkerOrigin();
-  for (let at = 1; at < length; at++) {
-    // A yard played alone has one lane, south to the edge of its picture.
-    const p = road ? road(at) : { x: gate.x, y: gate.y + at * TILE };
-    leg.push(p);
-    if (length > 18 && leg.length >= 6 && !inPicture(p, o)) {
-      yield { path: leg, hidden: null };
-      if (!inPicture(p)) return;
-      leg = [];
-      o = walkerOrigin();
-    }
-  }
-  const world = worldKnown.now;
-  if (!road || !world || !site) return;
-  leg.push(road(length));
-  // As for the townsfolk, the awning hides whoever steps under it.
-  const stands = squaresOf(world)[site.town]?.stands ?? [];
-  const stall =
-    stands.find((s) => s.kind === "stall" || s.kind === "pavilion") ?? stands.find((s) => s.kind === "shed");
-  if (stall) {
-    const x = (stall.x + stall.w / 2 - site.x) * TILE;
-    const y = (stall.y + stall.h - site.y) * TILE;
-    leg.push({ x, y: y + TILE }, { x, y: y - TILE / 2 });
-  }
-  const behind = hidesFolk(stands);
-  yield { path: leg, hidden: (p) => behind({ x: site.x + p.x / TILE, y: site.y + p.y / TILE }) };
 }

@@ -5,11 +5,9 @@
  */
 import { describe, expect, test } from "bun:test";
 
-import { Drive, motor } from "@sequoia-leaf/country/city/buggy.ts";
 import { FINGER } from "@sequoia-leaf/country/figure/feel.ts";
 import { Walker } from "@sequoia-leaf/country/figure/walker.ts";
 import type { Solid } from "@sequoia-leaf/factory";
-import { type VehicleId, vehicles } from "@sequoia-leaf/factory/field.ts";
 
 import { Finger } from "./finger.ts";
 
@@ -21,30 +19,6 @@ function drawn(to: { x: number; y: number }): Finger {
   const f = new Finger(100, 300);
   for (let k = 1; k <= 12; k++) f.move(100 + (to.x * k) / 12, 300 + (to.y * k) / 12);
   return f;
-}
-
-const road = { tyre: () => true, surface: () => 2 };
-const vehicle = (model: VehicleId) => motor({ x: 0, y: 0, angle: 0, model, paint: "Marigold" });
-
-function flicked(model: VehicleId, far: number, way: number): { gone: number; turned: number } {
-  const drive = new Drive(),
-    t = vehicle(model);
-  const f = new Finger(0, 0, 0);
-  const moves = Array.from({ length: 8 }, (_, k) => ({
-    x: Math.cos(way) * far * ((k + 1) / 8),
-    y: Math.sin(way) * far * ((k + 1) / 8),
-    t: 7.5 * (k + 1),
-  }));
-  let [next, down] = [0, true];
-  for (let frame = 1; frame <= 120; frame++) {
-    const now = (frame * 1000) / 60;
-    for (let m = moves[next]; m !== undefined && m.t <= now; m = moves[++next]) f.move(m.x, m.y, m.t);
-    if (now >= 60) down = false;
-    const held = down ? f.held : { dx: 0, dy: 0 };
-    drive.aim(held.dx, held.dy);
-    drive.step(t, road, 1 / 60);
-  }
-  return { gone: Math.hypot(t.x, t.y), turned: Math.abs(t.angle) };
 }
 
 describe("a finger that steers", () => {
@@ -135,30 +109,4 @@ describe("a finger that steers", () => {
     for (let k = 1; k <= 12; k++) f.move(120 + (20 * k) / 12, 300, 10_000 + k * 8);
     expect(f.held).toEqual({ dx: 1, dy: 0 });
   });
-
-  for (const model of vehicles) {
-    test(model + " held east drives straight, like pressing the accelerator", () => {
-      const byKey = vehicle(model),
-        byFinger = vehicle(model);
-      const keys = new Drive(),
-        finger = new Drive(),
-        f = drawn({ x: 32, y: 0 });
-      keys.keys(0, -1);
-      finger.aim(f.held.dx, f.held.dy);
-      for (let k = 0; k < 180; k++) {
-        keys.step(byKey, road, 1 / 60);
-        finger.step(byFinger, road, 1 / 60);
-      }
-      expect(byFinger).toEqual(byKey);
-      expect(byKey.x).toBeGreaterThan(700);
-    });
-    test(model + " stays within a step after a short flick at rest", () => {
-      for (const far of [12, 20, 40])
-        for (const way of [0, Math.PI / 2, Math.PI]) {
-          const moved = flicked(model, far, way);
-          expect(moved.gone).toBeLessThan(3);
-          expect(moved.turned).toBeLessThan(Math.PI / 8);
-        }
-    });
-  }
 });

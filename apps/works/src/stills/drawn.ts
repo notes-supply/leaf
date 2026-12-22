@@ -1,4 +1,3 @@
-import type { ShopSign } from "@sequoia-leaf/core/keepers.ts";
 import type { Yard } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -10,8 +9,6 @@ export type LandArt = Pick<Art, "trunks" | "under">;
 /** A neighbour's yard held still, as the scene draws it. */
 export interface StillDrawn {
   readonly yard: Yard;
-  /** The neighbour's own choice of sign on this depot. */
-  readonly sign?: ShopSign | null;
   /** Its land's corner in the country, in art pixels. */
   readonly at: Pt;
   /** Its moment of the screen's clock (`S.t`): the moment it was taken while it stands, its own and moving on while it runs. */

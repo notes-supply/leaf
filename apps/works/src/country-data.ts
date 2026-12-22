@@ -12,13 +12,11 @@ import { firstRegion } from "@sequoia-leaf/world/regions";
 import { Country, grownRegions, readPictures } from "./country/regions.ts";
 import { TINTS } from "./view/country.ts";
 
-export { cityLights, drawCapital, makeCapital, overCapital } from "./city/capital.ts";
-export { cityDoor } from "./city/visit.ts";
 
 const at = (u: string): string => new URL(u, document.baseURI).href;
 
 export async function countryData(): Promise<Country> {
   const urls = [at(groundUrl), at(heightUrl), at(sitesUrl)] as const;
   const first = firstRegion(JSON.stringify(file));
-  return Country.open({ file: first, urls }, grownRegions(), TINTS, (u, streets) => readPictures(u, TINTS, streets));
+  return Country.open({ file: first, urls }, grownRegions(), TINTS, (u, roads) => readPictures(u, TINTS, roads));
 }

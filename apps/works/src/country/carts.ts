@@ -7,8 +7,22 @@ import { along, cartRoads, type Edge, edgeLength, type World } from "@sequoia-le
 import { TILE } from "../art/belts.ts";
 import { cartLook, ROLL, TURNS_A_SECOND } from "../art/cart.ts";
 import type { Sprite } from "../art/pal.ts";
-import type { StreetSprite, Window } from "../city/street.ts";
 import { S } from "../state.ts";
+
+
+interface Window {
+  left: number;
+  top: number;
+  w: number;
+  h: number;
+  k: number;
+}
+interface CartSprite extends Pt {
+  art: Sprite;
+  marker: number | undefined;
+}
+
+export type Traffic = (win: Window) => readonly CartSprite[];
 
 /** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
 export interface CartRoute {
@@ -233,7 +247,7 @@ export function passingCarts(
   nowMs: number,
   own: readonly CartRoute[],
   mine: readonly number[],
-): StreetSprite[] {
+): CartSprite[] {
   const world = held.world;
   frame.drawn = 0;
   if (!world) return [];
@@ -244,7 +258,7 @@ export function passingCarts(
   const n = place(world, routes, centre, nowMs);
   const marker = S.view.z / S.view.dpr >= 0.75 ? undefined : S.view.dpr / k;
   const reach = marker ? 4 * marker : 38;
-  const traffic: StreetSprite[] = [];
+  const traffic: CartSprite[] = [];
   for (let i = 0; i < n; i++) {
     const cart = placed[i];
     if (!cart) continue;

@@ -4,10 +4,6 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./places.ts": "./src/places.ts",
-    "./craft.ts": "./src/craft.ts",
-    "./field.ts": "./src/field.ts",
-    "./keepers.ts": "./src/keepers.ts",
     "./kites.ts": "./src/kites.ts",
     "./page-errors.ts": "./src/page-errors.ts",
     "./poses.ts": "./src/poses.ts",

@@ -1,17 +1,15 @@
-import { booths } from "@sequoia-leaf/core/places.ts";
 import { BARK, CREAM, EARTH, GOLD, GREEN, INK, PAPER, SKY, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { ell, R, shingles } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, hash, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { brush } from "../brush.ts";
 import { arch, crate, lantern, planks, PURPLE, stones, workshop } from "../machines.ts";
 import { CLAY, DARK, spr, type Sprite } from "../pal.ts";
 
 /** The roofs a house may have: the town's purple, fired clay, and moss. */
-export const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
+const ROOFS = [PURPLE, [CLAY[0], CLAY[0], CLAY[1], CLAY[2]], [GREEN[0], GREEN[1], GREEN[2], GREEN[3]]] as const;
 
 /** A house: plank walls on a stone foot under a shingled roof, a door, a lit window and a chimney. */
-export function house(look: number): Sprite {
+function house(look: number): Sprite {
   const w = 40 + (look % 2) * 8;
   const { c, g } = makeCanvas(w, 46);
   planks(g, 2, 24, w - 4, 18, 61 + look);
@@ -41,7 +39,7 @@ export function house(look: number): Sprite {
 }
 
 /** Dressed sandstone in courses of blocks, each course set half a block on from the one under it, lit along its tops. */
-export function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
+function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed: number): void {
   R(g, x, y, w, h, EARTH[1]);
   for (let r = 0; r * 4 < h; r++) {
     const by = y + r * 4;
@@ -57,7 +55,7 @@ export function ashlar(g: Ctx, x: number, y: number, w: number, h: number, seed:
 }
 
 /** The well: a ring of stone with a little roof over its rope. */
-export function well(): Sprite {
+function well(): Sprite {
   const { c, g } = makeCanvas(22, 30);
   R(g, 3, 6, 2, 18, BARK[2]);
   R(g, 17, 6, 2, 18, BARK[2]);
@@ -71,7 +69,7 @@ export function well(): Sprite {
 }
 
 /** A signpost: two boards on a post, pointing down two of the roads. */
-export function sign(): Sprite {
+function sign(): Sprite {
   const { c, g } = makeCanvas(20, 26);
   R(g, 9, 2, 2, 24, BARK[2]);
   R(g, 9, 2, 1, 24, BARK[4]);
@@ -109,7 +107,7 @@ function board(): Sprite {
 }
 
 /** A lamp on a post: the Works' lantern, lit. */
-export function lamp(): Sprite {
+function lamp(): Sprite {
   const { c, g } = makeCanvas(7, 22);
   R(g, 3, 6, 1, 16, BARK[1]);
   R(g, 2, 20, 3, 2, STONE[1]);
@@ -118,7 +116,7 @@ export function lamp(): Sprite {
 }
 
 /** A stack of the Works' crates: two side by side and one stood on them. */
-export function crates(): Sprite {
+function crates(): Sprite {
   const [big, small, open] = [crate(true, false), crate(false, false), crate(false, true)];
   const { c, g } = makeCanvas(30, 30);
   g.drawImage(big.c, 0, 30 - big.c.height);
@@ -127,140 +125,103 @@ export function crates(): Sprite {
   return { c, ax: 15, ay: 29 };
 }
 
-function stall({ seller, angled }: (typeof booths)[number], look: number): Sprite {
-  const { c, g } = makeCanvas(32, 44);
-  const kit = brush(g);
-  const cloth = seller.stripe(kit);
-  const tilt = (x: number) => (angled ? Math.floor((31 - x) / 8) : 0);
-  for (const x of [3, 27]) {
-    R(g, x - 1, 9, 4, 32, BARK[0]);
-    R(g, x, 9, 2, 32, BARK[2]);
-    R(g, x, 9, 1, 32, BARK[4]);
+function banner(g: Ctx, x: number, y: number, h: number): void {
+  R(g, x - 1, y, 7, 1, BARK[0]);
+  for (const end of [x - 1, x + 5]) R(g, end, y, 1, 1, GOLD[1]);
+  R(g, x, y + 1, 5, h - 2, CLAY[0]);
+  R(g, x, y + 1, 1, h - 2, CLAY[1]);
+  R(g, x, y + 3, 5, 1, GOLD[0]);
+  R(g, x + 2, y + 6, 1, 4, GOLD[1]);
+  R(g, x + 1, y + 7, 3, 2, GOLD[1]);
+  R(g, x, y + h - 1, 2, 1, CLAY[0]);
+  R(g, x + 3, y + h - 1, 2, 1, CLAY[0]);
+}
+
+function townHall(): Sprite {
+  const { c, g } = makeCanvas(64, 96);
+  ashlar(g, 25, 24, 14, 14, 221);
+  ell(g, 32, 30, 5, 5, GOLD[0]);
+  ell(g, 32, 30, 4, 4, CREAM);
+  R(g, 31, 27, 1, 4, INK);
+  R(g, 32, 30, 3, 1, INK);
+  R(g, 24, 22, 16, 2, PAPER[2]);
+  R(g, 24, 23, 16, 1, EARTH[0]);
+  for (const x of [26, 36]) {
+    R(g, x, 13, 2, 9, PAPER[1]);
+    R(g, x, 13, 1, 9, PAPER[2]);
   }
-  for (let x = 0; x < 32; x++) {
-    const y = 1 + tilt(x);
-    const shade = (x + (angled ? 1 : 0)) % 8 < 4;
-    const wave = Number(x % 4 === 1 || x % 4 === 2);
-    R(g, x, y, 1, 9 + wave, BARK[0]);
-    R(g, x, y + 1, 1, 7 + wave, shade ? cloth : PAPER[1]);
-    R(g, x, y + 1, 1, 1, shade ? GOLD[0] : PAPER[2]);
-    R(g, x, y + 6, 1, 2 + wave, shade ? cloth : CREAM);
-    R(g, x, y + 5, 1, 1, shade ? BARK[2] : PAPER[0]);
+  arch(g, 28, 13, 8, 9, DARK);
+  R(g, 31, 15, 2, 1, GOLD[0]);
+  R(g, 30, 16, 4, 3, GOLD[0]);
+  R(g, 29, 19, 6, 1, GOLD[0]);
+  R(g, 28, 20, 8, 1, GOLD[1]);
+  R(g, 30, 16, 1, 3, GOLD[2]);
+  R(g, 31, 21, 2, 1, BARK[0]);
+  for (let y = 3; y < 13; y++) {
+    const half = 1 + Math.round(((y - 3) * 7) / 9);
+    R(g, 32 - half, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[2]);
+    R(g, 32, y, half, 1, (y - 3) % 3 === 2 ? PURPLE[0] : PURPLE[1]);
   }
-  const lampX = angled ? 25 : 3;
-  R(g, lampX + 2, 9, 1, 5, INK);
-  lantern(g, lampX, 13, GOLD[0], CREAM);
-  planks(g, 2, 27, 28, 14, 151 + look);
-  R(g, 1, 26, 30, 3, BARK[0]);
-  R(g, 1, 26, 30, 1, PAPER[0]);
-  R(g, 2, 27, 28, 1, BARK[4]);
-  R(g, 2, 40, 28, 2, DARK);
-  for (const x of [3, 26]) {
-    R(g, x, 29, 3, 11, BARK[1]);
-    R(g, x, 29, 1, 11, BARK[4]);
-    R(g, x + 1, 30, 1, 1, GOLD[0]);
+  R(g, 23, 12, 18, 1, BARK[1]);
+  R(g, 31, 0, 1, 3, BARK[0]);
+  R(g, 32, 0, 6, 1, CLAY[1]);
+  R(g, 32, 1, 4, 1, CLAY[0]);
+  R(g, 32, 2, 2, 1, CLAY[0]);
+  shingles(g, 0, 36, 64, 20, (r) => Math.round((20 - r) * 0.5), PURPLE, 213);
+  R(g, 9, 34, 46, 2, BARK[1]);
+  R(g, 9, 34, 46, 1, BARK[3]);
+  ashlar(g, 3, 57, 58, 30, 211);
+  R(g, 1, 55, 62, 2, PAPER[2]);
+  R(g, 1, 57, 62, 1, EARTH[0]);
+  for (const x of [3, 59]) for (let y = 58; y < 86; y += 4) R(g, x, y, 2, 3, PAPER[2]);
+  for (const x of [11, 46]) {
+    arch(g, x - 1, 63, 9, 17, EARTH[0]);
+    arch(g, x, 64, 7, 15, GOLD[1]);
+    R(g, x, 64, 7, 5, GOLD[2]);
+    R(g, x + 3, 64, 1, 15, BARK[1]);
+    R(g, x, 71, 7, 1, BARK[1]);
+    R(g, x - 1, 79, 9, 1, PAPER[2]);
   }
-  for (const [x, goods] of [
-    [7, seller.goods[0]],
-    [25, seller.goods[1]],
+  banner(g, 4, 58, 19);
+  banner(g, 55, 58, 19);
+  for (let y = 45; y < 60; y++) {
+    const half = y - 44;
+    R(g, 32 - half, y, half * 2, 1, PAPER[0]);
+    R(g, 32 - half, y, 1, 1, PAPER[2]);
+    R(g, 31 + half, y, 1, 1, EARTH[2]);
+  }
+  R(g, 16, 59, 32, 2, PAPER[2]);
+  R(g, 16, 61, 32, 1, EARTH[0]);
+  R(g, 30, 50, 4, 5, GOLD[0]);
+  R(g, 31, 49, 2, 7, GOLD[1]);
+  arch(g, 25, 66, 14, 21, PAPER[2]);
+  arch(g, 26, 67, 12, 20, "#3a1a1f");
+  R(g, 27, 74, 10, 13, CLAY[0]);
+  R(g, 27, 79, 10, 8, SKY[5]);
+  R(g, 28, 83, 8, 4, GOLD[1]);
+  R(g, 29, 86, 6, 1, GOLD[2]);
+  for (const x of [26, 36]) R(g, x, 70, 2, 17, BARK[2]);
+  for (const x of [19, 41]) {
+    R(g, x - 1, 62, 6, 2, PAPER[2]);
+    R(g, x, 64, 4, 23, PAPER[1]);
+    R(g, x, 64, 1, 23, PAPER[2]);
+    R(g, x + 3, 64, 1, 23, EARTH[2]);
+    R(g, x - 1, 85, 6, 2, PAPER[1]);
+  }
+  stones(g, 1, 87, 62, 9, 217);
+  for (const [y, inset] of [
+    [87, 6],
+    [90, 4],
+    [93, 2],
   ] as const) {
-    kit.save();
-    kit.translate(x, 25 + (x === 7 && angled ? 1 : 0));
-    goods(kit);
-    kit.restore();
+    R(g, 18 + inset, y, 28 - inset * 2, 3, STONE[2]);
+    R(g, 18 + inset, y, 28 - inset * 2, 1, STONE[3]);
   }
-  R(g, 11, 29, 10, 7, BARK[0]);
-  R(g, 12, 29, 8, 6, cloth);
-  R(g, 13, 31, 6, 1, PAPER[1]);
-  R(g, 15, 30, 2, 4, CREAM);
-  R(g, 13, 34, 6, 1, GOLD[1]);
-  return spr(c, 16, 43);
-}
-
-/** A handcart: a plank bed on two spoked wheels, its handles down, sacks or crates on it. */
-function cart(look: number): Sprite {
-  const { c, g } = makeCanvas(32, 26);
-  planks(g, 2, 10, 24, 7, 161 + look);
-  R(g, 2, 10, 24, 1, BARK[4]);
-  R(g, 26, 14, 6, 2, BARK[2]);
-  if (look % 2 === 0) {
-    for (const [x, y] of [
-      [4, 5],
-      [11, 4],
-      [18, 5],
-    ] as const) {
-      ell(g, x + 3, y + 3, 3.5, 3, PAPER[0]);
-      R(g, x + 2, y, 3, 1, PAPER[1]);
-    }
-  } else {
-    const box = crate(false, false);
-    g.drawImage(box.c, 4, 10 - box.c.height + 2);
-    g.drawImage(box.c, 14, 10 - box.c.height + 2);
-  }
-  for (const x of [8, 20]) {
-    ell(g, x, 20, 5, 5, BARK[1]);
-    ell(g, x, 20, 3, 3, BARK[3]);
-    R(g, x - 3, 20, 7, 1, BARK[1]);
-    R(g, x, 17, 1, 7, BARK[1]);
-  }
-  return spr(c, 16, 25);
-}
-
-/** A bench seen from behind, facing away: its back nearest, the seat beyond it. */
-function benchBack(): Sprite {
-  const { c, g } = makeCanvas(28, 14);
-  R(g, 1, 2, 26, 3, BARK[3]);
-  R(g, 1, 2, 26, 1, BARK[4]);
-  R(g, 2, 6, 24, 4, BARK[2]);
-  for (let x = 4; x < 26; x += 4) R(g, x, 6, 1, 4, BARK[1]);
-  for (const x of [3, 22]) {
-    R(g, x, 10, 3, 4, STONE[1]);
-    R(g, x, 10, 3, 1, STONE[2]);
-  }
-  return spr(c, 14, 13);
-}
-
-/** A bench seen side on, facing east (`east`) or west: its seat a short plank, its back upright on one side. */
-function benchSide(east: boolean): Sprite {
-  const { c, g } = makeCanvas(12, 16);
-  const back = east ? 1 : 8;
-  R(g, back, 1, 3, 9, BARK[2]);
-  R(g, back, 1, 1, 9, BARK[4]);
-  R(g, 1, 7, 10, 3, BARK[3]);
-  R(g, 1, 7, 10, 1, BARK[4]);
-  for (const x of [1, 8]) {
-    R(g, x, 10, 3, 6, STONE[1]);
-    R(g, x, 10, 3, 1, STONE[2]);
-  }
-  return spr(c, 6, 15);
-}
-
-/** A bench: a plank seat and back on two stone feet. */
-export function bench(): Sprite {
-  const { c, g } = makeCanvas(28, 14);
-  R(g, 2, 2, 24, 3, BARK[2]);
-  R(g, 2, 2, 24, 1, BARK[4]);
-  R(g, 1, 7, 26, 3, BARK[3]);
-  R(g, 1, 7, 26, 1, BARK[4]);
-  for (const x of [3, 22]) {
-    R(g, x, 5, 3, 2, BARK[1]);
-    R(g, x, 10, 3, 4, STONE[1]);
-    R(g, x, 10, 3, 1, STONE[2]);
-  }
-  return spr(c, 14, 13);
-}
-
-/** A stone trough, water standing in it. */
-function trough(): Sprite {
-  const { c, g } = makeCanvas(30, 14);
-  stones(g, 1, 3, 28, 10, 171);
-  R(g, 4, 5, 22, 4, WATER[0]);
-  R(g, 4, 5, 22, 1, WATER[2]);
-  R(g, 6, 6, 6, 1, WATER[3]);
-  return spr(c, 15, 13);
+  return spr(c, 32, 96);
 }
 
 export const townPictures = {
+  hall: [townHall],
   house: [0, 1, 2].map((look) => () => house(look)),
   shed: [() => workshop(true, 0)],
   lamp: [lamp],
@@ -268,8 +229,4 @@ export const townPictures = {
   well: [well],
   sign: [sign],
   board: [board],
-  stall: booths.map((booth, i) => () => stall(booth, i)),
-  cart: [() => cart(0), () => cart(1)],
-  bench: [bench, benchBack, () => benchSide(true), () => benchSide(false)],
-  trough: [trough],
 };

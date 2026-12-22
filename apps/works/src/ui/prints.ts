@@ -135,7 +135,6 @@ import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
 import { clearsAt, lineAt } from "../belt-line.ts";
 import { shown } from "../clock/ratio.ts";
 import { clockShare, mayClock, percentAt } from "../clock/view.ts";
-import { shelf } from "../country/signs.ts";
 import { designRows, designsLit, factoryPrint } from "../designs/designs.ts";
 import { countedAt } from "../grown.ts";
 import { WORKS_KEYS } from "../keymap.ts";
@@ -572,7 +571,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     frontInputs: FRONT_INPUTS[k] ? w.ins[i] === 1 : null,
     goods,
     tier: tierOpen() ? w.open.tier : null,
-    ...(k === DEPOT && w === S.home && S.visiting === null && shelf.signs?.earned.length ? { signs: true } : {}),
     yardTier: w.open.tier,
     hints: buttonHints(k),
     move: usable("select"),
@@ -912,10 +910,6 @@ export function printOf(ref: string): Print | null {
       return clockPrint(id);
     case "shares":
       return sharesPrint(id);
-    case "signs":
-      return S.world === S.home && S.visiting === null && shelf.signs?.earned.length
-        ? { card: "signs", signs: shelf.signs, names: shelf.towns.map((t) => t.name) }
-        : null;
     case "designs":
       return designsPrint();
     default:
@@ -947,7 +941,6 @@ export function related(ref: string, p: Print): readonly Row[] {
     case "ground":
     case "order":
     case "shares":
-    case "signs":
     case "step":
     case "standing":
       return [];

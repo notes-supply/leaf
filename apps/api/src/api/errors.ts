@@ -57,7 +57,6 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_offer",
     "invalid_feedback",
     "invalid_outpost",
-    "invalid_job",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -134,11 +133,6 @@ export class OutpostRefused extends Schema.Error<OutpostRefused>("OutpostRefused
     "routes",
   ),
   { httpApiStatus: 409 },
-) {}
-
-export class JobRefused extends Schema.Error<JobRefused>("JobRefused")(
-  answer("no_home", "away", "shop_shut", "unfinished", "not_earned"),
-  { httpApiStatus: 400 },
 ) {}
 
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {
