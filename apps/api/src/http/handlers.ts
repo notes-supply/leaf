@@ -13,7 +13,6 @@ import { MeHandlers } from "./routes/me.ts";
 import {
   BodyLimitLive,
   ClaimBodyErrorsLive,
-  CompanyBodyErrorsLive,
   FeedbackBodyErrorsLive,
   GrantBodyErrorsLive,
   ItemBodyErrorsLive,
@@ -88,7 +87,6 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
     RequestBodyErrorsLive,
     GrantBodyErrorsLive,
     ClaimBodyErrorsLive,
-    CompanyBodyErrorsLive,
     OutpostBodyErrorsLive,
     KeeperBodyErrorsLive,
     PostBodyErrorsLive,
@@ -105,8 +103,20 @@ export const ApiRoutes = HttpApiBuilder.layer(LeafApi, { openapiPath: "/openapi.
   ]),
 );
 
-export const NotFound = HttpRouter.add(
-  "*",
-  "/*",
-  HttpServerResponse.jsonUnsafe({ code: "not_found", message: "No such route" }, { status: 404 }),
+const noKey = HttpServerResponse.jsonUnsafe(
+  { code: "no_access", message: "You don’t have a key to this headquarters." },
+  { status: 409 },
+);
+
+export const Fallbacks = Layer.mergeAll(
+  HttpRouter.add("POST", "/v1/game/world/office", noKey),
+  HttpRouter.add("GET", "/v1/game/world/companies", HttpServerResponse.jsonUnsafe({ companies: [] })),
+  HttpRouter.add("POST", "/v1/game/world/companies", noKey),
+  HttpRouter.add("GET", "/v1/game/world/companies/:id", noKey),
+  HttpRouter.add("POST", "/v1/game/world/companies/:id/visit", noKey),
+  HttpRouter.add(
+    "*",
+    "/*",
+    HttpServerResponse.jsonUnsafe({ code: "not_found", message: "No such route" }, { status: 404 }),
+  ),
 );

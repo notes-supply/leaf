@@ -766,34 +766,6 @@ export function initDock(art: Art, life: Scope): void {
   refreshDock();
 }
 
-/** Keep the yard's controls and their listeners intact across a visit. Only the
- * contents change. Both scenes use the same shelf, action line and measurements. */
-export function borrowDock(life: Scope): void {
-  const tools = $("tools"),
-    hand = $("hand"),
-    dock = $("dock");
-  const slots = [...tools.childNodes],
-    line = [...hand.childNodes];
-  const per = dock.style.getPropertyValue("--per"),
-    classes = hand.className,
-    left = tools.scrollLeft;
-  const savedDock = dockKey,
-    savedHand = handKey;
-  dockKey = handKey = null;
-  life.hold(() => {
-    dockKey = savedDock;
-    handKey = savedHand;
-    dock.style.setProperty("--per", per);
-    tools.replaceChildren(...slots);
-    tools.scrollLeft = left;
-    toolEdges(tools);
-    hand.className = classes;
-    hand.replaceChildren(...line);
-    refreshDock();
-    coversMoved();
-  });
-}
-
 export function refreshDock(): void {
   dockKey?.();
   handKey?.();

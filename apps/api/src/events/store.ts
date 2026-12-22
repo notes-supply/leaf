@@ -38,8 +38,6 @@ export type PlayerEvent =
       };
     }
   | { readonly type: "accolade_earned"; readonly data: { id: AccoladeId } }
-  | { readonly type: "company_invited"; readonly data: { company: number; founder: PlayerId } }
-  | { readonly type: "company_joined"; readonly data: { company: number; player: PlayerId } }
   | { readonly type: "camp_liked"; readonly data: { by: { id: string; username: string } } }
   | {
       readonly type: "held_taken";
