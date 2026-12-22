@@ -4,6 +4,7 @@ import type { HttpClient } from "effect/http";
 import { SqlClient } from "effect/sql";
 
 import { readCredits } from "../backend/credits.ts";
+import { paidToPrimary } from "../backend/payees.ts";
 import { AppConfig } from "../config.ts";
 import type { Events } from "../events/store.ts";
 import type { FeedError } from "../feeds.ts";
@@ -19,9 +20,9 @@ const syncOnce = Effect.fnUntraced(function* (mode: SyncMode) {
   if (backendToken === undefined) {
     return undefined;
   }
-  const feed = { baseUrl: backendUrl, token: backendToken };
+  const backend = { baseUrl: backendUrl, token: backendToken };
   return yield* syncCredits(
-    (from, to) => readCredits(feed, from, to),
+    (from, to) => paidToPrimary(backend, readCredits(backend, from, to)),
     DEFAULT_RULES,
     yield* Clock.currentTimeMillis,
     mode,

@@ -82,6 +82,9 @@ async function exchanges(): Promise<Record<string, Exchange>> {
     if (path === "/internal/player-credits") {
       return Promise.resolve(Response.json(reporting ? creditFeed() : { raids: [], wars: [] }));
     }
+    if (path === "/internal/leaf/alts") {
+      return Promise.resolve(Response.json({ alts: [] }));
+    }
     if (path === "/internal/v1/achievements/awards") {
       return Promise.resolve(Response.json({ awards: reporting ? [award] : [] }));
     }

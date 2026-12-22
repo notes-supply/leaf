@@ -2,6 +2,7 @@ import { draftEntry, type EventAward, eventPayments, MAX_EVENT_LEAF, ownPlayer }
 import { Clock, Effect, Schema } from "effect";
 import { SqlClient } from "effect/sql";
 
+import { paidToPrimary } from "./backend/payees.ts";
 import { AppConfig } from "./config.ts";
 import { Events } from "./events/store.ts";
 import { readFeed } from "./feeds.ts";
@@ -54,10 +55,16 @@ const payAwards = Effect.fnUntraced(function* (awards: readonly EventAward[], no
 });
 
 export const runEventAwards = Effect.gen(function* () {
-  const { webUrl, backendToken } = yield* AppConfig;
+  const { webUrl, backendUrl, backendToken } = yield* AppConfig;
   if (webUrl === undefined || backendToken === undefined) return undefined;
   const feed = { baseUrl: webUrl, token: backendToken };
-  const { awards } = yield* readFeed("event_awards", feed, "/internal/v1/events/awards", AwardFeed);
+  const backend = { baseUrl: backendUrl, token: backendToken };
+  const awards = yield* paidToPrimary(
+    backend,
+    readFeed("event_awards", feed, "/internal/v1/events/awards", AwardFeed).pipe(
+      Effect.map((read) => read.awards.map(({ playerUuid, ...award }) => ({ ...award, account: playerUuid }))),
+    ),
+  );
   if (awards.length === 0) return { recorded: 0, leafPaid: 0 };
   const sql = yield* SqlClient.SqlClient;
   return yield* sql.withTransaction(payAwards(awards, yield* Clock.currentTimeMillis)).pipe(Effect.orDie);

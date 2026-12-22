@@ -44,6 +44,9 @@ function backend(url: string, init: RequestInit): Promise<Response> {
     const answer = sessions[token] ?? (() => Response.json({ error: "unauthorized" }, { status: 401 }));
     return Promise.resolve(answer());
   }
+  if (path === "/internal/leaf/alts") {
+    return Promise.resolve(Response.json({ alts: [] }));
+  }
   if (path === "/internal/player-credits") {
     if (feedHeld === null) {
       return Promise.resolve(Response.json(credits));
