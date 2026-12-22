@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 cargo build -q --profile quick -p lab
 out=$HOME/.cache/sr-tmp/space-ships/lab
 mkdir -p "$out"
-export LAB_HANDS=4
+export LAB_HANDS=${LAB_HANDS:-4}
 for salt in 1 2; do target/quick/lab evolve "${1:-16}" "$out/best$salt.json" "$salt" > "$out/try$salt.txt" & done
 wait
 target/quick/lab table | cut -c1-74
