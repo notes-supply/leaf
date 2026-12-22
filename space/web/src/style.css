@@ -638,6 +638,13 @@ legend {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
 }
+legend span {
+  margin-left: 14px;
+}
+legend span[data-low="true"] {
+  color: var(--bad);
+  font-weight: 600;
+}
 fieldset button {
   min-width: 48px;
   height: 40px;
@@ -729,11 +736,14 @@ fieldset button[aria-pressed="true"] {
     grid-column: 1 / -1;
     justify-content: space-between;
     gap: 8px;
-    font-size: 14.5px;
+    font-size: 13px;
+    letter-spacing: -0.01em;
   }
-  .price b,
-  .gauge b {
+  .price b {
     font-size: 16px;
+  }
+  .gauge b {
+    font-size: 14.5px;
   }
   .dock {
     position: absolute;
@@ -860,13 +870,16 @@ fieldset button[aria-pressed="true"] {
     padding: 12px;
     border: 0;
     border-top: 1px solid var(--line);
-    max-height: 62%;
+    max-height: 66%;
   }
   .after h1 {
     font-size: 22px;
   }
   .after .told {
-    max-height: 34dvh;
+    max-height: 30dvh;
+    flex-shrink: 1;
+    align-content: start;
+    mask-image: linear-gradient(#000 calc(100% - 14px), #0004);
     overflow-y: auto;
   }
   .told button {

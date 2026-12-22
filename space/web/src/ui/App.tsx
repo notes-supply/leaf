@@ -357,6 +357,11 @@ function Top() {
             Cooling lasts <b>{Math.min(999, Math.round(r().soaks / (r().warms - r().sheds)))}</b> s
           </span>
         </Show>
+        <Show when={r().charges > 0 && r().spends > 0}>
+          <span class="gauge" data-short={r().charges / r().spends < 40}>
+            Charges last <b>{Math.round(r().charges / r().spends)}</b> s
+          </span>
+        </Show>
         <span class="gauge" title="Engine push for its weight">
           Speed <b>{r().push.toFixed(1)}</b>
         </span>
@@ -406,8 +411,8 @@ function words(p: Problem): string {
   return {
     no_rooms: "Drag on the grid to draw a room.",
     no_power: "Nothing makes power. Place a reactor.",
-    no_engine: "It cannot move. Place an engine at the back.",
-    no_weapon: "It cannot shoot. Place a gun at the edge, facing out.",
+    no_engine: "It cannot move. Place an engine on the left side.",
+    no_weapon: "It cannot shoot. Place a gun on the right side.",
     no_helm: "Without a cockpit it only drifts. Place one.",
     loose: "This room does not touch the ship.",
     loose_armour: "Some armour does not touch the ship.",
@@ -551,7 +556,7 @@ function Hint() {
         </Match>
         <Match when={first()}>{(p) => <p>{words(p())}</p>}</Match>
         <Match when={true}>
-          <p>Ready to fly.</p>
+          <p>Ready to fly. Drag a part to move it.</p>
         </Match>
       </Switch>
       <Show when={l()}>
@@ -695,7 +700,9 @@ function Side() {
   return (
     <aside class="side" data-edge={phone() ? undefined : "r"}>
       <section class="rivals">
-        <h2>Rival</h2>
+        <h2>
+          Rival <small>{begin.stock.length}, easiest first</small>
+        </h2>
         <div class="list">
           <For each={begin.stock}>
             {(f, i) => {
@@ -813,7 +820,12 @@ function Fighting() {
       <Choose name={game.free() ? "You are flying it" : `${game.distance()} apart, keep`} list={RANGES} now={game.free() ? ("" as Range) : game.design().orders.range} pick={game.setRange} />
       <Choose name={game.aimed() === null ? "Shoot at" : `Shooting at the ${game.nameOf(game.foe().design, game.aimed()).toLowerCase()}`} list={AIMS} now={game.aimed() === null ? game.design().orders.aim : ("" as Aim)} pick={game.setAim} />
       <fieldset>
-        <legend>{Math.floor(game.clock())} s</legend>
+        <legend>
+          {Math.floor(game.clock())} s
+          <Show when={game.charges() !== null}>
+            <span data-low={(game.charges() ?? 99) < 8}>{game.charges()} charges left</span>
+          </Show>
+        </legend>
         <button type="button" aria-pressed={game.paused()} onClick={() => game.setPaused(!game.paused())}>
           {game.paused() ? "Go on" : "Pause"}
         </button>

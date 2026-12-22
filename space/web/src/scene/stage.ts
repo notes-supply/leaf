@@ -280,7 +280,7 @@ export class Stage {
     const sc = Math.min(most, s) * this.zoom;
     const ox = (free.l + free.w / 2 - w / 2) / sc;
     const oy = (free.t + free.h / 2 - h / 2) / sc;
-    go(this.views[0], (x0 + x1) / 2 - ox + this.panX, -(y0 + y1) / 2 + oy + this.panY, sc, 0, 0, w, h, 5);
+    go(this.views[0], (x0 + x1) / 2 - ox + this.panX, -(y0 + y1) / 2 + oy + this.panY, sc, 0, 0, w, h, this.live && this.now.t < 40 ? 9 : 5);
     this.views[1].fresh = true;
   }
 
@@ -714,6 +714,19 @@ export class Stage {
 
   get seam() {
     return this.views[0].t;
+  }
+
+  charges() {
+    if (!this.live) return null;
+    const h = this.hulls[0];
+    let n = 0;
+    let any = false;
+    h?.design.parts.forEach((p, i) => {
+      if (p.kind !== "magazine") return;
+      any = true;
+      n += Math.round(this.now.data[this.now.units(0) + i * 8 + 4] * spec.magazine.charges);
+    });
+    return any ? n : null;
   }
 
   chart() {

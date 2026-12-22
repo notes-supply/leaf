@@ -228,7 +228,7 @@ impl Fight {
         } else {
             let gap = away - RANGES[ship.orders.range as usize] - (ship.reach + foe.reach - 10.0) * 0.5;
             let along = (gap * 0.7).clamp(-fast, fast);
-            let round = fast * if self.blind_side(s, tx, ty).is_some() { 0.8 } else { 0.42 } * ship.round;
+            let round = fast * if self.blind_side(s, tx, ty).is_some() || self.rock_in((ship.x, ship.y), (foe.x, foe.y)).is_some() { 0.8 } else { 0.42 } * ship.round;
             (tx * along - ty * round + foe.vx * 0.3, ty * along + tx * round + foe.vy * 0.3)
         };
         for k in &self.rocks {
@@ -236,8 +236,9 @@ impl Fight {
             let room = d - k.r - ship.reach;
             if room < 5.0 {
                 let shove = (5.0 - room) * 1.6;
-                v.0 += (ux - uy * ship.round * 0.7) * shove;
-                v.1 += (uy + ux * ship.round * 0.7) * shove;
+                let way = if v.1 * ux - v.0 * uy >= 0.0 { 1.1 } else { -1.1 };
+                v.0 += (ux - uy * way) * shove;
+                v.1 += (uy + ux * way) * shove;
             }
         }
         if let Some((dx, dy)) = self.dodge(s) {

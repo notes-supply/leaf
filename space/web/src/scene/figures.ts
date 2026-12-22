@@ -3,7 +3,7 @@ import { COMMON } from "./shade";
 import { COLS, skins, slotOf } from "./skins";
 
 const MAX = 700;
-const U = 0.84 / 19;
+const U = 0.9 / 19;
 
 function material(outline: boolean) {
   return new ShaderMaterial({

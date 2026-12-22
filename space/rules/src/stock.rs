@@ -13,7 +13,7 @@ struct Plan {
 
 const PLANS: &[Plan] = &[
     Plan {
-        name: "Nobody",
+        name: "Drone",
         rooms: &[(6, 1, 3, 4), (5, 5, 5, 2), (6, 7, 2, 2)],
         plates: &[],
         parts: &[

@@ -47,6 +47,7 @@ export const [labels, setLabels] = createSignal<Label[]>([]);
 export const [silent, setSilent] = createSignal<[number, number]>([0, 0]);
 export const [clock, setClock] = createSignal(0);
 export const [length, setLength] = createSignal(0);
+export const [charges, setCharges] = createSignal<number | null>(null);
 export const [distance, setDistance] = createSignal(34);
 export const [last, setLast] = createSignal<Outcome | null>(null);
 export const [marks, setMarks] = createSignal(true);
@@ -175,6 +176,7 @@ type Drag =
   | { is: "erase" }
   | null;
 let drag: Drag = null;
+let under: { id: number; dx: number; dy: number; from: Spot } | null = null;
 let ghost: { kind: Kind; at: Place | null; want: Place; fresh: boolean; why: string | null } | null = null;
 let spotsFor: { key: string; inside: Place[]; fresh: Place[] } | null = null;
 let pointer: { x: number; y: number } | null = null;
@@ -331,10 +333,7 @@ export function press(px: number, py: number) {
   }
   if (t.is === "part") {
     aimGhost(t.kind, p.x, p.y, null);
-    if (part && !ghost?.at) {
-      setTool({ is: "hand" });
-      setPicked({ is: "part", id: part.id });
-    }
+    under = part ? { id: part.id, dx: p.x - part.x, dy: p.y - part.y, from: at } : null;
     return;
   }
   if (part) {
@@ -368,9 +367,18 @@ export function glide(px: number, py: number, down: boolean) {
   if (phase() !== "build") return;
   const t = tool();
   if (t.is === "part") {
-    if (p.side === 1 && !down) ghost = null;
-    else aimGhost(t.kind, p.x, p.y, null);
-    return;
+    const cell = cellOf(p.x, p.y);
+    if (down && under && (cell[0] !== under.from[0] || cell[1] !== under.from[1])) {
+      const held = under;
+      setTool({ is: "hand" });
+      setPicked({ is: "part", id: held.id });
+      drag = { is: "part", ...held, moved: true };
+      under = null;
+    } else {
+      if (p.side === 1 && !down) ghost = null;
+      else aimGhost(t.kind, p.x, p.y, null);
+      return;
+    }
   }
   if (!drag) return;
   const at: Spot = [Math.max(0, Math.min(W - 1, Math.floor(p.x))), Math.max(0, Math.min(H - 1, Math.floor(p.y)))];
@@ -412,6 +420,13 @@ export function lift(px: number, py: number) {
   const t = tool();
   if (phase() !== "build") return;
   if (t.is === "part") {
+    const held = under;
+    under = null;
+    if (held && !ghost?.at) {
+      setTool({ is: "hand" });
+      setPicked({ is: "part", id: held.id });
+      return;
+    }
     if (ghost?.at && p.side === 0) {
       const g = ghost.at;
       const id = apply([{ do: "place", kind: t.kind, x: g[0], y: g[1], turn: g[2] }]);
@@ -459,7 +474,7 @@ export function removePicked() {
   setPicked(null);
 }
 
-const INK = { good: "#ff8a2a", bad: "#ff4a36", soft: "#d8e8ee", power: "#f2c230", heat: "#6fd0e6", charges: "#ff7a56" };
+const INK = { good: "#5fd3f3", bad: "#ff4a36", soft: "#d8e8ee", power: "#f2c230", heat: "#6fd0e6", charges: "#ff7a56" };
 
 function paint(s: Stage) {
   s.pick = [-9, -9];
@@ -612,7 +627,7 @@ function paint(s: Stage) {
       }
     }
     const e = m.story.causes[0]?.[0];
-    if (e) ink.ring(e.x, up(e.y), 0.72 + 0.06 * Math.sin(now * 4), 3 * px, "#ffffff", 0.95, 0.16);
+    if (e && m.won === false) ink.ring(e.x, up(e.y), 0.72 + 0.06 * Math.sin(now * 4), 3 * px, "#ffffff", 0.95, 0.16);
   }
 }
 
@@ -830,6 +845,7 @@ export function tick(dt: number) {
     setSilent([a, b]);
     setClock(stage.now.t / 20);
     setDistance(Math.round(stage.now.apart));
+    setCharges(stage.charges());
   });
 }
 
@@ -908,6 +924,7 @@ export function chain(c: News[], d: Design): string[] {
   return out.map((o) => {
     if (o.n === 1) return o.text;
     const many = `${o.n === 2 ? "both" : `all ${o.n}`} ${o.name === "battery" ? "batteries" : `${o.name}s`}`;
+    if (o.text.startsWith(`The ${o.name}`)) return `${many[0].toUpperCase()}${many.slice(1)}${o.text.slice(o.name.length + 4)}`;
     const text = o.text.replace(`the ${o.name}`, many);
     return text === o.text ? `${many[0].toUpperCase()}${many.slice(1)}${o.text.slice(o.name.length)}` : text;
   });
@@ -917,6 +934,8 @@ const ADVICE: Record<string, string[]> = {
   blew_up: ["Keep the magazine in its own small room. Walls hold a blast back.", "A magazine further from the hull is harder to hit."],
   line_cut: ["Draw a second line between the same two parts. It takes another way.", "Parts that sit side by side have no line to cut."],
   flat: ["Another reactor or battery would last longer."],
+  no_charges: ["Another magazine would last longer."],
+  has_defence: ["Your point defence did not see them come. It only covers the side it faces.", "Missiles come down on the roof. Armour there stops them."],
   too_hot: ["A radiator or a coolant tank would keep it cool.", "Fewer hot parts side by side stay cooler."],
   missile: ["Point defence shoots missiles down.", "Missiles come down on the roof. Armour there stops them."],
   shell_gun: ["A gun has to look out, so it gets hit. Crew who can repair bring it back.", "Set guns far apart, so one shell cannot reach two.", "Shells are slow. A light ship with a pilot dodges them from far away.", "Missile racks can shoot from behind armour."],
@@ -937,6 +956,8 @@ export function advice(c: News[], d: Design): string | null {
   else if (e.what === "too_hot" && e.by !== "beam") key = "too_hot";
   else if (e.what === "too_hot") key = "beam";
   else if (gun && (key === "shell" || key === "bolt")) key = `${key}_gun`;
+  if (e.what === "quiet" && e.state === "no_charges") key = "no_charges";
+  if (key === "missile" && d.parts.some((p) => p.kind === "scatter")) key = "has_defence";
   const list = ADVICE[key];
   if (!list) return null;
   const n = told.get(key) ?? 0;
