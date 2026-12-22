@@ -60,7 +60,6 @@ export class Invalid extends Schema.Error<Invalid>("Invalid")(
     "invalid_outpost",
     "invalid_post",
     "invalid_job",
-    "invalid_company",
   ),
   { httpApiStatus: 400 },
 ) {}
@@ -165,49 +164,6 @@ export class PostRefused extends Schema.Error<PostRefused>("PostRefused")(
 export class JobRefused extends Schema.Error<JobRefused>("JobRefused")(
   answer("no_home", "away", "shop_shut", "unfinished", "not_earned"),
   { httpApiStatus: 400 },
-) {}
-
-export class CompanyRefused extends Schema.Error<CompanyRefused>("CompanyRefused")(
-  answer(
-    "no_access",
-    "no_home",
-    "not_founder",
-    "no_invite",
-    "already_here",
-    "not_here",
-    "no_neighbour",
-    "no_seat",
-    "stale",
-    "no_room",
-    "shut",
-    "damaged",
-    "room_name",
-    "plan_tier",
-    "floor_tier",
-    "shape_tier",
-    "wall_space",
-    "mosaic_edge",
-    "no_door",
-    "built",
-    "size",
-    "extent",
-    "overlap",
-    "exit",
-    "crossed",
-    "room_limit",
-    "stored_limit",
-    "attached",
-    "link_limit",
-    "sealed",
-    "repaired",
-    "missing",
-    "full",
-    "outside",
-    "occupied",
-    "blocked",
-    "fixed",
-  ),
-  { httpApiStatus: 409 },
 ) {}
 
 export class BodyTooLarge extends Schema.Error<BodyTooLarge>("BodyTooLarge")(answer("body_too_large"), {

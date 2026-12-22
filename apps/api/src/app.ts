@@ -23,7 +23,7 @@ import { Mojang } from "./game/mojang.ts";
 import { PlayerNames } from "./game/names.ts";
 import { Skins } from "./game/skins.ts";
 import { ActivityRoutes } from "./http/activity.ts";
-import { ApiRoutes, NotFound } from "./http/handlers.ts";
+import { ApiRoutes, Fallbacks } from "./http/handlers.ts";
 import { SafetyHeaders } from "./http/headers.ts";
 import { LandRoute } from "./http/lands.ts";
 import { Observed } from "./http/observe.ts";
@@ -54,7 +54,6 @@ import { Talk } from "./talk/talk.ts";
 import { Tallies } from "./tally/store.ts";
 import { Tuning } from "./tuning/tuning.ts";
 import { WorldClaims } from "./world/claims.ts";
-import { Companies } from "./world/companies.ts";
 import { WorldGrowth } from "./world/growth.ts";
 import { TownOrders } from "./world/orders.ts";
 import { PostRuns } from "./world/post.ts";
@@ -63,7 +62,7 @@ import { Relays } from "./world/relay.ts";
 import { Rides } from "./world/rides.ts";
 
 export const Routes = Layer.mergeAll(
-  Layer.mergeAll(ApiRoutes, Pages, LandRoute, NotFound, SignInRoutes, ActivityRoutes).pipe(
+  Layer.mergeAll(ApiRoutes, Pages, LandRoute, Fallbacks, SignInRoutes, ActivityRoutes).pipe(
     Layer.provide(Observed.layer),
   ),
   LiveRoute,
@@ -140,7 +139,6 @@ export const Stores = Layer.mergeAll(
   SignIns.layer,
   LeafRole.layer,
   Claims,
-  Companies.layer,
   Orders,
   PostRuns.layer.pipe(Layer.provide([Coins.layer, Claims, Orders])),
   Rides.layer,

@@ -13,7 +13,6 @@
     <link rel="stylesheet" href="./src/ui/research.css" />
     <link rel="stylesheet" href="./src/shares/shares.css" />
     <link rel="stylesheet" href="./src/designs/workshop.css" />
-    <link rel="stylesheet" href="./src/hq/headquarters.css" />
     <link rel="stylesheet" href="./src/ui/orbit.css" />
     <link rel="stylesheet" href="./src/ui/history.css" />
     <link rel="stylesheet" href="./src/ui/mills.css" />
@@ -70,8 +69,8 @@
        * words over the yard go too, but their canvas still takes every press, to move the view. A
        * notice the kit puts over the page still shows.
        */
-      body.bare > :not(canvas, .k-scrim, .hq),
-      body.bare > :not(canvas, .k-scrim, .hq) * {
+      body.bare > :not(canvas, .k-scrim),
+      body.bare > :not(canvas, .k-scrim) * {
         visibility: hidden !important;
         pointer-events: none !important;
       }
@@ -154,19 +153,6 @@
         flex-basis: 100%;
         text-align: left;
         white-space: nowrap;
-      }
-      /* Undo, where its entry is in another of your yards: what and where, beside its icon (`undo-where.ts`). */
-      .k-btn.icon.undo.says {
-        width: auto;
-        padding-inline: var(--k-row-gap);
-      }
-      /* Never wider than a short name: what the line says beside it keeps its room (a whole yard placed is "2,935 pieces"). */
-      .undo .undo-where {
-        margin-left: var(--k-label-gap);
-        white-space: nowrap;
-        max-width: calc(var(--u) * 70);
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
       /* The books and the way out, together: at the right end of the first row here, a column on a phone (below). */
       #side,
@@ -2804,14 +2790,6 @@
         }
       }
       @media (max-width: 659px) {
-        /* On a phone Undo says where in its tip alone: its button has no room, and stays square. */
-        .undo .undo-where {
-          display: none;
-        }
-        .k-btn.icon.undo.says {
-          width: calc(var(--u) * 18);
-          padding-inline: 0;
-        }
         /* Two even rows once the tools no longer fit in one. */
         #dock {
           max-width: calc(var(--per) * (var(--slot) + var(--u)) + var(--u) * 11);
@@ -3190,9 +3168,7 @@
           mask-image: var(--ends);
         }
 
-        /* In the yard the presses that can wait live in More. The map and
-           the room indoors have their own controls in the same corner. */
-        body:not(.in-hq, .hq-pending, .on-map, .at-post) {
+        body:not(.on-map, .at-post) {
           #books > [data-drawer],
           #corner > :is([data-drawer], .home-out) {
             display: none;
@@ -3248,7 +3224,7 @@
         }
         /* A tall hand can leave fewer slots than buttons. Scroll in the same
            column then, with room for badges just outside each button. */
-        body:not(.in-hq, .hq-pending) :is(#side, #books) {
+        body :is(#side, #books) {
           grid-auto-flow: row;
           grid-template-columns: calc(var(--u) * 20);
           grid-template-rows: none;
@@ -3258,10 +3234,10 @@
           scrollbar-width: none;
         }
         @media (max-height: 500px) {
-          body:not(.in-hq, .hq-pending) #side {
+          body #side {
             overflow: visible;
           }
-          body:not(.in-hq, .hq-pending) #books {
+          body #books {
             top: calc(var(--at) - var(--k-inline-gap));
             right: calc(var(--edge) - var(--k-inline-gap));
             padding-block: var(--k-inline-gap);
@@ -3290,7 +3266,7 @@
           display: grid;
           max-height: calc(100dvh - var(--sheet-floor, 0px) - var(--at) - var(--u) * 3);
         }
-        body:not(.in-hq, .hq-pending) #side {
+        body #side {
           top: calc(var(--at) - var(--k-inline-gap));
           right: calc(var(--edge) - var(--k-inline-gap));
           padding-block: var(--k-inline-gap);
@@ -3299,7 +3275,7 @@
         /* With no controls above the tools, the column can reach down to
            the strip. A hint beside More stops short of it. Fika and the
            floor of a card keep their places. */
-        body:not(.in-hq, .hq-pending, .on-map):has(> #hand.message) {
+        body:not(.on-map):has(> #hand.message) {
           #side {
             --room: calc(100dvh - var(--bottom) - var(--dockh, 0px) - var(--at) - var(--k-row-gap));
             max-height: var(--room);

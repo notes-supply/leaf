@@ -189,16 +189,6 @@ const ICONS = {
     "......ww..",
     "......w...",
   ],
-  undo: [
-    "...w......",
-    "..ww......",
-    ".wwwwwww..",
-    "..ww....w.",
-    "...w.....w",
-    ".........w",
-    "........w.",
-    "...wwwww..",
-  ],
   // One step either way. The brass stop and straight pointer belong to history alone.
   earlier: [
     "YY.....w..",
