@@ -316,16 +316,16 @@ export const goals = (label: string, these: readonly Goal[]): Listed | null =>
  * that folds (`folds.ts`) has its fold after the side, the two together, so that where the head is
  * narrow they go under the name together.
  */
-export function head(g: Goal, side: Node | null = null, fold: Node | null = null, ref = nodeRef(g)): HTMLElement {
+export function head(g: Goal, side: Node | null = null, fold: Node | null = null): HTMLElement {
   const info = GOALS[g];
   const what = el(
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, pictureOf(ref, SLOT.head)),
+    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: info?.title ?? "" }),
   );
-  link(what, ref);
+  link(what, nodeRef(g));
   const end = fold === null ? side : el("span", "gh-side", {}, side, fold);
   return el("div", "gh", { "data-goal": info?.id ?? "" }, what, end);
 }
@@ -339,7 +339,7 @@ export function namedHead(name: string, ref: string, side: Node | null): HTMLEle
     "span",
     "gh-what",
     {},
-    el("span", "gh-pic k-slot", {}, pictureOf(ref, SLOT.head)),
+    el("span", "gh-pic k-slot", {}, goalPicture(g, SLOT.head)),
     el("span", "gh-name k-name k-thing-name", { text: name }),
   );
   return el("div", "gh", {}, what, side);

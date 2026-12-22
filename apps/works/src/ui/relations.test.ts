@@ -4,9 +4,7 @@ import {
   ALL_GOALS,
   ALL_ITEMS,
   ALL_KINDS,
-  at,
   BELT,
-  build,
   CARTDOCK,
   CHARGED,
   create,
@@ -22,19 +20,13 @@ import {
   kind,
   KIND_INFO,
   LAND,
-  litAt,
   NODES,
-  RECIPE,
   ROCKETS_N,
-  setRecipe,
   STUDY,
   TIERS,
   unlockedBy,
   UNPACKER,
 } from "@sequoia-leaf/factory";
-import { gearName } from "@sequoia-leaf/factory/field.ts";
-import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
-import { fill } from "@sequoia-leaf/factory/test/launch.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { namedIn } from "@sequoia-leaf/kit/face.ts";
 
@@ -45,55 +37,12 @@ import {
   goalRows,
   itemPurpose,
   itemRows,
-  makerTile,
   makingAt,
   openedBy,
   piecePurpose,
   studyPurpose,
   tierRows,
 } from "./relations.ts";
-
-test("a drawing points to the machine set up for it before a free one, leaving both as they were", () => {
-  const w = create({ land: bareLand(32, 22, [], [28, 18]), tier: 5, seed: 3 });
-  const product = item("tool");
-  const r = RECIPE[product];
-  if (!r) throw Error("No tool recipe");
-  expect(makerTile(w, product)).toBe(-1);
-  for (const x of [8, 10]) expect(build(w, r.by, x, 9, 0, Infinity).ok).toBe(true);
-  expect(makerTile(w, product)).toBe(at(w, 8, 9));
-  expect(setRecipe(w, 10, 9, product)).toBeNull();
-  expect(makerTile(w, product)).toBe(at(w, 10, 9));
-  expect(w.set[at(w, 10, 9)]).toBe(product);
-  expect(makerTile(w, item("ingot"))).toBe(-1);
-});
-
-test("the drawing points at the powered workshop with parts and a way out", () => {
-  const w = create({ land: bareLand(32, 22, [], [17, 12]), tier: 8, seed: 3 });
-  const product = item(gearName("buggy"));
-  const recipe = RECIPE[product];
-  if (!recipe) throw Error("No design");
-  for (const [x, y] of [
-    [2, 2],
-    [13, 11],
-    [13, 12],
-    [13, 13],
-  ] as const) {
-    expect(build(w, recipe.by, x, y, 0, Infinity).ok).toBe(true);
-    if (y === 11) continue;
-    expect(build(w, BELT, x + 1, y, 0, Infinity).ok).toBe(true);
-  }
-  const empty = at(w, 13, 12),
-    ready = at(w, 13, 13);
-  expect(litAt(w, at(w, 2, 2))).toBe(false);
-  expect(litAt(w, empty)).toBe(true);
-  expect(makerTile(w, product)).toBe(empty);
-  const component = recipe.from[1];
-  if (component === undefined) throw Error("Missing part");
-  fill(w, ready, component, 1);
-  expect(makerTile(w, product)).toBe(ready);
-  fill(w, empty, item("plank"), 1);
-  expect(makerTile(w, product)).toBe(ready);
-});
 
 const refs = (rows: readonly Row[]): string[] => rows.flatMap((row) => row.things.map((t) => t.ref));
 
@@ -199,20 +148,6 @@ test("the closest zoom describes a current recipe or the machine that takes its 
   const cells = goal("cells");
   const later = create({ tier: 8, seed: 3 }).open;
   expect(studyPurpose(LAND, later, cells, unlockedBy(cells, LAND)).toLowerCase()).toContain(charger.name.toLowerCase());
-});
-
-test("equipment studies describe the design instead of offering a sale", () => {
-  const { open } = create({ tier: 10, seed: 3 });
-  for (const g of ALL_GOALS) {
-    const rewards = unlockedBy(g, LAND);
-    const first = rewards[0];
-    if (first?.is !== "recipe") continue;
-    const product = ITEM_INFO[first.item]?.equipment;
-    if (product) {
-      expect(studyPurpose(LAND, open, g, rewards)).toBe(product.detail);
-      expect(itemPurpose(LAND, open, first.item).sale).toBeUndefined();
-    }
-  }
 });
 
 test("commissions link both tiers and the place that actually counts a delivery", () => {

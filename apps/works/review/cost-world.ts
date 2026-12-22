@@ -3,13 +3,10 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { roomy } from "@sequoia-leaf/country";
-import { create, encode } from "@sequoia-leaf/factory";
-import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { ESTATE_YARD, readWorld, type Site } from "@sequoia-leaf/world";
 import { readRegion } from "@sequoia-leaf/world/regions";
 
 import { stageEstate } from "./estate.ts";
-import { placeHome } from "./stage.ts";
 
 const YARDS = 46;
 const FIELD = { regions: 6, homes: 48 };
@@ -62,15 +59,8 @@ async function hold(base: string, op: unknown): Promise<void> {
 }
 
 /** Keep Tester on the same capital estate across both yard sizes. */
-async function own(base: string, yard: "small" | "large" | "buggy"): Promise<void> {
+async function own(base: string, yard: "small" | "large"): Promise<void> {
   const world = readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text());
-  if (yard === "buggy") {
-    const driver = create({ tier: 8, seed: 3 });
-    supplied(driver, "buggy");
-    await (await ask(base, "/test/play/works", { text: encode(driver) })).text();
-    await placeHome(base, world, driver);
-    return;
-  }
   const home = world.sites.find((s) => s.kind === "home" && s.town === 0 && roomy(s, ESTATE_YARD));
   if (!home) throw new Error("No capital estate fits the largest yard");
   await (await ask(base, "/test/play/works", { yard })).text();
@@ -80,12 +70,10 @@ async function own(base: string, yard: "small" | "large" | "buggy"): Promise<voi
 export async function stageWorld(
   base: string,
   scale: Population,
-  buggy = false,
   estate = false,
 ): Promise<{ yards: number; homes: number; visit: string }> {
-  if (estate)
-    await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()), buggy);
-  else await own(base, buggy ? "buggy" : "small");
+  if (estate) await stageEstate(base, readWorld(await (await ask(base, "/v1/game/world/regions/0/world.json")).text()));
+  else await own(base, "small");
   const total = scale === "stress" ? 215 : scale === "field" ? FIELD.homes : YARDS * scale;
   // One population at a time to stay within the server's request timeout. The first includes Tester.
   for (let n = 1; n < total; n += YARDS) {

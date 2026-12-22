@@ -9,7 +9,7 @@
 import { type Item, numeral } from "@sequoia-leaf/factory";
 import { type Description, link, type Stat, thing } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
-import { num, perMinute, perMinuteNode, timeText } from "@sequoia-leaf/kit/say.ts";
+import { num, perMinute, perMinuteNode } from "@sequoia-leaf/kit/say.ts";
 
 import type { Art } from "../art/index.ts";
 import type { Flow, FlowPart } from "./numbers.ts";
@@ -92,8 +92,6 @@ export const ownPace = (stats: Description["stats"], f: Flow | null, now: Stat |
   (stats ?? []).map((st) => {
     if (typeof st === "string") return st;
     if (f && st.label.startsWith("Makes")) {
-      if (f.orderSeconds !== undefined)
-        return { label: "One order", value: f.orderSeconds ? timeText(f.orderSeconds) : "No power" };
       const value = madeSays(f);
       return f.slow ? { label: "Makes", value, mark: "lowered", hint: f.why } : { label: "Makes", value };
     }

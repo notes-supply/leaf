@@ -17,13 +17,11 @@ import {
   holderOf,
   isKind,
   type Item,
-  ITEM_INFO,
   type Kind,
   locked,
   machineRate,
   needs,
   NONE,
-  RECIPE,
   RECIPES_N,
   type Status,
   type Yard,
@@ -31,14 +29,11 @@ import {
 import { perMinute } from "@sequoia-leaf/kit/say.ts";
 
 let known: { open: Yard["open"]; yes: boolean } | null = null;
-/** Show flow rates once an automatic line can take multiple parts. One-off orders have no continuous rate. */
 export function saysNumbers(w: Yard): boolean {
   if (known?.open !== w.open)
     known = {
       open: w.open,
-      yes: RECIPES_N.some(
-        (r) => !ITEM_INFO[r.out]?.equipment && r.need.some((n) => n > 1) && locked(w.open, { make: r.out }) === null,
-      ),
+      yes: RECIPES_N.some((r) => r.need.some((n) => n > 1) && locked(w.open, { make: r.out }) === null),
     };
   return known.yes;
 }
@@ -88,7 +83,6 @@ export interface FlowPart {
  * what it makes, its parts and the machines before them are all of that; else null.
  */
 export interface Flow {
-  readonly orderSeconds?: number;
   readonly out: Item;
   readonly perMinute: number;
   readonly most: number | null;
@@ -103,10 +97,10 @@ export interface Flow {
 }
 
 /** The recipe of the machine standing on a tile, or null for a piece with none in mind. */
-export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null, drawing?: Item): Flow | null {
+export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null): Flow | null {
   // Between batches it holds nothing to aim at: it is counted for what it last began (`countedFor`),
   // as the yard's Items are, so its card says the same between batches as during them.
-  const recipe = drawing !== undefined ? RECIPE[drawing] : countedFor(w, i);
+  const recipe = countedFor(w, i);
   if (!recipe) return null;
   const grade = w.grade[i] ?? 0;
   const here = w.kind[i] ?? recipe.by;
@@ -119,13 +113,10 @@ export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null, d
   // a minute are of that, and the machines before them are counted for it at the same share of power,
   // as what they make flat out over the share (where no power reaches it, flat out, to its belt).
   const made = share > 0 ? effective / share : Math.min(nominal, most ?? Infinity);
-  const order = !!ITEM_INFO[recipe.out]?.equipment;
-  const continuous = counts && !order;
-  const first = continuous ? feeders(grade, recipe, 1, maker, made) : [];
-  const rates = continuous ? needs(grade, recipe, maker, effective) : [];
+  const first = feeders(grade, recipe, 1, maker, made);
+  const rates = needs(grade, recipe, maker, effective);
   return {
     out: recipe.out,
-    ...(order ? { orderSeconds: nominal * share > 0 ? 60 / (nominal * share) : 0 } : {}),
     perMinute: effective,
     most,
     slow: share < 1,
@@ -141,9 +132,9 @@ export function flowOf(w: Yard, i: number, counts: boolean, st: Status | null, d
         item,
         need: recipe.need[part] ?? 1,
         have: r < 0 ? 0 : held(h, r, item),
-        perMinute: continuous ? (rates[part]?.perMinute ?? 0) : null,
+        perMinute: counts ? (rates[part]?.perMinute ?? 0) : null,
         by:
-          continuous && by
+          counts && by
             ? {
                 kind: by.kind,
                 count: by.count,

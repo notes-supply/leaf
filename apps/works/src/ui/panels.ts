@@ -35,7 +35,6 @@ import { tip, tipOff } from "@sequoia-leaf/kit/tip.ts";
 
 import type { Art } from "../art/index.ts";
 import { autoOpen } from "../auto.ts";
-import { city, type PackPage } from "../city/state.ts";
 import { activeYard } from "../outposts/active.ts";
 import { yardSfx } from "../sound.ts";
 import { pressKey, S } from "../state.ts";
@@ -44,7 +43,6 @@ import { autoHandRows } from "./autohand.ts";
 import { board } from "./board.ts";
 import { clearingCard, clearingLine, queueCard, queueLine } from "./clearing.ts";
 import { coverBoxes } from "./covers.ts";
-import { equipment } from "./equipment.ts";
 import {
   goalCard,
   head,
@@ -77,9 +75,9 @@ import {
   tierOpen,
 } from "./standing.ts";
 import { beginButton, tierHooks, tierScreen } from "./tier.ts";
-import { findMaker, sheet, sheetIcon, sheetTitle } from "./views.ts";
+import { sheet, sheetIcon, sheetTitle } from "./views.ts";
 
-export type PanelId = "equipment" | "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit";
+export type PanelId = "notices" | "orders" | "board" | "tier" | "research" | "depot" | "power" | "orbit";
 
 /** What the panels ask of the rest of the screen. */
 export const panelHooks: {
@@ -90,7 +88,6 @@ export const panelHooks: {
 
 /** What each panel is called: the tier's screen, by the tier. */
 const TITLES: Record<PanelId, () => string> = {
-  equipment: () => "Equipment",
   notices: () => "Notices",
   orders: () => "Orders",
   board: () => "Top yards",
@@ -551,29 +548,17 @@ function powerBook(_art: Art, body: HTMLElement): () => void {
 
 /** Each panel's builder: from its body and what it holds while it is open (`life`), how to bring it up to date. */
 type Book = (art: Art, body: HTMLElement, life: Scope, initial?: Goal) => () => void;
-function equipPage(art: Art, body: HTMLElement, first: PackPage) {
-  return equipment(
-    art,
-    body,
-    first,
-    (g, from) => openPanel("research", g, from.getBoundingClientRect()),
-    closePanel,
-    findMaker,
-  );
-}
 const BUILD: Record<PanelId, Book> = {
-  equipment: (art, body) => equipPage(art, body, "equipment"),
   notices: (_art, body) => noticeBook(body, closePanel),
   orders,
   board,
   orbit: (_art, body, life) => orbit(body, life),
   tier: (_art, body) => tierScreen(body),
-  research: (_art, body, life, initial) => researchScreen(body, life, findMaker, initial),
+  research: (_art, body, life, initial) => researchScreen(body, life, initial),
   depot: (art, body) => sheet(art, body),
   power: powerBook,
 };
 const HEAD: Record<PanelId, () => Node> = {
-  equipment: () => yardIcon("equipment"),
   notices: () => icon("mail"),
   orders: () => yardIcon("orders"),
   board: () => yardIcon("board"),
@@ -584,7 +569,7 @@ const HEAD: Record<PanelId, () => Node> = {
   power: () => yardIcon("bolt"),
 };
 /** The panels that are a full sheet on a phone: each is a screen of its own, with rows to tap. */
-const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["equipment", "tier", "research", "notices", "orbit"]);
+const FULL: ReadonlySet<PanelId> = new Set<PanelId>(["tier", "research", "notices", "orbit"]);
 
 /** The panel open: how it is brought up to date, and what it holds while it is open (a Swap waiting for its second press), closed as it shuts or another opens. */
 let open: { readonly refresh: () => void; readonly life: Scope } | null = null;
@@ -595,8 +580,6 @@ let opener: HTMLElement | null = null;
 export function initPanels(art: Art): void {
   activeYard.use((life) => life.hold(closePanel));
   theArt = art;
-  city.pack = (first) =>
-    presentPanel("equipment", TITLES.equipment(), HEAD.equipment(), true, (body) => equipPage(art, body, first));
   tierHooks.changed = (): void => panelHooks.changed();
   tierHooks.research = (): void => openPanel("research");
   tierHooks.close = closePanel;

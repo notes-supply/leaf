@@ -114,7 +114,7 @@ export interface Standing {
   /** What is wrong with it, first on its card (`Description.trouble`): a cart dock's reason it is stopped. */
   readonly trouble?: (p: StandingPrint, hands?: Hands) => Block[];
   /** Its blocks; with `hands`, any that set something on it (a sorter's choice of what goes to its side). */
-  readonly blocks?: (p: StandingPrint, hands?: Hands, art?: Art) => Block[];
+  readonly blocks?: (p: StandingPrint, hands?: Hands) => Block[];
   /** What it says of itself under its name while nothing is wrong, where its rules' line would say what every belt says. */
   readonly said?: (p: StandingPrint) => string;
   /** Its pace now, in place of its kind's flat-out one (`KindPage.pace`) of the same name: a piece whose rows say a rate the rules' `rateOf` gives. */

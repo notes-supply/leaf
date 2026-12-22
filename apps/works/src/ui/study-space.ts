@@ -161,31 +161,7 @@ export function look(lens: Lens, scale: number, anchor: Point, at: Point): Camer
   };
 }
 
+export const fitPaper = (lens: Lens): Camera => look(lens, lens.fit, middleOf(lens.size), middleOf(lens.window));
+
 export const studyTile: Size = { width: 76, height: 50 };
 export const nameScale = 1.35;
-
-function zoomFor(lens: Lens, axis: keyof Size, pitch: number) {
-  const near = lens.near[axis];
-  const far = lens.far[axis];
-  if (pitch >= near) return pitch / near;
-  if (pitch <= far) return lens.fit;
-  return lens.fit ** (Math.log(pitch / near) / Math.log(far / near));
-}
-
-export function frameDrawing(lens: Lens, scale: number, p: Point, vertical: boolean): Camera {
-  const centre = middleOf(lens.window);
-  const axis = vertical ? "x" : "y";
-  const size = vertical ? "width" : "height";
-  const branch = p[axis] - lens.size[size] / 2;
-  const fit = zoomFor(lens, size, lens.window[size] / (Math.abs(branch) + 1));
-  const readable = Math.max(
-    zoomFor(lens, "width", studyTile.width * nameScale),
-    zoomFor(lens, "height", studyTile.height * nameScale),
-  );
-  const c = look(lens, Math.min(scale, Math.max(fit, readable)), p, centre);
-  const room = Math.max(0, centre[axis] - c.pitch[size] / 2);
-  const shift = (branch * c.pitch[size]) / 2;
-  return { ...c, [axis]: c[axis] + Math.max(-room, Math.min(shift, room)) };
-}
-
-export const fitPaper = (lens: Lens): Camera => look(lens, lens.fit, middleOf(lens.size), middleOf(lens.window));

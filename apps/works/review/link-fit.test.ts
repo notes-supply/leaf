@@ -32,7 +32,7 @@ test("the way to every study leaves unrelated links and studies clear, even betw
             const a = paper.places.get(from),
               to = paper.places.get(b.goal);
             if (!a || !to) throw Error("Missing step");
-            return { from, to: b.goal, side: sideLink(from, b.goal), path: elbows(paper, a, to) };
+            return { from, to: b.goal, side: sideLink(from), path: elbows(paper, a, to) };
           }),
         );
         // Also check the actual ink, including the faint local branches

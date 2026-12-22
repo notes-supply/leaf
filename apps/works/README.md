@@ -62,7 +62,6 @@ test` over several files stops at once and says so; one file alone runs as it is
 | the gate between a yard and its road        | `figure/you.ts`, `country/wired.ts`, `city/network.ts`                                |
 | walking and driving                         | `../../packages/country/src/figure/walker.ts`, `../../packages/country/src/city/`     |
 | people and signs                            | `figure/others.ts`, `city/street.ts`, `city/controls.ts`, `city/speech.ts`            |
-| gear and maker sketches                     | `ui/equipment.ts`, `../../packages/factory/src/content/gear/`                         |
 | city residents, shops and animals           | `../../packages/core/src/places/`, `../../packages/core/src/hunts/`                   |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`             |
 
@@ -138,7 +137,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 
 The page remembers screen preferences, lessons, grades, zoom, borders and automatic handover in
 `works.screen.v1`. Views, folded cards, pinned card help and Fika's first question have their own
-keys. Ownership, place in the country, purchases, research and equipment come from Leaf.
+keys. Ownership, place in the country, purchases and research come from Leaf.
 
 ## The ground source
 
@@ -253,10 +252,6 @@ bun apps/works/review/pair.ts <left> <right>        # a tier-2 pair: the same vi
 - `review/queue.ts`: the line of clearings (`src/queue.ts`, drawn by `ui/clearing.ts` and `ui/land.ts`,
   bought by `queue-buys.ts`) on the game's own land, a yard that owns the first ring with a line of
   three. `bun review/queue-shots.ts <out-dir> [chromium|firefox]` plays its plan the same way.
-- `review/expedition.play.ts` starts with a synthetic home and four outposts. It enters from
-  Town's Works door, makes a weapon, walks to a hunt, visits a maker, then drives home.
-  Run `bun apps/works/review/expedition.play.ts <out-dir> desktop film` at the repository root.
-  Replace `desktop` with `phone` for the touch journey.
 - `review/cost.ts` accepts `--estate --scene door-lap --seconds 65` for zooming through the
   same yard and taking live updates. Add `--phone --size 390x664 --dpr 2` for pinch gestures.
 - `review/real-firefox.ts` drives Firefox journeys and timing runs. Use `yard` for a stationary

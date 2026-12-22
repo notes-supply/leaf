@@ -47,7 +47,6 @@ export const WORKS_KEYS = keymap("works", {
   board: { shelf: "Panels", does: "Top yards", keys: ["KeyT"] },
   tier: { shelf: "Panels", does: "This tier", keys: ["KeyP"] },
   research: { shelf: "Panels", does: "Research", keys: ["KeyL"] },
-  equipment: { shelf: "Panels", does: "Equipment and hunts", keys: ["KeyJ"] },
   depot: { shelf: "Panels", does: "The depot", keys: ["KeyI"] },
   back: { shelf: "Panels", does: "Put away, or this menu", keys: ["Escape"] },
 });
