@@ -3,7 +3,7 @@ use crate::design::{Aim, TURNS, cell};
 use crate::fight::{BOLT_SPEED, MISSILE_SPEED, SHELL_SPEED, Ship};
 
 const RANGES: [f32; 3] = [15.0, 27.0, 42.0];
-const RCS: f32 = 0.3;
+const RCS: f32 = 0.55;
 const TOP_SPEED: f32 = 15.0;
 
 fn unit(x: f32, y: f32) -> (f32, f32, f32) {
@@ -171,7 +171,7 @@ impl Fight {
             ship.x += ship.vx * DT;
             ship.y += ship.vy * DT;
 
-            let nimble = (ship.agility() * grip * 5.0 / ship.reach.max(3.0)).clamp(0.0, 9.0);
+            let nimble = (ship.agility() * grip * 2.4 / ship.reach.max(3.0)).clamp(0.0, 6.0);
             let (tx, ty, _) = unit(foe.0 - ship.x, foe.1 - ship.y);
             let (bx, by) = ship.battery();
             let turn = |way: f32| {
@@ -193,7 +193,7 @@ impl Fight {
             let off = wc * ship.cos + ws * ship.sin;
             let across = ws * ship.cos - wc * ship.sin;
             let error = if off > 0.0 { across } else { across.signum() * (2.0 - across.abs()) };
-            let want = (error * 3.2).clamp(-2.4, 2.4);
+            let want = (error * 2.6).clamp(-1.5, 1.5);
             ship.spin += (want - ship.spin).clamp(-nimble * DT, nimble * DT);
             let a = ship.spin * DT;
             let (c, k) = (1.0 - a * a / 2.0, a - a * a * a / 6.0);
@@ -209,7 +209,9 @@ impl Fight {
             self.ships[s].round = -self.ships[s].round;
         }
         let (dx, dy, _) = unit(self.ships[1 - s].x - self.ships[s].x, self.ships[1 - s].y - self.ships[s].y);
-        if dy.abs() > 0.42 {
+        if let Some(round) = self.blind_side(s, dx, dy) {
+            self.ships[s].round = round;
+        } else if dy.abs() > 0.42 {
             self.ships[s].round = (dx * dy).signum();
         }
         let ship = &self.ships[s];
@@ -223,7 +225,7 @@ impl Fight {
         } else {
             let gap = away - RANGES[ship.orders.range as usize] - (ship.reach + foe.reach - 10.0) * 0.5;
             let along = (gap * 0.7).clamp(-fast, fast);
-            let round = fast * 0.42 * ship.round;
+            let round = fast * if self.blind_side(s, tx, ty).is_some() { 0.8 } else { 0.42 } * ship.round;
             (tx * along - ty * round + foe.vx * 0.3, ty * along + tx * round + foe.vy * 0.3)
         };
         for k in &self.rocks {
@@ -241,10 +243,25 @@ impl Fight {
         (cap(v.0, v.1, fast), false)
     }
 
+    fn blind_side(&self, s: usize, tx: f32, ty: f32) -> Option<f32> {
+        let (me, foe) = (&self.ships[s], &self.ships[1 - s]);
+        me.pilot().filter(|&p| p > 0)?;
+        let away = unit(foe.x - me.x, foe.y - me.y).2;
+        let swing = (me.agility() * 1.1).min(TOP_SPEED) * 0.8 / away.max(6.0);
+        let turns = foe.pilot().map_or(0.0, |p| foe.agility() * (0.8 + 0.08 * p as f32) * 2.4 / foe.reach.max(3.0));
+        if turns > swing * 1.6 {
+            return None;
+        }
+        let (bx, by) = foe.battery();
+        let (wx, wy) = foe.out(bx, by);
+        let across = wy * tx - wx * ty;
+        Some(if across.abs() < 0.03 { me.round } else { -across.signum() })
+    }
+
     fn dodge(&self, s: usize) -> Option<(f32, f32)> {
         let ship = &self.ships[s];
         let pilot = ship.pilot()?;
-        let sees = 0.35 + 0.3 * pilot as f32;
+        let sees = 0.6 + 0.35 * pilot as f32;
         let mut soonest = f32::MAX;
         let mut to = None;
         for f in self.shots.iter().filter(|f| f.side as usize != s && f.kind == Shot::Shell) {
@@ -531,7 +548,7 @@ impl Fight {
             return true;
         }
         let (shot, speed, base) = if kind == Kind::LongGun {
-            (Shot::Bolt, BOLT_SPEED, 0.012)
+            (Shot::Bolt, BOLT_SPEED, 0.02)
         } else {
             (Shot::Shell, SHELL_SPEED, 0.045)
         };
@@ -640,7 +657,7 @@ impl Fight {
             let hand = self.ships[s].units[i]
                 .crewed
                 .map_or(1.0, |c| 1.1 + 0.12 * self.ships[s].crew[c as usize].skills.guns as f32);
-            let chance = hand * if self.shots[k].kind == Shot::Missile { 0.45 } else { 0.22 };
+            let chance = hand * if self.shots[k].kind == Shot::Missile { 0.45 } else { 0.32 };
             let (fx, fy) = (self.shots[k].x, self.shots[k].y);
             if self.rng.f() < chance {
                 self.shots[k].hp = 0.0;

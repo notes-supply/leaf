@@ -158,7 +158,7 @@ pub fn idea(d: &Design) -> String {
     format!("{main} {how}")
 }
 
-pub fn main(rounds: usize, out: &str) {
+pub fn main(rounds: usize, out: &str, salt: u32) {
     let start = std::time::Instant::now();
     let base = stock::all();
     let mut lanes: Vec<Design> = (0..LANES)
@@ -183,7 +183,7 @@ pub fn main(rounds: usize, out: &str) {
         let start_of = spread(LANES, |lane| trial(lane, &ships[lane], 0, FIRST));
         let tried = spread(jobs, |j| {
             let (lane, k) = (j / (BROOD + 1), j % (BROOD + 1));
-            let mut r = Rng::new((round * jobs + j) as u32 + 77);
+            let mut r = Rng::new((round * jobs + j) as u32 + 77 + salt * 100_003);
             let d = if k == 0 { Some(rivals[lane].clone()) } else { mutate(&rivals[lane], &mut r) };
             let d = d?;
             if k > 0 && IDEAS[lane % 5] != "mixed" && main_gun(&d) != IDEAS[lane % 5] {
@@ -205,11 +205,19 @@ pub fn main(rounds: usize, out: &str) {
             next.push(if best.0 > own + 0.02 { best.1.clone() } else { lanes[lane].clone() });
         }
         lanes = next;
-        if round * 5 >= rounds * 3 && round % 2 == 0 {
-            kept.extend(lanes.iter().cloned());
-        }
     }
     kept.extend(lanes.iter().cloned());
+    let children = spread(LANES * 24, |i| {
+        let mut r = Rng::new(i as u32 * 7 + 9001 + salt);
+        mutate(&lanes[i % LANES], &mut r).map(|d| (i % LANES, d))
+    });
+    let mut each = [0; LANES];
+    for (lane, d) in children.into_iter().flatten() {
+        if each[lane] < 5 {
+            each[lane] += 1;
+            kept.push(d);
+        }
+    }
     let mut pool: Vec<Design> = vec![];
     for d in kept {
         if !pool.iter().any(|p| p.parts == d.parts && p.plates == d.plates && p.crew == d.crew && p.orders == d.orders) {
@@ -223,6 +231,14 @@ pub fn main(rounds: usize, out: &str) {
     let all: Vec<f32> = (0..n)
         .map(|a| (0..n).filter(|&b| b != a).map(|b| results[a * n + b] + 1.0 - results[b * n + a]).sum::<f32>() / (2 * (n - 1)) as f32)
         .collect();
+    let done: Vec<usize> = (0..n).filter(|&i| i < LANES).collect();
+    let among = spread(done.len() * done.len(), |k| {
+        let (a, b) = (done[k / done.len()], done[k % done.len()]);
+        if a == b { 0.5 } else { (0..6).map(|s| score(&ships[a], &ships[b], s * 977 + k as u32)).sum::<f32>() / 6.0 }
+    });
+    let mut champs: Vec<(f32, usize)> = (0..done.len()).map(|a| ((0..done.len()).filter(|&b| b != a).map(|b| among[a * done.len() + b]).sum::<f32>() / (done.len() - 1) as f32, done[a])).collect();
+    champs.sort_by(|a, b| b.0.total_cmp(&a.0));
+    println!("finished designs against each other: {}", champs.iter().take(12).map(|c| format!("{:.0} {}", c.0 * 100.0, idea(&pool[c.1]))).collect::<Vec<_>>().join(", "));
     let mut order: Vec<usize> = (0..n).collect();
     order.sort_by(|&a, &b| all[b].total_cmp(&all[a]));
     let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -263,6 +279,15 @@ pub fn main(rounds: usize, out: &str) {
     print!("each ship carries:");
     for p in &PARTS {
         print!(" {} {:.1}/{:.1},", p.name, used[p.kind as usize], top[p.kind as usize]);
+    }
+    println!();
+    for (g, mine) in names.iter().take(8) {
+        let i = mine[0];
+        let mut foes: Vec<usize> = (0..n).filter(|&b| b != i).collect();
+        let v = |b: usize| (results[i * n + b] + 1.0 - results[b * n + i]) * 50.0;
+        foes.sort_by(|&a, &b| v(a).total_cmp(&v(b)));
+        let lost = foes.iter().filter(|&&b| v(b) < 50.0).count();
+        println!("best {g} loses to {lost} of {n}, among them {}", foes.iter().take(40).map(|&b| idea(&pool[b])).fold(Vec::<String>::new(), |mut l, k| { if !l.contains(&k) { l.push(k); } l }).join(", "));
     }
     let mean = |f: fn(&Design) -> f32| pool.iter().map(f).sum::<f32>() / n as f32;
     println!(" plates {:.1}, crew {:.1}", mean(|d| d.plates.len() as f32), mean(|d| d.crew.len() as f32));

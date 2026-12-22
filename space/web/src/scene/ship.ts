@@ -73,6 +73,13 @@ export function buildShip(design: Design, report: Report, coat: Coat): ShipMesh 
   const right = new Set(report.doors.filter((d) => !d.down).map((d) => d.y * W + d.x));
   const below = new Set(report.doors.filter((d) => d.down).map((d) => d.y * W + d.x));
   const busy = new Set<number>();
+  const filled = new Set(design.parts.flatMap((p) => cells(p).map(([x, y]) => y * W + x)));
+  const ladders = new Set<number>();
+  for (const d of report.doors) {
+    if (!d.down) continue;
+    const under = at(d.x, d.y + 1);
+    for (let y = d.y + 1; at(d.x, y) === under && y < H; y++) ladders.add(y * W + d.x);
+  }
   for (const p of design.parts) {
     if (spec[p.kind].mount === "facing_out") {
       const [dx, dy] = outward(p);
@@ -96,6 +103,7 @@ export function buildShip(design: Design, report: Report, coat: Coat): ShipMesh 
       }
       const rect = rects[here];
       k.with({ cell, room: rect }, () => inside(k, x, y, Y, here, at, uses[here], right, below, design.rooms[here]));
+      if (!filled.has(cell)) k.with({ cell, room: rect }, () => fitting(k, x, y, Y, at(x, y + 1) !== here, below.has(cell) || (y > 0 && below.has(cell - W)), ladders.has(cell)));
       k.with({ cell }, () => hull(k, x, y, at, coat, busy));
     }
 
@@ -229,6 +237,44 @@ function inside(k: Clay, x: number, y: number, Y: number, here: number, at: At, 
       k.box(wx, Y + 0.87, DEEP / 2, 0.09, 0.05, -DEEP, "grey", 0.01);
       k.with({ fx: FX.trim }, () => k.box(wx - s * 0.045, Y + 0.87, DEEP / 2, 0.012, 0.022, 0.5, "green", 0));
     } else k.box(wx, Y + 0.5, DEEP / 2, 0.07, 1, -DEEP, "wallB", 0);
+  }
+}
+
+function fitting(k: Clay, x: number, y: number, Y: number, bottom: boolean, hatch: boolean, ladder: boolean) {
+  if (ladder || hatch) return;
+  const pick = Math.floor(odd(x, y, 5) * 11);
+  const z = DEEP + 0.03;
+  if (bottom && (pick === 0 || pick === 1)) {
+    for (const s of [0.27, 0.73]) {
+      k.box(x + s, Y + 0.46, z + 0.09, 0.4, 0.74, 0.2, "wallB", 0.02);
+      k.box(x + s, Y + 0.68, z + 0.2, 0.22, 0.03, 0.02, "black", 0);
+      k.box(x + s, Y + 0.63, z + 0.2, 0.22, 0.03, 0.02, "black", 0);
+      k.box(x + s + 0.12, Y + 0.44, z + 0.2, 0.025, 0.12, 0.03, "steel", 0.006);
+    }
+  } else if (bottom && pick === 2) {
+    k.box(x + 0.34, Y + 0.25, z + 0.2, 0.46, 0.32, 0.36, "olive", 0.03);
+    k.box(x + 0.34, Y + 0.25, z + 0.385, 0.3, 0.05, 0.015, "black", 0);
+    k.box(x + 0.76, Y + 0.21, z + 0.17, 0.3, 0.25, 0.3, "grey", 0.03);
+    k.box(x + 0.36, Y + 0.53, z + 0.18, 0.34, 0.22, 0.3, "grey", 0.03);
+  } else if (pick === 3 || pick === 4) {
+    k.tube([x + 0.5, Y + 0.6, z - 0.02], [x + 0.5, Y + 0.6, z + 0.05], 0.27, 0.27, "iron", 20);
+    k.tube([x + 0.5, Y + 0.6, z + 0.04], [x + 0.5, Y + 0.6, z + 0.06], 0.2, 0.2, "glass", 20);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      k.tube([x + 0.5 + Math.cos(a) * 0.235, Y + 0.6 + Math.sin(a) * 0.235, z + 0.05], [x + 0.5 + Math.cos(a) * 0.235, Y + 0.6 + Math.sin(a) * 0.235, z + 0.07], 0.016, 0.012, "steel", 6);
+    }
+  } else if (pick === 5) {
+    k.box(x + 0.5, Y + 0.62, z + 0.03, 0.56, 0.36, 0.06, "grey", 0.02);
+    k.with({ fx: FX.trim }, () => k.box(x + 0.4, Y + 0.64, z + 0.065, 0.28, 0.24, 0.01, "screen", 0));
+    for (let i = 0; i < 3; i++) k.box(x + 0.66, Y + 0.54 + i * 0.09, z + 0.07, 0.07, 0.04, 0.02, i === 1 ? "orange" : "iron", 0.006);
+    k.pipe([[x + 0.3, Y + 0.44, z + 0.02], [x + 0.3, Y + 0.2, z + 0.02], [x + 0.1, Y + 0.14, z + 0.02]], 0.02, "black", 6);
+  } else if (pick === 6) {
+    for (const s of [0.3, 0.44]) k.pipe([[x + s, Y + 0.04, z + 0.05], [x + s, Y + 0.96, z + 0.05]], 0.038, s < 0.4 ? "steel" : "copper", 8);
+    k.box(x + 0.37, Y + 0.3, z + 0.06, 0.3, 0.06, 0.1, "iron", 0.012);
+    k.tube([x + 0.3, Y + 0.6, z + 0.1], [x + 0.3, Y + 0.6, z + 0.15], 0.1, 0.1, "red", 12);
+  } else if (pick === 7) {
+    k.box(x + 0.5, Y + 0.6, z + 0.015, 0.7, 0.44, 0.03, "grey", 0.012);
+    for (let i = 0; i < 5; i++) k.box(x + 0.5, Y + 0.44 + i * 0.08, z + 0.035, 0.58, 0.035, 0.02, "black", 0.004);
   }
 }
 

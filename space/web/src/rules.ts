@@ -57,6 +57,7 @@ export type Wrong =
   | "no_weapon"
   | "no_helm"
   | "loose"
+  | "loose_armour"
   | "part_no_power"
   | "part_no_charges"
   | "part_no_cooling"

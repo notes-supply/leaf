@@ -7,7 +7,7 @@ export type Tool = { is: "hand" } | { is: "room" } | { is: "plate" } | { is: "li
 export type Phase = "build" | "fight" | "after";
 export type Picked = { is: "part"; id: number } | { is: "room"; id: number } | { is: "crew"; who: number } | null;
 export type Label = { key: number; side: Side; x: number; y: number; text: string; tone: "bad" | "good"; until: number };
-export type Outcome = { rival: string; won: boolean | null; seconds: number; ship: string; story: Story; mine: Design; theirs: Design };
+export type Outcome = { rival: string; won: boolean | null; seconds: number; ship: string; story: Story; tips: (string | null)[]; mine: Design; theirs: Design };
 
 const signature = (d: Design) => JSON.stringify([d.rooms, d.plates, d.parts, d.lines, d.crew]);
 
@@ -127,6 +127,11 @@ export function redo() {
   show(d, (rules.edit(d, []) as rules.Checked).report);
 }
 
+export function startOver() {
+  load({ ...begin.empty, name: design().name });
+  setTool({ is: "room" });
+}
+
 export function load(d: Design) {
   setPast([...past(), design()]);
   setFuture([]);
@@ -216,7 +221,7 @@ function aimGhost(kind: Kind, x: number, y: number, ignore: number | null) {
     let d = reach;
     for (const p of list) {
       const [pw, ph] = size(kind, p[2]);
-      const k = Math.hypot(p[0] + pw / 2 - x, p[1] + ph / 2 - y) + (p[2] === turn ? 0 : 0.8);
+      const k = Math.hypot(p[0] + pw / 2 - x, p[1] + ph / 2 - y) + (p[2] === turn ? 0 : 1.1);
       if (k < d) {
         d = k;
         best = p;
@@ -225,9 +230,9 @@ function aimGhost(kind: Kind, x: number, y: number, ignore: number | null) {
     return best;
   };
   const over = roomAt(design(), cellOf(x, y)) !== undefined;
-  const a = near(inside, over ? 3.4 : 1.2);
+  const a = near(inside, over ? 2.3 : 1.2);
   const b = a ? null : near(fresh, over ? 1.4 : 2.8);
-  const at = a ?? b ?? near(inside, 3.4);
+  const at = a ?? b ?? near(inside, 2.3);
   let why: string | null = null;
   if (!at) {
     const [px, py] = want;
@@ -309,8 +314,7 @@ export function press(px: number, py: number) {
     return;
   }
   if (t.is === "plate") {
-    const off = plateAt(d, at);
-    drag = { is: "plate", cells: inBoard(at) ? [at] : [], off };
+    drag = { is: "plate", cells: inBoard(at) ? [at] : [], off: plateAt(d, at) };
     return;
   }
   if (t.is === "erase") {
@@ -384,6 +388,7 @@ export function glide(px: number, py: number, down: boolean) {
     const [dx, dy] = [at[0] - sx, at[1] - sy];
     const flat = Math.abs(dx) >= Math.abs(dy);
     const n = Math.max(Math.abs(dx), Math.abs(dy));
+    if (n > 0) drag.off = false;
     drag.cells = Array.from({ length: n + 1 }, (_, i) => (flat ? [sx + Math.sign(dx) * i, sy] : [sx, sy + Math.sign(dy) * i]) as Spot);
   } else if (drag.is === "line") Object.assign(drag, { x: p.x, y: p.y });
   else if (drag.is === "erase") wipe(at);
@@ -705,10 +710,12 @@ function pressFight(p: { side: Side | null; x: number; y: number; wx: number; wy
     setPicked(null);
     return;
   }
-  if (p.side === null) {
-    order({ do: "course", side: 0, to: [p.wx, p.wy] });
-    setFree(true);
-  }
+  if (p.side === null) flyTo(p.wx, p.wy);
+}
+
+export function flyTo(x: number, y: number) {
+  order({ do: "course", side: 0, to: [x, y] });
+  setFree(true);
 }
 
 export const [free, setFree] = createSignal(false);
@@ -820,11 +827,21 @@ export function tick(dt: number) {
   });
 }
 
+function tipsFor(s: Story) {
+  const seen: string[] = [];
+  return s.causes.map((c) => {
+    const tip = seen.length < 2 ? advice(c, design()) : null;
+    if (!tip || seen.includes(tip)) return null;
+    seen.push(tip);
+    return tip;
+  });
+}
+
 function finish() {
   const won = stage.now.end === 1 ? true : stage.now.end === 2 ? false : null;
-  const told = rules.story(won ? 1 : 0);
+  const lost = rules.story(won ? 1 : 0);
   const mine = rules.story(0);
-  const o: Outcome = { rival: foe().design.name, won, seconds: stage.now.t / 20, ship: fought, story: won ? { ...told, tracks: mine.tracks } : mine, mine: structuredClone(design()), theirs: foe().design };
+  const o: Outcome = { rival: foe().design.name, won, seconds: stage.now.t / 20, ship: fought, story: won ? { ...lost, tracks: mine.tracks } : mine, tips: won === false ? tipsFor(mine) : [], mine: structuredClone(design()), theirs: foe().design };
   batch(() => {
     setLast(o);
     setLength(stage.now.t);
@@ -890,25 +907,35 @@ export function chain(c: News[], d: Design): string[] {
   });
 }
 
-export function advice(c: News[], mine: boolean): string | null {
-  if (!mine) return null;
-  if (c.some((e) => e.what === "blew_up")) return "Walls and distance keep a blast away from the rest.";
+const ADVICE: Record<string, string[]> = {
+  blew_up: ["Keep the magazine in its own small room. Walls hold a blast back.", "A magazine further from the hull is harder to hit."],
+  line_cut: ["Draw a second line between the same two parts. It takes another way.", "Parts that sit side by side have no line to cut."],
+  flat: ["Another reactor or battery would last longer."],
+  too_hot: ["A radiator or a coolant tank would keep it cool.", "Fewer hot parts side by side stay cooler."],
+  missile: ["Point defence shoots missiles down.", "Missiles come down on the roof. Armour there stops them."],
+  shell_gun: ["A gun has to look out, so it gets hit. Crew who can repair bring it back.", "Set guns far apart, so one shell cannot reach two.", "Shells are slow. A light ship with a pilot dodges them from far away.", "Missile racks can shoot from behind armour."],
+  bolt_gun: ["A gun has to look out, so it gets hit. Crew who can repair bring it back.", "Dust between you spoils a railgun's aim.", "Railguns load slowly. Come close, and bring more guns than they can break.", "Missile racks can shoot from behind armour."],
+  shell: ["Shells burst on the first thing they meet. Armour a square away takes them.", "Point defence shoots some shells down."],
+  bolt: ["Armour takes the force out of a bolt. So does anything solid in its way.", "Move it out of line with the guns. A bolt goes straight on."],
+  beam: ["Dust and distance weaken a laser.", "A coolant tank beside it soaks up the heat.", "Break the lasers first: they are hot and fragile."],
+};
+const told = new Map<string, number>();
+
+export function advice(c: News[], d: Design): string | null {
   const e = c[0];
-  if (e.what === "line_cut") return "A second line would have kept it running.";
-  if (e.what === "flat") return "Another reactor or battery would last longer.";
-  if (e.what === "too_hot" && e.by !== "beam") return "A radiator or a coolant tank would keep it cool.";
-  switch (e.by) {
-    case "missile":
-      return "Point defence shoots missiles down. Armour on the roof stops the rest.";
-    case "shell":
-      return "Shells burst on the first thing they meet. Armour beside a gun takes them.";
-    case "bolt":
-      return "Armour takes the force out of a bolt. So does anything solid in its way.";
-    case "beam":
-      return "A coolant tank soaks up a laser. Dust and distance weaken it.";
-    default:
-      return null;
-  }
+  const part = d.parts.find((p) => p.id === e.part);
+  const gun = part !== undefined && spec[part.kind].weapon;
+  let key: string = e.by ?? "";
+  if (c.some((n) => n.what === "blew_up")) key = "blew_up";
+  else if (e.what === "line_cut" || e.what === "flat") key = e.what;
+  else if (e.what === "too_hot" && e.by !== "beam") key = "too_hot";
+  else if (e.what === "too_hot") key = "beam";
+  else if (gun && (key === "shell" || key === "bolt")) key = `${key}_gun`;
+  const list = ADVICE[key];
+  if (!list) return null;
+  const n = told.get(key) ?? 0;
+  told.set(key, n + 1);
+  return list[n % list.length];
 }
 
 export const stock = () => begin.stock.map((f) => f.design);

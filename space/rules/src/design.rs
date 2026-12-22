@@ -384,16 +384,29 @@ impl Design {
             }
             Edit::Plate { cells } => {
                 let l = self.layout();
-                let mut added = 0;
                 let ahead = self.ahead();
-                for &(x, y) in cells {
-                    let Some(c) = cell(x, y) else { continue };
-                    if l.room[c] == NONE && !ahead[c] {
+                let mut solid: Vec<bool> = l.room.iter().map(|&r| r != NONE).collect();
+                let mut left: Vec<(i8, i8)> = cells
+                    .iter()
+                    .copied()
+                    .filter(|&(x, y)| cell(x, y).is_some_and(|c| !solid[c] && !ahead[c]))
+                    .collect();
+                if left.is_empty() {
+                    return Err(No::Taken);
+                }
+                let before = self.plates.len();
+                while let Some(i) = left
+                    .iter()
+                    .position(|&(x, y)| SIDES.iter().any(|(a, b)| cell(x + a, y + b).is_some_and(|n| solid[n])))
+                {
+                    let (x, y) = left.swap_remove(i);
+                    let c = cell(x, y).unwrap();
+                    if !solid[c] {
+                        solid[c] = true;
                         self.plates.push((x, y));
-                        added += 1;
                     }
                 }
-                if added == 0 { Err(No::Taken) } else { Ok(None) }
+                if self.plates.len() == before { Err(No::Apart) } else { Ok(None) }
             }
             &Edit::Place { kind, x, y, turn } => {
                 let l = self.layout();
@@ -426,20 +439,21 @@ impl Design {
                 if a == b || p.kind.flow_to(q.kind).is_none() {
                     return Err(No::NothingFlows);
                 }
-                if self.joined(a, b) {
-                    return Err(No::AlreadyJoined);
-                }
-                let line = Line { a, b, via: None };
-                if self.route(&self.layout(), &line).is_none() {
-                    return Err(No::NoWay);
-                }
+                let l = self.layout();
+                let first = Line { a, b, via: None };
+                let path = self.route(&l, &first).ok_or(No::NoWay)?;
+                let line = match self.lines.iter().filter(|l| same(l, a, b)).count() {
+                    0 => first,
+                    1 => self.second_way(&l, &first, &path).ok_or(No::AlreadyJoined)?,
+                    _ => return Err(No::AlreadyJoined),
+                };
                 self.lines.push(line);
                 Ok(None)
             }
             &Edit::Unlink { a, b } => {
-                let before = self.lines.len();
-                self.lines.retain(|l| !same(l, a, b));
-                if self.lines.len() == before { Err(No::Missing) } else { Ok(None) }
+                let i = self.lines.iter().rposition(|l| same(l, a, b)).ok_or(No::Missing)?;
+                self.lines.remove(i);
+                Ok(None)
             }
             &Edit::Bend { a, b, via } => {
                 let l = self.layout();
@@ -549,6 +563,30 @@ impl Design {
             return Err(No::Taken);
         }
         Ok(())
+    }
+
+    fn second_way(&self, l: &Layout, line: &Line, first: &[u8]) -> Option<Line> {
+        let (a, b) = (self.part(line.a)?, self.part(line.b)?);
+        let ends: Vec<usize> = a.cells().chain(b.cells()).collect();
+        let mut without = l.clone();
+        let mut shut = false;
+        for &c in first {
+            if !ends.contains(&(c as usize)) {
+                without.room[c as usize] = NONE;
+                shut = true;
+            }
+        }
+        if !shut {
+            return None;
+        }
+        let other = trace(&without, &a.cells().collect::<Vec<_>>(), &b.cells().collect::<Vec<_>>())?;
+        let open: Vec<u8> = other.iter().copied().filter(|&c| !ends.contains(&(c as usize))).collect();
+        let far = |c: u8| {
+            let (x, y) = spot(c as usize);
+            first.iter().map(|&f| (spot(f as usize).0 - x).abs() + (spot(f as usize).1 - y).abs()).min().unwrap_or(0)
+        };
+        let via = open.iter().copied().max_by_key(|&c| far(c))?;
+        Some(Line { via: Some(spot(via as usize)), ..*line })
     }
 
     fn joined(&self, a: u16, b: u16) -> bool {
@@ -822,6 +860,7 @@ pub enum Wrong {
     NoWeapon,
     NoHelm,
     Loose,
+    LooseArmour,
     PartNoPower,
     PartNoCharges,
     PartNoCooling,
@@ -937,6 +976,9 @@ impl Design {
             if loose.iter().any(|&c| l.room[c] == i as u8) {
                 wrong(Wrong::Loose, None, Some(r.id), true);
             }
+        }
+        if loose.iter().any(|&c| l.room[c] == PLATE) {
+            wrong(Wrong::LooseArmour, None, None, true);
         }
         for p in &self.parts {
             if mount(&l, p).is_some() {

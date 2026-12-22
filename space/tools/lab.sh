@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-cargo build --profile quick -p lab 2>&1 | grep -E '^(error|warning)' -A9 || true
+cargo build -q --profile quick -p lab
 out=$HOME/.cache/sr-tmp/space-ships/lab
 mkdir -p "$out"
 target/quick/lab table > "$out/table.txt" &

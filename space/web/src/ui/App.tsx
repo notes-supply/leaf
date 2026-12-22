@@ -209,6 +209,7 @@ export function App() {
           <Show when={!game.free() && game.clock() < 14}>
             <p class="learn">{phone() ? "Tap open space to fly there. Tap a rival part to aim at it." : "Click open space to fly there, or steer with W A S D. Click a rival part to aim at it."}</p>
           </Show>
+          <Show when={frame() && stage()?.split ? stage() : undefined}>{(s) => <Radar stage={s()} frame={frame()} />}</Show>
           <Fighting />
         </Match>
         <Match when={game.phase() === "after"}>
@@ -222,6 +223,58 @@ export function App() {
       </Show>
     </div>
   );
+}
+
+function Radar(p: { stage: Stage; frame: number }) {
+  const size = 112;
+  let canvas!: HTMLCanvasElement;
+  createEffect(() => {
+    p.frame;
+    const c = p.stage.chart();
+    const g = canvas.getContext("2d");
+    if (!c || !g) return;
+    const k = (size * 2) / (c.span * 2);
+    const at = (x: number, y: number): [number, number] => [size + (x - c.cx) * k, size + (y - c.cy) * k];
+    g.clearRect(0, 0, size * 2, size * 2);
+    g.fillStyle = "#4b565d";
+    for (const [x, y, r] of c.rocks) {
+      g.beginPath();
+      g.arc(...at(x, y), r * k, 0, 7);
+      g.fill();
+    }
+    if (c.a.course) {
+      g.strokeStyle = "#e4ecef88";
+      g.lineWidth = 2;
+      g.beginPath();
+      g.moveTo(...at(c.a.x, c.a.y));
+      g.lineTo(...at(...c.a.course));
+      g.stroke();
+      g.beginPath();
+      g.arc(...at(...c.a.course), 7, 0, 7);
+      g.stroke();
+    }
+    for (const [s, hex] of [
+      [c.b, "#ff6a52"],
+      [c.a, "#e4ecef"],
+    ] as const) {
+      const [x, y] = at(s.x, s.y);
+      const [dx, dy] = [s.cos * s.way, s.sin * s.way];
+      g.fillStyle = hex;
+      g.beginPath();
+      g.moveTo(x + dx * 13, y + dy * 13);
+      g.lineTo(x - dx * 9 - dy * 8, y - dy * 9 + dx * 8);
+      g.lineTo(x - dx * 9 + dy * 8, y - dy * 9 - dx * 8);
+      g.fill();
+    }
+  });
+  const go = (e: PointerEvent) => {
+    const c = p.stage.chart();
+    if (!c) return;
+    const b = canvas.getBoundingClientRect();
+    const k = b.width / (c.span * 2);
+    game.flyTo(c.cx + (e.clientX - b.left - b.width / 2) / k, c.cy + (e.clientY - b.top - b.height / 2) / k);
+  };
+  return <canvas class="radar" ref={canvas} width={size * 2} height={size * 2} style={{ top: `${p.stage.seam - size / 2}px` }} aria-label="Map of the fight. Tap to fly there." onPointerDown={go} />;
 }
 
 function Tags(p: { stage: Stage; frame: number }) {
@@ -254,7 +307,7 @@ function Tags(p: { stage: Stage; frame: number }) {
                     {side === 0 ? "Your guns are silent" : "Rival guns are silent"}
                   </p>
                 </Show>
-                <For each={game.labels().filter((l) => l.side === side).slice(-3)}>
+                <For each={game.labels().filter((l) => l.side === side).slice(phone() ? -2 : -3)}>
                   {(l) => (
                     <p class="call" data-tone={l.tone}>
                       {l.text}
@@ -271,7 +324,7 @@ function Tags(p: { stage: Stage; frame: number }) {
       </Show>
       <For each={pins()}>
         {(e, i) => (
-          <span class="pin" style={{ transform: place(e.side, e.x, e.y) }}>
+          <span class="pin" data-won={game.last()?.won === true} style={{ transform: place(e.side, e.x, e.y) }}>
             <b>{i() + 1}</b>
           </span>
         )}
@@ -352,6 +405,7 @@ function words(p: Problem): string {
     no_weapon: "It cannot shoot. Place a gun at the edge, facing out.",
     no_helm: "Without a cockpit it only drifts. Place one.",
     loose: "This room does not touch the ship.",
+    loose_armour: "Some armour does not touch the ship.",
     part_no_power: `${part} has no power line.`,
     part_no_charges: `${part} needs charges. Place a magazine.`,
     part_no_cooling: `Nothing cools the ${part.toLowerCase()}. Place a radiator or a coolant tank.`,
@@ -386,6 +440,10 @@ function Hint() {
     const t = game.tool();
     return t.is === "part" && spec[t.kind].mount === "facing_out";
   };
+  const missing = () => {
+    const f = first();
+    return f?.stops ? words(f) : null;
+  };
   const about = () => {
     const h = game.hover();
     if (h) return h;
@@ -397,13 +455,13 @@ function Hint() {
     return null;
   };
   return (
-    <div class="hint">
+    <div class="hint" data-edge={phone() ? "b" : undefined}>
       <Switch>
         <Match when={part()}>
           {(p) => (
             <div class="card">
               <p>
-                <b>{spec[p().kind].name}</b> {spec[p().kind].does}
+                <b>{spec[p().kind].name}</b> {spec[p().kind].does} Drag it to move it.
               </p>
               <Show when={lines().length}>
                 <ul class="lines">
@@ -459,11 +517,21 @@ function Hint() {
           {(t) => (
             <div class="card">
               <p>{t()}</p>
-              <Show when={turns() && !game.hover()}>
+              <Show when={missing()}>
+                <p class="need">{missing()}</p>
+              </Show>
+              <Show when={(turns() || game.tool().is === "erase") && !game.hover()}>
                 <div class="row">
-                  <button type="button" class="plain wide" onClick={game.rotate}>
-                    Turn it
-                  </button>
+                  <Show when={turns()}>
+                    <button type="button" class="plain wide" onClick={game.rotate}>
+                      Turn it
+                    </button>
+                  </Show>
+                  <Show when={game.tool().is === "erase" && game.design().rooms.length}>
+                    <button type="button" class="plain wide" onClick={game.startOver}>
+                      Remove everything
+                    </button>
+                  </Show>
                 </div>
               </Show>
             </div>
@@ -493,7 +561,6 @@ function Hint() {
 function Told() {
   const l = () => game.last();
   const d = () => (l()?.won ? l()?.theirs : l()?.mine) ?? game.design();
-  const tips = () => (l()?.story.causes ?? []).map((c) => game.advice(c, l()?.won === false));
   return (
     <ol class="told">
       <For each={l()?.story.causes}>
@@ -504,9 +571,7 @@ function Told() {
               <span>
                 {game.chain(c, d())[0]}
                 <For each={game.chain(c, d()).slice(1)}>{(t) => <small>{t}</small>}</For>
-                <Show when={tips()[i()] && tips().indexOf(tips()[i()]) === i()}>
-                  <em>{tips()[i()]}</em>
-                </Show>
+                <Show when={l()?.tips[i()]}>{(tip) => <em>{tip()}</em>}</Show>
               </span>
               <time>{Math.floor(c[0].t / 20)} s</time>
             </button>
@@ -524,13 +589,20 @@ function Tray(p: { grab: (k: Kind, e: PointerEvent) => void }) {
     { is: "line", name: "Line", does: "Drag from one part to another: power, cooling or charges.", price: "free" },
     { is: "erase", name: "Remove", does: "Tap a part, armour or an empty room to remove it.", price: "" },
   ] as const;
+  let strip: HTMLDivElement | undefined;
+  createEffect(() => {
+    const k = wanted()[0];
+    if (!k || !phone() || !strip) return;
+    const el = strip.querySelector<HTMLElement>(`[data-kind="${k}"]`);
+    if (el) strip.scrollTo({ left: el.offsetLeft - strip.clientWidth / 2 + el.clientWidth / 2, behavior: "smooth" });
+  });
   const on = (is: string, kind?: Kind) => {
     const t = game.tool();
     return t.is === is && (t.is !== "part" || t.kind === kind);
   };
   const empty = () => game.report().problems.some((q) => q.what === "no_rooms");
   return (
-    <div class="tray" data-edge={phone() ? undefined : "l"}>
+    <div class="tray" ref={strip} data-edge={phone() ? undefined : "l"}>
       <For each={tools}>
         {(t) => (
           <button type="button" class="tile tool" aria-pressed={on(t.is)} data-want={t.is === "room" && empty()} onClick={() => game.setTool({ is: t.is })} onPointerEnter={(e) => e.pointerType === "mouse" && game.setHover(`${t.name}. ${t.does}`)} onPointerLeave={() => game.setHover(null)}>
@@ -545,6 +617,7 @@ function Tray(p: { grab: (k: Kind, e: PointerEvent) => void }) {
           <button
             type="button"
             class="tile"
+            data-kind={s.kind}
             aria-pressed={on("part", s.kind)}
             data-want={wanted().includes(s.kind)}
             disabled={s.kind === "helm" && game.design().parts.some((q) => q.kind === "helm")}
@@ -672,7 +745,7 @@ function Side() {
                       <Pips name="Helm" n={q.flying} />
                     </small>
                   </span>
-                  <em>{aboard(who) ? post(who) : `Hire ${q.price}`}</em>
+                  <em>{aboard(who) ? post(who) : free() > 0 ? `Hire ${q.price}` : "Needs a bunk"}</em>
                 </button>
                 <Show when={aboard(who)}>
                   <span class="moves">

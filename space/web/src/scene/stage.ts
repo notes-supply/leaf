@@ -249,7 +249,7 @@ export class Stage {
       const s = Math.min(free.w / (W + 0.8), free.h / (H + 0.8)) * this.zoom;
       const ox = (free.l + free.w / 2 - w / 2) / s;
       const oy = (free.t + free.h / 2 - h / 2) / s;
-      go(this.views[0], -ox + this.panX, oy + this.panY, s, 0, 0, w, h, 9);
+      go(this.views[0], -ox + this.panX, oy + this.panY, s, 0, 0, w, h, 14);
       return;
     }
     const [a, b] = [mine.pose, foe.pose];
@@ -260,7 +260,7 @@ export class Stage {
     const y1 = Math.max(a.y + ra, b.y + rb);
     const s = Math.min(free.w / (x1 - x0), free.h / (y1 - y0));
     const narrow = free.w < 620;
-    this.split = narrow && (this.split ? s < 15.5 : s < 13.5);
+    this.split = narrow && (this.split ? s < 13.4 : s < 12.4);
     if (this.split) {
       const half = free.h / 2;
       for (const [i, q, r] of [
@@ -679,6 +679,16 @@ export class Stage {
 
   get seam() {
     return this.views[0].t;
+  }
+
+  chart() {
+    if (!this.live) return null;
+    const r = this.now;
+    const [a, b] = [r.ship(0), r.ship(1)];
+    const rocks = Array.from({ length: r.data[1] }, (_, i) => [r.data[r.rocks + i * 3], r.data[r.rocks + i * 3 + 1], r.data[r.rocks + i * 3 + 2]] as [number, number, number]);
+    const [cx, cy] = [(a.x + b.x) / 2, (a.y + b.y) / 2];
+    const span = Math.max(34, Math.hypot(a.x - b.x, a.y - b.y) * 0.5 + 24);
+    return { a, b, rocks, cx, cy, span };
   }
 
   get scale() {

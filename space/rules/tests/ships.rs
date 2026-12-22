@@ -100,3 +100,41 @@ fn the_board_keeps_its_corners() {
     assert!(cell(-1, 0).is_none());
     assert!(cell(0, rules::design::H as i8).is_none());
 }
+
+#[test]
+fn a_second_line_between_two_parts_takes_another_way() {
+    let mut d = ship();
+    let id = |k: Kind| d.parts.iter().find(|p| p.kind == k).unwrap().id;
+    let (reactor, cannon) = (id(Kind::Reactor), id(Kind::Cannon));
+    d.apply(&Edit::Link { a: reactor, b: cannon }).unwrap();
+    let r = d.inspect();
+    let ways: Vec<_> = r.routes.iter().filter(|q| (q.a == reactor && q.b == cannon) || (q.a == cannon && q.b == reactor)).collect();
+    assert_eq!(ways.len(), 2);
+    let inner = |p: &Vec<u8>| p[1..p.len() - 1].to_vec();
+    assert!(inner(&ways[0].path).iter().any(|c| !ways[1].path.contains(c)));
+    assert_eq!(d.apply(&Edit::Link { a: reactor, b: cannon }), Err(No::AlreadyJoined));
+}
+
+#[test]
+fn armour_must_touch_the_ship() {
+    let mut d = ship();
+    assert_eq!(d.apply(&Edit::Plate { cells: vec![(14, 10)] }), Err(No::Apart));
+    d.apply(&Edit::Plate { cells: vec![(5, 9), (5, 8), (5, 7)] }).unwrap();
+    assert_eq!(d.plates.len(), 3);
+    d.apply(&Edit::RemovePlate { x: 5, y: 8 }).unwrap();
+    assert!(!d.inspect().flies);
+}
+
+#[test]
+fn a_pilot_flies_round_a_ship_that_cannot_turn() {
+    let all = stock::all();
+    let mut stuck = all.iter().find(|d| d.name == "Brick").unwrap().clone();
+    let helm = stuck.parts.iter().find(|p| p.kind == Kind::Helm).unwrap().id;
+    stuck.apply(&Edit::RemovePart { id: helm }).unwrap();
+    let quick = all.iter().find(|d| d.name == "Needle").unwrap();
+    let mut won = 0;
+    for seed in 0..12 {
+        won += i32::from(Fight::new(quick, &stuck, seed).run() == End::Left);
+    }
+    assert!(won >= 9, "won {won} of 12");
+}

@@ -17,10 +17,10 @@ const CELL_HP: f32 = 80.0;
 const PLATE_HP: f32 = 85.0;
 const WORKS_AT: f32 = 0.4;
 
-const BOLT: f32 = 56.0;
+const BOLT: f32 = 51.0;
 const BOLT_SPEED: f32 = 170.0;
 const SHELL: f32 = 26.0;
-const SHELL_SPEED: f32 = 33.0;
+const SHELL_SPEED: f32 = 29.0;
 const SHELL_REACH: f32 = 1.6;
 const MISSILE: f32 = 34.0;
 const MISSILE_SPEED: f32 = 27.0;
