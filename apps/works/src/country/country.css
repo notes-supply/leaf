@@ -618,7 +618,7 @@ body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk) * {
 }
 @media (max-width: 760px) {
   body.on-map .c-dock:has(.c-buyers, .c-flight) {
-    max-height: calc(min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap)) - var(--sign-room, 0px));
+    max-height: min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap), var(--sign-limit, 100%));
     .c-head {
       max-width: none;
     }
@@ -679,7 +679,7 @@ body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk) * {
     max-height: 65%;
   }
   .c-dock:has(#k-town-square-kites) {
-    max-height: max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap));
+    max-height: min(max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap)), var(--sign-limit, 100%));
     height: 65%;
   }
   .c-dock .k-tabs > .k-btn {

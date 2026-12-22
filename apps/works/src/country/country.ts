@@ -522,7 +522,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
-    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-room", "0px");
+    if (state.shown?.picked !== s.picked) dock.style.removeProperty("--sign-limit");
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     const picking = state.shown?.pick != null;
     state.shown = s;
@@ -636,14 +636,12 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       item === undefined ? null : group.querySelector(`:is(.c-mix, .c-offer) [data-ref="${itemRef(item)}"]`);
     (target ?? group).scrollIntoView({ block: "nearest" });
   }
-  // Only on opening a town by touch. If a link would cover the sign, land
-  // the gap above it there instead. The travel buttons stay at the foot.
   function clearSign(x: number, y: number): void {
     if (innerWidth > 760 || !body.querySelector(".c-buyers")) return;
     const hit = document.elementFromPoint(x, y)?.closest("button, .k-link");
     if (!hit || !body.contains(hit)) return;
     const room = y - hit.getBoundingClientRect().top + unit();
-    dock.style.setProperty("--sign-room", `${Math.ceil(room)}px`);
+    dock.style.setProperty("--sign-limit", `${Math.floor(dock.getBoundingClientRect().height - room)}px`);
   }
   return { draw, clear, showBuyer, clearSign };
 }
