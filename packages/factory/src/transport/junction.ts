@@ -3,7 +3,7 @@
  * queries and readiness checks, and the carriers of one tile behind a fast merging one stepping right
  * after it (`drain`). Zero-allocation.
  */
-import { sortedWay } from "../kinds/sorter.ts";
+import { passesWhenFull, sortedWay } from "../kinds/sorter.ts";
 import { toward } from "../land.ts";
 import { dealOn, dueWay, spills, wayShare } from "../shares.ts";
 import { ACROSS, BELT, CARRY, JOINER, NONE, SORTER, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
@@ -12,7 +12,7 @@ import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { bringsThrough, comeFirst, lineBringsThrough, MAX_PULLS, takeReady, turnAfter } from "./arrival.ts";
 import { goesBeforeLine, goesBeforeWay, isWayIn, wakeSingles } from "./beforeline.ts";
 import { handIntoSegment } from "./line.ts";
-import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, wayRanked } from "./pull.ts";
+import { feedsTarget, firstWay, isSingle, mergeSource, packsIn, sorterTarget, wayRanked } from "./pull.ts";
 import {
   arrivalPos,
   capped,
@@ -163,13 +163,16 @@ export function routeJunction(
     const outDir = SPANS[k] === 1 && (y.span[i] ?? 0) < 0 ? farDir(y, i) : d;
     return give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
   }
-  let at: number;
-  if (k === SPLITTER) {
-    at = routeSplitter(y, i, d, n, over, v, fromWait, wire, del, depth);
-  } else {
-    const outDir = (d + (WAY_TURN[sortedWay(y, i, n)] ?? 0)) & 3;
-    at = give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
+  if (k === SORTER) {
+    const way = sortedWay(y, i, n);
+    const outDir = (d + (WAY_TURN[way] ?? 0)) & 3;
+    let at = give(y, toward(y.land, i, outDir), n, (outDir + 2) & 3, over, v, fromWait, wire, del, depth);
+    if (at < 0 && way !== 0 && passesWhenFull(y, i))
+      at = give(y, ahead(y, i), n, (d + 2) & 3, over, v, fromWait, wire, del, depth);
+    // Both exits are independent. A sorter's option bits never close an exit.
+    return at >= 0 ? over : at;
   }
+  const at = routeSplitter(y, i, d, n, over, v, fromWait, wire, del, depth);
   const exits = ~((y.shut[i] ?? 0) | (y.ins[i] ?? 0)) & 7;
   return at >= 0 && (exits & (exits - 1)) !== 0 ? over : at;
 }
@@ -181,6 +184,7 @@ function markJunctionWait(y: Yard, i: number, n: number, wire: Wire, del: Delive
     wire.waiting[i] = 1;
   } else if (k === SORTER) {
     const way = sortedWay(y, i, n);
+    if (way !== 0 && passesWhenFull(y, i) && !waitsOn(y, ahead(y, i), wire, del)) return;
     if (waitsOn(y, del.wayOut(y, i, way), wire, del)) wire.waiting[i] = 1;
   } else if (waitsOn(y, ahead(y, i), wire, del)) {
     wire.waiting[i] = 1;
@@ -295,7 +299,7 @@ function reachesPair(y: Yard, src: number, j: number, distance: number, wire: Wi
   for (let d = distance; d >= 0; d -= ACROSS) {
     if (y.grade[i] !== y.grade[j]) return false;
     const k = y.kind[i];
-    if (k === SORTER) i = del.wayOut(y, i, sortedWay(y, i, n));
+    if (k === SORTER) i = sorterTarget(y, i, n, del);
     else if (k === BELT || k === JOINER) i = ahead(y, i);
     else return false;
     if (i === j) return d === 0;

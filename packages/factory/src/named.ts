@@ -27,7 +27,7 @@ import { PLOTS } from "./content/plots.ts";
 import { historyNamed, keptEntry } from "./history.ts";
 import { sizeOfByte } from "./kinds/cratesize.ts";
 import { laterHop, savedHop } from "./kinds/hop.ts";
-import { ALL_BUT, sortsAllBut } from "./kinds/sorter.ts";
+import { ALL_BUT, PASS_WHEN_FULL, passesWhenFull, sortsAllBut } from "./kinds/sorter.ts";
 import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
@@ -56,7 +56,7 @@ import {
   TOP,
 } from "./tables.ts";
 import { packWays } from "./tiles.ts";
-import { type Entry, PIECE_PARTS, type Yard } from "./yard.ts";
+import { type Entry, PIECE_PARTS, type Print, type Yard } from "./yard.ts";
 
 /** What a kept yard names, as `keptNames` gathers it. */
 export interface KeptNames {
@@ -284,6 +284,36 @@ export function needsSortBut(y: Yard, rec: Rec): boolean {
   }
   if (y.history.length === 0) return false;
   return historyNamed(rec.history, y.land.w * y.land.h).some((p) => p !== NEWER && sortsBut(p.kind, p.ways));
+}
+
+function passingSorter(y: Yard): boolean {
+  for (let i = y.kind.indexOf(SORTER); i >= 0; i = y.kind.indexOf(SORTER, i + 1)) if (passesWhenFull(y, i)) return true;
+  return false;
+}
+
+const keepsPass = (p: { readonly kind: number; readonly ins?: number }): boolean =>
+  p.kind === SORTER && ((p.ins ?? 0) & PASS_WHEN_FULL) !== 0;
+
+function passingPrint(b: Print | null | undefined): boolean {
+  if (!b) return false;
+  for (let at = 0; at < b.pieces.length; at += PIECE_PARTS)
+    if (b.pieces[at] === SORTER && (b.pieces[at + 8] ?? 0) & packWays(0, 0, PASS_WHEN_FULL)) return true;
+  return b.interiors?.some(([, layout]) => layout.pieces.some(keepsPass)) ?? false;
+}
+
+/** An older reader would silently turn off Pass straight on, even in a saved layout or an edit. */
+export function needsSortPass(y: Yard): boolean {
+  for (const yard of [y, ...y.outposts]) {
+    if (passingSorter(yard)) return true;
+    for (const f of yard.factories.values()) if (passingSorter(f.floor)) return true;
+  }
+  return (
+    y.history.some((e) => e.sortPass) ||
+    y.redo.some((e) => e.sortPass) ||
+    y.blueprints.some(passingPrint) ||
+    y.factoryPlans.some((p) => passingPrint(p.print)) ||
+    y.designs.some((d) => d.pieces.some(keepsPass))
+  );
 }
 
 /** Whether a piece kept as its kind and what it is set to is a crate told the most it holds. */

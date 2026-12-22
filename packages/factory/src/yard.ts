@@ -309,6 +309,8 @@ export interface Wire {
 
 /** Something done that Undo would undo, as the rules keep it (`history.ts`): its bytes, and its id, read from them: the id of the command that did it. */
 export interface Entry {
+  /** Derived from the entry's bytes so saving need not decode the stack. */
+  readonly sortPass?: boolean;
   /** True when putting a paid shell back needs the new floor record. */
   readonly paidFactory?: boolean;
   readonly id: string;
@@ -427,6 +429,7 @@ export interface Yard {
    * 4 right): never a shut way, nor the way it puts first. Things come in by these and from behind
    * in turn, the next of them kept in `turn` over its next way out (`inTurn`).
    * For a Leapfrog, how many tiles it skips beyond the first.
+   * A sorter's filter and full-branch options (`kinds/sorter.ts`).
    */
   readonly ins: Uint8Array;
   /** The one thing a machine makes, a sorter sends to its side or a Leapfrog hops, or `NONE`. */

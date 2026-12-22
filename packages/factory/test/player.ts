@@ -366,11 +366,11 @@ export class Player {
         return { do: "recipe", item: r < 0.1 ? null : this.pick(this.r() < 0.7 ? made : things), ...m };
       }
       case 13: {
-        // Set to a thing, or to none; now and then flipped to one side or the other, or for a player
-        // told to name everything, set to send everything but its thing or back: the same draws either way.
+        // Keep the same draws when toggling either sorter option.
         const r = this.r();
         if (r < 0.25) return { do: "side", right: r < 0.15, ...this.of(F.SORTER) };
-        if (this.every && r >= 0.9) return { do: "sortBut", but: r >= 0.95, ...this.of(F.SORTER) };
+        if (this.every && r >= 0.9 && r < 0.95) return { do: "sortPass", pass: r >= 0.925, ...this.of(F.SORTER) };
+        if (this.every && r >= 0.95) return { do: "sortBut", but: r >= 0.975, ...this.of(F.SORTER) };
         return { do: "sort", item: r < 0.4 ? null : this.pick(things), ...this.of(F.SORTER) };
       }
       case 14:

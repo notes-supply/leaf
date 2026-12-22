@@ -78,6 +78,7 @@ const print = (p: Partial<SorterPrint>): SorterPrint => ({
   straight: 0,
   branch: 3,
   but: false,
+  pass: false,
   visiting: false,
   ...p,
 });
@@ -91,7 +92,11 @@ function click(body: Element, control: Element | undefined): void {
 describe("a sorter's card", () => {
   test("offers what goes to its side: only its item, or everything except it, chosen as it is set", () => {
     const sent: boolean[] = [];
-    const [block] = sorterBlocks(print({ branch: 1 }), (but) => sent.push(but) > 0);
+    const [block] = sorterBlocks(
+      print({ branch: 1 }),
+      (but) => sent.push(but) > 0,
+      () => false,
+    );
     expect(block?.title).toBe("What goes south");
     const body = block?.body;
     if (!(body instanceof Element)) throw new Error("no choice");
@@ -103,14 +108,53 @@ describe("a sorter's card", () => {
     click(body, buttons[1]);
     expect([sent, buttons.map((b) => b.getAttribute("aria-checked"))]).toEqual([[true], ["false", "true"]]);
     // Set to everything except it, the choice says so; refused, it goes back to how the sorter is set.
-    const [but] = sorterBlocks(print({ but: true }), () => false);
+    const [but] = sorterBlocks(
+      print({ but: true }),
+      () => false,
+      () => false,
+    );
     if (!(but?.body instanceof Element)) throw new Error("no choice");
     const again = [...but.body.querySelectorAll("button")];
     expect(again.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     click(but.body, again[0]);
     expect(again.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true"]);
     // A visitor is shown nothing to choose.
-    expect(sorterBlocks(print({ visiting: true }), () => true)).toEqual([]);
+    expect(
+      sorterBlocks(
+        print({ visiting: true }),
+        () => true,
+        () => true,
+      ),
+    ).toEqual([]);
+  });
+
+  test("waits by default and lets the owner change the full-branch choice independently", () => {
+    const sent: boolean[] = [];
+    const [, full] = sorterBlocks(
+      print({ but: true }),
+      () => false,
+      (pass) => sent.push(pass) > 0,
+    );
+    if (!(full?.body instanceof Element)) throw Error("missing branch choice");
+    const buttons = [...full.body.querySelectorAll("button")];
+    const checked = () => buttons.map((b) => b.getAttribute("aria-checked"));
+    expect(checked()).toEqual(["true", "false"]);
+    click(full.body, buttons[1]);
+    expect([sent, checked()]).toEqual([[true], ["false", "true"]]);
+    click(full.body, buttons[0]);
+    expect([sent, checked()]).toEqual([
+      [true, false],
+      ["true", "false"],
+    ]);
+    const [, refused] = sorterBlocks(
+      print({ pass: true }),
+      () => false,
+      () => false,
+    );
+    if (!(refused?.body instanceof Element)) throw Error("missing branch choice");
+    const again = [...refused.body.querySelectorAll("button")];
+    click(refused.body, again[0]);
+    expect(again.map((b) => b.getAttribute("aria-checked"))).toEqual(["false", "true"]);
   });
 
   test("opens the actual feeder, the two exits and the filter even when all three pieces are belts", () => {
@@ -146,6 +190,7 @@ describe("a sorter's card", () => {
       "It goes north. Everything else goes east.",
     ]);
     expect(tips(print({ but: true }))[1]).toBe("It goes east. Everything else goes north.");
+    expect(tips(print({ pass: true }))[1]).toContain("north if possible, otherwise east");
     for (const words of tips(print({ but: true, branch: 1 })))
       for (const sentence of String(words).split(". ")) expect(sentence).not.toMatch(/[;—–]| - /);
   });
@@ -205,6 +250,12 @@ describe("a sorter's card", () => {
       [0, 0],
       [3, 3],
     ]);
+    const before = cardKey(ref);
+    const pass = readCommand({ do: "sortPass", x: xy(-4, -3)[0], y: xy(-4, -3)[1], pass: true, tick: y.tick });
+    if (!pass) throw Error("missing branch command");
+    expect(play(y, pass)).not.toHaveProperty("refused");
+    expect(printOf(ref)).toMatchObject({ pass: true, but: true });
+    expect(cardKey(ref)).not.toBe(before);
   });
 });
 
