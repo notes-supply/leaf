@@ -59,7 +59,7 @@ test` over several files stops at once and says so; one file alone runs as it is
 | Fika: the questions, answers, Show me       | `guide/asks.ts` (each question and its answer), `guide/cat.ts` (where it sits)        |
 | moments, walkers, sparks, sounds            | `events.ts`, `actors.ts`, `fx.ts`, `sound.ts`                                         |
 | orders handed over by the page itself       | `auto.ts` (`due`: one at a time, none before the order clerk), `ui/autohand.ts`       |
-| walking in a yard and visiting              | `figure/you.ts`, `figure/others.ts`, `../../packages/country/src/figure/walker.ts` |
+| walking in a yard and visiting              | `figure/you.ts`, `figure/others.ts`, `../../packages/country/src/figure/walker.ts`    |
 | the letter, the top bar, notices, panels    | `ui/letter.ts`, `ui/hud.ts`, `ui/notes.ts`, `ui/panels.ts`, `ui/board.ts`             |
 
 ## What must hold

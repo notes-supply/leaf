@@ -1,10 +1,4 @@
 /**
- * Hands on the yard: the mouse, the keys, and fingers. With a mouse, pointing shows what would be
- * built and a click builds it; a drag with the belt lays a run, a drag with Select marks out an
- * area, and a drag with nothing in hand moves the view. With a finger, two fingers zoom and move the
- * view. Drag from your figure to walk, from anywhere else to pan. So building is never done by accident: a tap aims, and a second tap (or the Build
- * button) builds; an area is marked by tapping two opposite corners.
- *
  * In their own yard the member is somebody (`figure/you.ts`): the walking keys walk them, and Space
  * brings the view back to them; with nothing in hand a tap or a click on the ground walks there (and
  * the view takes hold of them again), and one on a piece, a redwood or land for sale opens its card.
