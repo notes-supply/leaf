@@ -1,0 +1,9 @@
+{
+  "id": "sorter-pass-straight-on",
+  "at": "2026-12-22T13:10Z",
+  "title": "Sorters can pass goods straight on when the branch is full",
+  "lines": [
+    "Open a Sorter in the Works and pick Pass straight on under If the branch is full. The Sorter still tries the branch first.",
+    "If neither exit can take the item, it waits. Wait stays the default, so existing yards keep working as before."
+  ]
+}
