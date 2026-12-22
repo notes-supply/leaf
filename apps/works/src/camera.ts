@@ -105,7 +105,6 @@ const eased: {
   y: number;
   pending: (() => void) | null;
 } = { from: 1, to: 1, t: 1, over: ZOOM_EASE, x: 0, y: 0, pending: null };
-export const travellingView = () => taken.now !== null;
 export const zooming = (): boolean => eased.t < 1;
 const taken: { now: { step: number; at: () => Pt; there: () => void } | null } = { now: null };
 const raster = { marks: 1, lower: false };
@@ -413,21 +412,6 @@ export function frameAt(step: number, at: Pt): void {
   setZoom(step);
   resize();
   look(at.x, at.y, true);
-}
-
-/** Ease the view about the centre while the caller keeps following its own subject. */
-export function frameZoom(step: number, over: number): void {
-  settle();
-  if (step !== steps) zoomAbout(step - steps, { x: innerWidth / 2, y: innerHeight / 2 }, false, over);
-}
-/** Screen point before the temporary scale of an easing zoom around the centre. */
-export function framedPoint(x: number, y: number): Pt {
-  return { x: eased.x + (x - eased.x) / transform.f, y: eased.y + (y - eased.y) / transform.f };
-}
-
-/** The world lettering stays at native resolution while the picture eases. */
-export function onPicture({ x, y }: Pt): Pt {
-  return { x: eased.x + (x - eased.x) * transform.f, y: eased.y + (y - eased.y) * transform.f };
 }
 
 /** A step of the way somewhere, once the step before has settled. */
