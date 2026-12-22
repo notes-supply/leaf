@@ -144,7 +144,7 @@ function systems(s: Hull, t: number) {
       case 'scan': s.scan += p.rate; p.heat += p.rate * .85 * dt; break
       case 'shield':
         s.maxShield += 18
-        s.shield = Math.min(s.maxShield, s.shield + 3.3 * p.rate * dt)
+        s.shield += 3.3 * p.rate * dt
         p.heat += p.rate * dt
         break
       case 'press':
@@ -259,12 +259,13 @@ function crew(s: Hull) {
 function steer(s: Hull, other: Hull) {
   if (s.waypoint && dist(s, s.waypoint) < 1.4) s.waypoint = undefined
   const aim = s.waypoint ?? other
-  const heading = Math.atan2(aim.y - s.y, aim.x - s.x)
+  const lead = s.waypoint ? 0 : Math.min(1, s.scan) * dist(s, aim) / 30
+  const heading = Math.atan2(aim.y + other.vy * lead - s.y, aim.x + other.vx * lead - s.x)
   const turn = (.32 + .36 * s.thrust + 1.45 * s.jets) * 86 / s.mass
   s.dir += clamp(angle(heading - s.dir), -turn * dt, turn * dt)
   const range = s.parts.some(p => p.k === 'dart' && live(p)) ? 11 : 20
   const speed = 5.4 * Math.sqrt(s.thrust) * 86 / s.mass
-  const drive = speed * (s.waypoint ? 1 : clamp((dist(s, other) - range) / 5, -.6, 1))
+  const drive = speed * Math.max(0, Math.cos(heading - s.dir)) * (s.waypoint ? 1 : clamp((dist(s, other) - range) / 5, -.6, 1))
   const slide = s.waypoint ? 0 : (.4 * s.thrust + 4.7 * s.jets) * 86 / s.mass * s.orbit
   const c = Math.cos(s.dir), v = Math.sin(s.dir)
   s.vx += (drive*c - slide*v - s.vx) * dt * 2
@@ -402,7 +403,6 @@ export function tick(b: Battle) {
     const dx = (a.x - z.x) / (d || 1) * overlap, dy = (a.y - z.y) / (d || 1) * overlap
     a.x += dx; a.y += dy; z.x -= dx; z.y -= dy
   }
-  for (const s of b.sides) { s.x = clamp(s.x, -22, 22); s.y = clamp(s.y, -15, 15) }
   fire(b,0); fire(b,1)
   b.shots = b.shots.filter(q => flight(b,q))
   if (!a.hp || !z.hp) b.reason = 'Hull lost'

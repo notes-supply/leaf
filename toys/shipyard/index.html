@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102b42">
+  <title>Shipyard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="yard.css">
+</head>
+<body>
+  <header>
+    <div class="brand"><i data-icon="logo"></i>Shipyard</div>
+    <div id="dock" class="build">
+      <nav id="bays" aria-label="Saved designs"></nav>
+      <button id="undo" title="Undo (Ctrl Z)" aria-label="Undo"><i data-icon="undo"></i></button>
+      <button id="redo" title="Redo (Ctrl Shift Z)" aria-label="Redo"><i data-icon="redo"></i></button>
+      <button id="clear" title="Clear this bay"><i data-icon="clear"></i><span>Clear</span></button>
+    </div>
+    <div id="bridge" class="battle">
+      <button id="back"><i data-icon="back"></i>Refit</button>
+      <div id="clock"></div>
+      <button id="pause" aria-label="Pause"></button>
+      <button id="speed">1×</button>
+    </div>
+    <button id="sound" aria-label="Sound"></button>
+  </header>
+  <main>
+    <aside id="rack" class="build">
+      <div class="bar"><h2>Parts</h2><div id="budget" title="Material left for parts"><i data-icon="alloy"></i><b></b> left</div></div>
+      <div id="tray"></div>
+      <div id="readout"><h3></h3><p></p><div></div></div>
+    </aside>
+    <aside id="us" class="battle ship-status">
+      <div class="bar"><h2>Your ship</h2><strong id="bayName"></strong></div>
+      <div class="vitals"></div>
+      <canvas class="map" aria-label="Give an order on your deck"></canvas>
+      <div id="hands"></div>
+      <p class="command" id="command"></p>
+    </aside>
+    <section id="surface">
+      <div class="build" id="tools">
+        <nav id="modes" aria-label="Drawing tools"></nav>
+        <button id="auto"><i data-icon="tick"></i>Auto-wire</button>
+      </div>
+      <div id="study" hidden>
+        <strong></strong><button id="copy">Copy to bay</button><button id="close" aria-label="Close inspection"><i data-icon="cross"></i></button>
+      </div>
+      <div class="stage">
+        <canvas id="board" aria-label="Draw rooms, fit parts and connect lines"></canvas>
+        <div id="note" role="status" hidden></div>
+        <div id="card" hidden>
+          <div class="result"><h1></h1><p></p></div>
+          <div class="breakdown"></div>
+          <div class="actions"><button id="replay">Run again</button><button class="launch" id="refit"><i data-icon="back"></i>Refit</button></div>
+        </div>
+      </div>
+      <footer class="build" id="legend">
+        <div class="key"><b class="power"></b>Power<b class="heat"></b>Heat<b class="shells"></b>Shells</div>
+        <div id="tip"></div>
+      </footer>
+      <footer id="helm" class="battle">
+        <button id="pilot">Auto helm</button><span>Point to steer. Click the enemy to focus fire.</span><button id="orbit">Reverse turn</button>
+      </footer>
+    </section>
+    <aside id="range" class="build">
+      <div class="bar"><h2>Test range</h2><button id="inspect"><i data-icon="look"></i>Inspect</button></div>
+      <div id="fleet"></div>
+      <p id="intel"></p>
+      <section id="report" hidden><button aria-label="Dismiss damage report"><i data-icon="cross"></i></button><h3></h3><p></p></section>
+      <div id="stats"></div>
+      <div id="launchpad"><button id="fight" class="launch"><i data-icon="play"></i><span>Fight Kite</span><kbd>Space</kbd></button></div>
+    </aside>
+    <aside id="them" class="battle ship-status">
+      <div class="bar"><h2></h2><strong>Rival</strong></div>
+      <div class="vitals"></div>
+      <canvas class="map" aria-label="Focus fire on a rival part"></canvas>
+      <button id="aim">Free fire</button>
+      <section id="events"><h3>Damage log</h3><div></div></section>
+    </aside>
+  </main>
+  <script type="module" src="main.js"></script>
+</body>
+</html>
