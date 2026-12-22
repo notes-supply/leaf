@@ -1,12 +1,7 @@
-// The country's interface on the Works page, only while Leaf has the world open (hello's `world`) and the painter draws
-// the country (`countryFor`): one view from the yard out to the whole country, presses on it, Leaf's claims, the yard on
-// its home site, the trap's ride and the marks. Shut, `openWorldUi` does nothing and every other function here is a no-op.
-import { POST, POST_RUNS, postBox, whole } from "@sequoia-leaf/core";
-import type { StreetInput } from "@sequoia-leaf/core";
+import { type StreetInput, whole } from "@sequoia-leaf/core";
 import { civic } from "@sequoia-leaf/core/places.ts";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { approach } from "@sequoia-leaf/country/city/range.ts";
-import { shopTrail, trailTo } from "@sequoia-leaf/country/city/walk.ts";
+import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import {
   deckAt,
   hearTownOrder,
@@ -25,8 +20,7 @@ import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { member, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { readPlayerName } from "@sequoia-leaf/kit/name.ts";
-import { ask, isRecord, outside, put } from "@sequoia-leaf/kit/net.ts";
-import { aheadUntil } from "@sequoia-leaf/kit/pace.ts";
+import { ask, isRecord, outside } from "@sequoia-leaf/kit/net.ts";
 import { rgba } from "@sequoia-leaf/kit/painter-gl.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { reportNowhere } from "@sequoia-leaf/kit/report.ts";
@@ -34,14 +28,12 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { sfx } from "@sequoia-leaf/kit/sound.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
-import type { Ctx, Pt } from "@sequoia-leaf/kit/util.ts";
+import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
-import { go, type Ride, seconds, seen } from "@sequoia-leaf/world/ride";
 
 import { TILE } from "../art/belts.ts";
 import { gateSign } from "../art/gate-sign.ts";
-import { isBare } from "../bare.ts";
 import {
   cameraHooks,
   frameAt,
@@ -49,7 +41,6 @@ import {
   holdView,
   inset,
   pan,
-  releaseRide,
   restAt,
   restsShown,
   takeTo,
@@ -73,7 +64,6 @@ import {
 } from "../country-behind.ts";
 import { prepareGate } from "../figure/gate.ts";
 import { visibleOthers } from "../figure/others.ts";
-import { SKINS } from "../figure/skins.ts";
 import { halt, insideGate, leavingGate, relative, releaseSteering, walkOut, youAt } from "../figure/you.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { neighbourClaims, neighbourDrawn, neighboursVersion } from "../neighbours.ts";
@@ -94,7 +84,7 @@ import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coverBoxes } from "../ui/covers.ts";
-import { coinsFrom, feed } from "../ui/notes.ts";
+import { feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
 import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
@@ -123,17 +113,15 @@ import {
   refusalOf,
   type Room,
   saidOf,
-  secondsLeft,
   shareOf,
   signOf,
   suggestHome,
-  type Trap,
   type View,
 } from "./card.ts";
 import { cartsShown, heardAll, ownCarts, passingCarts } from "./carts.ts";
 import { keepClaims, onClaims, refreshClaims as refresh } from "./claims.ts";
 import { countryUi } from "./country.ts";
-import { giftPictures } from "./gift.ts";
+import { giftPicture } from "./gift.ts";
 import { HOME_COLOURS, homeColourOf } from "./home-colours.ts";
 import { doorUnder, landmarks, waypoint } from "./landmarks.ts";
 import { traceTrip } from "./lines.ts";
@@ -155,17 +143,8 @@ import {
   sendAsk,
   unpick,
 } from "./pick.ts";
-import { postBoxes } from "./post-boxes.ts";
-import { boxesAt, type Post, type PostReceipt, readPost, type Run } from "./post.ts";
-import { drawRiders, foundersRiding, heardRides, ridersShown } from "./riders.ts";
 import { hearSigns, shelf } from "./signs.ts";
 import { siteLands } from "./site-lands.ts";
-import { standingTrap } from "./standing-trap.ts";
-import { artReads, drawTrap } from "./trap.ts";
-
-const TRAP_KEY = "works.trap.v1";
-/** How often the page asks Leaf where the other members are riding, while it is in view (ms): never a frame. */
-const RIDES_EVERY = 3000;
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
 const NONE: Claims = {
@@ -179,35 +158,23 @@ const NONE: Claims = {
   gift: null,
   refund: null,
 };
-const clock = (): number => Date.now() / 1000;
 
 const on: {
   beforeMap: number;
   pin: Label | null;
   nextStep: StreetInput | null;
-  nextRange: number;
   world: World | null;
   claims: Claims;
   /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
   boards: readonly Board[];
   helpEarned: number;
-  post: Post | null;
-  postError: string | null;
-  receipt: PostReceipt | null;
-  stamp: number | null;
   market: MarketAt;
-  shopCentre: Pt | null;
-  boxes: ReturnType<typeof postBoxes> | null;
-  trap: Trap;
   picked: Picked;
   view: View;
   ui: ReturnType<typeof countryUi> | null;
-  second: number;
   yard: number;
   /** Whether Leaf's claims have been read since the page opened. */
   read: boolean;
-  /** When this frame began (`performance.now`), for what is made ahead in it (`aheadUntil`). */
-  began: number;
   /** The country put away for this open: the yard framed alone, as with no country (`main.ts`). */
   alone: () => void;
   /** Whether the member's yard lays on a site, laid in the site-land worker (`siteLands`); none till the country is up. */
@@ -218,26 +185,16 @@ const on: {
   beforeMap: 0,
   pin: null,
   nextStep: null,
-  nextRange: 0,
   world: null,
   claims: NONE,
   boards: [],
   helpEarned: 0,
-  post: null,
-  postError: null,
-  receipt: null,
-  stamp: null,
   market: null,
-  shopCentre: null,
-  boxes: null,
-  trap: { at: 0 },
   picked: null,
   view: "yard",
   ui: null,
-  second: -1,
   yard: -1,
   read: false,
-  began: 0,
   alone: () => undefined,
   lays: null,
   room: null,
@@ -311,36 +268,6 @@ function readClaims(v: unknown): Claims | null {
 }
 
 const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-/** A ride as kept, if it still reads as one. */
-function readRide(v: unknown): Ride | null {
-  if (!isRecord(v) || !num(v.to) || !num(v.left) || !isRecord(v.from)) return null;
-  const { edge, s, dir, speed, heading } = v.from;
-  if (!num(edge) || !num(s) || (dir !== 1 && dir !== -1) || !num(speed) || !num(heading)) return null;
-  return { from: { edge, s, dir, speed, heading }, to: v.to, left: v.left };
-}
-
-/** The trap as kept on this device, if it still reads; a ride kept is a value, so it goes on while the page is shut. */
-function keptTrap(w: World): Trap | null {
-  try {
-    const t: unknown = JSON.parse(keptText(TRAP_KEY) ?? "null");
-    if (isRecord(t) && num(t.at) && w.nodes[t.at]) return { at: t.at };
-    const ride = isRecord(t) ? readRide(t.ride) : null;
-    if (ride !== null && w.nodes[ride.to] && w.edges[ride.from.edge]) return { ride };
-  } catch {}
-  return null;
-}
-const keepTrap = (): boolean => keepText(TRAP_KEY, JSON.stringify(on.trap));
-
-/**
- * The member's ride told to Leaf, for other pages to draw (kept there in memory only), or that it is over (null): as
- * where it leaves from, where to and how long ago it left, so no two devices' clocks need agree.
- */
-function tellRide(ride: Ride | null): void {
-  const { edge = 0, s = 0, dir = 1, speed = 0, heading = 0 } = ride?.from ?? {};
-  const told = ride === null ? null : { from: { edge, s, dir, speed, heading }, to: ride.to, ago: clock() - ride.left };
-  void put("/v1/game/world/ride", { ride: told });
-}
-
 /** The site the running yard stands on, by Leaf's claims: the member's home, or in a visit its owner's. */
 function runningHome(w: World, claims = on.claims): Site | undefined {
   const who = S.visiting?.id;
@@ -456,28 +383,14 @@ function placeYard(w: World): void {
   if (moved && far) lookAt(was.x, was.y, true);
 }
 
-function followingPost() {
-  return !!(on.post?.riding || (on.picked && "town" in on.picked && on.picked.viaPost));
-}
-
-function leavingFrom(w: World) {
-  if (!city.streets || countrySites() === undefined || S.visiting || firstHome.on || homeless.on || followingPost())
-    return;
-  return yardSite(w);
-}
 function draw(): void {
   if (on.world === null || on.ui === null) return;
   on.yard = yardReads();
-  const yard = !city.walk ? leavingFrom(on.world) : undefined;
-  const here = !city.dismiss && (city.walk || yard) ? youAt(false) : null;
-  on.nextRange = on.began + 350;
   on.ui.draw({
     world: on.world,
     claims: on.claims,
     me: member()?.id ?? "",
-    trap: on.trap,
     picked: on.picked,
-    now: clock(),
     view: on.view,
     first: firstHome.on,
     homeless: homeless.on,
@@ -485,11 +398,7 @@ function draw(): void {
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
     boards: on.boards,
-    post: on.post,
     market: on.market,
-    postError: on.postError,
-    receipt: on.receipt,
-    stamp: on.stamp,
     tier: S.home.open.tier,
     help: helpBalance(S.home, on.helpEarned),
     ...(!S.home.open.kinds[LOADING] &&
@@ -502,16 +411,6 @@ function draw(): void {
       : {}),
     many: manyOf,
     ...(city.streets && !firstHome.on && !homeless.on ? { visits: publicDoors } : {}),
-    ...(here
-      ? {
-          traveller: {
-            x: place.x + here.x / TILE,
-            y: place.y + here.y / TILE,
-            driving: !!city.walk?.car?.driving,
-            ...(yard ? { yard: yard.id } : {}),
-          },
-        }
-      : {}),
     onFoot: !!city.dismiss,
     pick: pickShown(),
     outposts: {
@@ -529,16 +428,13 @@ const publicDoors = civic.map(({ name, id }) => ({ label: name, trail: shopTrail
 /** A new yard's homestead with its clearance (`yardNeeds`): what "See their yard" frames. */
 const HOMESTEAD = yardNeeds(null);
 
-/**
- * A plaque's "See their yard": the site's card up, and the view taken, eased, to its homestead whole, which stands in
- * its yard's box by the gate (`stampOn`: the depot nearest the gate).
- */
 function seeYard(id: number): void {
   const s = on.world?.sites.find((x) => x.id === id);
   if (s === undefined) return;
   if (city.walk && !mapShown()) on.beforeMap = zoomSteps();
   pickCard({ site: s.id });
   draw();
+  cameraHooks.remeasure();
   const { w, h } = HOMESTEAD;
   const available = () => ({ w: innerWidth - inset.left - inset.right, h: innerHeight - inset.top - inset.bottom });
   const room = available();
@@ -556,12 +452,12 @@ function seeYard(id: number): void {
   if (land) {
     const [dx, dy] = land.depot;
     while (n < restAt(0).closest && restAt(n).scale < TILE) n++;
-    takeTo(n, () => yardPx({ x: s.x + dx + 0.5, y: s.y + dy + 0.5 }));
+    frameAt(n, yardPx({ x: s.x + dx + 0.5, y: s.y + dy + 0.5 }));
     return;
   }
   const { text, founder } = joined.sign(s);
   const sign = gateSign(text, true, founder).c;
-  takeTo(n, () => yardPx(entranceView(s, HOMESTEAD, sign, available(), restAt(n).scale, S.view.dpr)));
+  frameAt(n, yardPx(entranceView(s, HOMESTEAD, sign, room, restAt(n).scale, S.view.dpr)));
 }
 
 /** A good's name as many of it, as the rules name it ("pipes"). */
@@ -606,7 +502,6 @@ function claimed(answer: unknown): void {
   if (w === null || got === null) return;
   [on.claims, on.read] = [got, true];
   worldKnown.mine = got.mine;
-  foundersRiding(new Set(got.claims.flatMap((c) => (c.founder === true ? [c.player] : []))));
   placeYard(w);
   draw();
 }
@@ -619,91 +514,25 @@ async function change(init: RequestInit): Promise<Refusal | null> {
   return why;
 }
 
-/** The trap's place as a ride leaves from: the node it stands at, or the ride it is on. */
-const from = (t: Trap): number | Ride => ("at" in t ? t.at : t.ride);
-// Look a little way ahead of the passenger to allow for the camera easing behind it.
-// At full gallop the lag alone would carry the trap off a phone screen.
-const trapAt = (w: World): Pt =>
-  "at" in on.trap
-    ? (w.nodes[on.trap.at] ?? { x: 0, y: 0 })
-    : seen(w, on.trap.ride, clock() + (on.post?.riding ? 0.12 : 0));
-
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
 
-/** Follow the trap at the first live yard scale where the trap itself reads.
- * The intermediate map stops show a held picture of the yard. */
-function toTrapArt(w: World): void {
-  const stops = restsShown();
-  const minimum = Math.max(TILE / S.view.dpr, on.post?.riding ? 24 : 0);
-  const i = stops.findIndex((px) => px >= minimum && artReads(px));
-  const step = furthestStep() + (i < 0 ? stops.length - 1 : i);
-  takeTo(step, () => yardPx(trapAt(w)), "ride");
-}
-
-/** Centre the three letter boxes as a group. Their spacing is asymmetric around the main road.
- * Leave a tap's width clear of the screen edges, and keep the boxes above the sheet and the cat. */
-function toSquare(town: Town, snap = false): void {
-  const boxes = boxesAt(town);
-  const xs = boxes.map((b) => b.x);
-  const left = Math.min(...xs);
-  const right = Math.max(...xs);
-  const room = Math.min(
-    (innerWidth - inset.left - inset.right - 80) / (right - left),
-    (innerHeight - inset.top - inset.bottom) / 10,
-    48,
-  );
-  let n = restAt(0).closest;
-  while (n > furthestStep() && restAt(n).scale > Math.max(16, room)) n--;
-  // The boxes are painted at full art size, and each tap target needs at least 40 CSS pixels.
-  while (n < restAt(0).closest && restAt(n).scale < Math.max(13, TILE / S.view.dpr)) n++;
-  const y = town.district ? Math.min(...boxes.map((b) => b.y)) - 2 : town.square.y + town.square.h - 3;
-  const at = () => yardPx({ x: (left + right) / 2, y });
-  if (snap) frameAt(n, at());
-  else takeTo(n, at);
-}
-
-function atSquare(w: World): Town | undefined {
-  const { picked, trap } = on;
-  if (city.dismiss && picked && "town" in picked) return w.towns.find((t) => t.id === picked.town);
-  if (!picked || !("town" in picked) || !("at" in trap) || !on.post || on.post.riding) return;
-  return w.towns.find((t) => t.id === picked.town && t.node === trap.at);
-}
-
-// resize() keeps this centre in yard pixels, even when the new zoom step puts the
-// shop off screen. A drag or a walk moves it, and the next resize stays with the player.
-const viewCentre = (): Pt => ({ x: S.cam.x + S.view.w / 2, y: S.cam.y + S.view.h / 2 });
-
-function showShop(w: World, at: MarketAt): void {
-  const town = atSquare(w);
-  if (!town) return;
-  on.shopCentre = null;
-  on.market = at;
+function seeTown(town: Town, press?: Pt): void {
+  if (city.walk && !mapShown()) on.beforeMap = zoomSteps();
+  pickCard({ town: town.id });
   draw();
-  if (city.dismiss) return;
+  if (press) on.ui?.clearSign(press.x, press.y);
   cameraHooks.remeasure();
-  toSquare(town, true);
-  if (at !== null) on.shopCentre = viewCentre();
+  const q = town.square;
+  const room = Math.min((innerWidth - inset.left - inset.right) / q.w, (innerHeight - inset.top - inset.bottom) / q.h);
+  const index = restsShown().findLastIndex((scale) => scale <= room && scale * S.view.dpr < YARD_TOOLS_FROM);
+  frameAt(furthestStep() + Math.max(0, index), yardPx({ x: q.x + q.w / 2, y: q.y + q.h / 2 }));
 }
 
 function leaveMarket(): void {
   if (on.market === null) return;
   pickCard(null);
   draw();
-}
-
-function walkToNode(w: World, node: number) {
-  const town = w.towns.find((t) => t.node === node);
-  if (town?.kind === "capital") return walkThere({ kind: "track", index: trailTo.city });
-  const site = w.sites.find((s) => s.node === node);
-  if (site && city.walk?.gates.some((g) => g.site === site.id)) return walkThere({ kind: "gate", index: site.id });
-  const d =
-    site && city.streets
-      ? approach(city.streets, site)
-      : town
-        ? { x: (town.square.x + town.square.w / 2) * TILE, y: (town.square.y + town.square.h / 2) * TILE }
-        : null;
-  if (d) walkThere({ kind: "travel", x: d.x, y: d.y });
 }
 
 export function walkThere(input: StreetInput) {
@@ -714,19 +543,6 @@ export function walkThere(input: StreetInput) {
   if (walk.connecting) on.nextStep = input;
   else walk.input(input);
   backToMe();
-}
-
-function rideToNode(w: World, node: number): void {
-  if (city.walk) return walkToNode(w, node);
-  const fromYard = leavingFrom(w);
-  if (fromYard) return fromYard.node === node ? leaveByGate() : walkToNode(w, node);
-  if (activeYard.leaving) return;
-  on.market = null;
-  on.trap = { ride: go(w, from(on.trap), node, clock()) };
-  keepTrap();
-  tellRide(on.trap.ride);
-  toTrapArt(w);
-  draw();
 }
 
 /**
@@ -865,8 +681,9 @@ function townAt(w: World, at: Pt): number | null {
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
+  const sign = signUnder(pageX, pageY);
   const route = placedUnder(pageX, pageY)?.walk;
-  if (route && !picking() && (!city.walk?.room || mapShown())) {
+  if (route && !picking() && (mapShown() ? !sign : !city.walk?.room)) {
     walkThere(route);
     return true;
   }
@@ -884,38 +701,36 @@ export function countryPress(pageX: number, pageY: number): boolean {
     }
   }
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
-  // A sign the member sees wins the press, anywhere on it, over whatever lies under it (a home under a town's name): where
-  // it stands is where the last frame drew it (`signUnder`), the one source the drawing and the picker use.
-  const sign = signUnder(pageX, pageY);
-  if (sign !== null) {
-    pickCard(sign);
-    draw();
-    if ("town" in sign) on.ui?.clearSign(pageX, pageY);
+  const site = sign ? ("site" in sign ? sign.site : undefined) : siteUnder(w, at)?.id;
+  if (site !== undefined) {
+    seeYard(site);
     return true;
   }
-  if (city.streets && !picking() && !firstHome.on && !homeless.on && TILE * S.view.z >= YARD_ART_FROM) {
+  const town = sign && "town" in sign ? sign.town : townAt(w, at);
+  const square = w.towns.find((t) => t.id === town);
+  if (square) {
+    seeTown(square, { x: pageX, y: pageY });
+    return true;
+  }
+  if (city.streets && !firstHome.on && !homeless.on && TILE * S.view.z >= YARD_ART_FROM) {
     const index = doorUnder(city.streets.shops, at);
     if (index !== undefined) {
       walkThere({ kind: "track", index });
       return true;
     }
   }
-  const site = siteUnder(w, at);
-  const town = site === undefined ? townAt(w, at) : null;
-  if (!site && town === null && !mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
+  if (!mapShown() && !S.visiting && city.streets && S.tool === null && S.hand.is === "idle") {
     leaveByGate({ kind: "tap", x: at.x * TILE, y: at.y * TILE });
     return true;
   }
-  const mark =
-    !site && town === null && !on.picked && mapShown() && city.streets && !S.visiting && !firstHome.on && !homeless.on;
-  pickCard(site !== undefined ? { site: site.id } : town !== null ? { town } : null);
+  const mark = !on.picked && mapShown() && city.streets && !S.visiting && !firstHome.on && !homeless.on;
+  pickCard(null);
   if (mark && city.streets && !on.picked) {
     on.pin = waypoint(city.streets, city.walk?.car ?? null, { x: at.x * TILE, y: at.y * TILE });
     if (on.pin) sfx.tap();
     else feed("Pick open ground for a path.");
   }
   draw();
-  if (town !== null) on.ui?.clearSign(pageX, pageY);
   return true;
 }
 
@@ -925,19 +740,7 @@ function siteUnder(w: World, at: Pt): Site | undefined {
   return n === undefined ? siteAt(w, at.x, at.y) : w.sites[n - 1];
 }
 
-/** A rider who panned away or went back to work keeps their view. */
-function inSight(town: Town): boolean {
-  const cam = worldCamera();
-  const q = town.square;
-  return (
-    Math.abs(cam.x - q.x - q.w / 2) * cam.scale < innerWidth / 2 &&
-    Math.abs(cam.y - q.y - q.h / 2) * cam.scale < innerHeight / 2
-  );
-}
-
-/** The ride continues whether or not the camera follows it. Keep its end and refresh its countdown. */
 export function tickCountry(): void {
-  on.began = performance.now();
   const w = on.world;
   const view: View = mapShown() ? "map" : "yard";
   const walk = city.walk;
@@ -949,34 +752,8 @@ export function tickCountry(): void {
   if (walk) walk.map = view === "map";
   if (view !== "map" || picking()) on.pin = null;
   if (w !== null) {
-    if (on.picked !== null || picking()) keepClaims(on.began);
-    // Taking an outpost can deliver the yard's land after the map card opened.
-    if (
-      on.yard !== yardReads() ||
-      (on.picked && walk && on.began >= on.nextRange && (walk.body.going || walk.car?.speed))
-    )
-      draw();
-  }
-  if (w === null || !("ride" in on.trap)) return;
-  const ride = on.trap.ride;
-  const left = secondsLeft(
-    { world: w, claims: on.claims, me: "", trap: on.trap, picked: null, now: clock(), need },
-    ride,
-  );
-  if (left === 0) {
-    on.trap = { at: ride.to };
-    releaseRide();
-    const town = w.towns.find((t) => t.node === ride.to);
-    if (town && on.picked && "town" in on.picked && on.picked.town === town.id && view === "yard" && inSight(town)) {
-      toSquare(town);
-      sfx.bell();
-    }
-    keepTrap();
-    tellRide(null);
-  }
-  if (left !== on.second) {
-    on.second = left;
-    draw();
+    if (on.picked !== null || picking()) keepClaims(performance.now());
+    if (on.yard !== yardReads()) draw();
   }
 }
 
@@ -1128,38 +905,6 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
   return { all: [...all, ...pickedMarks], baked: all, picked: pickedMarks };
 }
 
-/** The trap, over everything else of the frame (the yard's own picture, the towns' names): where its ride has it, or standing at its node facing the way a ride from there sets off; the member drives. */
-function top(p: Painter, corner: Pt): void {
-  const w = on.world;
-  if (w === null) return;
-  drawRiders(p, corner, clock(), aheadUntil(on.began));
-  if (city.walk || (!followingPost() && !("ride" in on.trap) && city.streets && yardSite(w))) return;
-  const t = "at" in on.trap ? standingTrap(w, on.trap.at) : seen(w, on.trap.ride, clock());
-  const me = member();
-  const founder = on.claims.claims.some((c) => c.player === me?.id && c.founder === true);
-  drawTrap(p, corner, t, clock(), () => (me === null ? null : SKINS.of(me.id, me.name)), founder, !!on.post?.riding);
-}
-
-export function drawDelivery(g: Ctx, px: number) {
-  if (!on.post?.riding || !on.world || !on.boxes || !city.targets || S.panel || S.inInterior || isBare()) return false;
-  return on.boxes(g, px, city.targets, deliveryAt(on.world));
-}
-
-/** The square whose boxes the player can use right now, including after a change of screen size. */
-function deliveryAt(w: World): Town | null {
-  const run = on.post?.riding;
-  const dest = run && w.towns[run.to];
-  return dest &&
-    "at" in on.trap &&
-    on.trap.at === dest.node &&
-    on.picked &&
-    "town" in on.picked &&
-    on.picked.town === dest.id &&
-    !picking()
-    ? dest
-    : null;
-}
-
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
 export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
@@ -1177,7 +922,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     !deckAt(S.site) &&
     (!!city.walk || mapShown() || runningHome(w) !== undefined);
   joined.over = over;
-  joined.top = top;
   joined.traffic = (win) => {
     const running = runningHome(w)?.id;
     const sites =
@@ -1193,8 +937,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     const car = city.walk ? city.walk.car : streetLink.parked;
     const streets = city.streets;
     const outposts = yourOutposts();
-    // A market card already names the town.
-    const browsing = on.market !== null && scale >= YARD_ART_FROM;
     return keptLabels(
       [
         world,
@@ -1202,7 +944,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         on.picked,
         scale >= PLATES_FROM,
         signs,
-        browsing,
         picking(),
         outposts.join(),
         on.pin,
@@ -1224,8 +965,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
             all.splice(free < 0 ? all.length : free, 0, ...landmarks(streets, car ?? null, scale));
             if (on.pin) all.push(on.pin);
           }
-          const inside = browsing ? atSquare(world) : undefined;
-          return inside ? all.filter((l) => l.text !== inside.name) : all;
+          return all;
         }
         // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
         const marks = pickLabels();
@@ -1284,8 +1024,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
   townOrderHooks.yours = (town) => pickHooks.pays(town);
   if (city.streets && !firstHome.on && !homeless.on && !S.visiting) {
-    // The existing order, buyer, post and Market Street controls sit over the
-    // same walk. They never move the camera or the player's delivery trap.
     city.streets.counter = (id) => {
       const town = w.towns.find((t) => t.id === id);
       const walk = city.walk;
@@ -1330,14 +1068,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       draw();
       root.querySelector<HTMLElement>(".c-dock button")?.focus({ preventScroll: true });
     };
-    city.streets.letter = (id, box) => {
-      const run = on.post?.riding;
-      const n = POST.boxes.findIndex((name) => name === box);
-      if (!run || w.towns[run.to]?.id !== id || !city.walk?.offers({ id: "post", index: id, value: box }) || n < 0)
-        return;
-      city.streets?.counter?.(id);
-      void sendPost(run, { x: innerWidth / 2, y: innerHeight / 2 }, n);
-    };
   }
   // A buyer link only shows the price. Riding and sending still take their own press.
   townBuyers.open = (place, item) => {
@@ -1346,9 +1076,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     closeCards();
     closePanel();
     closePick("stay");
-    if (!mapShown()) toMap();
-    pickCard({ town: town.id });
-    draw();
+    seeTown(town);
     on.ui?.showBuyer(item);
   };
   // A route points to the exact building. Wait for the new yard's art before opening its card.
@@ -1464,86 +1192,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     pickCard(null);
     draw();
   };
-  let sending = false;
-  let version = 0;
-  function heardPost(post: Post, landed?: { town: number; box: number }): void {
-    on.post = post;
-    if (city.streets) city.streets.destination = post.riding ? (w.towns[post.riding.to]?.id ?? null) : null;
-    joined.posts = new Map(
-      w.towns.map((t, i) => [t.id, landed?.town === i ? { landing: { start: S.t, box: landed.box } } : {}]),
-    );
-  }
-  function follow(i: number): void {
-    const town = w.towns[i];
-    if (!town || activeYard.leaving) return;
-    if (city.dismiss && city.walk) {
-      const walk = city.walk;
-      city.dismiss();
-      walk.input({ kind: "close" });
-      const q = town.square;
-      const y = town.district ? Math.min(...boxesAt(town).map((b) => b.y)) - 1 : q.y + q.h - 2;
-      walk.input({ kind: "tap", x: (q.x + q.w / 2) * 16, y: y * 16 });
-      return;
-    }
-    pickCard({ town: town.id, viaPost: true });
-    draw();
-    if ("at" in on.trap && on.trap.at === town.node) {
-      cameraHooks.remeasure();
-      toSquare(town, true);
-    } else if ("ride" in on.trap && on.trap.ride.to === town.node) toTrapArt(w);
-    else rideToNode(w, town.node);
-  }
-  async function sendPost(run: Run, point?: Pt, box = 0): Promise<void> {
-    if (sending || activeYard.leaving) return;
-    const { from: origin, to, n } = run;
-    const town = w.towns[point ? to : origin];
-    const walking = city.dismiss && town && city.walk?.offers({ id: "orders", index: town.id });
-    if (!town || (!walking && (!("at" in on.trap) || on.trap.at !== town.node))) return;
-    const action = point ? "deliver" : "ride";
-    sending = true;
-    version++;
-    on.postError = null;
-    const answer = await ask("/v1/game/world/post", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from: origin, to, n, action, box }),
-    });
-    sending = false;
-    const post = readPost(answer.body);
-    if (answer.status !== 200 || !post) {
-      const code = isRecord(answer.body) ? answer.body.code : null;
-      if (code === "wrong_box") {
-        on.postError = `Look for the ${POST.boxes[postBox(origin, n)]} box.`;
-        if (box === 2) sfx.bell();
-        else sfx.ding();
-      } else {
-        on.postError =
-          code === "early" ? "Still on the road. Try again in a moment." : "Couldn’t send the post. Try again.";
-        void boarding();
-      }
-      draw();
-      return;
-    }
-    if (point) {
-      const paid = isRecord(answer.body) && typeof answer.body.paid === "number" ? answer.body.paid : 0;
-      if (paid > 0) {
-        const marks = isRecord(answer.body) && typeof answer.body.marks === "number" ? answer.body.marks : 0;
-        on.receipt = { town: to, paid, marks };
-        coinsFrom(point, paid);
-        if (n === 1 || n === POST_RUNS) on.stamp = origin;
-        sfx.coin();
-      }
-    }
-    heardPost(post, point ? { town: to, box } : undefined);
-    if (!point && post.riding) {
-      sfx.ding();
-      follow(to);
-    }
-    draw();
-  }
-  on.boxes = postBoxes((box, pt) => {
-    if (on.post?.riding) void sendPost(on.post.riding, pt, box);
-  });
   on.ui = countryUi(root, life, {
     pickup: (town, n, send) => {
       const did = doNow({ do: "townPickup", town, n, send });
@@ -1557,15 +1205,15 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       if (city.dismiss && p === null) return city.dismiss();
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
-      // A card put away drops the laying it waits on.
-      if (p === null || !("site" in p)) sited.drop();
+      if (p && "site" in p) return seeYard(p.site);
+      sited.drop();
       pickCard(p);
       draw();
     },
-    go: (node) => rideToNode(w, node),
-    post: (run) => void sendPost(run),
-    market: (at) => showShop(w, at),
-    follow,
+    market: (at) => {
+      on.market = at;
+      draw();
+    },
     claim,
     giveUp: () => change({ method: "DELETE" }),
     again: () => void refresh(),
@@ -1575,12 +1223,10 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
         zoom(target === "far" ? -1 : 1, innerWidth / 2, innerHeight / 2);
         return;
       }
-      const site = runningHome(w);
-      const q = target === "home" ? site : capital?.square;
-      if (!q) return;
-      const at = target === "home" && site ? site.gate : { x: q.x + q.w / 2, y: q.y + q.h / 2 };
-      const index = restsShown().findIndex((z) => z >= (target === "home" ? 3 : 1.5));
-      takeTo(furthestStep() + Math.max(0, index), () => yardPx(at));
+      if (target === "home") {
+        const site = runningHome(w);
+        if (site) seeYard(site.id);
+      } else if (capital) seeTown(capital);
     },
     map: () => {
       const home = w.sites.find((s) => s.id === on.claims.mine);
@@ -1588,10 +1234,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       draw();
     },
     told,
-    gift: () => {
-      const me = member();
-      return giftPictures(me === null ? null : SKINS.of(me.id, me.name));
-    },
+    gift: giftPicture,
     later: () => {
       pickCard(null);
       homeless.alone = true;
@@ -1610,19 +1253,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   });
   // The world rests in what the status line and a card leave free (`camera.ts`): measured again as they come, go or grow.
   life.observe([...root.children], "size", () => cameraHooks.resized());
-  // A phone can turn while a letter is waiting. The old desktop step can be a map step on a phone.
-  life.on(window, "resize", () => {
-    if (on.market !== null) {
-      const centre = viewCentre();
-      if (on.shopCentre?.x === centre.x && on.shopCentre.y === centre.y) showShop(w, on.market);
-      return;
-    }
-    const dest = deliveryAt(w);
-    if (dest) {
-      cameraHooks.remeasure();
-      toSquare(dest, true);
-    }
-  });
   // For a review page: where a world point is on the page, after looking at it (only while the world is open).
   Reflect.set(globalThis, "worksCountryAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     lookAt(x, y, true);
@@ -1649,8 +1279,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     const y1 = Math.max(...owned.map((p) => p.y + p.h));
     return { x: place.x + x0, y: place.y + y0, w: x1 - x0, h: y1 - y0 };
   });
-  // For a review page: how many members' rides are kept, and how many the last frame drew.
-  Reflect.set(globalThis, "worksRiders", ridersShown);
   // With no yard yet, the stand-in is kept off the world: nothing of a yard is drawn till one is made. A built yard on no
   // site is kept off it too, drawn alone: never on a site it does not hold.
   if (firstHome.on || homeless.on) Object.assign(place, { x: OFF_WORLD, y: OFF_WORLD });
@@ -1681,18 +1309,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       draw();
     }
   });
-  const home = w.sites.find((s) => s.id === on.claims.mine);
-  on.trap = keptTrap(w) ?? { at: home?.node ?? capital?.node ?? 0 };
-  // A ride kept from before goes on: told again, for pages opened since.
-  if ("ride" in on.trap) tellRide(on.trap.ride);
-  // Where the others ride, asked for every few seconds while the page is in view.
-  const riding = async (): Promise<void> => {
-    if (document.visibilityState !== "visible") return;
-    const answer = await ask("/v1/game/world/rides");
-    if (answer.status === 200) heardRides(w, answer.body, clock());
-  };
-  void riding();
-  life.every(RIDES_EVERY, () => void riding(), "rides");
   // Everyone's carts on the roads to the towns, asked for every half minute while the page is in view.
   const carting = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
@@ -1704,11 +1320,9 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
   async function boarding(): Promise<void> {
     if (document.visibilityState !== "visible") return;
-    if (sending) return;
-    const before = version;
     const beforeSigns = shelf.version;
     const answer = await ask("/v1/game/world/towns");
-    if (answer.status !== 200 || version !== before) return;
+    if (answer.status !== 200) return;
     hearSigns(answer.body, w.towns, beforeSigns);
     on.boards = boardsOf(answer.body);
     if (city.streets && !city.walk?.send)
@@ -1731,22 +1345,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     if (!S.visiting)
       for (const { town, order } of on.boards)
         if (order?.last) hearTownOrder(S.home, town, { ...order, last: order.last });
-    const post = readPost(answer.body);
-    if (post) {
-      const run = post.riding;
-      // A new device can pick up the server's unfinished journey, with no local trap record.
-      if (on.post === null && run && keptTrap(w) === null) {
-        const a = w.towns[run.from],
-          b = w.towns[run.to];
-        if (a && b) {
-          const ride = go(w, a.node, b.node, clock());
-          on.trap =
-            run.ms === 0 ? { at: b.node } : { ride: { ...ride, left: ride.left - seconds(w, ride) + run.ms / 1000 } };
-          keepTrap();
-        }
-      }
-      heardPost(post);
-    }
     sayPaid(w, on.boards);
     draw();
   }
@@ -1948,9 +1546,6 @@ const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed:
 function pickCard(p: Picked): void {
   on.pin = null;
   on.market = null;
-  on.postError = null;
-  on.receipt = null;
-  on.stamp = null;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {

@@ -1,11 +1,9 @@
-/** A small print of each town. One ink for the empty space in the album, full colour for
- * the first letter sent from there, gold paper and a star for the last. */
 import { BARK, CREAM, GOLD, GREEN, INK, PAPER, SKY, WATER } from "@sequoia-leaf/kit/palette.ts";
-import { bitmap, outlined, R, rgb } from "@sequoia-leaf/kit/pix.ts";
+import { bitmap, outlined, R } from "@sequoia-leaf/kit/pix.ts";
 import { type Ctx, makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import type { Town } from "@sequoia-leaf/world";
 
-import { CLAY, LILAC, PAL } from "./pal.ts";
+import { CLAY, PAL } from "./pal.ts";
 
 const PRINTS = {
   capital: [
@@ -164,34 +162,17 @@ function landscape(g: Ctx, town: Town): void {
   }
 }
 
-type Ink = "empty" | "colour" | "gold";
-const stamps = new WeakMap<Town, Partial<Record<Ink, HTMLCanvasElement>>>();
-export function printStamp(town: Town, ink: Ink): HTMLCanvasElement {
-  const page = stamps.get(town) ?? {};
-  const old = page[ink];
+const stamps = new WeakMap<Town, HTMLCanvasElement>();
+export function printStamp(town: Town): HTMLCanvasElement {
+  const old = stamps.get(town);
   if (old) return old;
   const { c, g } = makeCanvas(36, 27);
-  const gold = ink === "gold";
-  const paper = gold ? GOLD[2] : PAPER[2];
+  const paper = PAPER[2];
   R(g, 1, 1, 34, 25, paper);
   for (let n = 1; n < 35; n += 3) R(g, n, 0, 2, 27, paper);
   for (const x of [0, 35]) for (let y = 1; y < 26; y += 3) R(g, x, y, 1, 2, paper);
-  R(g, 2, 2, 32, 23, gold ? GOLD[0] : BARK[1]);
+  R(g, 2, 2, 32, 23, BARK[1]);
   landscape(g, town);
-  if (gold)
-    g.drawImage(bitmap(["...Y...", "..ywy..", "yywwwyy", ".ywwwy.", "..wwy..", ".yw.ww.", ".y...y."], PAL), 26, 17);
-  if (ink === "empty") {
-    const data = g.getImageData(0, 0, c.width, c.height);
-    for (let i = 0; i < data.data.length; i += 4) {
-      const value = (data.data[i] ?? 0) + (data.data[i + 1] ?? 0) + (data.data[i + 2] ?? 0);
-      const colour = rgb(value > 640 ? LILAC[2] : value > 380 ? LILAC[1] : LILAC[0]);
-      data.data[i] = colour[0];
-      data.data[i + 1] = colour[1];
-      data.data[i + 2] = colour[2];
-    }
-    g.putImageData(data, 0, 0);
-  }
-  page[ink] = c;
-  stamps.set(town, page);
+  stamps.set(town, c);
   return c;
 }

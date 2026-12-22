@@ -1,4 +1,4 @@
-import { type PlayerId, postGoods, postMarks, type WorldOrder } from "@sequoia-leaf/core";
+import { goodsForMarks, marksForGoods, type PlayerId, type WorldOrder } from "@sequoia-leaf/core";
 /**
  * One open order and a preview per town. The existing mix stays on file. The choices now
  * share a target. Each write tallies the server's cumulative postcard and settles a fill
@@ -145,7 +145,7 @@ export class TownOrders extends Context.Service<
         Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int, marks: Schema.Int }),
         execute: () => sql`SELECT town, goods, marks FROM town_street_start`,
       })(undefined).pipe(Effect.orDie);
-      const streetCredit = new Map(starts.map((s) => [s.town, postGoods(s.marks) - s.goods]));
+      const streetCredit = new Map(starts.map((s) => [s.town, goodsForMarks(s.marks) - s.goods]));
       const orders = SqlSchema.findAll({
         Request: Schema.NullOr(PlayerUuid),
         Result: OpenRow,
@@ -409,18 +409,15 @@ export class TownOrders extends Context.Service<
 
       const street = SqlSchema.findOne({
         Request: Schema.Int,
-        Result: Schema.Struct({ built: Schema.Int, orderGoods: Schema.Int, received: Schema.Int }),
+        Result: Schema.Struct({ built: Schema.Int, orderGoods: Schema.Int }),
         execute: (town) => sql`
           SELECT (SELECT coalesce(sum(sold), 0) FROM town_built WHERE town = ${town}) AS built,
-            coalesce((SELECT received FROM post_received WHERE town = ${town}), 0) AS received,
             (SELECT coalesce(sum(counted), 0) FROM town_gifts WHERE town = ${town}) AS orderGoods
         `,
       });
       const marks = (town: number) =>
         street(town).pipe(
-          Effect.map(({ built: sold, orderGoods, received }) =>
-            postMarks(received, sold + orderGoods + (streetCredit.get(town) ?? 0)),
-          ),
+          Effect.map(({ built: sold, orderGoods }) => marksForGoods(sold + orderGoods + (streetCredit.get(town) ?? 0))),
           Effect.orDie,
         );
 
@@ -479,12 +476,11 @@ export class TownOrders extends Context.Service<
       // Read the open order the loading dock sees. Looking at a sign never posts a new one.
       const totals = SqlSchema.findAll({
         Request: Schema.Void,
-        Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int, received: Schema.Int }),
+        Result: Schema.Struct({ town: Schema.Int, goods: Schema.Int }),
         execute: () => sql`
-          SELECT town, sum(goods) AS goods, sum(received) AS received FROM (
-            SELECT town, sum(counted) AS goods, 0 AS received FROM town_gifts GROUP BY town
-            UNION ALL SELECT town, sum(sold), 0 FROM town_built GROUP BY town
-            UNION ALL SELECT town, 0, received FROM post_received
+          SELECT town, sum(goods) AS goods FROM (
+            SELECT town, sum(counted) AS goods FROM town_gifts GROUP BY town
+            UNION ALL SELECT town, sum(sold) FROM town_built GROUP BY town
           ) GROUP BY town
         `,
       });
@@ -493,7 +489,7 @@ export class TownOrders extends Context.Service<
           const tradeTotals = new Map(amounts.map((r) => [r.town, r]));
           return (regions.now()?.world.towns ?? []).map((_t, town): CityOrder => {
             const amount = tradeTotals.get(town);
-            const shared = postMarks(amount?.received ?? 0, (amount?.goods ?? 0) + (streetCredit.get(town) ?? 0));
+            const shared = marksForGoods((amount?.goods ?? 0) + (streetCredit.get(town) ?? 0));
             const open = openOf(rows, town)[0];
             if (!open) return { filled: 0, marks: shared };
             const { order, target } = offer(open);

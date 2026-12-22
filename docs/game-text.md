@@ -9,7 +9,7 @@ Before a line ships, ask what the player would do differently for having read it
 ## Say what it is and stop
 
 - A label names the thing. A value gives the number. Most of a card needs nothing else.
-- No sentence after a label. "Your trap. Everyone sees it on the road." is "Your trap".
+- No sentence after a label.
 - No backstory. "You were here before the country opened." tells a founder what they already know. Say what the card is: "Thank you for testing Leaf."
 - No reassurance: "everyone sees it", "that's for good", "nothing is lost". Say a thing is safe only at the moment a player would otherwise fear losing it.
 - No line that repeats what the title, the picture or the button already says.
@@ -44,7 +44,6 @@ Before a line ships, ask what the player would do differently for having read it
 | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
 | You were here before the country opened.                                                                                          | Thank you for testing Leaf.                             |
 | Over your gate. Everyone sees it.                                                                                                 | Gate banner                                             |
-| Your trap. Everyone sees it on the road.                                                                                          | Your trap                                               |
 | For your next plot.                                                                                                               | 1,000 Coins                                             |
 | A founder: here before the country opened.                                                                                        | A title beside the name                                 |
 | Order 1 wants 1,670 glass, 110 engines and 60 banner poles. So far: 836 of 1,670 glass, 56 of 110 engines, 29 of 60 banner poles. | A row for each good: its picture, its name, 836 / 1,670 |

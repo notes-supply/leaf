@@ -11,18 +11,14 @@ export const CELL_UNITS = CELL_TILES * TILE_UNITS;
 export const CELLS = COUNTRY_TILES / CELL_TILES;
 export const NEAREST = 64;
 
-export const MODES = ["foot", "trap"] as const;
+export const MODES = ["foot"] as const;
 export type Mode = (typeof MODES)[number];
 
-export const PACES = { walk: 4, run: 8, trap: { road: 72, lane: 28 }, cart: 16 } as const;
+export const PACES = { walk: 4, run: 8, cart: 16 } as const;
 
 export const PACE: Readonly<Record<Mode, number>> = {
   foot: PACES.run * TILE_UNITS,
-  trap: PACES.trap.road * TILE_UNITS,
 };
-
-export const driveSeconds = (way: { readonly lanes: number; readonly roads: number }): number =>
-  way.lanes / PACES.trap.lane + way.roads / PACES.trap.road;
 
 export interface Going extends Motion {
   mode: Mode;

@@ -1,6 +1,6 @@
 export { doors, rooms } from "./houses.ts";
 export { seats, wells } from "./green.ts";
-export { signs, publicWork, letters } from "./roads.ts";
+export { signs, publicWork } from "./roads.ts";
 export { papers } from "./papers.ts";
 export { models } from "./models.ts";
 export { traders, service, trails } from "./people.ts";

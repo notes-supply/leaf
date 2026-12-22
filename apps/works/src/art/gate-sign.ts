@@ -85,7 +85,7 @@ export function gateSign(name: string, post = true, founder = false): Sprite {
   const tall = (post ? BOARD + SIGN_POST : BOARD) + up;
   const { c, g } = makeCanvas(w, tall);
   const at = Math.floor(w / 2) - 1;
-  if (founder) founderBanner(g, at + 1, 0, up, { w: 9, h: 12, side: 0 });
+  if (founder) founderBanner(g, at + 1, 0, up);
   if (post) signPostUnder(g, at, up);
   signBoard(g, w, up);
   // A small roof over a door, where a price sign has its coin.

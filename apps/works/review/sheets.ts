@@ -431,20 +431,15 @@ function kites(): Entry[] {
     const town: Town = { id, name, kind: type, square: { x: 0, y: 0, w: 20, h: 14 }, node: 0 };
     const marks = i === 7 ? 9 * 1000001 ** 2 : 2187;
     const kite = must(
-      townKite(
-        town,
-        marks,
-        {
-          town: id,
-          order: null,
-          next: null,
-          paid: null,
-          filled: 0,
-          orderGoods: i % 3 === 2 ? marks * 10 : 0,
-          built: { all: { glass: i % 3 === 1 ? marks * 10 : 0 }, yours: {} },
-        },
-        i % 3 ? 0 : marks,
-      ),
+      townKite(town, marks, {
+        town: id,
+        order: null,
+        next: null,
+        paid: null,
+        filled: 0,
+        orderGoods: i % 2 === 0 ? marks * 10 : 0,
+        built: { all: { glass: i % 2 === 1 ? marks * 10 : 0 }, yours: {} },
+      }),
     );
     const path = constellation(id, kite.n);
     const art = flightArt(town, kite, path);

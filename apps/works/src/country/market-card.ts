@@ -1,12 +1,11 @@
-import { POST, POST_RUNS, whole } from "@sequoia-leaf/core";
+import { FIRST_MARK, MORE_PER_MARK, whole } from "@sequoia-leaf/core";
 import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
 import { el, pic } from "@sequoia-leaf/kit/dom.ts";
 
 import { enamelSign } from "../art/signs.ts";
-import { printStamp } from "../art/stamps.ts";
 import { city } from "../city/state.ts";
-import { type MarketView, SHOPS, shopsAt, stampInk } from "./market.ts";
+import { type MarketView, SHOPS, shopsAt } from "./market.ts";
 
 function address(shop: (typeof SHOPS)[number], town: number, found: MarketView["address"]) {
   const badge = pic(enamelSign({ town, shop: shop.shop }));
@@ -47,7 +46,7 @@ function address(shop: (typeof SHOPS)[number], town: number, found: MarketView["
   );
 }
 export function marketRows(market: MarketView, marks: number, town: number): HTMLElement[] {
-  const { sent, towns, at, visit } = market;
+  const { at, visit } = market;
   if (at === "kites") return market.flight ? [market.flight.body] : [];
   const count = shopsAt(marks);
   const next = SHOPS[count];
@@ -61,27 +60,6 @@ export function marketRows(market: MarketView, marks: number, town: number): HTM
       ? el("button", "k-btn sm wood", { type: "button", onclick: () => visit(((at ?? 0) + 1) % count) }, "Next shop")
       : null,
   );
-  if (market.counter) return [front, market.counter.body];
-  const page = el("div", "c-album");
-  let collected = 0;
-  for (const [i, destination] of towns.entries()) {
-    const n = sent[i] ?? 0;
-    const ink = stampInk(n);
-    if (n > 0) collected++;
-    const caption = el("figcaption", ink === "gold" ? "k-gold" : ink === "empty" ? "k-dim" : "", {}, destination.name);
-    page.append(
-      el(
-        "figure",
-        "",
-        {
-          "data-ink": ink,
-          "aria-label": `${destination.name}, ${ink}, ${whole(n)} of ${whole(POST_RUNS)} letters`,
-        },
-        pic(printStamp(destination, ink)),
-        caption,
-      ),
-    );
-  }
   return [
     front,
     ...(shop ? [address(shop, town, market.address)] : []),
@@ -98,10 +76,7 @@ export function marketRows(market: MarketView, marks: number, town: number): HTM
       "div",
       "k-s k-dim",
       {},
-      `1 mark per letter. The first mark from goods takes ${whole(POST.firstMark)} goods. Each mark after that takes ${whole(POST.morePerMark)} more.`,
+      `The first mark takes ${whole(FIRST_MARK)} goods. Each mark after that takes ${whole(MORE_PER_MARK)} more.`,
     ),
-    el("div", "c-pair", {}, el("strong", "", {}, "Stamp book"), `${whole(collected)} / ${whole(towns.length)}`),
-    page,
-    el("div", "k-s", {}, `Send 1 letter from a town for its stamp. ${whole(POST_RUNS)} for gold.`),
   ];
 }

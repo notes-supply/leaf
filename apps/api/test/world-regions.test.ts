@@ -4,13 +4,11 @@ import { join } from "node:path";
 
 import { playerId, type StreetInput } from "@sequoia-leaf/core";
 import { actorAt } from "@sequoia-leaf/core/places.ts";
-import { boxesAt } from "@sequoia-leaf/country/city/squares.ts";
 import { hostAt, shopTrail, stairs, type Streets, Walk } from "@sequoia-leaf/country/city/walk.ts";
 import { gateSeams } from "@sequoia-leaf/country/world";
 import { TOWN_KINDS } from "@sequoia-leaf/world";
-import { facadeBounds, townLots } from "@sequoia-leaf/world/city";
+import { townLots } from "@sequoia-leaf/world/city";
 import { readRegion } from "@sequoia-leaf/world/regions";
-import { go } from "@sequoia-leaf/world/ride";
 import { Effect, Schema } from "effect";
 
 import { WorldRegionsShown } from "../src/api/schemas.ts";
@@ -19,7 +17,6 @@ import { sharedStreet, survey } from "../src/live/street.ts";
 import { estateBox, RESERVE, WorldGrowth } from "../src/world/growth.ts";
 import { outpostLand } from "../src/world/land.ts";
 import { WorldRegions } from "../src/world/regions.ts";
-import { checkRide } from "../src/world/rides.ts";
 import { fakeBackend, rejection, sessionOf, testLeaf } from "./support.ts";
 
 const alice = playerId("10000000-0000-0000-0000-000000000001");
@@ -192,12 +189,6 @@ describe("the world as it grows", () => {
     const grownFile = readRegion(await file.text());
     expect(grownFile.cell).toEqual(one.cell);
     expect(grownFile.towns.flatMap(townLots).length).toBeGreaterThan(10);
-    for (const town of grownFile.towns) {
-      const roofs = townLots(town).map(facadeBounds);
-      for (const { x, y } of boxesAt(town)) {
-        expect(roofs.some((r) => x + 0.625 > r.x && x - 0.625 < r.x + r.w && y > r.y && y - 2 < r.y + r.h)).toBe(false);
-      }
-    }
     const fetched = await first.send("GET", "/v1/game/world/regions/1/world.json");
     expect(readRegion(await fetched.text()).towns).toEqual(grownFile.towns);
     const ground = await first.send("GET", "/v1/game/world/regions/1/ground.png");
@@ -219,7 +210,7 @@ describe("the world as it grows", () => {
     expect(await taken.json()).toEqual({ site: site.id });
   });
 
-  it("walks up to the traders and the post in each new market", () => {
+  it("walks up to the traders in each new market", () => {
     const { streets, before } = extension;
     for (const town of streets.towns.slice(before)) {
       const q = town.square;
@@ -242,15 +233,6 @@ describe("the world as it grows", () => {
         expect(visitor.conversation?.choices.find((c) => c.link?.id === "orders")?.link?.index).toBe(town.id);
       }
       expect(traders.size).toBe(stalls.length);
-      for (const { x, y, name } of boxesAt(town)) {
-        const { visitor, press } = arrive(streets, start);
-        press({ kind: "tap", x: x * 16, y: y * 16 - 15 });
-        expect(visitor.conversation?.choices.find((c) => c.link?.id === "post")?.link).toEqual({
-          id: "post",
-          index: town.id,
-          value: name,
-        });
-      }
     }
   });
 
@@ -291,21 +273,6 @@ describe("the world as it grows", () => {
       expect(Math.hypot(visitor.body.x - start.x * 16, visitor.body.y - start.y * 16)).toBeLessThan(8);
     }
     expect(orders.size).toBe(world.towns.length - before);
-  });
-
-  it("follows a ride from Guild City to a gate on a grown region", async () => {
-    const country = await first.leaf.run(WorldRegions.use((r) => Effect.succeed(r.now())));
-    const world = country?.world;
-    const gate = country?.regions[1]?.file.sites[0]?.node;
-    if (world === undefined || gate === undefined) throw new Error("no grown region");
-    const { from } = go(world, world.towns[0]?.node ?? 0, gate, 0);
-    const wire = {
-      from: { edge: from.edge, s: from.s, dir: from.dir, speed: from.speed, heading: from.heading },
-      to: gate,
-      ago: 0,
-    };
-    const checked = checkRide(world, wire, 0);
-    expect("refused" in checked ? checked.refused : null).toBeNull();
   });
 
   it("reads the regions it grew again as it starts", async () => {

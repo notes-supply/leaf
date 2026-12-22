@@ -31,8 +31,7 @@ export function speech(w: Walk) {
   let answers: Action[] = [];
   let work: ReturnType<typeof workbench>;
   let page = 0,
-    start = 0,
-    destination: number | null = null;
+    start = 0;
   const close: Action = { label: "Close", press: () => w.input({ kind: "close" }) };
   function listen(next: Dialogue) {
     const update = !!next.work && !!line?.work;
@@ -42,7 +41,6 @@ export function speech(w: Walk) {
     work = workbench(w, next.work);
     page = 0;
     if (!update) start = S.t;
-    destination = w.streets.destination;
     answers = [];
     for (const [index, c] of next.choices.entries()) {
       const link = c.link;
@@ -78,7 +76,7 @@ export function speech(w: Walk) {
     close.label = next.object || !answers.length ? "Close" : "See you";
   }
   function draw(f: Words, next: Dialogue) {
-    if (next !== line || destination !== w.streets.destination) listen(next);
+    if (next !== line) listen(next);
     if (reader) return reader.draw(f);
     const { g, px, step } = f;
     const at = f.project(next.above);

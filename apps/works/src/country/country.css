@@ -130,7 +130,6 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
   width: max-content;
   max-width: calc(100% - var(--edge) * 2);
 }
-.c-mail:empty,
 .c-compass[hidden] {
   display: none;
 }
@@ -141,11 +140,6 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
   bottom: calc(var(--bottom) + var(--u) * 29);
 }
 @media (max-width: 510px) {
-  .c-mail {
-    position: absolute;
-    bottom: calc(100% + var(--k-row-gap));
-    right: 0;
-  }
   .c-compass .k-btn {
     padding-inline: var(--k-inline-gap);
     min-height: 40px;
@@ -176,7 +170,7 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
 @media (min-width: 761px) {
   /* Reserve the facts card's width before the first hover. Changing it moves the map under the mouse. */
   .c-picking .c-dock,
-  .c-dock:has(.c-goods, .c-post) {
+  .c-dock:has(.c-goods, #k-town-square-market) {
     width: 22em;
   }
 }
@@ -236,7 +230,6 @@ body.on-map.c-picking #power,
 body.on-map.c-picking #power * {
   visibility: hidden !important;
 }
-/* The map's key, bottom left: each mark as the map draws it (`wired.ts`, `trap.ts`). */
 /* It has nothing to press, so a drag or a wheel that starts on it reaches the map. */
 .c-root > .c-key {
   pointer-events: none;
@@ -280,19 +273,6 @@ body.on-map.c-picking #power * {
 .c-mark.home {
   border: 3px solid var(--k-gold);
   background: linear-gradient(rgb(255 194 71 / 25%), rgb(255 194 71 / 25%)), var(--grass);
-}
-/* A drop pointing right, its round back behind, as the map draws a riding trap far out (stretched, its point as sharp as the map's); others' cream. */
-.c-mark.trap {
-  width: calc(var(--u) * 5.5);
-  height: calc(var(--u) * 5.5);
-  margin-inline: calc(var(--u) * 2.25);
-  background: #f5ba5e;
-  border: 1px solid #1a0f1f;
-  border-radius: 50% 0 50% 50%;
-  transform: scaleX(1.3) rotate(45deg);
-}
-.c-mark.trap.other {
-  background: #fff0cc;
 }
 .c-head {
   display: flex;
@@ -343,14 +323,10 @@ body.on-map.c-picking #power * {
   .c-buttons > .k-btn {
     flex: 1;
   }
-  /* The yard returns with its books on the right and its tools along the foot.
-     Close and the travel buttons must not leave a second target under a thumb.
-     Keep the name and actions together, with the facts scrolling below them. */
-  body:not(.at-post) .c-dock:not(.moment) .c-head {
+  .c-dock:not(.moment) .c-head {
     max-width: calc(100% - var(--side, 0px) + var(--k-gutter));
   }
-  .c-head .k-btn.icon,
-  .c-post .k-btn.sm {
+  .c-head .k-btn.icon {
     min-width: 44px;
     min-height: 44px;
   }
@@ -382,19 +358,6 @@ body.on-map.c-picking #power * {
   width: min(27em, 100%);
   height: fit-content;
   max-height: calc(100% - var(--k-gutter) * 2);
-}
-/* Each illustration is drawn at four pixels per art pixel. Step down together to three or two
- * where the trap (38 art pixels across) would meet the next picture. */
-@container figures (width < 476px) {
-  .c-dock .k-figures canvas {
-    zoom: 0.75;
-    image-rendering: pixelated;
-  }
-}
-@container figures (width < 362px) {
-  .c-dock .k-figures canvas {
-    zoom: 0.5;
-  }
 }
 /*
  * Where a card would meet them (a narrow screen's sheet along the bottom, a short screen's card down the side), the yard's
@@ -526,7 +489,6 @@ body.on-map.c-picking #power * {
 .c-order-toggle[aria-expanded="true"]::before {
   transform: rotate(90deg);
 }
-.c-post-buyers:has(.c-order-toggle[aria-expanded="false"]) :is(.c-goods, .c-builds),
 .c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-receipt {
   display: none;
 }
@@ -612,51 +574,18 @@ body.on-map.c-picking #power * {
   min-height: calc(var(--u) * 18);
 }
 
-/* Give the square room. At a new gate, keep a second press on Take off the previous yard's tools. */
-body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk),
-body:is(.at-post, .at-gate) :is(#dock, #hand, #coach, #track, #study, #walk) * {
+body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk),
+body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk) * {
   visibility: hidden !important;
   pointer-events: none !important;
 }
-/* The books run down the right edge on a phone, over the outermost box. */
 @media (max-width: 760px) {
-  /* When the books return, a second press on Close must miss their column. */
-  body.at-post .c-head {
-    max-width: calc(100% - var(--side, 0px));
-  }
-  /* On the map the books stay hidden. Close belongs in their column here,
-     clear of the Key and Post buttons that return when the card shuts. */
-  body.on-map .c-dock:has(.c-post, .c-buyers) {
+  body.on-map .c-dock:has(.c-buyers, .c-flight) {
     max-height: calc(min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap)) - var(--sign-room, 0px));
     .c-head {
       max-width: none;
     }
   }
-  body.at-post #books,
-  body.at-post #books * {
-    visibility: hidden !important;
-    pointer-events: none !important;
-  }
-}
-body.at-post .c-status .c-said {
-  display: none;
-}
-.c-post {
-  gap: var(--k-group-gap);
-}
-.c-post-head {
-  min-height: calc(var(--u) * 18);
-  align-items: center;
-}
-/* Help out joins the rail at an open shop. Post and Market keep their places. */
-.c-post-head .k-tabs > .k-btn {
-  flex: none;
-}
-.c-post-head:has(#k-town-square-kites) {
-  gap: var(--k-label-gap);
-}
-.c-kite canvas {
-  flex: none;
 }
 .c-flight {
   display: grid;
@@ -708,119 +637,34 @@ body.at-post .c-status .c-said {
   outline: var(--u) dashed var(--k-gold);
   outline-offset: calc(var(--u) * -2);
 }
-.c-album {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--k-inline-gap);
-  padding-block: var(--k-inline-gap);
-  background: var(--k-mid);
-  border-block: var(--u) solid var(--k-edge);
-}
-.c-album figure {
-  text-align: center;
-  font: var(--f-small);
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.c-album canvas {
-  display: block;
-  margin: 0 auto var(--k-label-gap);
-  max-width: 100%;
-  height: auto !important;
-}
 @media (max-width: 760px) {
-  /* Leave the stamp or passenger under the next shop in view. No new height while delivering. */
-  .c-dock:has(.c-opening, .c-buyers:not(.c-post-buyers)) {
+  .c-dock:has(.c-buyers) {
     max-height: 65%;
   }
-  /* Leave both rows of stamp names in view below the two rows of 44px buttons. */
-  .c-dock:has(.c-album, .c-work) {
-    max-height: 62%;
-    height: 62%;
-  }
-  /* Keep Ride at the foot even on a short receipt. The next town's Order
-     would otherwise appear under the finger that set out. */
-  .c-body:has(~ .c-journey > .k-btn) {
-    flex-grow: 1;
-  }
-  /* Hold the rail at the same height through a receipt, a flight and a shop. */
   .c-dock:has(#k-town-square-kites) {
     max-height: max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap));
     height: 65%;
   }
-  .c-post-head:has(#k-town-square-kites) .k-btn {
+  .c-dock .k-tabs > .k-btn {
     padding-inline: var(--k-label-gap);
-  }
-  .c-post-head:has(#k-town-square-kites) > :last-child:not(.k-tabs) {
-    text-align: right;
-    line-height: 1;
-  }
-  .c-post-head:has(#k-town-square-kites) .k-tabs {
-    max-width: 100%;
-  }
-  .c-post-head:has(#k-town-square-kites) #k-town-square-help {
-    flex-shrink: 1;
-    white-space: normal;
-    line-height: 1;
-  }
-  .c-post-head:has(#k-town-square-kites) .k-tabs > .k-btn::after {
-    inset: 0;
+    min-height: 44px;
   }
   .c-flight [role="status"] {
     line-height: 1.1;
   }
-  .c-post:has(.k-tabs) {
-    gap: var(--k-row-gap);
-  }
-  .c-album {
-    gap: var(--k-row-gap) var(--k-label-gap);
-    padding-block: var(--k-row-gap);
-  }
 }
-/* A shop, a stamp and a kite can arrive together. Leave the room above the
-   square for Settings, and keep the last line of the receipt above Ride. */
 @media (max-width: 760px) and (max-height: 850px) {
   .c-dock:has(#k-town-square-kites) {
     height: 68%;
-  }
-  .c-dock:has(#k-town-square-kites),
-  .c-dock:has(#k-town-square-kites) .c-envelope {
     padding-block: var(--k-label-gap);
   }
-  .c-dock:has(#k-town-square-kites) :is(.c-body, .c-post, .c-flight) {
+  .c-dock:has(#k-town-square-kites) :is(.c-body, .c-flight) {
     row-gap: var(--k-label-gap);
   }
   .c-dock:has(#k-town-square-kites) .c-buttons {
     margin-top: var(--k-row-gap);
   }
 }
-.c-body:has(.c-work) {
-  overflow-x: hidden;
-}
-.c-body:has(.c-work),
-.c-post:has(.c-work) {
-  flex: 1;
-}
-.c-work {
-  display: grid;
-  flex: 1;
-  align-content: space-evenly;
-  justify-items: center;
-  text-align: center;
-  gap: var(--k-row-gap);
-}
-.c-work canvas {
-  max-width: 100%;
-  height: auto !important;
-}
-.c-work > [role="status"] {
-  white-space: pre-wrap;
-  display: grid;
-  align-items: center;
-  min-height: 2lh;
-  line-height: 1.1;
-}
-/* Switching to a shop with longer words must never put the tools below the fold. */
 .c-tools {
   display: flex;
   grid-column: 1 / -1;
@@ -834,12 +678,6 @@ body.at-post .c-status .c-said {
   padding-inline: 0;
   white-space: normal;
   line-height: 1.1;
-}
-.c-reward strong {
-  display: block;
-  color: var(--k-gold);
-  font: var(--f-ui);
-  line-height: 1.05;
 }
 /* A long rack scrolls between the order and the tools. Without that room the
    floating card falls back over Power, directly under its Close button. */
@@ -879,55 +717,16 @@ body.at-post .c-status .c-said {
   white-space: normal;
   padding-block: var(--k-row-gap);
 }
-.c-kite,
-.c-opening {
-  border-top: var(--u) solid var(--k-edge);
-  padding-top: var(--k-row-gap);
-}
-.c-envelope {
-  background: var(--k-mid);
-  padding: var(--k-inline-gap);
-  border-block: var(--u) solid var(--k-edge);
-}
-.c-envelope .k-col {
-  flex: 1;
-  min-width: 0;
-}
-.c-envelope b {
-  color: var(--k-cream);
-}
-.c-passenger {
-  color: var(--k-dim);
-}
-.c-buttons:is(.c-journey, .c-building) {
+.c-buttons.c-building {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   min-height: calc(var(--u) * 28);
 }
-.c-building > .k-btn:nth-child(3) {
-  grid-column: 1 / -1;
-}
-:is(.c-journey, .c-building) > .k-btn {
+.c-building > .k-btn {
   min-width: 0;
   white-space: normal;
   line-height: 1.1;
   padding-inline: var(--k-row-gap);
   min-height: calc(var(--u) * 26);
-}
-.c-journey > .k-col:only-child {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  justify-content: space-between;
-}
-@media (max-width: 760px) {
-  .c-distance .k-info-stat > b {
-    font: var(--f-ui);
-  }
-  .c-distance .k-info-stat:last-child .k-label {
-    display: none;
-  }
-}
-.c-journey > .k-col:nth-child(2) .k-info-stat {
-  justify-content: flex-end;
 }

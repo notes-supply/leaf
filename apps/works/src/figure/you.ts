@@ -12,7 +12,6 @@ import type { YardGround } from "../ground-source.ts";
 import { S, seenFrom } from "../state.ts";
 import { place } from "../view/camera.ts";
 import { dot, Dust, floorOf } from "./dust.ts";
-import { notYou } from "./found.ts";
 import { gateOf, siteGateOf, siteSolid } from "./gate.ts";
 import { squaresOf } from "./way.ts";
 
@@ -264,7 +263,6 @@ export function shadeOf(up: boolean): HTMLCanvasElement {
     g.fillRect(1 + lift, 0, 6 - lift * 2, 1);
     g.fillRect(1 + lift, 3, 6 - lift * 2, 1);
     c = made;
-    notYou.add(c);
     shades.set(up, c);
   }
   return c;
@@ -284,7 +282,6 @@ export function ringOf(r: number): HTMLCanvasElement {
       g.fillRect(Math.round(r + 1 + Math.cos(a) * r), Math.round(r + 1 + Math.sin(a) * r * 0.55), 1, 1);
     }
     c = made;
-    notYou.add(c);
     rings.set(r, c);
   }
   return c;

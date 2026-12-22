@@ -61,18 +61,6 @@ export { CLEAR, HOME_BOX, roomOn } from "./room.ts";
 export { poolsOn, shoresOn, SIDE, straightSide } from "./pools.ts";
 export { type Built, builtNeeds, builtOf, builtRoom, MARGIN } from "./built.ts";
 export { groundIn, GUILD_RINGS, LAST_RING } from "./rings.ts";
-export {
-  along,
-  meeting,
-  placeMeeting,
-  placeWay,
-  type PlaceWay,
-  roadsWay,
-  townOfSite,
-  driveOf,
-  type End,
-  endOf,
-} from "./routes.ts";
 export { type NamesMap, SITE_NAMES_VERSION, siteNames, siteNamesSteps } from "./sitenames.ts";
 export { CAPITAL_NAME, TOWN_NAMES_VERSION, townNames } from "./townnames.ts";
 export { drawnOf, FEW, NEAREST, NEAREST_FROM, seedOf } from "./draw.ts";

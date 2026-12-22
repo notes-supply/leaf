@@ -5,13 +5,10 @@ import { makeCanvas, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { along, cartRoads, type Edge, edgeLength, type World } from "@sequoia-leaf/world";
 
 import { TILE } from "../art/belts.ts";
-import { cartLook } from "../art/cart.ts";
+import { cartLook, ROLL, TURNS_A_SECOND } from "../art/cart.ts";
 import type { Sprite } from "../art/pal.ts";
-import { ROLL, TURNS_A_SECOND } from "../art/trap.ts";
 import type { StreetSprite, Window } from "../city/street.ts";
-import { faceOf } from "../figure/trap-face.ts";
 import { S } from "../state.ts";
-import { artReads } from "./trap.ts";
 
 /** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
 export interface CartRoute {
@@ -159,7 +156,7 @@ function cartOn(way: Way, r: CartRoute, c: number, nowMs: number): Omit<Placed, 
   return {
     x: p.x,
     y: p.y,
-    face: faceOf(Math.atan2(Math.sin(heading), Math.cos(heading)), null),
+    face: [2, 5, 0, 4, 1, 6, 3, 7][Math.round((heading * 4) / Math.PI) & 7] ?? 2,
     moment: moving ? 1 + (Math.floor(turned) % 2) : 0,
     loaded: !at.back,
   };
@@ -245,7 +242,7 @@ export function passingCarts(
   const { left, top, w, h, k } = win;
   const centre = { x: (left + w / (2 * k)) / TILE, y: (top + h / (2 * k)) / TILE };
   const n = place(world, routes, centre, nowMs);
-  const marker = artReads((S.view.z / S.view.dpr) * TILE) ? undefined : S.view.dpr / k;
+  const marker = S.view.z / S.view.dpr >= 0.75 ? undefined : S.view.dpr / k;
   const reach = marker ? 4 * marker : 38;
   const traffic: StreetSprite[] = [];
   for (let i = 0; i < n; i++) {

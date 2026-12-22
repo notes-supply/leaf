@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 
-import { POST_PAY, POST_RUNS } from "@sequoia-leaf/core";
 import { PLACES } from "@sequoia-leaf/core/places.ts";
 import { fits, yardNeeds } from "@sequoia-leaf/country";
 import { shopTrail } from "@sequoia-leaf/country/city/walk.ts";
@@ -8,7 +7,6 @@ import * as F from "@sequoia-leaf/factory";
 import { aPage } from "@sequoia-leaf/kit/standin.ts";
 import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
 import { facadeBounds, REDWOOD, type Shop } from "@sequoia-leaf/world/city";
-import { go, seconds } from "@sequoia-leaf/world/ride";
 
 import {
   type Asked,
@@ -37,7 +35,6 @@ import {
   plateOf,
   PLATES_FROM,
   refusalOf,
-  rideTo,
   ROOM_MARGIN,
   SEEING,
   shareOf,
@@ -54,7 +51,6 @@ const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
 const capital = world.towns.find((t) => t.kind === "capital") ?? expect.unreachable("a capital");
 const town = world.towns.find((t) => t.kind !== "capital") ?? expect.unreachable("a town");
-const square = capital.node;
 const capitalHomes = world.sites.filter((s) => s.kind === "home" && s.town === capital.id);
 const nth = (k: number): Site => capitalHomes[k] ?? expect.unreachable("three home sites in the capital");
 const [homeSite, freeSite, takenSite] = [nth(0), nth(1), nth(2)];
@@ -80,13 +76,11 @@ const HOME: Claims = {
 };
 /** At home on its land and grown into it: neither moved nor given up. */
 const SETTLED: Claims = { ...HOME, placed: true, settled: true, housed: false };
-const at = (claims: Claims, picked: Country["picked"], trap: Country["trap"] = { at: square }): Country => ({
+const at = (claims: Claims, picked: Country["picked"]): Country => ({
   world,
   claims,
   me: "me",
-  trap,
   picked,
-  now: 0,
   need: NEW_YARD,
 });
 const labels = (c: Country, asked?: Asked): string[] => cardOf(c, asked)?.buttons.map((b) => b.label) ?? [];
@@ -105,10 +99,10 @@ describe("what the card offers", () => {
     expect(calls).toBe(1);
   });
 
-  test("a free home site, to a member with no home: Go, and make it theirs", () => {
+  test("a free home can be taken by a member without a home", () => {
     const c = at(NONE, { site: freeSite.id });
     expect(cardOf(c)?.lines[0]).toBe("Free.");
-    expect(labels(c)).toEqual(["Go", "Make this my home"]);
+    expect(labels(c)).toEqual(["Make this my home"]);
   });
 
   test("the same home and town follow a new holder and the site becoming free again", () => {
@@ -116,7 +110,7 @@ describe("what the card offers", () => {
     const home = { site: freeSite.id };
     const town = { town: capital.id };
     const states = [NONE, held, NONE];
-    expect(states.map((c) => labels(at(c, home)).length)).toEqual([2, 1, 2]);
+    expect(states.map((c) => labels(at(c, home)).length)).toEqual([1, 0, 1]);
     expect(states.map((c) => cardOf(at(c, town))?.town?.homes.free)).toEqual([
       capitalHomes.length - 1,
       capitalHomes.length - 2,
@@ -126,7 +120,7 @@ describe("what the card offers", () => {
 
   test("a free home site, to a member with a home: moving there is asked once", () => {
     const c = at(HOME, { site: freeSite.id });
-    expect(labels(c)).toEqual(["Go", "Move my home here"]);
+    expect(labels(c)).toEqual(["Move my home here"]);
     const asked = cardOf(c, { asking: { move: freeSite.id }, refused: null });
     expect(asked?.question).toBe(`Move your home from ${homeSite.name} to ${freeSite.name}?`);
     expect(asked?.buttons.map((b) => [b.label, b.does])).toEqual([
@@ -137,16 +131,10 @@ describe("what the card offers", () => {
 
   test("a free home site offers Move only once the member's yard is seen to lay there, and says why where it does not", () => {
     const told = (lays: Lays) => cardOf({ ...at(HOME, { site: freeSite.id }), lays: () => lays });
-    expect([told("seeing")?.lines, told("seeing")?.buttons.map((b) => b.label)]).toEqual([
-      ["Free.", SEEING, expect.any(String)],
-      ["Go"],
-    ]);
+    expect([told("seeing")?.lines, told("seeing")?.buttons.map((b) => b.label)]).toEqual([["Free.", SEEING], []]);
     const why = "This site has no room for the land your yard could buy next.";
-    expect([told({ refused: why })?.lines[1], told({ refused: why })?.buttons.map((b) => b.label)]).toEqual([
-      why,
-      ["Go"],
-    ]);
-    expect(told("lays")?.buttons.map((b) => b.label)).toEqual(["Go", "Move my home here"]);
+    expect([told({ refused: why })?.lines[1], told({ refused: why })?.buttons.map((b) => b.label)]).toEqual([why, []]);
+    expect(told("lays")?.buttons.map((b) => b.label)).toEqual(["Move my home here"]);
   });
 
   test("a yard that has bought land moves where the move lays it, told what a site must hold where not; at home, no giving up", () => {
@@ -158,23 +146,22 @@ describe("what the card offers", () => {
     expect(labels(at(SETTLED, { site: homeSite.id }))).not.toContain("Give up this home");
   });
 
-  test("somebody else's home, and an outpost: only Go", () => {
+  test("a neighbour’s yard shows its holder", () => {
     expect(cardOf(at(NONE, { site: takenSite.id }))?.lines[0]).toEqual({ name: "Bob" });
-    expect(labels(at(NONE, { site: takenSite.id }))).toEqual(["Go"]);
+    expect(labels(at(NONE, { site: takenSite.id }))).toEqual([]);
     const nameless = { ...NONE, claims: [{ site: takenSite.id, player: "bob", name: null }] };
     expect(cardOf(at(nameless, { site: takenSite.id }))?.lines[0]).toEqual({ name: null });
     expect(cardOf(at(NONE, { site: outpost.id }))?.lines[0]).toBe("Outposts come later.");
-    expect(labels(at(HOME, { site: outpost.id }))).toEqual(["Go"]);
+    expect(labels(at(HOME, { site: outpost.id }))).toEqual([]);
     // Somebody else's outpost says whose it is.
     const theirs = { live: true, mine: [], building: null, holder: (s: number) => (s === outpost.id ? "Bob" : null) };
     expect(cardOf({ ...at(HOME, { site: outpost.id }), outposts: theirs })?.lines[0]).toBe("Bob's outpost.");
   });
 
-  test("their own home, with the trap at its gate: Go greyed in its place, and giving it up is asked once", () => {
-    const c = at(HOME, { site: homeSite.id }, { at: homeSite.node });
-    expect(cardOf(c)?.lines).toEqual(["Your home.", "Your trap is here."]);
-    expect(labels(c)).toEqual(["Go", "Give up this home"]);
-    expect(cardOf(c)?.buttons[0]?.off).toBeTrue();
+  test("giving up your home is asked once", () => {
+    const c = at(HOME, { site: homeSite.id });
+    expect(cardOf(c)?.lines).toEqual(["Your home."]);
+    expect(labels(c)).toEqual(["Give up this home"]);
     expect(labels(c, { asking: { giveUp: homeSite.id }, refused: null })).toEqual(["Give it up", "Cancel"]);
   });
 
@@ -202,89 +189,20 @@ describe("what the card offers", () => {
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
 
-  test("only at the square with a home, a passenger for the next town, once per run", () => {
-    const picked = { town: capital.id };
-    const post = { sent: [0], received: [0], riding: null };
-    const here = { ...at(HOME, picked), post };
-    const passenger = (c: Country) => cardOf(c)?.buttons.find((b) => "post" in b.does)?.does;
-    expect(passenger({ ...at(NONE, picked), post })).toBeUndefined();
-    expect(passenger({ ...here, trap: { at: homeSite.node } })).toBeUndefined();
-    const walking = { ...here, traveller: { x: 43, y: 58, driving: false } };
-    expect(cardOf(walking)?.town?.post).toEqual(cardOf(here)?.town?.post);
-    expect(passenger(walking)).toBeUndefined();
-    expect(passenger({ ...walking, onFoot: true })).toEqual({ post: { from: 0, to: 1, n: 1 } });
-    expect(passenger(here)).toEqual({ post: { from: 0, to: 1, n: 1 } });
-    expect(passenger({ ...here, post: { ...post, sent: [POST_RUNS] } })).toBeUndefined();
-    const riding = { ...here, post: { ...post, riding: { from: 0, to: 1, n: 1, ms: 10 } } };
-    expect(passenger(riding)).toBeUndefined();
-    expect(cardOf(riding)?.buttons.some((b) => "follow" in b.does)).toBe(true);
-  });
-
-  test("Market keeps the shop your letter opened even when the next delivery comes in", () => {
-    const atCapital = at(HOME, { town: capital.id });
-    const arrival = (marks: number, received: number) =>
-      cardOf({
-        ...atCapital,
-        post: { sent: [0], received: [received], riding: null },
-        receipt: { town: 0, paid: POST_PAY, marks },
-      })?.town?.post;
-    expect(arrival(3, 4)).toMatchObject({ marks: 4, opened: 1 });
-    expect(arrival(2, 3)).toMatchObject({ marks: 3, opened: -1 });
-    // The local board hasn't heard from the cart yet. The receipt already knows about it.
-    expect(arrival(3, 1)).toMatchObject({ marks: 3, opened: 1 });
-  });
-
-  test("the square can fly the new kite as soon as the receipt arrives, even after the last fare", () => {
-    const place = at(HOME, { town: capital.id });
-    const after = (marks: number, received: number) =>
-      cardOf({
-        ...place,
-        post: { sent: [POST_RUNS], received: [received], riding: null },
-        receipt: { town: 0, paid: POST_PAY, marks },
-      })?.town?.post;
-    expect(after(0, 0)).toMatchObject({ kite: null, newKite: false });
-    expect(after(1, 0)).toMatchObject({ kite: { cut: "Owl", n: 1, tail: "Paper" }, newKite: true });
-    expect(after(9, 8)).toMatchObject({ kite: { n: 9 }, newKite: true });
-    expect(after(9, 10)).toMatchObject({ kite: { n: 10 }, newKite: false });
-    expect(after(8, 9)).toMatchObject({ newKite: false });
-    expect(after(9, 36)).toMatchObject({ kite: { n: 36 }, newKite: false });
-    expect(after(2187, 2187)).toMatchObject({ kite: { n: 2187 }, newKite: true });
-    expect(after(0, Number.MAX_SAFE_INTEGER)).toMatchObject({ kite: { n: Number.MAX_SAFE_INTEGER } });
-  });
-
-  test("a town: its free home sites of all, and Ride there, greyed where the trap is", () => {
+  test("a town shows the number of free homes and opens the order", () => {
     const homes = world.sites.filter((s) => s.town === town.id && s.kind === "home").length;
     const c = at(NONE, { town: town.id });
     expect(cardOf(c)?.town).toEqual({
       builds: expect.any(Array),
       homes: { free: homes, of: homes },
-      away: rideTo(c, town.node),
-      riding: false,
+      place: world.towns.indexOf(town),
+      marks: 0,
+      kite: null,
       order: null,
     });
     const empty = { town: world.towns.indexOf(town), order: null, next: null, filled: 0, paid: null };
     expect(cardOf({ ...c, boards: [empty] })?.town?.order).toBeNull();
-    expect(cardOf(at(NONE, { town: capital.id }))?.town?.away).toBe(0);
-    expect(labels(c)).toEqual(["Ride there"]);
-    expect(cardOf(c)?.buttons[0]?.off).toBeUndefined();
-    expect(cardOf(at(NONE, { town: capital.id }))?.buttons.map((b) => [b.label, b.off])).toEqual([
-      ["Ride there", true],
-    ]);
-  });
-
-  test("the map offers one journey from your feet or wheels, independent of the post carriage", () => {
-    const partner = world.nodes[town.node] ?? expect.unreachable("town centre");
-    const walker = { x: partner.x + 5, y: partner.y + 12, driving: false };
-    const here = { ...at(SETTLED, { town: town.id }, { at: town.node }), traveller: walker };
-    expect(labels(here)).toEqual(["Walk there"]);
-    expect(cardOf(here)?.town?.distance).toBe("13 tiles");
-    const away = { ...here, traveller: { ...walker, driving: true } };
-    expect(labels(away)).toEqual(["Drive there"]);
-    expect(cardOf(away)?.buttons[0]).toEqual({ label: "Drive there", does: { go: town.node }, tone: "go" });
-    const home = { ...at(SETTLED, { site: homeSite.id }, { at: homeSite.node }), traveller: away.traveller };
-    expect(labels(home)).toEqual(["Drive there"]);
-    expect(cardOf(home)?.buttons[0]?.off).toBeUndefined();
-    expect(labels({ ...home, traveller: { ...walker, yard: homeSite.id } })).toEqual(["Walk out"]);
+    expect(labels(c)).toEqual([]);
   });
 
   test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
@@ -304,9 +222,9 @@ describe("what the card offers", () => {
 
   test("the capital card points to the same public doors as the street", () => {
     const visits = [{ label: PLACES.assembly.name, trail: shopTrail("assembly") }];
-    expect(labels(at(NONE, { town: capital.id }))).toEqual(["Ride there"]);
-    expect(labels({ ...at(NONE, { town: capital.id }), visits })).toEqual(["Ride there", PLACES.assembly.name]);
-    expect(labels({ ...at(NONE, { town: town.id }), visits })).toEqual(["Ride there"]);
+    expect(labels(at(NONE, { town: capital.id }))).toEqual([]);
+    expect(labels({ ...at(NONE, { town: capital.id }), visits })).toEqual([PLACES.assembly.name]);
+    expect(labels({ ...at(NONE, { town: town.id }), visits })).toEqual([]);
   });
   test("the door and roof of the hall lead inside, leaving the outdoor board and neighbours alone", () => {
     const place = PLACES.assembly;
@@ -353,15 +271,14 @@ describe("what the card offers", () => {
 
   test("a town keeps its cut of silk as the guild changes its tail", () => {
     const place = at(HOME, { town: capital.id });
-    const given = (building: number, orders: number, letters: number) =>
+    const given = (building: number, orders: number) =>
       cardOf({
         ...place,
-        post: { sent: [0], received: [letters], riding: null },
         boards: [{ ...board, town: 0, filled: 0, orderGoods: orders, built: { all: { glass: building }, yours: {} } }],
-      })?.town?.post?.kite;
-    expect(given(0, 0, 9)).toMatchObject({ cut: "Owl", n: 9, tail: "Paper" });
-    expect(given(0, 7291, 9)).toMatchObject({ cut: "Owl", n: 18, tail: "Brass" });
-    expect(given(70_000, 7291, 9)).toMatchObject({ cut: "Owl", n: 37, tail: "Glass" });
+      })?.town?.kite;
+    expect(given(0, 0)).toBeNull();
+    expect(given(0, 7291)).toMatchObject({ cut: "Owl", n: 9, tail: "Brass" });
+    expect(given(70_000, 7291)).toMatchObject({ cut: "Owl", n: 28, tail: "Glass" });
   });
 
   test("a town with an order: what it wants and how far along, how many gave and yours, its pay and the next, a bar; no names", () => {
@@ -383,14 +300,13 @@ describe("what the card offers", () => {
     });
   });
 
-  test("a ride tick changes the seconds and keeps the focused Next good in place until the order changes", async () => {
+  test("the focused Next good stays in place until the order changes", async () => {
     const page = aPage();
     try {
       const { countryUi } = await import("./country.ts");
       const idle = (): never => expect.unreachable("no action pressed");
       const ui = countryUi(document.body, null, {
         select: idle,
-        go: idle,
         claim: idle,
         giveUp: idle,
         pickup: idle,
@@ -403,9 +319,7 @@ describe("what the card offers", () => {
         gift: idle,
         land: idle,
         visit: idle,
-        post: idle,
         market: idle,
-        follow: idle,
         send: idle,
         back: idle,
         take: idle,
@@ -413,9 +327,8 @@ describe("what the card offers", () => {
         buildHere: idle,
         home: idle,
       });
-      const ride = go(world, square, town.node, 0);
       const shown: Shown = {
-        ...at(NONE, { town: town.id }, { ride }),
+        ...at(NONE, { town: town.id }),
         boards: [board],
         many,
         view: "map",
@@ -425,18 +338,11 @@ describe("what the card offers", () => {
       const next = () => document.body.querySelector(".c-next")?.querySelector<HTMLElement>(".k-link");
       const good = next() ?? expect.unreachable("a link to the next good");
       good.focus();
-      const left = Math.ceil(seconds(world, ride));
-      const time = page.body.querySelectorAll("b").find((b) => b.childNodes[0]?.textContent === `${left} s`);
-      if (!time) throw new Error("no travel time");
-      ui.draw({ ...shown, now: 1 });
-      expect(time.childNodes[0]?.textContent).toBe(`${left - 1} s`);
+      ui.draw({ ...shown, boards: [{ ...board }] });
       expect(next()).toBe(good);
       expect(good.isConnected).toBeTrue();
       expect(document.activeElement).toBe(good);
-      ui.draw({ ...shown, now: left, trap: { at: town.node } });
-      expect(time.childNodes[0]?.textContent).toBe("Here");
-      expect(next()).toBe(good);
-      ui.draw({ ...shown, now: left, boards: [{ ...board, next: null }] });
+      ui.draw({ ...shown, boards: [{ ...board, next: null }] });
       expect(next()).toBeUndefined();
     } finally {
       page.done();
@@ -473,54 +379,14 @@ describe("what an order pays you", () => {
 const many = (name: string): string => `${name}s`;
 
 describe("the status line", () => {
-  test("with no home it says how to get one, and offers no Go home", () => {
-    expect(statusOf(at(NONE, null))).toEqual({
-      text: `At ${capital.name} square. Press a free site to make it your home.`,
-      goHome: null,
-      goOutposts: [],
-      buildAtHome: null,
-    });
+  test("with no home it says how to get one", () => {
+    expect(statusOf(at(NONE, null)).text).toContain("Press a free site");
   });
-
-  test("with a home elsewhere it names it, and Go home rides to its gate, greyed in its place once there", () => {
-    expect(statusOf(at(HOME, null))).toEqual({
-      text: `At ${capital.name} square. Your home: ${homeSite.name}, ${capital.name}.`,
-      goHome: { node: homeSite.node, off: false },
-      goOutposts: [],
-      buildAtHome: null,
-    });
-    expect(statusOf(at(HOME, null, { at: homeSite.node })).goHome).toEqual({ node: homeSite.node, off: true });
-  });
-
-  test("with outposts, each is one press away as home is, greyed in its place where the trap stands", () => {
+  test("each outpost is named and opens its own site", () => {
     const yours = { live: true, mine: [outpost.id], building: null, holder: () => null };
-    expect(statusOf({ ...at(HOME, null), outposts: yours }).goOutposts).toEqual([
-      { node: outpost.node, name: outpost.name, off: false },
+    expect(statusOf({ ...at(HOME, null), outposts: yours }).outposts).toEqual([
+      { site: outpost.id, name: outpost.name },
     ]);
-    expect(statusOf({ ...at(HOME, null, { at: outpost.node }), outposts: yours }).goOutposts).toEqual([
-      { node: outpost.node, name: outpost.name, off: true },
-    ]);
-    // Build at home from anywhere on the map, greyed while you build at home.
-    expect(statusOf({ ...at(HOME, null), outposts: yours }).buildAtHome).toEqual({ off: true });
-    expect(statusOf({ ...at(HOME, null), outposts: { ...yours, building: outpost.id } }).buildAtHome).toEqual({
-      off: false,
-    });
-  });
-
-  test("riding, it counts the ride's own seconds down; riding home, Go home greyed", () => {
-    const ride = go(world, square, homeSite.node, 0);
-    const all = Math.ceil(seconds(world, ride));
-    const riding = (now: number): Country => ({ ...at(HOME, null, { ride }), now });
-    expect(statusOf(riding(0)).text).toBe(
-      `Riding to ${homeSite.name}: ${all} seconds. Your home: ${homeSite.name}, ${capital.name}.`,
-    );
-    // Halfway, whatever the map makes the ride.
-    const half = Math.floor(all / 2);
-    expect(half).toBeGreaterThan(0);
-    expect(statusOf(riding(half)).text).toStartWith(`Riding to ${homeSite.name}: ${all - half} seconds.`);
-    expect(statusOf(riding(half)).goHome).toEqual({ node: homeSite.node, off: true });
-    expect(statusOf(riding(all)).text).toStartWith(`At ${homeSite.name}.`);
-    expect(rideTo(riding(half), homeSite.node)).toBe(all - half);
   });
 });
 
@@ -671,12 +537,11 @@ describe("a new member's first home, with no yard yet", () => {
     expect(far(next)).toBeGreaterThanOrEqual(far(first));
   });
 
-  test("its card: its name, its town, the ride, its land, and one button that makes the yard there", () => {
+  test("its card: its name, its town, its land, and one button that makes the yard there", () => {
     const site = suggestHome(world, NONE, NEW_YARD) ?? expect.unreachable("a free home");
     const card = cardOf({ ...at(NONE, { site: site.id }), first: true }) ?? expect.unreachable("a card");
     expect([card.title, card.under]).toEqual([site.name, world.towns.find((t) => t.id === site.town)?.name ?? ""]);
     expect(card.lines[0]).toBe(FIRST_HOME);
-    expect(card.lines[1]).toMatch(/seconds? away\.$|Your trap is here\./);
     expect(card.land).toBe(site.id);
     expect(card.buttons.map((b) => [b.label, b.does])).toEqual([["Make my home here", { claim: site.id }]]);
   });
@@ -690,9 +555,7 @@ describe("a new member's first home, with no yard yet", () => {
   });
 
   test("a held site's card is as ever: only a free home is offered", () => {
-    expect(cardOf({ ...at(NONE, { site: takenSite.id }), first: true })?.buttons).toEqual([
-      { label: "Go", does: { go: takenSite.node }, tone: "go" },
-    ]);
+    expect(cardOf({ ...at(NONE, { site: takenSite.id }), first: true })?.buttons).toEqual([]);
   });
 });
 
@@ -915,7 +778,7 @@ describe("a founder", () => {
     const card = cardOf(at(founders, { gift: 12_400 }));
     expect(card?.title).toBe("A founder's gift");
     expect(card?.lines).toEqual(["Thank you for testing Leaf."]);
-    expect(card?.gift).toEqual({ banner: "Banner", trap: "Trap", coins: "12,400" });
+    expect(card?.gift).toEqual({ banner: "Banner", coins: "12,400" });
     expect(card?.buttons).toEqual([{ label: "Thanks", does: { told: true }, tone: "yes" }]);
   });
 });

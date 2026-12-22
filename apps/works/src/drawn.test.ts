@@ -22,7 +22,6 @@ import { makeGround } from "./art/ground.ts";
 import { labelIndex } from "./country-behind.ts";
 import { keptList, type Label, type LabelSize } from "./country/card.ts";
 import { Country } from "./country/regions.ts";
-import { drawTrapOn } from "./country/trap.ts";
 import { drawPlan, planBytes, preparePlan } from "./far.ts";
 import { groundCache } from "./ground-cache.ts";
 import { layout } from "./layout.ts";
@@ -80,38 +79,6 @@ test("the painter reads its test pixel once the card has caught up, including af
   card.lose();
   card.restore();
   opening();
-  sc.close();
-});
-
-test("the marker needs no trap art, the trap only the directions it faces, redrawn when its look changes", () => {
-  const sc = scope();
-  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
-  card.clear();
-  p.custom((gl) => {
-    const cam = { x: 0, y: 0, scale: 16 };
-    let looks = 0;
-    const driver = () => {
-      looks++;
-      return null;
-    };
-    const draw = (screen: number, heading: number, founder = false, x = 0) => {
-      const trap = { x, y: 0, speed: 0, wheel: 0, arrived: true, heading };
-      drawTrapOn(gl, cam, 640, 480, trap, 1, screen, driver, founder);
-    };
-    draw(4, 0);
-    draw(16, 0, false, 120);
-    expect(looks).toBe(0);
-    expect(card.copied).toHaveLength(0);
-    draw(16, 0);
-    expect(looks).toBe(1);
-    draw(16, Math.PI);
-    draw(16, 0);
-    expect(card.copied).toHaveLength(2);
-    expect(card.copied[0]?.x).not.toBe(card.copied[1]?.x);
-    draw(16, 0, true);
-    expect(card.copied).toHaveLength(3);
-    expect(card.copied[2]?.x).toBe(card.copied[0]?.x);
-  });
   sc.close();
 });
 

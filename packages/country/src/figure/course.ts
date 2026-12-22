@@ -1,15 +1,3 @@
-/**
- * A way being followed as a smooth line (`walker.ts`, `trap.ts`): the points of a way found round
- * whatever is solid (`way.ts`, already pulled straight wherever nothing is in the line), followed by
- * heading each moment for a point a little further along it than the mover has come. So each corner is
- * rounded by about that much, and nothing stops at a point of it.
- *
- * How far along the way the mover has come only grows: each moment it is the nearest point of the way
- * to the mover within a short reach ahead of where it was. So a hairpin (a way that comes to a point
- * and leaves it back the way it came) is gone round, never circled. Where the line to the point ahead
- * is not clear from where the mover is, it heads for the first point of the way far enough off that
- * can be seen.
- */
 import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
 
 /** How far ahead of where it has come the mover's nearest point of the way is looked for, in pixels: a walker's (`Course.reach`). */
@@ -70,10 +58,6 @@ export class Course {
   #from: number | null = null;
   /** How many ways have been joined on after its end (`join`). */
   #joins = 0;
-  /**
-   * How far ahead of where it has come its nearest point of the way is looked for, in pixels: a walker
-   * keeps to the way's line, 24; a trap rounds a corner on its arc, and its nearest point jumps on further.
-   */
   readonly #reach: number;
 
   constructor(from: Place, points: readonly Place[], reach = REACH) {
@@ -307,11 +291,6 @@ export class Course {
     this.#gone = this.#nearestAlong(p);
   }
 
-  /**
-   * The step a mover is driven in begins (a trap's tick): how far ahead its nearest point is looked for
-   * counts from where it had come at this, however often it is looked at in the step. A course never
-   * stepped (a walker's) counts from wherever it had come.
-   */
   tick(): void {
     this.#from = this.#gone;
   }

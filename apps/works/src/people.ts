@@ -1,7 +1,7 @@
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
 import { city } from "./city/state.ts";
-import { countryShown, countryWorld, joined } from "./country-behind.ts";
+import { countryShown, countryWorld } from "./country-behind.ts";
 import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers } from "./figure/others.ts";
 import { drawYou, type Put } from "./figure/you.ts";
@@ -30,5 +30,5 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Gl
   const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
   // Chimneys, mill sails and the post.
   const world = countryWorld();
-  if (world !== null && countryShown()) townLife(world, put, view, seenFrom, S.t, joined.posts, light);
+  if (world !== null && countryShown()) townLife(world, put, view, seenFrom, S.t, light);
 }

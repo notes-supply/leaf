@@ -1,31 +1,5 @@
-/**
- * The searches a press starts in the country, made off the frame: the way a walk or a drive takes
- * (`way.ts`, `trap-way.ts`), the way by the roads (`route.ts`), where a trap called to a gate waits
- * (`abroad.ts`). No search is made inside a press's handler or holds a frame: each is a generator, run
- * by the mover it is for a slice of each frame (`sliceBegins`, `SEARCH_MS` for all of them together),
- * which yields when that is spent ("slice") and when it meets land whose solid has not come ("land":
- * the land's workers are asked for it, `solid.ts`), and goes on from there: as that land comes, in
- * what is left of the frame's share (`landCame`, `sliceResumes`), else in a later frame. A mover waits
- * for its land, not for a frame for each block of it as well. A search's first turn in a frame takes a
- * step whatever is left of the share (`Wanted.step`): on a page starved of time, where the share is
- * spent before its turn comes (a slow phone, a clock that jumps), it comes to the same way later, never
- * not at all.
- *
- * A walk or a drive never starts across land whose solid has not come: the mover stands (drawing up
- * if it was going) until its way is found, and its ring shows where it is going meanwhile; nothing is
- * said, as it is a moment, but the trap's words say it is setting off.
- *
- * Where all the land is there as it is read (a yard's solid, a test's, a review page with no workers),
- * a search runs to its end at once (`drain`), as every search did before.
- */
-
 import { blocked, type Place, type Solid } from "@sequoia-leaf/factory";
 
-/**
- * Whether a mover waits on a search now: the trap setting off, its way not found yet (`Trap.settingOff`,
- * "Setting off"). While one does, the land's workers give that search's blocks of feet every turn: the
- * floor's chunks painted ahead and what stands wait (`map/pool.ts`).
- */
 export const moverWaits: { now: () => boolean } = { now: () => false };
 
 /**
@@ -159,13 +133,6 @@ export function* clearAlong(
   return { why: null, to };
 }
 
-/**
- * What one owner (a walker, a trap, a call of the trap to a gate) is waiting to be answered: a search
- * asked for now and answered later, by its number. Asking again, or anything that supersedes what it
- * was for (`drop`: a tap, a halt, the menu, getting up or down, a newer search), makes every answer
- * before it nothing; an answer still wanted is given whole to what it was asked for (`answer`), which
- * replaces whatever the owner did meanwhile.
- */
 export class Wanted<T> {
   #n = 0;
   /** The frame it last took a slice in (`slice.frame`). */

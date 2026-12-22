@@ -33,7 +33,6 @@ import {
   NotYou,
   NoYard,
   OutpostRefused,
-  PostRefused,
   PurchaseRefused,
   Refused,
   RequestRefused,
@@ -84,8 +83,6 @@ import {
   PlayerLeaf,
   PlayShown,
   Png,
-  PostBody,
-  PostDone,
   PresenceBody,
   Present,
   PurchaseBody,
@@ -105,9 +102,6 @@ import {
   Requests,
   RerollBody,
   Rerolled,
-  RideBody,
-  RideKept,
-  RidesShown,
   Signs,
   Standings,
   TalkRead,
@@ -204,11 +198,6 @@ export class SittingBodyErrors extends HttpApiMiddleware.Service<SittingBodyErro
   error: Invalid,
 }) {}
 
-/** Answers a post command whose body is not `{ "from", "to", "n", "action", "box" }` with `invalid_post`. */
-export class PostBodyErrors extends HttpApiMiddleware.Service<PostBodyErrors>()("leaf/api/PostBodyErrors", {
-  error: Invalid,
-}) {}
-
 /** Answers an outpost take whose body is not `{ "site", "price" }` with `invalid_outpost`. */
 export class OutpostBodyErrors extends HttpApiMiddleware.Service<OutpostBodyErrors>()("leaf/api/OutpostBodyErrors", {
   error: Invalid,
@@ -216,10 +205,6 @@ export class OutpostBodyErrors extends HttpApiMiddleware.Service<OutpostBodyErro
 
 /** Answers a claim whose body is not `{ "site" }` with `invalid_site`. */
 export class ClaimBodyErrors extends HttpApiMiddleware.Service<ClaimBodyErrors>()("leaf/api/ClaimBodyErrors", {
-  error: Invalid,
-}) {}
-
-export class RideBodyErrors extends HttpApiMiddleware.Service<RideBodyErrors>()("leaf/api/RideBodyErrors", {
   error: Invalid,
 }) {}
 
@@ -699,12 +684,6 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: [WorldYard, YardUnchanged],
       error: [WorldMissing, StateUnreadable, SlowDown],
     }),
-    HttpApiEndpoint.put("ride", "/world/ride", {
-      payload: RideBody,
-      success: RideKept,
-      error: [Invalid, WorldMissing, SlowDown],
-    }).middleware(RideBodyErrors),
-    HttpApiEndpoint.get("rides", "/world/rides", { success: RidesShown, error: WorldMissing }),
     HttpApiEndpoint.post("gift", "/world/gift", { success: GiftTold, error: WorldMissing }),
     HttpApiEndpoint.post("refund", "/world/refund", { success: RefundTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
@@ -714,11 +693,6 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
       success: Signs,
       error: [Invalid, WorldMissing, SlowDown, JobRefused],
     }).middleware(KeeperBodyErrors),
-    HttpApiEndpoint.post("post", "/world/post", {
-      payload: PostBody,
-      success: HttpApiSchema.WithHeaders(PostDone, PurseBeside),
-      error: [Invalid, WorldMissing, PostRefused],
-    }).middleware(PostBodyErrors),
     HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {

@@ -81,7 +81,7 @@ export const counters = activity({
               left +
               " more " +
               (left === 1 ? "mark" : "marks") +
-              " and we can get started. Bring letters or send goods here by cart.",
+              " and we can get started. Send goods here by cart.",
             offers: [{ label: "See the order", link: { id: "orders", index: town } }],
           };
         }

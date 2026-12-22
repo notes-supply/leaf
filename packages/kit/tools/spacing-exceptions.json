@@ -12,7 +12,6 @@
   "apps/town/src/collection.css .co padding: calc(var(--u) * 26) max(calc(var(--u) * 5), var(--edge)) calc(var(--u) * 34)": "Leave room for the fixed close and paging buttons on a phone.",
   "apps/works/index.html .branch > .twig + .plan margin-left: calc(var(--u) * 10)": "Reserve the width of the plan connector.",
   "apps/works/index.html .flow .fl-arrow margin-top: calc(var(--u) * 16)": "Centre the arrow on the icon above the recipe count.",
-  "apps/works/src/country/country.css .c-mark.trap margin-inline: calc(var(--u) * 2.25)": "Align the map key with the centre of the trap sprite.",
   "packages/kit/src/guard-page.ts said padding: 24px": "The load failure message must render without the game stylesheet.",
   "packages/kit/src/kit.css .k-btn:not(.icon) .k-i margin-block: calc(var(--u) * -4)": "Remove the transparent top and bottom of the icon.",
   "packages/kit/src/kit.css .k-info-mid::after margin-top: calc(var(--u) * -12 - var(--k-info-gap))": "Overlap the 12-unit fade with the scroll area.",

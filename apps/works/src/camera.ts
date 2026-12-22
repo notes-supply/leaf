@@ -109,11 +109,7 @@ const eased: {
 } = { from: 1, to: 1, t: 1, over: ZOOM_EASE, x: 0, y: 0, pending: null };
 export const travellingView = () => taken.now !== null;
 export const zooming = (): boolean => eased.t < 1;
-/**
- * With the country, the view being taken to the zoom step `step` over a point of the yard (`at`, asked each step: a
- * trap moves), a step at a time: out about the middle until the point is in view, then about it; `there` once there.
- */
-const taken: { now: { step: number; at: () => Pt; there: "ride" | (() => void) } | null } = { now: null };
+const taken: { now: { step: number; at: () => Pt; there: () => void } | null } = { now: null };
 const raster = { marks: 1, lower: false };
 
 /** The camera over a picture, which may travel over the yard's ground `g`; over the map (`map`), out as far as the whole world. */
@@ -402,7 +398,7 @@ function zoomAbout(by: number, about: Pt, withYou: boolean, over: number): boole
  * With the country, takes the view to the zoom step `step` (as `zoomSteps` counts) over the point `at` of the yard,
  * eased a step at a time; `there` once there. A drag or a zoom of the member's own lets it go.
  */
-export function takeTo(step: number, at: () => Pt, there: "ride" | (() => void) = () => undefined): void {
+export function takeTo(step: number, at: () => Pt, there: () => void = () => undefined): void {
   if (activeYard.leaving) return;
   activeYard.cancelRequest();
   follow.letGo();
@@ -436,11 +432,6 @@ export function onPicture({ x, y }: Pt): Pt {
   return { x: eased.x + (x - eased.x) * transform.f, y: eased.y + (y - eased.y) * transform.f };
 }
 
-/** A ride is just one possible camera destination. It owns no second follow loop. */
-export function releaseRide(): void {
-  if (taken.now?.there === "ride") taken.now = null;
-}
-
 /** A step of the way somewhere, once the step before has settled. */
 function takeStep(): void {
   const t = taken.now;
@@ -470,7 +461,7 @@ function takeStep(): void {
   look(at.x, at.y);
   // A drag at the last stop may have left the destination off-screen.
   // Centre it before continuing in, instead of ending the trip on the map.
-  if (t.there === "ride" || (!seen && opening.wholeMap && t.step > steps)) return;
+  if (!seen && opening.wholeMap && t.step > steps) return;
   taken.now = null;
   t.there();
 }
