@@ -1,0 +1,274 @@
+use crate::{draw, score, spread};
+use rules::design::{Aim, CAP, Design, Edit, H, Orders, Range, W};
+use rules::fight::{Rng, Ship};
+use rules::parts::{Kind, PARTS, PEOPLE};
+use rules::stock;
+use std::collections::BTreeMap;
+
+const LANES: usize = 32;
+const BROOD: usize = 10;
+const FIRST: usize = 12;
+
+fn chance(r: &mut Rng, p: f32) -> bool {
+    r.f() < p
+}
+
+fn mutate(from: &Design, r: &mut Rng) -> Option<Design> {
+    let mut d = from.clone();
+    let steps = 1 + r.below(4);
+    for _ in 0..steps {
+        step(&mut d, r);
+    }
+    for _ in 0..12 {
+        if d.price() <= CAP {
+            break;
+        }
+        if !d.plates.is_empty() && chance(r, 0.4) {
+            let i = r.below(d.plates.len());
+            d.plates.swap_remove(i);
+        } else if !d.parts.is_empty() {
+            let id = d.parts[r.below(d.parts.len())].id;
+            let _ = d.apply(&Edit::RemovePart { id });
+        }
+    }
+    trim(&mut d);
+    d.rewire();
+    d.fill_posts();
+    d.inspect().flies.then_some(d)
+}
+
+fn trim(d: &mut Design) {
+    let l = d.layout();
+    let bare: Vec<u16> = d
+        .rooms
+        .iter()
+        .filter(|r| r.cells().all(|c| l.part[c] == 255))
+        .map(|r| r.id)
+        .collect();
+    for id in bare {
+        let mut without = d.clone();
+        if without.apply(&Edit::RemoveRoom { id }).is_ok() && without.loose(&without.layout()).is_empty() {
+            *d = without;
+        }
+    }
+}
+
+fn step(d: &mut Design, r: &mut Rng) {
+    let some = |d: &Design, r: &mut Rng| (!d.parts.is_empty()).then(|| d.parts[r.below(d.parts.len())]);
+    match r.below(11) {
+        0 => {
+            if let Some(p) = some(d, r) {
+                let _ = d.apply(&Edit::RemovePart { id: p.id });
+            }
+        }
+        1..=3 => {
+            let kind = PARTS[r.below(PARTS.len())].kind;
+            add(d, kind, r);
+        }
+        4 => {
+            if let Some(p) = some(d, r) {
+                let (at, _) = d.spots(p.kind, Some(p.id));
+                if !at.is_empty() {
+                    let (x, y) = at[r.below(at.len())];
+                    let _ = d.apply(&Edit::Move { id: p.id, x, y });
+                }
+            }
+        }
+        5 => {
+            if let Some(p) = some(d, r) {
+                let kind = PARTS[r.below(PARTS.len())].kind;
+                let _ = d.apply(&Edit::RemovePart { id: p.id });
+                if d.apply(&Edit::Place { kind, x: p.x, y: p.y }).is_err() {
+                    add(d, kind, r);
+                }
+            }
+        }
+        6 | 7 => {
+            let (x, y) = (r.below(W) as i8, r.below(H) as i8);
+            let (dx, dy) = if chance(r, 0.5) { (1, 0) } else { (0, 1) };
+            let n = 1 + r.below(5) as i8;
+            let l = d.layout();
+            let touches = (0..n).any(|i| {
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(a, b)| l.solid(x + dx * i + a, y + dy * i + b))
+            });
+            if touches {
+                let cells = (0..n).map(|i| (x + dx * i, y + dy * i)).collect();
+                let _ = d.apply(&Edit::Plate { cells });
+            }
+        }
+        8 => {
+            if !d.plates.is_empty() {
+                for _ in 0..1 + r.below(4) {
+                    if !d.plates.is_empty() {
+                        let i = r.below(d.plates.len());
+                        d.plates.swap_remove(i);
+                    }
+                }
+            } else if !d.rooms.is_empty() {
+                let q = d.rooms[r.below(d.rooms.len())];
+                let (dx, dy) = [(1, 0), (-1, 0), (0, 1), (0, -1)][r.below(4)];
+                let _ = d.apply(&Edit::Reshape { id: q.id, x: q.x, y: q.y, w: q.w + dx, h: q.h + dy });
+            }
+        }
+        9 => {
+            if chance(r, 0.35) && !d.crew.is_empty() {
+                let who = d.crew[r.below(d.crew.len())].who;
+                let _ = d.apply(&Edit::LetGo { who });
+            } else {
+                if d.crew.len() >= d.beds() {
+                    add(d, Kind::Cabin, r);
+                }
+                let _ = d.apply(&Edit::Hire { who: r.below(PEOPLE.len()) as u8 });
+            }
+        }
+        _ => {
+            let range = [Range::Close, Range::Middle, Range::Far][r.below(3)];
+            let aim = [Aim::Guns, Aim::Power, Aim::Engines, Aim::Crew][r.below(4)];
+            let orders = if chance(r, 0.5) { Orders { range, ..d.orders } } else { Orders { aim, ..d.orders } };
+            let _ = d.apply(&Edit::Orders { orders });
+        }
+    }
+}
+
+fn add(d: &mut Design, kind: Kind, r: &mut Rng) {
+    let (inside, new) = d.spots(kind, None);
+    let list = if inside.is_empty() || (!new.is_empty() && chance(r, 0.4)) { new } else { inside };
+    if !list.is_empty() {
+        let (x, y) = list[r.below(list.len())];
+        let _ = d.apply(&Edit::Place { kind, x, y });
+    }
+}
+
+pub fn idea(d: &Design) -> String {
+    let spend = |k: Kind| d.count(k) as i32 * k.spec().price;
+    let guns = [(Kind::LongGun, "bolts"), (Kind::Cannon, "shells"), (Kind::Burner, "heat"), (Kind::Rack, "missiles")];
+    let total: i32 = guns.iter().map(|g| spend(g.0)).sum();
+    let (best, name) = guns.iter().map(|g| (spend(g.0), g.1)).max().unwrap();
+    let main = if best * 3 >= total * 2 { name.to_string() } else { "mixed".into() };
+    let how = match d.orders.range {
+        Range::Close => "close",
+        Range::Middle => "middle",
+        Range::Far => "far",
+    };
+    format!("{main} {how}")
+}
+
+pub fn main(rounds: usize, out: &str) {
+    let start = std::time::Instant::now();
+    let base = stock::all();
+    let mut lanes: Vec<Design> = (0..LANES).map(|i| base[i % base.len()].clone()).collect();
+    let mut kept: Vec<Design> = vec![];
+    for round in 0..rounds {
+        let rivals = &lanes;
+        let ships: Vec<Ship> = lanes.iter().map(Ship::new).collect();
+        let jobs = LANES * (BROOD + 1);
+        let trial = |lane: usize, d: &Ship, from: usize, to: usize| {
+            let mut sum = 0.0;
+            for g in from..to {
+                let i = (lane + 1 + (g * 7) % (LANES - 1)) % LANES;
+                sum += score(d, &ships[i], (round * 7919 + i * 31 + g / (LANES - 1)) as u32 + 1);
+            }
+            sum
+        };
+        let start_of = spread(LANES, |lane| trial(lane, &ships[lane], 0, FIRST));
+        let tried = spread(jobs, |j| {
+            let (lane, k) = (j / (BROOD + 1), j % (BROOD + 1));
+            let mut r = Rng::new((round * jobs + j) as u32 + 77);
+            let d = if k == 0 { Some(rivals[lane].clone()) } else { mutate(&rivals[lane], &mut r) };
+            let d = d?;
+            let mine = Ship::new(&d);
+            let first = trial(lane, &mine, 0, FIRST);
+            if k > 0 && first <= start_of[lane] {
+                return None;
+            }
+            let sum = first + trial(lane, &mine, FIRST, 2 * (LANES - 1));
+            Some((sum / (2 * (LANES - 1)) as f32, d))
+        });
+        let mut next = vec![];
+        for lane in 0..LANES {
+            let mine = &tried[lane * (BROOD + 1)..(lane + 1) * (BROOD + 1)];
+            let best = mine.iter().flatten().max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+            let own = mine[0].as_ref().map_or(0.0, |m| m.0);
+            next.push(if best.0 > own + 0.02 { best.1.clone() } else { lanes[lane].clone() });
+        }
+        lanes = next;
+        if round * 3 >= rounds && round % 4 == 0 {
+            kept.extend(lanes.iter().cloned());
+        }
+    }
+    kept.extend(lanes.iter().cloned());
+    let mut pool: Vec<Design> = vec![];
+    for d in kept {
+        if !pool.iter().any(|p| p.parts == d.parts && p.plates == d.plates && p.crew == d.crew && p.orders == d.orders) {
+            pool.push(d);
+        }
+    }
+    let n = pool.len();
+    println!("bred in {:.0} s", start.elapsed().as_secs_f32());
+    let ships: Vec<Ship> = pool.iter().map(Ship::new).collect();
+    let results = spread(n * n, |i| if i / n == i % n { 0.5 } else { score(&ships[i / n], &ships[i % n], (i % 7919) as u32 + 1) });
+    let all: Vec<f32> = (0..n)
+        .map(|a| (0..n).filter(|&b| b != a).map(|b| results[a * n + b] + 1.0 - results[b * n + a]).sum::<f32>() / (2 * (n - 1)) as f32)
+        .collect();
+    let mut order: Vec<usize> = (0..n).collect();
+    order.sort_by(|&a, &b| all[b].total_cmp(&all[a]));
+    let mut groups: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for &i in &order {
+        groups.entry(idea(&pool[i])).or_default().push(i);
+    }
+    println!("{n} designs, best beats {:.0}%, tenth best {:.0}%, {:.0} s", all[order[0]] * 100.0, all[order[9.min(n - 1)]] * 100.0, start.elapsed().as_secs_f32());
+    let mut names: Vec<(&String, &Vec<usize>)> = groups.iter().collect();
+    names.sort_by(|a, b| all[b.1[0]].total_cmp(&all[a.1[0]]));
+    print!("{:>16}{:>5}{:>6}{:>6} |", "idea", "n", "best", "mean");
+    for (g, _) in &names {
+        print!("{:>16}", g);
+    }
+    println!();
+    for (g, mine) in &names {
+        let mean = mine.iter().map(|&i| all[i]).sum::<f32>() / mine.len() as f32;
+        print!("{g:>16}{:>5}{:>6.0}{:>6.0} |", mine.len(), all[mine[0]] * 100.0, mean * 100.0);
+        for (_, theirs) in &names {
+            let mut v = 0.0;
+            for &a in *mine {
+                for &b in *theirs {
+                    v += results[a * n + b] + 1.0 - results[b * n + a];
+                }
+            }
+            print!("{:>16.0}", v * 50.0 / (mine.len() * theirs.len()) as f32);
+        }
+        println!();
+    }
+    let (mut used, mut top) = ([0.0f32; 15], [0.0f32; 15]);
+    for (k, &i) in order.iter().enumerate() {
+        for p in &pool[i].parts {
+            used[p.kind as usize] += 1.0 / n as f32;
+            if k < n / 10 {
+                top[p.kind as usize] += 10.0 / n as f32;
+            }
+        }
+    }
+    print!("each ship carries:");
+    for p in &PARTS {
+        print!(" {} {:.1}/{:.1},", p.name, used[p.kind as usize], top[p.kind as usize]);
+    }
+    let mean = |f: fn(&Design) -> f32| pool.iter().map(f).sum::<f32>() / n as f32;
+    println!(" plates {:.1}, crew {:.1}", mean(|d| d.plates.len() as f32), mean(|d| d.crew.len() as f32));
+    let lengths = spread(400, |i| {
+        let mut r = Rng::new(i as u32 + 5);
+        let (a, b) = (r.below(n), r.below(n));
+        let mut f = rules::fight::Fight::new(&pool[a], &pool[b], i as u32);
+        f.run();
+        (f.t as f32 / 20.0, f.end == Some(rules::fight::End::Nobody))
+    });
+    let mut secs: Vec<f32> = lengths.iter().map(|l| l.0).collect();
+    secs.sort_by(f32::total_cmp);
+    println!("fights last {:.0} s, nine in ten within {:.0} s, {:.0}% draws", secs[200], secs[360], lengths.iter().filter(|l| l.1).count() as f32 / 4.0);
+    for (g, mine) in names.iter().take(6) {
+        let i = mine[0];
+        println!("\n{g} {:.0}% price {} from {}  crew {:?} aim {:?}\n{}", all[i] * 100.0, pool[i].price(), pool[i].name, pool[i].crew.iter().map(|h| PEOPLE[h.who as usize].name).collect::<Vec<_>>(), pool[i].orders.aim, draw(&pool[i]));
+    }
+    if !out.is_empty() {
+        let top: Vec<&Design> = names.iter().map(|(_, m)| &pool[m[0]]).collect();
+        std::fs::write(out, serde_json::to_string(&top).unwrap()).unwrap();
+    }
+}
