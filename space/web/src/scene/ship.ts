@@ -440,8 +440,9 @@ function plate(k: Clay, x: number, Y: number, y: number, at: At) {
     k.tube([cx + sx * 0.37, cy + sy * 0.37, 0.11], [cx + sx * 0.37, cy + sy * 0.37, 0.15], 0.035, 0.028, "iron", 6);
 }
 
-export function buildPart(kind: Kind, side: Side): Clay {
+export function buildPart(kind: Kind, side: Side, turn = 0): Clay {
   const k = new Clay();
-  k.with({ part: 0 }, () => model(k, kind, side, FLOOR));
+  const s = spec[kind];
+  k.with({ part: 0 }, () => k.turned(turn, s.w, s.h, 0, 0, () => model(k, kind, side, FLOOR)));
   return k;
 }

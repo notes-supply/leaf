@@ -285,7 +285,8 @@ function Tags(p: { stage: Stage; frame: number }) {
   };
   const crown = (side: 0 | 1) => {
     p.frame;
-    const [a, b] = p.stage.crown(side);
+    const lines = Math.min(phone() ? 2 : 3, game.labels().filter((l) => l.side === side).length);
+    const [a, b] = p.stage.crown(side, (game.silent()[side] > 0.4 ? (phone() ? 66 : 82) : 0) + lines * 26);
     return `translate(${a.toFixed(1)}px, ${b.toFixed(1)}px)`;
   };
   const pins = () => {
@@ -520,7 +521,7 @@ function Hint() {
               <Show when={missing()}>
                 <p class="need">{missing()}</p>
               </Show>
-              <Show when={(turns() || game.tool().is === "erase") && !game.hover()}>
+              <Show when={(turns() && !game.hover()) || game.tool().is === "erase"}>
                 <div class="row">
                   <Show when={turns()}>
                     <button type="button" class="plain wide" onClick={game.rotate}>

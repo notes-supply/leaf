@@ -259,7 +259,7 @@ canvas {
   bottom: 0;
   width: 284px;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 11fr) minmax(0, 10fr);
   background: var(--shell);
   border-left: 1px solid var(--line);
 }

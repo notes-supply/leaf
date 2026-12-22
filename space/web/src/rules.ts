@@ -83,12 +83,14 @@ export type Report = {
   flies: boolean;
   routes: Route[];
   doors: Door[];
+  ahead: number[];
 };
 export type No =
   | "off_the_board"
   | "no_room_here"
   | "taken"
   | "needs_open_space"
+  | "in_the_way"
   | "needs_outside"
   | "one_helm"
   | "nothing_flows"

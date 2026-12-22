@@ -111,6 +111,7 @@ pub enum No {
     NoRoomHere,
     Taken,
     NeedsOpenSpace,
+    InTheWay,
     NeedsOutside,
     OneHelm,
     NothingFlows,
@@ -326,6 +327,7 @@ impl Design {
             return Some(No::OneHelm);
         }
         let (w, h) = size(p.kind, p.turn);
+        let ahead = self.ahead();
         let mut touches = self.rooms.is_empty();
         for dy in 0..h {
             for dx in 0..w {
@@ -334,6 +336,9 @@ impl Design {
                 };
                 if l.room[c] != NONE {
                     return Some(No::Taken);
+                }
+                if ahead[c] {
+                    return Some(No::InTheWay);
                 }
                 touches |= SIDES.iter().any(|&(a, b)| l.is_room(p.x + dx + a, p.y + dy + b));
             }
@@ -561,6 +566,10 @@ impl Design {
         }
         if r.cells().any(|c| l.room[c] != NONE && Some(l.room[c]) != ignore) {
             return Err(No::Taken);
+        }
+        let ahead = self.ahead();
+        if r.cells().any(|c| ahead[c] && l.room[c] == NONE) {
+            return Err(No::InTheWay);
         }
         Ok(())
     }
@@ -902,6 +911,7 @@ pub struct Report {
     pub flies: bool,
     pub routes: Vec<Route>,
     pub doors: Vec<Door>,
+    pub ahead: Vec<u8>,
 }
 
 impl Design {
@@ -1027,6 +1037,7 @@ impl Design {
             problems,
             routes,
             doors: l.doors.clone(),
+            ahead: self.ahead().iter().enumerate().filter(|a| *a.1).map(|a| a.0 as u8).collect(),
         }
     }
 }

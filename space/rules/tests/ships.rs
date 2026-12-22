@@ -66,9 +66,7 @@ fn a_ship_without_power_falls_silent_and_loses() {
 #[test]
 fn a_ship_flies_where_it_is_sent() {
     let quiet = {
-        let mut d = stock::all().remove(0);
-        d.name = "Quiet".into();
-        d
+        stock::all().into_iter().find(|d| d.name == "Needle").unwrap()
     };
     let mut f = Fight::new(&quiet, &quiet, 4);
     f.command(&Command::Course { side: 0, to: Some((-20.0, -30.0)) });
@@ -137,4 +135,13 @@ fn a_pilot_flies_round_a_ship_that_cannot_turn() {
         won += i32::from(Fight::new(quick, &stuck, seed).run() == End::Left);
     }
     assert!(won >= 9, "won {won} of 12");
+}
+
+#[test]
+fn nothing_can_be_built_in_front_of_a_gun() {
+    let mut d = ship();
+    assert_eq!(d.apply(&Edit::Room { x: 10, y: 4, w: 2, h: 1 }), Err(No::InTheWay));
+    assert_eq!(d.apply(&Edit::Place { kind: Kind::Battery, x: 10, y: 4, turn: 0 }), Err(No::NoRoomHere));
+    assert!(d.apply(&Edit::Room { x: 10, y: 5, w: 2, h: 2 }).is_ok());
+    assert!(d.inspect().flies);
 }

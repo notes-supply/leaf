@@ -8,6 +8,7 @@ export async function play(out, options, run) {
   const { browser, page, card, errors } = await open(options);
   await page.goto(site.url);
   await page.waitForFunction(() => window.game);
+  page.setDefaultTimeout(4000);
   await page.waitForTimeout(200);
   let presses = 0;
   const cell = async (x, y, side = 0) => {

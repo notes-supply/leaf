@@ -160,7 +160,7 @@ pub fn idea(d: &Design) -> String {
 
 pub fn main(rounds: usize, out: &str, salt: u32) {
     let start = std::time::Instant::now();
-    let base = stock::all();
+    let base = stock::plans();
     let mut lanes: Vec<Design> = (0..LANES)
         .map(|i| {
             let from: Vec<&Design> = base.iter().filter(|d| IDEAS[i % 5] == "mixed" || main_gun(d) == IDEAS[i % 5]).collect();
@@ -326,5 +326,34 @@ pub fn main(rounds: usize, out: &str, salt: u32) {
     if !out.is_empty() {
         let top: Vec<&Design> = names.iter().map(|(_, m)| &pool[m[0]]).collect();
         std::fs::write(out, serde_json::to_string(&top).unwrap()).unwrap();
+    }
+}
+
+pub fn ladder(files: &[String]) {
+    let mut pool: Vec<Design> = vec![];
+    let mut named: Vec<(String, Design)> = stock::all().into_iter().map(|d| (d.name.clone(), d)).collect();
+    for f in files {
+        let list: Vec<Design> = serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap();
+        let stem = f.rsplit('/').next().unwrap_or(f).trim_end_matches(".json");
+        for (i, d) in list.into_iter().enumerate() {
+            named.push((format!("{stem}[{i}]"), d.clone()));
+            pool.push(d);
+        }
+    }
+    let ships: Vec<Ship> = named.iter().map(|n| Ship::new(&n.1)).collect();
+    let foes: Vec<Ship> = pool.iter().map(Ship::new).collect();
+    let mut rows = spread(ships.len(), |i| {
+        let mut won = 0.0;
+        for (k, f) in foes.iter().enumerate() {
+            for s in 0..6 {
+                won += score(&ships[i], f, (k * 31 + s) as u32 + 3);
+            }
+        }
+        (won / (6 * foes.len()) as f32, i)
+    });
+    rows.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for (v, i) in rows {
+        let d = &named[i].1;
+        println!("{:>4.0} {:<14} {:<16} price {} parts {} plates {} crew {}", v * 100.0, named[i].0, idea(d), d.price(), d.parts.len(), d.plates.len(), d.crew.len());
     }
 }

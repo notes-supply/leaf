@@ -71,6 +71,7 @@ const REFUSED: Record<No, string> = {
   no_room_here: "It must be inside one room.",
   taken: "Something is there, or a gun needs that space clear.",
   needs_open_space: "Nothing may stand in front of a gun or behind an engine.",
+  in_the_way: "A gun or an engine needs that space clear.",
   needs_outside: "Radiators must touch the outside.",
   one_helm: "One helm is enough.",
   nothing_flows: "Nothing can flow between those two.",
@@ -145,6 +146,7 @@ export function setTool(t: Tool) {
   const same = now.is === t.is && (now.is !== "part" || (t.is === "part" && now.kind === t.kind));
   batch(() => {
     setToolRaw(same ? { is: "hand" } : t);
+    setFacing(t.is === "part" && t.kind === "rack" ? 1 : 0);
     setPicked(null);
   });
   drag = null;
@@ -194,7 +196,8 @@ function places(kind: Kind, ignore: number | null) {
 
 function freeRoom(from: Spot, to: Spot) {
   const d = design();
-  const taken = (x: number, y: number) => roomAt(d, [x, y]) !== undefined || plateAt(d, [x, y]);
+  const clear = new Set(report().ahead);
+  const taken = (x: number, y: number) => roomAt(d, [x, y]) !== undefined || plateAt(d, [x, y]) || clear.has(y * W + x);
   const sx = to[0] >= from[0] ? 1 : -1;
   const sy = to[1] >= from[1] ? 1 : -1;
   const wide = Math.abs(to[0] - from[0]) + 1;
@@ -221,7 +224,7 @@ function aimGhost(kind: Kind, x: number, y: number, ignore: number | null) {
     let d = reach;
     for (const p of list) {
       const [pw, ph] = size(kind, p[2]);
-      const k = Math.hypot(p[0] + pw / 2 - x, p[1] + ph / 2 - y) + (p[2] === turn ? 0 : 1.1);
+      const k = Math.hypot(p[0] + pw / 2 - x, p[1] + ph / 2 - y) + (p[2] === turn ? 0 : 1.6);
       if (k < d) {
         d = k;
         best = p;
@@ -423,6 +426,7 @@ export function lift(px: number, py: number) {
   if (d.is === "room") {
     const r = freeRoom(d.from, d.to);
     if (r.w > 0) apply([{ do: "room", x: r.x, y: r.y, w: r.w, h: r.h }]);
+    else say(refusal("in_the_way"));
   } else if (d.is === "plate") {
     if (d.off) {
       const mine = d.cells.filter((c) => plateAt(design(), c));
@@ -459,6 +463,8 @@ const INK = { good: "#ff8a2a", bad: "#ff4a36", soft: "#d8e8ee", power: "#f2c230"
 
 function paint(s: Stage) {
   s.pick = [-9, -9];
+  if (phase() !== "build" || !ghost) s.hold(null);
+  else s.hold(ghost.kind, (ghost.at ?? ghost.want)[0], (ghost.at ?? ghost.want)[1], (ghost.at ?? ghost.want)[2], ghost.at !== null);
   const mine = s.hulls[0];
   if (!mine) return;
   const ink = mine.ink;
@@ -556,7 +562,7 @@ function paint(s: Stage) {
     const [x, y, turn] = ghost.at ?? ghost.want;
     const hex = ghost.at ? INK.good : INK.bad;
     const [w, h] = size(ghost.kind, turn);
-    ink.rect(x, up(y, h), w, h, hex, 0.42, 0.11);
+    ink.rect(x, up(y, h), w, h, hex, ghost.at ? 0.12 : 0.3, 0.11);
     ink.frame(x, up(y, h), w, h, 2.5 * px, hex, 1, 0.12);
     if (ghost.fresh) ink.frame(x - 0.12, up(y, h) - 0.12, w + 0.24, h + 0.24, 1.5 * px, INK.soft, 0.9, 0.12);
     arc({ kind: ghost.kind, x, y, turn }, hex);
@@ -570,7 +576,7 @@ function paint(s: Stage) {
       for (let y = 1; y < r.h; y++) ink.line(r.x, up(r.y + y), r.x + r.w, up(r.y + y), 1 * px, INK.soft, 0.4, 0.1);
     }
   }
-  if (drag?.is === "plate") for (const [x, y] of drag.cells) if (drag.off || (!roomAt(d, [x, y]) && !plateAt(d, [x, y]))) ink.rect(x + 0.05, up(y, 1) + 0.05, 0.9, 0.9, drag.off ? INK.bad : INK.soft, 0.55, 0.1);
+  if (drag?.is === "plate") for (const [x, y] of drag.cells) if (drag.off || (!roomAt(d, [x, y]) && !plateAt(d, [x, y]) && !report().ahead.includes(y * W + x))) ink.rect(x + 0.05, up(y, 1) + 0.05, 0.9, 0.9, drag.off ? INK.bad : INK.soft, 0.55, 0.1);
   if (drag?.is === "line") {
     const from = d.parts.find((p) => p.id === (drag as { from: number }).from);
     if (from) {

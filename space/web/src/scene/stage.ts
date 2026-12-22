@@ -1,12 +1,12 @@
-import { Color, Group, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
+import { Color, Group, Mesh, PerspectiveCamera, Plane, Raycaster, Scene, Vector2, Vector3, WebGLRenderer } from "three";
 import { begin, cells, type Design, H, type Kind, outward, type Report, size, spec, W } from "../rules";
 import { Bits } from "./bits";
 import { type Body, Crew } from "./figures";
 import { BEAM, FLASH, Haze, PLUME, SMOKE, SPARK } from "./haze";
 import { Ink } from "./ink";
 import { Reading } from "./reading";
-import { LINES_FROM, SLOTS } from "./shade";
-import { buildShip, COATS, grid, type ShipMesh } from "./ship";
+import { LINES_FROM, type Paints, paints, SLOTS } from "./shade";
+import { buildPart, buildShip, COATS, finSide, grid, type ShipMesh } from "./ship";
 import { Rocks, Sky } from "./sky";
 
 export type Side = 0 | 1;
@@ -59,6 +59,7 @@ export class Stage {
     { x: 0, y: 0, s: 30, l: 0, t: 0, w: 1, h: 1, fresh: true },
     { x: 0, y: 0, s: 30, l: 0, t: 0, w: 1, h: 1, fresh: true },
   ];
+  private held: { key: string; mesh: Mesh; look: Paints } | null = null;
   private slide = 0;
   private time = 0;
   private streaks: Streak[] = [];
@@ -298,6 +299,40 @@ export class Stage {
     }
   }
 
+  hold(kind: Kind | null, x = 0, y = 0, turn = 0, ok = true) {
+    const h = this.hulls[0];
+    if (!h) return;
+    const at = (a: number, b: number) => (a < 0 || b < 0 || a >= W || b >= H ? -1 : h.cells[b * W + a]);
+    const side = kind === "radiator" ? finSide(at, x, y) : "right";
+    const key = kind ? `${kind}:${turn}:${side}` : "";
+    if (this.held && this.held.key !== key) {
+      h.inner.remove(this.held.mesh);
+      this.held.mesh.geometry.dispose();
+      this.held.look.dispose();
+      this.held = null;
+    }
+    if (!kind) return;
+    if (!this.held) {
+      const look = paints();
+      look.parts.set([1, 0, 0, 1], 0);
+      look.parts.set([1, 0, 0, 0.9], SLOTS * 4);
+      look.push();
+      look.material.transparent = true;
+      look.material.uniforms.uGhost.value = 0.86;
+      const mesh = new Mesh(buildPart(kind, side, turn).geometry(), look.material);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = 6;
+      h.inner.add(mesh);
+      this.held = { key, mesh, look };
+    }
+    const tall = size(kind, turn)[1];
+    const p = h.pose;
+    this.held.mesh.position.set(x - p.cx, p.cy - y - tall, -PIVOT + 0.08);
+    this.held.look.material.uniforms.uTime.value = this.time;
+    if (ok) this.held.look.material.uniforms.uTint.value.set(1, 0.5, 0.15, 0.1);
+    else this.held.look.material.uniforms.uTint.value.set(1, 0.12, 0.06, 0.55);
+  }
+
   private lit(side: Side, x: number, y: number): [number, number, number] {
     if (!this.live) return [1.1, 1.14, 1.18];
     const c = Math.min(H - 1, Math.max(0, Math.round(y))) * W + Math.min(W - 1, Math.max(0, Math.round(x)));
@@ -397,11 +432,11 @@ export class Stage {
       if (k < 0.02) return;
       const [ox, oy] = outward(q);
       const [w, tall] = size(q.kind, q.turn);
-      const long = 0.7 + 4.2 * k;
+      const long = 0.8 + 5.4 * k;
       const [x0, y0] = this.toWorld(side, q.x + w / 2 + ox * 1.6, q.y + tall / 2 + oy * 1.6);
       const [dx, dy] = this.turn(side, ox, oy);
       const flick = 0.94 + 0.06 * Math.sin(this.time * 47 + i * 2);
-      this.haze.put(x0 + (dx * long) / 2, y0 + (dy * long) / 2, -0.5, (dx * long * flick) / 2, (dy * long * flick) / 2, -dy * 0.8, dx * 0.8, PLUME, i, 0, [0.35, 0.66, 1], Math.min(1, 0.35 + k * 0.9));
+      this.haze.put(x0 + (dx * long) / 2, y0 + (dy * long) / 2, -0.5, (dx * long * flick) / 2, (dy * long * flick) / 2, -dy * 0.8, dx * 0.8, PLUME, i, 0, [0.35, 0.66, 1], Math.min(1, 0.4 + k * 1.1));
     });
     if (!ship) return;
     for (let t = 0; t < 4; t++) {
@@ -648,7 +683,7 @@ export class Stage {
     return this.toScreen(this.split ? this.views[side] : this.views[0], wx, wy);
   }
 
-  crown(side: Side): [number, number] {
+  crown(side: Side, tall = 50): [number, number] {
     const h = this.hulls[side];
     if (!h) return [0, 0];
     const v = this.split ? this.views[side] : this.views[0];
@@ -656,7 +691,7 @@ export class Stage {
     const [sx, sy] = this.toScreen(v, h.pose.x, -h.pose.y);
     const up = Math.abs(h.pose.cos) * (h.box.bottom - h.box.top) * 0.5 + Math.abs(h.pose.sin) * (h.box.right - h.box.left) * 0.5;
     const lift = Math.min(r, up) + 1.2;
-    return [Math.max(v.l + 90, Math.min(v.l + v.w - 90, sx)), Math.max(v.t + 58, Math.min(v.t + v.h - 20, sy - lift * v.s))];
+    return [Math.max(v.l + 90, Math.min(v.l + v.w - 90, sx)), Math.max(v.t + tall + 8, Math.min(v.t + v.h - 20, sy - lift * v.s))];
   }
 
   point(x: number, y: number): [number, number] {

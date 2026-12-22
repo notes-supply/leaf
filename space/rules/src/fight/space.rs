@@ -3,7 +3,8 @@ use crate::design::{Aim, TURNS, cell};
 use crate::fight::{BOLT_SPEED, MISSILE_SPEED, SHELL_SPEED, Ship};
 
 const RANGES: [f32; 3] = [15.0, 27.0, 42.0];
-const RCS: f32 = 0.55;
+const BURST: f32 = 0.6;
+const CRUISE: f32 = 0.2;
 const TOP_SPEED: f32 = 15.0;
 
 fn unit(x: f32, y: f32) -> (f32, f32, f32) {
@@ -18,9 +19,9 @@ fn cap(x: f32, y: f32, most: f32) -> (f32, f32) {
 }
 
 impl Ship {
-    pub fn pushes(&self, dir: usize) -> f32 {
+    pub fn pushes(&self, dir: usize, side: f32) -> f32 {
         let all: f32 = self.push.iter().sum();
-        (self.push[dir] + all * RCS) / self.mass.max(1.0)
+        (self.push[dir] + all * side) / self.mass.max(1.0)
     }
 
     pub fn agility(&self) -> f32 {
@@ -156,11 +157,13 @@ impl Fight {
             let pilot = ship.pilot();
             let grip = pilot.map_or(0.0, |p| 0.8 + 0.08 * p as f32);
             let keen = if dodging { 9.0 } else { 2.2 };
+            let flown = ship.course.is_some() || ship.steer != (0.0, 0.0);
+            let side = if dodging || flown { BURST } else { CRUISE };
             let (ax, ay) = ship.inward((wish.0 - ship.vx) * keen, (wish.1 - ship.vy) * keen);
             let limit = |v: f32, plus: f32, minus: f32| v.clamp(-minus * grip, plus * grip);
-            let gx = limit(ax, ship.pushes(0), ship.pushes(2));
-            let gy = limit(ay, ship.pushes(3), ship.pushes(1));
-            let most = |v: f32, dir: usize| (v / ship.pushes(dir).max(0.01)).clamp(0.0, 1.0);
+            let gx = limit(ax, ship.pushes(0, side), ship.pushes(2, side));
+            let gy = limit(ay, ship.pushes(3, side), ship.pushes(1, side));
+            let most = |v: f32, dir: usize| (v / ship.pushes(dir, side).max(0.01)).clamp(0.0, 1.0);
             let now = [most(gx, 0), most(-gy, 1), most(-gx, 2), most(gy, 3)];
             for (u, n) in ship.used.iter_mut().zip(now) {
                 *u += (n - *u) * 0.35;
@@ -282,9 +285,9 @@ impl Fight {
             }
             let (ix, iy) = ship.inward(ux, uy);
             let most = if ix.abs() > iy.abs() {
-                ship.pushes(if ix > 0.0 { 0 } else { 2 })
+                ship.pushes(if ix > 0.0 { 0 } else { 2 }, BURST)
             } else {
-                ship.pushes(if iy > 0.0 { 3 } else { 1 })
+                ship.pushes(if iy > 0.0 { 3 } else { 1 }, BURST)
             };
             if wide - miss < 0.5 * most * t * t + 0.4 {
                 soonest = t;
@@ -657,7 +660,7 @@ impl Fight {
             let hand = self.ships[s].units[i]
                 .crewed
                 .map_or(1.0, |c| 1.1 + 0.12 * self.ships[s].crew[c as usize].skills.guns as f32);
-            let chance = hand * if self.shots[k].kind == Shot::Missile { 0.45 } else { 0.32 };
+            let chance = hand * if self.shots[k].kind == Shot::Missile { 0.62 } else { 0.32 };
             let (fx, fy) = (self.shots[k].x, self.shots[k].y);
             if self.rng.f() < chance {
                 self.shots[k].hp = 0.0;

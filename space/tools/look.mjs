@@ -20,7 +20,7 @@ const stop = async () => {
 await page.waitForTimeout(250);
 await stop();
 await shot("1-empty");
-await page.evaluate(() => { window.game.load(structuredClone(window.stage.hulls[1].design)); window.game.setRival(1); });
+await page.evaluate(() => { window.game.load(structuredClone(window.stage.hulls[1].design)); window.game.setRival(2); });
 await page.waitForTimeout(400);
 await shot("2-ship");
 await page.evaluate(() => window.game.fight());
