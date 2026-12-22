@@ -33,7 +33,6 @@ export function fullYard() {
   }
   const lines = new Map<F.Item, number>();
   for (const recipe of F.RECIPES_N) {
-    if (F.ITEM_INFO[recipe.out]?.equipment) continue;
     const i = space();
     startLine(y, i, recipe);
     lines.set(recipe.out, i);

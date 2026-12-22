@@ -892,6 +892,7 @@ const CLERK_STAR = GOALS.find((g) => g.id === "clerk")?.want[item("star")] ?? 0;
 export const CLERK_REFUND = `The order clerk costs ${whole(CLERK_STAR)} Star folios now, as little as any tier 8 research, so what you paid above that came back at what the depot pays for them.`;
 
 interface RefundReasons {
+  readonly equipment?: boolean;
   readonly flat?: boolean;
   readonly room?: boolean;
   readonly felled?: boolean;
@@ -902,18 +903,26 @@ interface RefundReasons {
 }
 
 /** One card for every refund paid since the member last acknowledged it. */
-export function refundCard(coins: number, { flat, room, felled, clerk, outposts, sky }: RefundReasons): Card {
+export function refundCard(
+  coins: number,
+  { flat, room, felled, clerk, outposts, sky, equipment }: RefundReasons,
+): Card {
   const what = [
-    ...(room || flat || (!felled && !clerk && !outposts && !sky) ? ["land"] : []),
+    ...(room || flat || (!felled && !clerk && !outposts && !sky && !equipment) ? ["land"] : []),
     ...(felled ? ["felling"] : []),
     ...(clerk ? ["the order clerk"] : []),
     ...(outposts ? ["outposts"] : []),
   ];
   const named = what.length > 1 ? `${what.slice(0, -1).join(", ")} and ${what.at(-1) ?? ""}` : (what[0] ?? "");
   return {
-    title: sky ? "Works refund" : `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
+    title: sky || equipment ? "Works refund" : `${named.charAt(0).toUpperCase()}${named.slice(1)} got cheaper`,
     under: "",
     lines: [
+      ...(equipment
+        ? [
+            "Equipment and vehicles have left the research tree. You got back what the depot pays for the goods you spent on them.",
+          ]
+        : []),
       ...(sky
         ? [
             `Sky Islands are gone. You got back ${sky.coins === coins ? "your" : whole(sky.coins)} Coins and ${whole(sky.launches)} rocket ${sky.launches === 1 ? "launch" : "launches"}.`,

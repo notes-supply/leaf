@@ -39,12 +39,10 @@ import {
   GIVES,
   givesAt,
   type Goal,
-  goal,
   GOALS,
   goodsText,
   GROW_OF,
   hasClock,
-  hasRoomForOrder,
   HATCH,
   held,
   helpLeft,
@@ -127,7 +125,6 @@ import {
   worthAt,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { gearName, patterns } from "@sequoia-leaf/factory/field.ts";
 import type { Row } from "@sequoia-leaf/kit/card.ts";
 import { asking } from "@sequoia-leaf/kit/dom.ts";
 import { perMinute, whole } from "@sequoia-leaf/kit/say.ts";
@@ -260,12 +257,8 @@ function itemPrint(k: Item): ItemPrint {
       .map((r) => r.by),
   );
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
-  const id = ITEM_INFO[k]?.equipment?.id;
   return {
     card: "item",
-    ...(id && researchOpen() && patterns[id].tier <= w.open.tier
-      ? { studied: w.open.done[goal(gearName(id))] === 1 }
-      : {}),
     buyer: S.visiting === null ? quote(w, [k]) : null,
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
@@ -294,8 +287,6 @@ function recipePrint(k: Item): RecipePrint | null {
 /** A kind of piece at a grade: the first, unless the card names a higher or the piece stands at one; a tunnel priced by the tiles it runs under (`span`). */
 function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
   const w = S.world;
-  const recipes = recipesFor(w.open, k).map((r) => r.out);
-  const issued = recipes.filter((n) => ITEM_INFO[n]?.equipment && (S.home.depot[n] ?? 0) > 0);
   const key = S.visiting || S.finger ? null : WORKS_KEYS.names("tool")[openTools().indexOf(k)];
   return {
     card: "machine",
@@ -310,8 +301,7 @@ function machinePrint(k: Kind, grade = 1, span = 0, clock = 1): MachinePrint {
     // The depot's power is what is open says it makes.
     gives: FIXED[k] === 1 ? w.open.depot : (GIVES[k] ?? 0),
     key: key ?? null,
-    recipes,
-    ...(issued.length ? { issued } : {}),
+    recipes: recipesFor(w.open, k).map((r) => r.out),
     lock: FIXED[k] === 1 ? null : locked(w.open, { build: k, grade }),
     spare: grade > 1 ? 0 : (w.spare[k] ?? 0),
     // What it does a minute is its pace, on the card itself (`paceOf`).
@@ -413,6 +403,8 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const y = Math.floor(i / w.land.w);
   // How it stands, held steady (`steady.ts`): its words, its trouble and what its buttons are of do not change with the ticks.
   const told = status(w, i);
+  const st = told && steady(w, i, told);
+  const flow = flowOf(w, i, saysNumbers(w), st);
   const rate = machineRate(w, i);
   const h = w.holders;
   const r = holderOf(w, i);
@@ -420,19 +412,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const making = aim(w, i);
   const grade = w.grade[i] ?? 0;
   const set = asItem(w.set[i] ?? NONE);
-  const st = set !== null && ITEM_INFO[set]?.equipment ? told : told && steady(w, i, told);
-  const desired = S.brought?.tile === i ? S.brought.drawing : undefined;
-  const drawing =
-    desired !== undefined &&
-    !(S.home.depot[desired] ?? 0) &&
-    hasRoomForOrder(w, i, desired) &&
-    set === null &&
-    h.making[r] === NONE &&
-    h.out[r] === NONE
-      ? desired
-      : undefined;
-  const preview = drawing !== undefined && st?.state !== "unpowered";
-  const flow = flowOf(w, i, saysNumbers(w), preview ? null : st, drawing);
   // A piece of a grade the yard may build higher is raised where it stands, for what the rules ask.
   const raise = isGraded(k) && grade > 0 && grade < highest(w.open, k) ? priceAt(w, k, x, y, grade + 1) : null;
   // A sorter or arm is told one thing the yard can make or has at the depot.
@@ -450,7 +429,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const generator = k === GENERATOR && st ? generatorAt(w, i, st) : null;
   const reactor = k === REACTOR && st ? reactorAt(w, i, st) : null;
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
-  const stop = !preview && !own && st ? stoppage(w, i, st) : null;
+  const stop = !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
   const deck = k === HOUSE ? (deckAt(w.site)?.name ?? null) : null;
   const receiver =
@@ -517,36 +496,33 @@ function standingPrint(i: number, k: Kind): StandingPrint {
       ...(k === BOX ? { price: boxPrice(w, boxDesignAt(w, i)) } : {}),
       ...(isFactory(k) ? { price: worthAt(w, i) } : {}),
     },
-    line: preview
-      ? "Ready for your order."
-      : worth
-        ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
-        : (idleStudy ??
-          working ??
-          receiver?.line ??
-          pylon?.line ??
-          generator?.line ??
-          reactor?.line ??
-          burner?.line ??
-          st?.line ??
-          null),
+    line: worth
+      ? `Goods worth ${whole(worth.have)}\u00a0/\u00a0${whole(worth.of)}`
+      : (idleStudy ??
+        working ??
+        receiver?.line ??
+        pylon?.line ??
+        generator?.line ??
+        reactor?.line ??
+        burner?.line ??
+        st?.line ??
+        null),
     turns: takesTurns(w, i),
-    trouble: !preview && (st?.trouble ?? false),
+    trouble: st?.trouble ?? false,
     state: st?.state ?? null,
     burning,
     ...(receiver ? { inlets: receiver.inlets } : {}),
     ...(burner ? { fuelFrom: burner.from } : {}),
     ...(generator ? { heatFrom: generator.sources } : {}),
     ...(reactor ? { rods: reactor.rods } : {}),
-    spare: preview ? null : (st?.spare ?? null),
-    missing: preview ? [] : (st?.missing ?? []),
+    spare: st?.spare ?? null,
+    missing: st?.missing ?? [],
     holding: r < 0 ? [] : ALL_ITEMS.filter((t) => held(h, r, t) > 0).map((t) => [t, held(h, r, t)] as const),
     most: holdsUp(k, i),
     count: r < 0 ? 0 : (h.count[r] ?? 0),
     ...(atOutlet === null ? {} : { atOutlet }),
     making: making ? making.out : null,
     flow,
-    ...(desired !== undefined ? { drawing: desired } : {}),
     purpose,
     cause,
     seam: k === GATHERING ? seamAt(w.land, i) : null,

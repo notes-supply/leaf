@@ -15,7 +15,14 @@ import * as F from "@sequoia-leaf/factory";
 import { unpackCells } from "@sequoia-leaf/factory/cells.ts";
 import { payIn } from "@sequoia-leaf/factory/did.ts";
 import { REASON } from "@sequoia-leaf/factory/reasons.ts";
-import { isRetired, NO_RETIRED, RETIRED_TRACK, retiredFolios, toldKept } from "@sequoia-leaf/factory/retired.ts";
+import {
+  isRetired,
+  NO_RETIRED,
+  RETIRED_TRACK,
+  retiredGood,
+  retiredGoods,
+  toldKept,
+} from "@sequoia-leaf/factory/retired.ts";
 
 import { landsOf } from "../src/world/land.ts";
 
@@ -58,6 +65,7 @@ const smogless = (r: Rec): Rec => Object.fromEntries(Object.entries(r).filter(([
  */
 function plainOf(raw: Rec, roots: number): Rec {
   const plain: Rec = { ...smogless(raw), done: list(raw.done).filter((id) => !isRetired(id)) };
+  if (isRec(raw.depot)) plain.depot = Object.fromEntries(Object.entries(raw.depot).filter(([id]) => !retiredGood(id)));
   if (typeof raw.told === "number") plain.told = toldKept(raw.done, raw.told);
   if (Array.isArray(raw.outposts)) plain.outposts = raw.outposts.map((o) => (isRec(o) ? smogless(o) : o));
   if (Array.isArray(raw.line)) plain.line = raw.line.filter((id) => !isRetired(id));
@@ -124,14 +132,12 @@ for (const { state } of rows) {
   // What the research gone is owed: its folios at the depot's price at the yard's tier, rounded up; and what the next
   // pay-in pays for it, on a copy, into the ledger, its till kept as a reader reads it back.
   const owed = Math.ceil(
-    retiredFolios(y.retired).reduce(
-      (s, [name, c]) => s + c * F.arrivalOf(F.itemNamed(name) ?? F.NONE, y.open.tier),
-      0,
-    ) / F.MILLI,
+    retiredGoods(y.retired).reduce((s, [name, c]) => s + c * F.arrivalOf(F.itemNamed(name) ?? F.NONE, y.open.tier), 0) /
+      F.MILLI,
   );
   if (owed > 0) [paid.research, paid.coins] = [paid.research + 1, paid.coins + owed];
   const copy = F.decode(text, lands);
-  const back = copy ? payIn(copy).filter((c) => c.reason === REASON.back) : [];
+  const back = copy ? payIn(copy).filter((c) => c.reason === REASON.back || c.reason === REASON.equipment) : [];
   const after2 = copy && F.decode(F.encode(copy), lands);
   if (back.reduce((s, c) => s + c.amount, 0) !== owed || !after2 || after2.till > F.TILL_MOST) move("the pay-in");
   const levels = isRec(raw.launches) && isRec(raw.launches.levels) ? raw.launches.levels : {};

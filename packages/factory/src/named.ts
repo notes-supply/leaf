@@ -32,7 +32,7 @@ import { KNOWN_AT_10 } from "./known10.ts";
 import { type Land, plotNamed } from "./land.ts";
 import { anyLaunches, launchNames } from "./launches.ts";
 import type { KeptBlueprint } from "./prints.ts";
-import { anyRetired, isRetired } from "./retired.ts";
+import { anyRetired, isRetired, retiredGood, retiredItem } from "./retired.ts";
 import {
   ALL_ITEMS,
   ALL_KINDS,
@@ -165,8 +165,8 @@ export const knownHere = (n: KeptNames, land: Land): boolean =>
   !n.newer &&
   n.launches.known &&
   every(n.goals, (id) => goalNamed(id) !== null || isRetired(id)) &&
-  every(n.things, (name) => itemNamed(name) !== null) &&
-  every(n.items, isItem) &&
+  every(n.things, (name) => itemNamed(name) !== null || retiredGood(name)) &&
+  every(n.items, (n) => isItem(n) || retiredItem(n)) &&
   every(n.kinds, isKind) &&
   every(n.plots, (id) => GUILD_PLOTS.has(id) || plotNamed(land, id) !== null) &&
   n.span <= SPAN_MOST &&

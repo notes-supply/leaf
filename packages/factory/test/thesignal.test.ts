@@ -9,7 +9,6 @@ import { describe, expect, test } from "bun:test";
 
 import { PARTS, unpackCells } from "../src/cells.ts";
 import * as F from "../src/index.ts";
-import { factoryGoals } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { give, must } from "./yards.ts";
 
@@ -98,7 +97,7 @@ function growerIntoBin(y: F.Yard, grade = 1): { g: number; out: number } {
 
 describe("tier 7's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {
-    const tier7 = factoryGoals.filter((g) => F.GOALS[g]?.tier === 7).map((g) => F.GOALS[g]?.id ?? "");
+    const tier7 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 7).map((g) => F.GOALS[g]?.id ?? "");
     expect(tier7.toSorted()).toEqual(HOURS.map(([id]) => id).toSorted());
     for (const [id, hours] of HOURS) {
       const got = lineHours(F.goal(id));

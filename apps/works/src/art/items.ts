@@ -8,13 +8,11 @@ import { INK } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, outlined } from "@sequoia-leaf/kit/pix.ts";
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 
-import { equipmentRows } from "./outfit.ts";
 import { PAL } from "./pal.ts";
 
 /** Every thing's own picture but the loads', typed. Each thing in the tables has one: a new one without a picture does not build. */
 const OWN: Readonly<Record<Exclude<ItemName, LoadName>, readonly string[]>> = {
   // A couple of fallen branches, one still in leaf.
-  ...equipmentRows,
   deadfall: ["..n...l.", ".nNn.lG.", "..nNn...", "b..nNn..", "nb..nNn.", ".nNn.nb.", "..nb...."],
   stone: ["..tSS..", ".tSSSs.", "tSSSsss", "SSSsssh", "Ssssshh", ".sshhh."],
   ore: ["..sSS..", ".sSyYs.", "sSSsyss", "SYysssh", "sysyshh", ".sshhh."],

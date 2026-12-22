@@ -1,8 +1,3 @@
-/**
- * Designs start at the depot. From tier 3 on, research costs folios, which Studies
- * take in; it can be studied once its tier is open and what it needs is known or done.
- */
-import { designs, gearName, type Product } from "./gear/index.ts";
 import { GRADE_4_RESEARCH } from "./grade4.ts";
 import type { Wants } from "./items.ts";
 import { LINE_RESEARCH } from "./lines.ts";
@@ -21,8 +16,6 @@ export interface ResearchInfo {
   readonly id: string;
   readonly tier: number;
   readonly name: string;
-  readonly equipment?: Product;
-  /** What it costs, in folios or early depot goods. */
   readonly cost: Wants;
   /** Research known, or nodes done, first. */
   readonly needs?: readonly string[];
@@ -430,8 +423,4 @@ export const RESEARCH: readonly ResearchInfo[] = [
   },
   // The reactor (`reactor.ts`), last for the same reason.
   ...REACTOR_RESEARCH,
-  ...designs.map(({ id: equipment, name, study: { tier, cost, needs } }) => {
-    const id = gearName(equipment);
-    return { id, name, tier, cost, needs, unlocks: { recipes: [id] }, equipment };
-  }),
 ];

@@ -6,7 +6,7 @@ import type { CoinChange, Logged, Refused } from "@sequoia-leaf/core";
 
 import type { Refund, Spent } from "./build.ts";
 import { REASON } from "./reasons.ts";
-import { NO_RETIRED } from "./retired.ts";
+import { equipmentStudies, NO_RETIRED } from "./retired.ts";
 import { MILLI } from "./tables.ts";
 import { collect, type Yard } from "./yard.ts";
 
@@ -21,21 +21,19 @@ export function change(y: Yard, amount: number, reason: string, free: boolean): 
   const key = `bank:${y.bank++}`;
   return free ? { amount, reason, key, free: true } : { amount, reason, key };
 }
-/** The till paid in; and the research gone with smog the yard still names, paid for (`retired.ts`). */
 export function payIn(y: Yard): CoinChange[] {
   const coins = collect(y);
+  const changes = coins > 0 ? [change(y, coins, REASON.till, true)] : [];
   const back = payback(y);
-  if (back > 0) y.retired = NO_RETIRED;
-  return [
-    ...(coins > 0 ? [change(y, coins, REASON.till, true)] : []),
-    ...(back > 0 ? [change(y, back, REASON.back, true)] : []),
-  ];
+  if (back > 0) {
+    const equipment = y.retired.depot || equipmentStudies(y.retired) > 0;
+    changes.push(change(y, back, equipment ? REASON.equipment : REASON.back, true));
+    if (equipment) y.news.push({ kind: "equipmentRefund", pay: back });
+    y.retired = NO_RETIRED;
+  }
+  return changes;
 }
 
-/**
- * The Coins the research gone with smog comes back as: what it is owed (`Retired.owed`), rounded up to a whole Coin;
- * straight into the ledger, never the till. Once said, the yard names it no more.
- */
 export function payback(y: Yard): number {
   return Math.ceil(y.retired.owed / MILLI);
 }

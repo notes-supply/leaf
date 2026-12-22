@@ -10,12 +10,14 @@ import { fileURLToPath } from "node:url";
 
 import { minecraftId, type PlayerId, playerId, PURSE_HEADER } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
+import { readNotes } from "@sequoia-leaf/factory/page.ts";
+import { REASON } from "@sequoia-leaf/factory/reasons.ts";
 import { readWorld } from "@sequoia-leaf/world";
 import { Effect, Option, Schema } from "effect";
 
 import payOutposts, { outpostPrices, outpostRefunds } from "../migrations/0089_works_outpost_refunds.ts";
 import refundIslands from "../migrations/0091_works_sky_refunds.ts";
-import { WorldShown } from "../src/api/schemas.ts";
+import { Played, WorldShown } from "../src/api/schemas.ts";
 import { PlayStore } from "../src/play/store.ts";
 import { mergeInto } from "../src/players/merge.ts";
 import {
@@ -535,5 +537,59 @@ describe("the order clerk's refund", () => {
       await leaf.query((sql) => sql`SELECT count(*) AS n FROM coin_entries WHERE key LIKE ${"works:clerk-refund:%"}`),
     ).toEqual([{ n: refund === undefined ? 0 : 1 }]);
     expect(owed).toBeGreaterThan(0);
+  });
+});
+
+describe("equipment study refunds", () => {
+  async function waiting() {
+    const { leaf, send, yardOf } = await open();
+    const y = await yardOf(alice);
+    const owed = Math.ceil((4800 * F.arrivalOf(F.item("star"), y.open.tier)) / F.MILLI);
+    await leaf.query(
+      (sql) => sql`UPDATE play_state SET state = json_insert(state, '$.done[#]', 'fieldbuggy'), rev = rev + 1
+      WHERE player_id = ${alice} AND game = 'works'`,
+    );
+    await leaf.query(
+      (sql) => sql`UPDATE play_state SET updated_at = ${BEFORE} WHERE player_id = ${bob} AND game = 'works'`,
+    );
+    const collect = async (player: PlayerId, id: string) => {
+      const [row] = await leaf.query<{ placed: number }>(
+        (sql) => sql`SELECT placed FROM play_state WHERE player_id = ${player} AND game = 'works'`,
+      );
+      const response = await send("POST", "/v1/game/play/works", player, {
+        player,
+        on: row?.placed ? String(row.placed) : null,
+        commands: [{ id, tick: y.tick, do: "collect" }],
+      });
+      expect(response.status).toBe(200);
+      const batch = Schema.decodeUnknownSync(Played)(await response.json());
+      return batch.results
+        .flatMap((r) => ("notes" in r ? (readNotes(r.notes) ?? []) : []))
+        .filter((n) => n.kind === "equipmentRefund");
+    };
+    const refunds = () =>
+      leaf.query(
+        (sql) => sql`SELECT amount, earned FROM coin_entries WHERE game = 'works' AND reason = ${REASON.equipment}`,
+      );
+    const merge = () => leaf.run(mergeInto(alice, bob, minecraftId("b0b0b0b0-0000-4000-8000-000000000751"), T0));
+    return { collect, refunds, merge, owed, yardOf };
+  }
+
+  it("two pages collecting together pay and announce the refund once, even after the paid yard changes account", async () => {
+    const { collect, refunds, merge, owed, yardOf } = await waiting();
+    const pages = await Promise.all([collect(alice, "page-a"), collect(alice, "page-b")]);
+    expect(pages.flat()).toEqual([{ kind: "equipmentRefund", pay: owed }]);
+    expect((await yardOf(alice)).retired.owed).toBe(0);
+    await merge();
+    expect(await collect(bob, "after-merge")).toEqual([]);
+    expect(await refunds()).toEqual([{ amount: owed, earned: 0 }]);
+  });
+
+  it("an unpaid yard moved into an existing account pays its new holder once", async () => {
+    const { collect, refunds, merge, owed } = await waiting();
+    await merge();
+    expect(await collect(bob, "first")).toEqual([{ kind: "equipmentRefund", pay: owed }]);
+    expect(await collect(bob, "again")).toEqual([]);
+    expect(await refunds()).toEqual([{ amount: owed, earned: 0 }]);
   });
 });

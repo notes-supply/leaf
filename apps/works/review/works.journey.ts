@@ -9,7 +9,6 @@ import { FULL_STREET } from "@sequoia-leaf/core/keepers.ts";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
-import { supplied } from "@sequoia-leaf/factory/test/goals.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
@@ -101,8 +100,7 @@ const phone = phoneVisit
           : 0),
     );
 const cityVisit = process.env.LEAF_JOURNEY_PART === "city";
-const huntVisit = process.env.LEAF_JOURNEY_PART === "hunt";
-const streetVisit = cityVisit || huntVisit || hallVisit;
+const streetVisit = cityVisit || hallVisit;
 const framesVisit = process.env.LEAF_JOURNEY_PART === "frames";
 const neighbours = hallVisit ? 2 : framesVisit && process.env.LEAF_FRAMES_MAP ? 12 : 0;
 const viewport = phone ? (phone === 360 ? "360x800" : "412x915") : "1920x1080";
@@ -189,51 +187,6 @@ async function cityWalk(j: Journey): Promise<void> {
   await j.until("back on the ground floor", "!!" + ink("Upstairs"));
   await j.tap("Step out of the Nightjar", await j.point(at(1965, 1812)));
   await j.until("back outside", "!!" + ink("Enter The Nightjar"));
-  await j.tap("Read the signpost", await j.point(at(1962.25, 1816.125)));
-  for (const choice of ["West Gate Garage", "Fit the engine", "Juniper", "Drive Ridge buggy"])
-    await streetChoice(j, choice);
-  await j.until("behind the wheel", "!!" + ink("Park"));
-  const bay = at(1976, 1828.625) + ".x";
-  const before = Number(await j.read(bay));
-  await j.input("keyDown", "w");
-  try {
-    await j.until("heading east along the road", bay + "<" + (before - 120));
-  } finally {
-    await j.input("keyUp", "w");
-  }
-  await j.input("key", "e");
-  await j.until("beside the parked buggy", "!!" + ink("Drive Ridge buggy"));
-  await j.press("My yard", button("My yard", "#corner .way-home"));
-  await welcome(j);
-}
-
-async function firstHunt(j: Journey): Promise<void> {
-  await j.press("Equipment", button("Equipment", "#books button"));
-  await j.press("Hunts", button("Hunts", "#panel button"));
-  await j.press(
-    "Briar Hollow",
-    '[...document.querySelectorAll("#panel button")].find(b=>b.innerText.startsWith("Briar Hollow"))',
-  );
-  await j.until("at the sign outside Briar Hollow", "!!" + ink("Read the Briar Hollow sign"), 30000);
-  await j.input("key", "e");
-  await streetChoice(j, "Enter clearing");
-  await j.until("inside the flags", "!!" + ink("Strike"));
-  const home = "document.querySelector('#words [aria-keyshortcuts=\"V\"]')";
-  await j.input("keyDown", "f");
-  try {
-    await j.until("a sample for a maker", "!!" + home, 15000);
-  } finally {
-    await j.input("keyUp", "f");
-  }
-  await j.input("key", "v");
-  await streetChoice(j, "Show samples");
-  await streetChoice(j, "Burr shell");
-  await streetChoice(j, "View sketches");
-  await j.until(
-    "the maker sent the sketches to Research",
-    'document.querySelector("#panel").innerText.includes("Sketches sent")',
-  );
-  await j.input("key", "Escape");
   await j.press("My yard", button("My yard", "#corner .way-home"));
   await welcome(j);
 }
@@ -2118,10 +2071,6 @@ async function buyCarts(j: Journey): Promise<void> {
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
-  hunt: (j: Journey) =>
-    huntVisit
-      ? j.rows([["Follow a trail and take a burr to a maker for Research", () => firstHunt(j)]])
-      : Promise.resolve(),
   hall: (j: Journey) =>
     hallVisit ? j.rows([["Step inside Guild City’s hall and read the sign", () => hallSign(j)]]) : Promise.resolve(),
   city: (j: Journey) =>
@@ -2632,7 +2581,6 @@ if (import.meta.main) {
     if (cartStopVisit) cartStopLine(yard);
     if (!part || part === "reactor") (process.env.LEAF_JOURNEY_LIVE ? liveRods : reactorBlock)(yard);
     if (tunnelVisit) layTunnel(yard);
-    if (cityVisit) supplied(yard, "buggy");
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
     if (neighbours) {

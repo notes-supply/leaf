@@ -53,9 +53,7 @@ describe("the tables", () => {
     expect([0, 1, 2, 3, 4].map((t) => by(t, "commission"))).toEqual([0, 1, 1, 1, 1]);
     expect(F.GOALS.filter((g) => g.kind === "lesson").every((g) => g.tier === 0)).toBe(true);
     expect([1, 2, 3, 4].map((t) => by(t, "project") > 0)).toEqual([true, true, false, true]);
-    expect(F.GOALS.filter((g) => g.kind === "research").every((g) => g.tier >= 3 || g.equipment !== undefined)).toBe(
-      true,
-    );
+    expect(F.GOALS.filter((g) => g.kind === "research").every((g) => g.tier >= 3)).toBe(true);
   });
 
   test("no node wants anything before the yard can have unlocked the means to make it", () => {

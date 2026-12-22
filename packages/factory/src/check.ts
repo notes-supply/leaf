@@ -323,10 +323,14 @@ function mixGoals(y: Yard, mix: (v: number) => void): void {
     mixTally(mix, got);
   });
   mix(y.handed);
-  // The research gone with smog it still names (`retired.ts`), where it names any: what the next pay-in pays for.
   for (const id of y.retired.done) mixText(mix, id);
   // By key, so the check makes nothing for it (`test/budgets.test.ts`).
-  const { got } = y.retired;
+  const { got, depot } = y.retired;
+  if (depot)
+    for (const name in depot) {
+      mixText(mix, name);
+      mixNum(mix, depot[name] ?? 0);
+    }
   for (const id in got) {
     const given = got[id];
     if (!given) continue;

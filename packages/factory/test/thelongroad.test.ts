@@ -12,7 +12,7 @@ import { describe, expect, test } from "bun:test";
 
 import { estimate } from "../pace/estimate.ts";
 import * as F from "../src/index.ts";
-import { factoryGoals, factoryItems, factoryResearch, fill as fillHand } from "./goals.ts";
+import { fill as fillHand } from "./goals.ts";
 import { bareYard, crate, fill, HULL, PAD, put, pylons, STEEL_HULL, THREE, until } from "./launch.ts";
 import { CELL_CRATES, charge, launched, LEFT, longRoadYard, PAD_AT, PER_CRATE, raised, reach } from "./longroadyard.ts";
 import { give, must } from "./yards.ts";
@@ -41,7 +41,7 @@ const LATER: ReadonlySet<string> = new Set(["smelting", "smelter2", "smelter3"])
 /** A tier's own line-hours, its nodes' and its research's, but those put on it since. */
 function tierHours(tier: number): { nodes: number; research: number } {
   // The reactor's research, added since tier 9 as scrap smelting was, is counted apart too.
-  const goals = factoryGoals.filter(
+  const goals = F.ALL_GOALS.filter(
     (g) => F.GOALS[g]?.tier === tier && !LATER.has(F.GOALS[g]?.id ?? "") && F.GOALS[g]?.id !== "reactor",
   );
   const sum = (node: boolean): number =>
@@ -69,7 +69,7 @@ const read = (v: Record<string, unknown>): F.Command | null => F.readCommand({ .
 
 describe("tier 10's tables", () => {
   test("every node and piece of research is in the line-hours it was tuned to, by the planner, within 1%", () => {
-    const ten = factoryGoals.filter((g) => F.GOALS[g]?.tier === 10).map((g) => F.GOALS[g]?.id ?? "");
+    const ten = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 10).map((g) => F.GOALS[g]?.id ?? "");
     expect(ten).toEqual(HOURS.map(([id]) => id));
     for (const [id, hours] of HOURS) {
       const got = lineHours(F.goal(id));
@@ -96,7 +96,7 @@ describe("tier 10's tables", () => {
   });
 
   test("its goals come after every goal there was: its nodes after tier 9's, its research after tier 9's and scrap smelting's; it has no commission", () => {
-    const ids = factoryGoals.map((g) => F.GOALS[g]?.id);
+    const ids = F.ALL_GOALS.map((g) => F.GOALS[g]?.id);
     expect(ids.indexOf("hullplates")).toBe(ids.indexOf("tower") + 1);
     // After tier 9's research and its scrap smelting's.
     expect(ids.indexOf("wirepad")).toBe(ids.indexOf("smelter3") + 1);
@@ -109,12 +109,12 @@ describe("tier 10's tables", () => {
     ).toEqual(["project", "project", "project", "project", "project"]);
     // Every goal of every tier done, the yard is at tier 10, the last, with nothing ready.
     const y = F.create({ seed: 2, tier: 11 });
-    expect([y.open.tier, y.hand, factoryGoals.filter((g) => F.ready(y.open, g))]).toEqual([10, -1, []]);
+    expect([y.open.tier, y.hand, F.ALL_GOALS.filter((g) => F.ready(y.open, g))]).toEqual([10, -1, []]);
   });
 
   test("the steel hull is the one new thing, at the end of the list: a bench bolts 1 hull section to 1 girder in 40 ticks, as long as a workshop takes over a hull", () => {
     // Last but for the loads, one for each thing from the ground and seam size (`SEAMS`), and the reactor's two after them.
-    expect(factoryItems.at(-3 - F.GROUND.length * F.SEAM_SIZES.length)).toBe("steelhull");
+    expect(F.ITEMS.at(-3 - F.GROUND.length * F.SEAM_SIZES.length)).toBe("steelhull");
     expect(F.ITEM_COUNT).toBeLessThan(F.NONE);
     const r = F.RECIPE[STEEL_HULL];
     if (!r) throw new Error("no recipe for steel hulls");
@@ -125,7 +125,7 @@ describe("tier 10's tables", () => {
       40,
     ]);
     // Its bench's last recipe; no other bench recipe's parts all among its own.
-    const benches = F.RECIPES_N.filter((o) => o.by === r.by && !F.ITEM_INFO[o.out]?.equipment);
+    const benches = F.RECIPES_N.filter((o) => o.by === r.by);
     expect(benches.at(-1)).toBe(r);
     for (const o of benches) if (o !== r) expect(o.from.every((p) => r.from.includes(p))).toBe(false);
     const info = F.ITEM_INFO[STEEL_HULL];
@@ -228,7 +228,7 @@ describe("tier 10's tables", () => {
   });
 
   test("the research: each lets a pad be set to one rocket, paid in Steel folios, the two dearest with Star folios too, each once steel hulls are made", () => {
-    const research = factoryResearch.filter((r) => r.tier === 10);
+    const research = F.RESEARCH.filter((r) => r.tier === 10);
     expect(research.map((r) => [r.id, r.unlocks.rockets, r.cost, r.needs])).toEqual([
       ["wirepad", ["wire"], { steelfolio: 120_000 }, ["hardhulls"]],
       ["roadpad", ["road"], { steelfolio: 120_000 }, ["hardhulls"]],

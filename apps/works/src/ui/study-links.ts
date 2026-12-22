@@ -65,7 +65,7 @@ export function linksOn(paper: Paper, tree: readonly Branch[]) {
         first: source[axis],
         last: dest[axis] + 0.5,
         local: GOALS[from]?.tier === GOALS[to]?.tier,
-        permanent: !sideLink(from, to),
+        permanent: !sideLink(from),
         conflicts: [],
       };
       for (const other of links)

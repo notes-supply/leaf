@@ -6,6 +6,7 @@ export const REASON = {
   remove: "Taken away in the Works",
   lower: "Lowered in the Works",
   back: "Paid back in the Works",
+  equipment: "Equipment and vehicle studies refunded in the Works",
   upgrade: "Upgraded in the Works",
   buyPlot: "A plot for the Works",
   fell: "Felled in the Works",
@@ -18,5 +19,4 @@ export const REASON = {
   sky: "A flight to the Sky Islands",
 } as const;
 
-/** What a command pays in beside its own price (`payIn` in `did.ts`): the till, and what research gone with smog is owed. Undo takes neither back. */
-export const PAID_IN: ReadonlySet<string> = new Set([REASON.till, REASON.back]);
+export const PAID_IN: ReadonlySet<string> = new Set([REASON.till, REASON.back, REASON.equipment]);

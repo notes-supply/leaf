@@ -3,7 +3,6 @@
  * and an ingredient names every recipe it goes into. The names and pictures are always the
  * entries' own. A tier the player has not reached has a number, never a list of its contents.
  */
-
 import {
   ALL_GOALS,
   ALL_ITEMS,
@@ -26,8 +25,6 @@ import {
   type Goal,
   GOALS,
   GROW_OF,
-  hasRoomForOrder,
-  holderOf,
   hopPickup,
   hopReach,
   HOUSE,
@@ -43,10 +40,8 @@ import {
   type Kind,
   kind,
   KIND_INFO,
-  kindsMaking,
   KIT,
   type Land,
-  litAt,
   loadHolds,
   LOADING,
   locked,
@@ -617,17 +612,6 @@ function productUse(land: Land, open: Open, n: Item): ItemPurpose {
 }
 
 export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {
-  const product = ITEM_INFO[n]?.equipment;
-  if (product) {
-    const machine = RECIPE[n]?.by;
-    const bench = machine === undefined ? undefined : machineMention(machine);
-    const depot = machineMention(DEPOT);
-    return {
-      what: "Choose one on a " + (bench?.name ?? "machine") + " and send it to the " + depot.name + ".",
-      next: product.detail + ("vehicle" in product ? "" : " Wear it from Equipment."),
-      mentions: bench ? [bench, depot] : [depot],
-    };
-  }
   const load = loadHolds(n);
   if (load) {
     const piece = machineMention(UNPACKER);
@@ -682,8 +666,7 @@ export function studyPurpose(land: Land, open: Open, g: Goal, rewards: readonly 
   if (!info) return "";
   if (info.kind === "commission") return opensTier(info.tier);
   const [first, more] = rewards;
-  if (first?.is === "recipe")
-    return ITEM_INFO[first.item]?.equipment?.detail ?? productUse(land, open, first.item).what;
+  if (first?.is === "recipe") return productUse(land, open, first.item).what;
   if (first?.is === "grade" && more && !carries(first.kind))
     return (
       "Speeds up " +
@@ -722,36 +705,4 @@ export function itemRows(land: Land, open: Open, n: Item, shown: readonly Mentio
         ]
       : []),
   ];
-}
-
-export function makerTile(y: Yard, product: Item): number {
-  const recipe = RECIPE[product];
-  if (!recipe) return -1;
-  let first = -1,
-    best = -1,
-    connections = -1,
-    parts = -1;
-  for (const k of kindsMaking(product)) {
-    for (let i = y.kind.indexOf(k); i >= 0; i = y.kind.indexOf(k, i + 1)) {
-      if (pieceOf(y, i) !== i) continue;
-      if (first < 0) first = i;
-      const row = holderOf(y, i);
-      if (y.set[i] === product || (row >= 0 && (y.holders.out[row] === product || y.holders.making[row] === product)))
-        return i;
-      if (row < 0 || y.set[i] !== NONE || y.holders.making[row] !== NONE || !hasRoomForOrder(y, i, product)) continue;
-      const connected = Number(litAt(y, i)) + Number(outletTile(y, i, product) !== null);
-      if (connected < connections) continue;
-      let ready = 0;
-      if (y.holders.count[row]) {
-        for (const [index, n] of recipe.from.entries())
-          ready += Math.min(KIT.held(y.holders, row, n), recipe.need[index] ?? 0);
-      }
-      if (connected > connections || ready > parts) {
-        best = i;
-        parts = ready;
-        connections = connected;
-      }
-    }
-  }
-  return best >= 0 ? best : first;
 }

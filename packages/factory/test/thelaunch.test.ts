@@ -8,7 +8,6 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
-import { factoryGoals } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import {
   type At,
@@ -82,8 +81,7 @@ const OTHERS: ReadonlySet<string> = new Set(["launchlines", "planarchive"]);
 
 describe("tier 8's tables", () => {
   test("every node and piece of research is in the spec's line-hours, by the planner, within 5%", () => {
-    const tier8 = factoryGoals
-      .filter((g) => F.GOALS[g]?.tier === 8)
+    const tier8 = F.ALL_GOALS.filter((g) => F.GOALS[g]?.tier === 8)
       .map((g) => F.GOALS[g]?.id ?? "")
       .filter((id) => !OTHERS.has(id));
     expect(tier8.toSorted()).toEqual(HOURS.map(([id]) => id).toSorted());

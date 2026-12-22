@@ -102,6 +102,7 @@ const namedOf = (n: Record<string, unknown>): News | null =>
 /** One piece of a yard's news, read back. */
 function newsOf(n: unknown): News | null {
   if (!isRecord(n)) return null;
+  if (n.kind === "equipmentRefund") return whole(n.pay, Number.MAX_SAFE_INTEGER) ? { kind: n.kind, pay: n.pay } : null;
   if (n.kind === "cleared") return clearedOf(n);
   if (n.kind === "named") return namedOf(n);
   // A design's measure landing in the ticks a command ran over (`landedNow`).

@@ -3,9 +3,7 @@
  * the browser. Run from this checkout, without an outer lock. Two fresh launches of each timed view
  * check repeatability under load. A spread over 5% gets one retry with both slots held.
  * bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress] [--seconds 2]
- *     [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|door|door-walk|door-zoom|door-floor|door-city|door-hunt] [--size 1920x953] [--px 3] [--dpr 1|2]
  *     [--out dir] [--shots] [--gc] [--profile] [--uncapped] [--settle 2.5] [--exclusive]
- * --scene door-hunt times the first trail, warning, fight and pickup through the Town door.
  * --scene door-city records a walk to the inn and every zoom from close up to the whole country.
  * Add --zoom-in to start on the country map and zoom back in to street level instead.
  * --scene door --shots also captures Town and the standalone yard after recording.
@@ -53,7 +51,6 @@ import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 import { firefoxViews, type GcView } from "../../../packages/kit/tools/gc.ts";
-import { button, centre } from "../../../packages/kit/tools/journey.ts";
 import { countryRests, mapFar, natural } from "../src/zoom.ts";
 import type { PlayerFacts } from "./as-players.ts";
 import type { Sample } from "./cost-page.ts";
@@ -87,7 +84,6 @@ const {
     cpu: { type: "string", default: "1" },
     out: { type: "string" },
     shots: { type: "boolean" },
-    buggy: { type: "boolean" },
     estate: { type: "boolean" },
     phone: { type: "boolean" },
     "zoom-in": { type: "boolean" },
@@ -103,7 +99,6 @@ const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" || values.world === "field" ? values.world : Number(values.world);
 const scene = values.scene;
 const entry = scene === "entry";
-const profileTrip = values.profile && scene === "door-study" ? scene : "";
 const pieces = Number(values.pieces ?? 0);
 const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
@@ -147,23 +142,20 @@ if (
     "door-map",
     "door-floor",
     "door-city",
-    "door-hunt",
     "door-lap",
-    "door-study",
   ].includes(scene) ||
   (entry && (machine === "firefox" || values.gc || values.profile || ms > 10000)) ||
   (values.phone && machine === "firefox") ||
   (scene === "door-lap" && ms < 20_000) ||
-  (scene === "door-study" && (!values.estate || ms < 14_000 || machine === "firefox")) ||
   (values.estate && (scene === "large" || scene === "bench")) ||
-  ((values.buggy || values["zoom-in"]) && scene !== "door-city") ||
+  (values["zoom-in"] && scene !== "door-city") ||
   !(settle >= 2100 && settle <= 60000) ||
   (values.uncapped && machine === "firefox") ||
   (values.px !== undefined && (!(Number(values.px) > 0) || !zoom)) ||
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-city|door-hunt|door-lap|door-study] [--buggy] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-city|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -186,10 +178,6 @@ function checkHold(): void {
   // The waits after a Works navigation may overlap its settling time. Count only those in town.
   if (group) waits += 2 * 1200 + 600;
   else if (scene.startsWith("door")) waits += 600;
-  if (scene === "door-hunt") {
-    views = 3;
-    waits += 22500;
-  }
   if (scene === "door-map") {
     const stops = mapFar(width * Number(values.dpr), height * Number(values.dpr)).filter((px) => px < 8);
     views = stops.length + 1;
@@ -202,10 +190,6 @@ function checkHold(): void {
         mapFar(width * Number(values.dpr), height * Number(values.dpr)),
         natural(width * Number(values.dpr), height * Number(values.dpr)) + 3,
       ).length;
-  if (values.buggy) {
-    views++;
-    waits += 3000;
-  }
   if (scene === "door" && values.shots) waits += 500 + 400 + 1200 + settle;
   if (values.tiles) waits += from ? 16000 : 8000;
   if (values.knockout) {
@@ -277,7 +261,7 @@ function steps(visit: string, country: boolean): unknown[][] {
   if (!door) call(`ready(${settle})`);
   const shot = (name: string) => {
     if (values.shots) list.push(["shot", "ui-" + name]);
-    if (values.profile && !profileTrip) list.push(["profile", name, ms]);
+    if (values.profile) list.push(["profile", name, ms]);
   };
   if (pieces) {
     ev("window.startTick = works.state().tick");
@@ -367,72 +351,6 @@ function steps(visit: string, country: boolean): unknown[][] {
     })()`);
     const frame = "document.querySelector('.door-frame').contentWindow.cost.";
     ev(frame + `ready(${settle})`);
-    if (scene === "door-study") {
-      const room = "document.querySelector('.door-frame').contentWindow";
-      const press = (name: string, query = button(name), wait = 720) => {
-        list.push(
-          [
-            "tapAt",
-            `((document) => {
-          const p=${centre(query)};
-          if(!p) throw Error(${JSON.stringify("Cannot reach " + name)});
-          if(window.studyActions) window.studyActions.push({at: document.defaultView.performance.now()-window.studyStart, name:${JSON.stringify(name)}});
-          return p;
-        })(${room}.document)`,
-          ],
-          ["wait", wait],
-        );
-      };
-      ev(`(() => {
-        const w = ${room};
-        if (w.document.body.classList.contains("on-foot")) throw Error("No yard");
-        window.studyActions = [];
-        window.studyStart = w.performance.now();
-        window.studySample = w.cost.measure("door-study",${ms});
-        return true;
-      })()`);
-      list.push(["wait", 440]);
-      if (values.phone) press("More");
-      press("Equipment");
-      press("Rides");
-      press(
-        "Ridge buggy",
-        '[...document.querySelectorAll("#panel .k-card.goal")].find(b=>b.innerText.includes("Ridge buggy"))?.querySelector("button")',
-        1150,
-      );
-      ev(`(() => {
-        const d=${room}.document, step=d.querySelector('.study-step[aria-pressed=true]')?.getBoundingClientRect();
-        const chart=d.querySelector('.study-chart')?.getBoundingClientRect();
-        if (!d.querySelector(".study-price")?.offsetHeight) throw Error("Research cost is hidden");
-        if (!chart || !step || step.left<chart.left || step.top<chart.top || step.right>chart.right || step.bottom>chart.bottom)
-          throw Error("The selected drawing is clipped");
-        return true;
-      })()`);
-      shot("drawing");
-      press("Study", button("Study", ".study-detail button"), 2600);
-      ev(`(() => {
-        const step = ${room}.document.querySelector('.study-step[aria-pressed=true]');
-        if (!step?.getAttribute("aria-label")?.includes("Known")) throw Error("Research did not finish");
-        return true;
-      })()`);
-      shot("known");
-      press("Find workshop", button("Find workshop", ".study-detail button"), 1130);
-      shot("workshop");
-      press("Make one · Ridge buggy");
-      shot("order");
-      ev(`(() => {
-        if (!${room}.document.querySelector('[aria-label="Making · Ridge buggy"]')) throw Error("The workshop did not take the order");
-        return true;
-      })()`);
-      press("Close");
-      ev(`(async () => {
-        const sample = await window.studySample;
-        const actions = window.studyActions;
-        if (actions.at(-1).at >= sample.ms) throw Error("The last press fell outside the study sample");
-        return {...sample,actions};
-      })()`);
-      return list;
-    }
     if (scene === "door-lap") {
       const room = "document.querySelector('.door-frame').contentWindow";
       const press = (which: string) =>
@@ -509,44 +427,6 @@ function steps(visit: string, country: boolean): unknown[][] {
       })()`);
       return list;
     }
-    if (scene === "door-hunt") {
-      const room = "document.querySelector('.door-frame').contentWindow";
-      const field = (action: string) =>
-        ev(`(async () => {
-        const w=${room}, d=w.document;
-        const wait=async(selector,words="")=>{
-          const end=Date.now()+25000;
-          while(Date.now()<end) {
-            const b=[...d.querySelectorAll(selector)].find(b=>selector.startsWith("#words") ? b.textContent.includes(words) : b.offsetWidth && b.innerText.includes(words));
-            if(b) return b;
-            await new Promise(resolve=>w.requestAnimationFrame(resolve));
-          }
-          throw Error("No "+selector+" "+words);
-        };
-        ${action}
-      })()`);
-      field(`
-        document.querySelector(".door-frame").focus();
-        if(!d.querySelector("#books [data-book=equipment]")?.offsetWidth) (await wait("#more-books")).click();
-        (await wait("#books [data-book=equipment]")).click();
-        (await wait("#panel button","Hunts")).click();
-        (await wait("#panel button","Briar Hollow")).click();
-        return w.cost.measure("trail",${Math.max(ms, 12500)});
-      `);
-      field(`
-        (await wait("#words button","Briar Hollow")).click();
-        (await wait("#words button","Enter clearing")).click();
-        return w.cost.measure("clearing",${Math.max(1800, ms)});
-      `);
-      shot("charge");
-      field('await wait("#words button","Strike"); return true;');
-      list.push(["keyDown", "f", "KeyF"]);
-      ev(frame + `measure("fight",${Math.max(5300, ms)})`);
-      list.push(["keyUp", "f", "KeyF"]);
-      field('await wait("#words [aria-keyshortcuts=V]","Visit "); return true;');
-      shot("pickup");
-      return list;
-    }
     if (scene === "door-city") {
       const room = "document.querySelector('.door-frame').contentWindow";
       ev(`(() => {
@@ -575,41 +455,6 @@ function steps(visit: string, country: boolean): unknown[][] {
       list.push(["keyDown", "s", "KeyS"]);
       ev(frame + `measure("exit",${Math.max(ms, 800)})`);
       list.push(["keyUp", "s", "KeyS"]);
-      if (values.buggy) {
-        list.push([
-          "tapAt",
-          `(() => {
-          const p=${room}.worksScreenAt(1962.25,1816.125);
-          const r=document.querySelector(".door-frame").getBoundingClientRect();
-          return {x:p.x+r.x,y:p.y+r.y};
-        })()`,
-        ]);
-        ev(`(async () => {
-          const w=${room}, d=w.document;
-          const until=async name=>{
-            const end=Date.now()+7000;
-            while(Date.now()<end) {
-              const b=[...d.querySelectorAll("#words button")].find(b=>b.textContent===name);
-              if(b) return b;
-              await new Promise(resolve=>w.requestAnimationFrame(resolve));
-            }
-            throw Error("No "+name+" at West Gate");
-          };
-          for(const name of ["West Gate Garage","Fit the engine","Juniper","Drive Ridge buggy"]) (await until(name)).click();
-          await until("Park");
-          window.bay=w.worksScreenAt(1976,1828.625).x;
-          return true;
-        })()`);
-        list.push(["keyDown", "w", "KeyW"]);
-        ev(frame + `measure("buggy",${Math.max(ms, 1400)})`);
-        list.push(["keyUp", "w", "KeyW"], ["wait", 750]);
-        ev(`(() => {
-          const w=${room};
-          if(w.worksScreenAt(1976,1828.625).x>window.bay-120) throw Error("Buggy stayed at the garage");
-          return true;
-        })()`);
-        shot("buggy");
-      }
       const zoomIn = values["zoom-in"];
       ev(`(async () => {
         const w=${room};
@@ -847,7 +692,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   });
   if (!init.success || !init.outputs[0]) throw new AggregateError(init.logs, "Preload failed");
   const script = join(out, "init.js");
-  const street = scene === "door-city" || scene === "door-lap" || scene === "door-hunt";
+  const street = scene === "door-city" || scene === "door-lap";
   const link = 'if (location.pathname === "/play/works/index.html") history.replaceState(null, "", "?at=city");';
   const preload = scene === "door-map" && process.env.LEAF_FRAMES_LAPS ? watchGaps : street ? link : "";
   await Bun.write(script, preload ? preload + "\n" + (await init.outputs[0].text()) : init.outputs[0]);
@@ -873,7 +718,6 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
       DRIVE_CORES: machine === "swiftshader" ? "6" : "",
       COST_DPR: values.dpr,
       DRIVE_INIT: script,
-      DRIVE_PROFILE: profileTrip,
     },
     stdout: "pipe",
     stderr: "pipe",
@@ -1209,7 +1053,7 @@ async function measure(population: Population): Promise<void> {
       await Bun.sleep(200);
     }
     if (fixture) {
-      const world = await fixture.stageWorld(base, population, values.buggy, values.estate);
+      const world = await fixture.stageWorld(base, population, values.estate);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");
       if (entry) await drive(world.visit, true, true);
