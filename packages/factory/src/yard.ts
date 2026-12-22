@@ -529,6 +529,7 @@ export interface Yard {
   hand: Goal | -1;
   queue: Goal[];
   line: Goal[];
+  makerNotes?: readonly string[];
   got: (Counts | null)[];
   retired: Retired;
   board: Standing[];

@@ -109,6 +109,7 @@ describe("retired equipment and vehicles", () => {
     const kept = {
       ...rec,
       v: F.JOINED_MACHINES,
+      makerNotes: ["weaver"],
       done: ["fieldmallet", ...list(rec.done), "fieldbuggy", "fieldmallet"],
       told: y.told + 1,
       got: { fieldmallet: { plank: 3 } },
@@ -124,6 +125,7 @@ describe("retired equipment and vehicles", () => {
     expect(collected(back)).toEqual({ [REASON.equipment]: refund });
     expect(record(back).v).toBe(F.JOINED_MACHINES);
     expect(record(back).depot).toEqual({ gear: 7 });
+    expect(record(back).makerNotes).toEqual(kept.makerNotes);
     expect(record(back).done).toEqual(rec.done);
     expect(collected(read(record(back), y.land))).toEqual({});
     expect(F.keptLater(JSON.stringify({ ...rec, line: ["fieldfuture"] }))).toBe(true);

@@ -610,6 +610,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
     line: y.line.map(goalId),
+    ...(y.makerNotes ? { makerNotes: y.makerNotes } : {}),
     got: {
       ...Object.fromEntries(y.got.flatMap((got, g) => (got && isGoal(g) ? [[goalId(g), tally(got)]] : []))),
       ...y.retired.got,
@@ -1074,6 +1075,12 @@ function* vouchSteps(
     if (order) y.board.push(order);
   }
   const studied = goalsOnto(y, raw, untally);
+  if (
+    Array.isArray(raw.makerNotes) &&
+    raw.makerNotes.length &&
+    raw.makerNotes.every((s: unknown) => typeof s === "string")
+  )
+    y.makerNotes = raw.makerNotes;
   const ungraded = raw.v === UNGRADED;
   const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;
