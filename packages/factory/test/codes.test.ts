@@ -165,6 +165,15 @@ describe("a blueprint's code", () => {
     expect(y.blueprints[1] && F.blueprintCode(y.blueprints[1])).toBeNull();
   });
 
+  test("a shared factory floor keeps the machine and drops only its retired setting", () => {
+    const floor = { index: 0, walls: true, plan: 0, version: 0, pieces: packed(F.WORKSHOP, 1, 1, 64, 140) };
+    const plan = { print: packed(F.FACTORY1, 0, 0, 0), interiors: [floor] };
+    const code = floorCode(JSON.stringify(plan));
+    expect(F.codePieces(code)?.[0]?.interior?.pieces).toEqual([{ kind: F.WORKSHOP, x: 1, y: 1, dir: 0, span: 0 }]);
+    expect(F.codePrint(floorCode(JSON.stringify({ ...plan, extra: true })))).toBeNull();
+    expect(F.codePrint(handCode([F.WORKSHOP, 0, 0, 64, 147]))).toBeNull();
+  });
+
   test("a damaged or malformed floor never replaces a blueprint, even with a matching check", () => {
     const y = kept();
     const before = y.blueprints[0];

@@ -108,6 +108,7 @@ describe("retired equipment and vehicles", () => {
     const rec = record(y);
     const kept = {
       ...rec,
+      v: F.JOINED_MACHINES,
       done: ["fieldmallet", ...list(rec.done), "fieldbuggy", "fieldmallet"],
       told: y.told + 1,
       got: { fieldmallet: { plank: 3 } },
@@ -121,6 +122,7 @@ describe("retired equipment and vehicles", () => {
     const price = (name: F.ItemName) => F.arrivalOf(F.item(name), y.open.tier);
     const refund = Math.ceil((4800 * price("star") + 8 * price("plank") + 2 * price("ingot")) / F.MILLI);
     expect(collected(back)).toEqual({ [REASON.equipment]: refund });
+    expect(record(back).v).toBe(F.JOINED_MACHINES);
     expect(record(back).depot).toEqual({ gear: 7 });
     expect(record(back).done).toEqual(rec.done);
     expect(collected(read(record(back), y.land))).toEqual({});
