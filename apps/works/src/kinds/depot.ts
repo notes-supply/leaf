@@ -3,7 +3,6 @@
  * its card opens the orders, the tier and what has come in, and says what the depot pays.
  */
 import { DEPOT_SCALE_TIER, DEPOT_SHARE, DEPOT_SHARES } from "@sequoia-leaf/factory";
-import { worldOpen } from "@sequoia-leaf/kit/live.ts";
 
 import type { KindPage } from "./kind.ts";
 
@@ -23,7 +22,6 @@ export const depot: KindPage = {
             },
           ]
         : []),
-      ...(worldOpen() ? [{ label: "Headquarters", look: "wood sm depot-open-hq", on: hands.headquarters }] : []),
     ],
     blocks: (p) => [
       {

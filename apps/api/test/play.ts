@@ -13,7 +13,6 @@ import {
   utcDay,
   visitRoom,
 } from "@sequoia-leaf/core";
-import { exampleOffice } from "@sequoia-leaf/core/review/office.ts";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { go, seconds } from "@sequoia-leaf/world/ride";
 import { Effect, Layer, Redacted, Schema } from "effect";
@@ -30,7 +29,6 @@ import type { PlayStore } from "../src/play/store.ts";
 import { KeptLive } from "../src/play/tending.ts";
 import type { Quests } from "../src/quests/store.ts";
 import type { WorldClaims } from "../src/world/claims.ts";
-import { Companies } from "../src/world/companies.ts";
 import type { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { Rides } from "../src/world/rides.ts";
@@ -750,7 +748,6 @@ const stagingRoute = (
     | Quests
     | Coins
     | WorldClaims
-    | Companies
     | WorldRegions
     | PlayerNames
     | Play
@@ -852,7 +849,6 @@ const others = [
   ...crowd.map((m) => ({ id: m.id, guest: false })),
 ];
 // Neighbours' homes are placed before the server answers, so a page never opens on a country half seeded.
-// Each split visit needs the same occupied sites, signs and company neighbours.
 // Only Post also needs the neighbours' loading docks and carts.
 if (!resume && neighbours.length > 0) {
   const visit = process.env.LEAF_JOURNEY_PART;
@@ -914,20 +910,6 @@ const served = await leaf.serve(
     stagingRoute("sittings", stageTheSittings),
     stagingRoute("world", (ops, who) => stageWorld(who, ops)),
     stagingRoute("orders", (ops, who) => stageOrders(who.id, ops)),
-    stagingRoute("company", (_, who) =>
-      Effect.gen(function* () {
-        const founder = neighbours[0]?.id;
-        if (!founder) return false;
-        const companies = yield* Companies;
-        const made = yield* companies.change(founder, { action: "found" }, clock.now);
-        if ("refused" in made || !made.hq) return false;
-        const { id, rev } = made.hq;
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`UPDATE works_companies SET building=${JSON.stringify(exampleOffice())} WHERE id=${id}`;
-        const invited = yield* companies.change(founder, { action: "invite", id, rev, player: who.id }, clock.now);
-        return "hq" in invited && !!invited.hq;
-      }),
-    ),
   ),
 );
 

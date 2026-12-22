@@ -17,7 +17,6 @@ const routes = new Set([
   "/test/play/world",
   "/test/play/orders",
   "/test/play/town",
-  "/test/play/company",
 ]);
 
 // Keep the evidence even if the driver kills the server mid-request. Never

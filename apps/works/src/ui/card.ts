@@ -259,7 +259,6 @@ const HANDS: Hands = {
   },
   clock: clockNode,
   shares: sharesNode,
-  headquarters: () => void enterHQ(),
   sign: async (s) => {
     const why = await chooseSign(s ? { action: "hang", ...s } : { action: "clear" });
     if (why) said(why);
@@ -292,14 +291,6 @@ const HANDS: Hands = {
 
 /** The art the cards are drawn with, once the page has it (`initCard`). */
 const drawn: { art: Art | null } = { art: null };
-
-async function enterHQ() {
-  const part = await loadPart(import("../hq/headquarters.ts"), "Headquarters", waitingForLeaf);
-  if (!part || S.visiting !== null || S.inInterior) return;
-  closeCard();
-  setTool(null);
-  part.headquarters();
-}
 
 async function stepInside(id: number | null, from?: { x: number; y: number }): Promise<void> {
   const part = await loadPart(import("../designs/workshop.ts"), "the Workshop", waitingForLeaf);
