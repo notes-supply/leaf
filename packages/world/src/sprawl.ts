@@ -100,7 +100,7 @@ export function* sprawl(town: Town, land: Land, standing: readonly Stand[], seed
   }
   yield;
   const rise = STAND.front.h + STAND.front.reach;
-  const front = (x: number, y: number, look: number, far: number): boolean => {
+  const front = (x: number, y: number, look: number): boolean => {
     const w = frontWidth(look),
       h = w > 4 ? 4 + Math.floor(roll() * 2) : 3;
     const gap = 1 + Math.floor(roll() * 2);
@@ -115,11 +115,6 @@ export function* sprawl(town: Town, land: Land, standing: readonly Stand[], seed
     if (!spot) return false;
     const [u, v] = spot;
     put({ kind: "front", x: u, y: v, w, h, look });
-    const back = Math.floor(roll() * 3 * FRONT_LOOKS),
-      bw = frontWidth(back),
-      bx = u + Math.floor((w - bw) / 2);
-    if (roll() < 0.7 - far * 0.6 && fits(bx, v - 5, bw, 3, rise - 3))
-      put({ kind: "front", x: bx, y: v - 5, w: bw, h: 3, look: back });
     return true;
   };
   for (const [n, k] of queue.entries()) {
@@ -127,15 +122,19 @@ export function* sprawl(town: Town, land: Land, standing: readonly Stand[], seed
     const [x, y] = [x0 + (k % W), y0 + Math.floor(k / W)];
     const far = Math.hypot(x - cx, y - cy) / reach;
     const look = Math.floor(roll() * 3 * FRONT_LOOKS);
-    if (roll() < 0.9 - far * far * 0.75 && !front(x, y, look, far)) front(x, y, look % FRONT_LOOKS, far);
-    if (roll() < 0.15 * (1 - far))
-      for (let t = 0; t < 1 + roll() * 3; t++) {
-        const a = roll() * Math.PI * 2,
-          d = 3 + roll() * 9;
-        const [u, v] = [Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.7)];
-        if (fits(u - 1, v, 3, 1, STAND.tree.reach))
-          put({ kind: "tree", x: u - 1, y: v, w: 3, h: 1, look: Math.floor(roll() * TREE_LOOKS) });
-      }
+    if (roll() < 0.9 - far * far * 0.75 && !front(x, y, look)) front(x, y, look % FRONT_LOOKS);
+  }
+  yield;
+  for (const k of queue) {
+    const [x, y] = [x0 + (k % W), y0 + Math.floor(k / W)];
+    if (roll() > 0.4 * (1 - Math.hypot(x - cx, y - cy) / reach)) continue;
+    for (let t = 0; t < 1 + roll() * 3; t++) {
+      const a = roll() * Math.PI * 2,
+        d = 3 + roll() * 9;
+      const [u, v] = [Math.round(x + Math.cos(a) * d), Math.round(y + Math.sin(a) * d * 0.7)];
+      if (fits(u - 1, v, 3, 1, STAND.tree.reach))
+        put({ kind: "tree", x: u - 1, y: v, w: 3, h: 1, look: Math.floor(roll() * TREE_LOOKS) });
+    }
   }
   return grown;
 }
