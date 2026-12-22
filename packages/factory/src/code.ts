@@ -31,6 +31,7 @@ import { ownerPrint, readOwnerPrint } from "./codec.ts";
 import { floorSize } from "./floors.ts";
 import { blueprintPieces, boxOf, cellsOf, keptOf, packPieces, type Piece, printOf, unpackWays } from "./pieces.ts";
 import { type KeptPrint, packPrint, unpackPrint } from "./prints.ts";
+import { retiredItem } from "./retired.ts";
 import { BOX, BOX_MOST, FIXED, isKind, locked, type Open, SPAN_MOST, SPANS } from "./tables.ts";
 import type { Print, PrintBox, Yard } from "./yard.ts";
 
@@ -182,6 +183,30 @@ function apart(pieces: readonly Piece[], floor?: { w: number; h: number }): bool
  */
 export const codePieces = (code: string): Piece[] | null => codePrint(code)?.pieces ?? null;
 
+function withoutRetiredRecipes(bytes: Uint8Array): Uint8Array {
+  const remove = new Set<number>();
+  unpackPrint(bytes, false, (id, flags, offset) => {
+    if (!retiredItem(id)) return;
+    bytes[flags] = (bytes[flags] ?? 0) & ~64;
+    remove.add(offset);
+  });
+  return remove.size ? bytes.filter((_, n) => !remove.has(n)) : bytes;
+}
+
+function oldPlan(text: string, packed: Uint8Array, print: Print): boolean {
+  if (print.whole || (!print.clocks && !print.interiors) || checkedCode(PLAN_PREFIX, packed, packed.length) !== text)
+    return false;
+  const raw = String.fromCharCode(...packed);
+  const plan: unknown = JSON.parse(raw);
+  if (JSON.stringify(plan) !== raw) return false;
+  const migrated = JSON.stringify(plan, (key, value: unknown) => {
+    if (typeof value !== "string" || (key !== "" && key !== "print" && key !== "pieces")) return value;
+    const bytes = fromBase64(value);
+    return bytes && toBase64(bytes) === value ? toBase64(withoutRetiredRecipes(bytes)) : value;
+  });
+  return migrated === JSON.stringify(ownerPrint(print));
+}
+
 /** The pieces and boxes of the blueprint a code is (`codePieces`), each box on a tile a box of its pieces stands on. */
 export function codePrint(code: string): { readonly pieces: Piece[]; readonly boxes?: PrintBox[] } | null {
   if (!isCode(code)) return null;
@@ -194,15 +219,21 @@ export function codePrint(code: string): { readonly pieces: Piece[]; readonly bo
   let boxes = read.boxes;
   if (plan) {
     const print = readOwnerPrint(String.fromCharCode(...read.packed));
-    // Save can repair old records. A code must read back exactly, without repair or ignored fields.
-    if (!print || blueprintCode(print) !== text) return null;
+    if (!print || (blueprintCode(print) !== text && !oldPlan(text, read.packed, print))) return null;
     pieces = blueprintPieces(print);
     boxes = print.boxes ? [...print.boxes] : null;
   } else {
     const kept = unpackPrint(read.packed);
     if (!kept || kept.length === 0) return null;
     pieces = kept.map(pieceOf).filter((p) => p !== null);
-    if (pieces.length < kept.length || codeOf(packPieces(pieces), boxes ?? undefined) !== text) return null;
+    if (pieces.length < kept.length) return null;
+    const canonical = codeOf(packPieces(pieces), boxes ?? undefined);
+    if (
+      canonical !== text &&
+      (packedCode(read.packed, boxes ?? undefined) !== text ||
+        packedCode(withoutRetiredRecipes(read.packed), boxes ?? undefined) !== canonical)
+    )
+      return null;
   }
   if (boxes?.some((b) => !pieces.some((p) => p.kind === BOX && p.x === b.x && p.y === b.y))) return null;
   const box = boxOf(pieces);

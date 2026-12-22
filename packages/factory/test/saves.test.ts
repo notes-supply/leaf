@@ -98,7 +98,7 @@ describe("what depends on today's tuning", () => {
   test("a thing today's tables do not have, held, is a newer Leaf's: not read here, never with it let go", () => {
     const y = staged("mid");
     const t = freeTile(y);
-    const crate = [1, ...varint(t.i), F.CRATE | 128, 2, 2, F.ITEM_COUNT, 3, F.item("plank"), 4];
+    const crate = [1, ...varint(t.i), F.CRATE | 128, 2, 2, F.NONE - 1, 3, F.item("plank"), 4];
     const text = withCells(F.encode(y), crate);
     expect([F.decode(text), F.keptLater(text)]).toEqual([null, true]);
   });

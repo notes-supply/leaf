@@ -82,7 +82,11 @@ export interface KeptBlueprint {
 }
 
 /** A kept blueprint's pieces read back from their bytes (`wide`: x and y two bytes each), or null for bytes that are not pieces. */
-export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint | null {
+export function unpackPrint(
+  bytes: Uint8Array | null,
+  wide = false,
+  onRecipe?: (id: number, flags: number, offset: number) => void,
+): KeptPrint | null {
   if (!bytes) return null;
   const r = new Reader(bytes);
   const at = (): number => (wide ? r.byte() | (r.byte() << 8) : r.byte());
@@ -91,11 +95,13 @@ export function unpackPrint(bytes: Uint8Array | null, wide = false): KeptPrint |
     const k = r.byte();
     const x = at();
     const y = at();
+    const flags = r.position;
     const f = r.byte();
     const span = f & 4 ? r.byte() : 0;
     const tint = f & 8 ? r.byte() : 0;
     const ways = f & 16 ? r.byte() : 0;
     const recipe = f & 64 ? r.byte() : NONE;
+    if (f & 64) onRecipe?.(recipe, flags, r.position - 1);
     const grade = f & 128 ? r.byte() : undefined;
     const clock = k & CLOCKED ? { n: r.varint(), d: r.varint() } : undefined;
     const kind = k & ~CLOCKED;

@@ -42,7 +42,6 @@ export const SHARED = [
   "hand",
   "queue",
   "line",
-  "makerNotes",
   "got",
   "retired",
   "board",
@@ -125,7 +124,7 @@ export function emptyPlace(land: Land): YardPlace {
 export function emptyYard(land: Land, tier = 0, depot = true): Yard {
   // A yard started at a later tier has the production lines of the earlier
   // tiers. Its owner still chooses which personal drawings to study.
-  const done = goalsBelow(tier).filter((g) => !GOALS[g]?.equipment);
+  const done = goalsBelow(tier);
   const projects = PROJECTS_OPEN ? newBook() : null;
   const y: Yard = {
     ...emptyPlace(land),

@@ -921,6 +921,13 @@ describe("a founder", () => {
 });
 
 describe("Works refunds", () => {
+  test("explains the returned study goods on a Works refund card", () => {
+    const card = cardOf(at(HOME, { refund: 56_000, equipment: true }));
+    expect(card?.given).toBe(56_000);
+    expect(card?.lines).toHaveLength(1);
+    expect(card?.lines[0]).toContain("depot");
+  });
+
   test("shows the returned launches with their Coins on the same card as land", () => {
     const one = cardOf(at(HOME, { refund: 1_000_000, sky: { coins: 1_000_000, launches: 1 } }));
     expect(one?.given).toBe(1_000_000);

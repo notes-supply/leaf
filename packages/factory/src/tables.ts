@@ -16,7 +16,6 @@ import { MIXES } from "./content/mixes.ts";
 import { NODES, START, type Tool, TOOLS, type Unlocks } from "./content/nodes.ts";
 import { RECIPES } from "./content/recipes.ts";
 import { RESEARCH } from "./content/research.ts";
-import type { Product } from "./field.ts";
 import type { KindDef, KindInfo } from "./kinds/kind.ts";
 import { KIND_DEFS, type KindName } from "./kinds/list.ts";
 import { PAD_ROCKETS, PLANNED, rocketOpen, ROCKETS_N, rocketsOpen } from "./launch.ts";
@@ -541,7 +540,6 @@ export function workOf(n: Item): number {
 
 /** A node or a piece of research as the rules read it: what it wants delivered or studied, what it needs first, what it unlocks. */
 export interface GoalInfo {
-  readonly equipment?: Product | undefined;
   readonly id: string;
   readonly tier: number;
   readonly kind: "lesson" | "project" | "commission" | "research";
@@ -567,7 +565,6 @@ export const GOALS: readonly GoalInfo[] = [
   })),
   ...RESEARCH.map((r): GoalInfo => ({
     id: r.id,
-    equipment: r.equipment,
     tier: r.tier,
     kind: "research",
     title: r.name,

@@ -1941,6 +1941,16 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
  */
 const waiting: { queue: Picked[]; housed: number | null } = { queue: [], housed: null };
 
+export function showEquipmentRefund(coins: number): void {
+  const card = { refund: coins, equipment: true };
+  if (saidOf(on.picked)) waiting.queue.unshift(card);
+  else {
+    waiting.queue = [on.picked];
+    on.picked = card;
+    draw();
+  }
+}
+
 /**
  * The card the page shows, picked: the one way it changes while a card said once is up, so that leaving it however it is
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
@@ -1954,7 +1964,8 @@ function pickCard(p: Picked): void {
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {
-    void ask(`/v1/game/world/${next.told}`, { method: "POST" });
+    if (!on.picked || !("equipment" in on.picked && on.picked.equipment))
+      void ask(`/v1/game/world/${next.told}`, { method: "POST" });
     // The next card said once shows, the rest still behind it; or the card held back, and nothing more is held.
     if (next.shown && saidOf(next.picked) !== null) waiting.queue = rest;
     else {

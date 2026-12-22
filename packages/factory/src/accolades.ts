@@ -12,7 +12,6 @@ import {
   isMaker,
   isRaw,
   type Item,
-  ITEM_INFO,
   loadHolds,
   locked,
   makersOf,
@@ -95,12 +94,9 @@ function production(y: Yard) {
   return [...plots.values()];
 }
 
-/** Compile the recurring goods once per catalogue. A load is its contents, a cell loses bars
- * on the belt when used, gear comes off a bench once and rockets leave the yard. */
 export function productionFor(catalogue: readonly Item[]) {
   const goods = catalogue.filter(
-    (n) =>
-      !isLoad(n) && !ITEM_INFO[n]?.equipment && !ROCKET_OF[n] && (!CHARGED.bars.includes(n) || n === CHARGED.gives),
+    (n) => !isLoad(n) && !ROCKET_OF[n] && (!CHARGED.bars.includes(n) || n === CHARGED.gives),
   );
   const recipes = goods.filter((n) => !isRaw(n) && makersOf(n).length > 0);
   // These goods each need their own working piece, unless a shell contains several or a box gives several.

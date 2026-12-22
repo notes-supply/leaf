@@ -254,8 +254,8 @@ describe("decode refuses whole", () => {
     expect(F.decode(withCells(good, crate(F.ITEM_COUNT)))).not.toBeNull();
     // More of one than a crate holds today reads (and is clamped). A thing today's tables do not have is
     // a newer Leaf's: not read here, never with it let go.
-    expect(F.decode(withCells(good, crate(F.ITEM_COUNT + 1)))).toBeNull();
-    expect(F.keptLater(withCells(good, crate(F.ITEM_COUNT + 1)))).toBe(true);
+    expect(F.decode(withCells(good, crate(148)))).toBeNull();
+    expect(F.keptLater(withCells(good, crate(148)))).toBe(true);
     expect(F.decode(withCells(good, crate(F.ITEM_COUNT + 1, F.ITEM_COUNT)))).toBeNull();
     expect(F.decode(withCells(good, crate(1, 1, F.CRATE_MOST)))).not.toBeNull();
     expect(F.decode(withCells(good, crate(1, 1, F.CRATE_MOST + 1)))).not.toBeNull();

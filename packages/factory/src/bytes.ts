@@ -57,6 +57,9 @@ export class Reader {
   constructor(buf: Uint8Array) {
     this.buf = buf;
   }
+  get position(): number {
+    return this.at;
+  }
   get done(): boolean {
     return this.at >= this.buf.length;
   }

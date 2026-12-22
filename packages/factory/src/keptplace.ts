@@ -36,6 +36,7 @@ import { keptNames, knownHere, regraded } from "./named.ts";
 import { emptyPlace, emptyYard } from "./newyard.ts";
 import { outpostOf, standHouse } from "./outposts.ts";
 import { hasProjectKey } from "./projects.ts";
+import { retiredItem } from "./retired.ts";
 import {
   ALL_ITEMS,
   BOX,
@@ -440,7 +441,9 @@ export function* floorsOnto(home: Yard, raw: Rec, studied: Goal | undefined, pur
         if (items.length < 2 || items.length > 1 + p.cargo.length || (items[0] !== 0 && items[0] !== 1)) return false;
         p.inward = items[0] === 1;
         for (const n of items.slice(1)) {
-          if (typeof n !== "number" || !Number.isInteger(n) || !isItem(n)) return false;
+          if (typeof n !== "number" || !Number.isInteger(n)) return false;
+          if (retiredItem(n)) continue;
+          if (!isItem(n)) return false;
           p.cargo[p.count++] = n;
         }
       }

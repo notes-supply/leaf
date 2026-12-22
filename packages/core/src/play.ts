@@ -27,8 +27,6 @@ export interface WorldGiven {
   readonly orders?: readonly (WorldOrder | null)[];
   /** Total town help earned by this member, in tenths of worth. */
   readonly townHelp?: number;
-  /** Sketches recorded during actual visits to Guild City's makers. */
-  readonly makerNotes?: readonly string[];
   readonly builds?: readonly (readonly string[])[];
   readonly between?: readonly YardWay[];
 }

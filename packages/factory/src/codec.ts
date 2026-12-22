@@ -614,7 +614,6 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
     line: y.line.map(goalId),
-    ...(y.makerNotes ? { makerNotes: y.makerNotes } : {}),
     got: {
       ...Object.fromEntries(y.got.flatMap((got, g) => (got && isGoal(g) ? [[goalId(g), tally(got)]] : []))),
       ...y.retired.got,
@@ -624,7 +623,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     handed: y.handed,
     swapAt: y.swapAt,
     ...keptBoardBack(y),
-    depot: tally(y.depot),
+    depot: y.retired.depot ? { ...tally(y.depot), ...y.retired.depot } : tally(y.depot),
     sold: y.sold,
     paid: y.paid,
     cells: toBase64(pieces ? packKept(pieces) : yield* packCellSteps(y)),
@@ -1071,7 +1070,6 @@ function* vouchSteps(
   }
   // The docks of cart routes are open to a player with outposts before the home's pieces stand.
   reopen(y, keptCount(raw.outposts));
-  // Research gone with smog is kept as it was named, to be paid for by the next command that pays the till in (`retired.ts`).
   y.retired = retiredOf(raw, (name) => arrivalOf(itemNamed(name) ?? NONE, y.open.tier));
   y.told = Math.min(toldKept(raw.done, told), y.done.length);
   for (const o of raw.board) {
@@ -1079,14 +1077,6 @@ function* vouchSteps(
     if (order) y.board.push(order);
   }
   const studied = goalsOnto(y, raw, untally);
-  // goalsOnto starts the line and replays its exact credits. A visit already
-  // included in those counts must never be credited a second time on load.
-  if (
-    Array.isArray(raw.makerNotes) &&
-    raw.makerNotes.length &&
-    raw.makerNotes.every((s: unknown) => typeof s === "string")
-  )
-    y.makerNotes = raw.makerNotes;
   const ungraded = raw.v === UNGRADED;
   const preTransport = isPreTransport(raw.v);
   const shift = [land.origin[0] - on.x, land.origin[1] - on.y] as const;

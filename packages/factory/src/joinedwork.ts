@@ -217,16 +217,10 @@ export function workJoined(k: Kit, y: Yard, work: JoinedWork, wire: Wire): void 
       break;
     }
     let count = active < 0 ? Math.min(g.capacity - filled, Math.floor(left / job.work)) : 1;
-    const order = k.ITEM_INFO[job.out]?.equipment;
-    if (order) count = 1;
     if (count > 1)
       for (let p = 0; p < job.from.length; p++)
         count = Math.min(count, Math.floor(held(h, r, job.from[p] ?? NONE) / (job.need[p] ?? 1)));
     finishJobs(y, g, job, count, active);
-    if (order) {
-      for (let j = 0; j < g.tiles.length; j++) y.set[g.tiles[j] ?? -1] = NONE;
-      left = job.work;
-    }
     made = true;
     filled += count;
     left -= job.work * count;

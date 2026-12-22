@@ -1,4 +1,3 @@
-import { gearName, type Product } from "../src/field.ts";
 /**
  * Goals as the tests need them, read from the tables, so that a test of a rule holds whatever the
  * tables ask for: the research of a tier with nothing needed first, what a node or a piece of
@@ -7,12 +6,6 @@ import { gearName, type Product } from "../src/field.ts";
 import * as F from "../src/index.ts";
 import { must } from "./yards.ts";
 
-/** The industrial line-hours and unlock order predate the optional
- * equipment drawings. Their relative prices and save indices stay put.
- * outfit.test checks the entire new tail in the same tables. */
-export const factoryGoals = F.ALL_GOALS.filter((g) => !F.GOALS[g]?.equipment);
-export const factoryResearch = F.RESEARCH.filter((r) => !r.equipment);
-export const factoryItems = F.ITEMS.filter((_, n) => !F.ITEM_INFO[n]?.equipment);
 export const firstStudyTier = Math.min(
   ...F.GOALS.filter((g) => g.kind === "research" && F.FOLIOS.some((f) => g.want[f])).map((g) => g.tier),
 );
@@ -51,14 +44,6 @@ export function learn(y: F.Yard, g: F.Goal): void {
     must(y, { do: "study", research: idOf(n) });
     for (const f of F.ALL_ITEMS) F.giveGoal(y, n, f, F.GOALS[n]?.want[f] ?? 0);
   }
-}
-
-/** A yard arriving with a previously researched and delivered piece. */
-export function supplied(y: F.Yard, product: Product): void {
-  const name = gearName(product);
-  learn(y, F.goal(name));
-  if (!y.open.done[F.goal(name)]) throw Error("Missing drawing for " + name);
-  F.deliver(y, F.item(name), 1);
 }
 
 /** Sends the depot everything the node in hand still wants. */
