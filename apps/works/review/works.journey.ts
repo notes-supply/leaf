@@ -2343,7 +2343,7 @@ if (import.meta.main) {
         const frame = document.querySelector("iframe.door-frame");
         if (e.data?.town !== "ready" || e.source !== frame?.contentWindow) return;
         const doc = frame.contentDocument;
-        window.firstYard ??= !doc.body.matches(".on-foot, .on-map, .visiting, .off-site") &&
+        window.firstYard ??= !doc.body.matches(".on-map, .visiting, .off-site") &&
           doc.querySelector("#view")?.checkVisibility({ visibilityProperty: true }) && !!doc.querySelector("#dock button");
       });
       window.addEventListener("pointerdown", (e) => {

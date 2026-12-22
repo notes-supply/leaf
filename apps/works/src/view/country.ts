@@ -1492,6 +1492,7 @@ export class CountryView {
       // Made as it is drawn, the ways keep to their tiles.
       if (look === close) gl.uniform1i(uniforms(gl, look)("laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (look === this.#tinted) this.#stands.draw(cam, w, h);
       if (look === close) {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
@@ -1796,6 +1797,7 @@ export class CountryView {
       set(look, c, KEPT_SIDE, KEPT_SIDE);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (look === this.#tinted) this.#stands.draw(c, KEPT_SIDE, KEPT_SIDE);
       if (this.bake !== null) {
         // Over the ground as the painter lays them over the frame: premultiplied.
         gl.enable(gl.BLEND);

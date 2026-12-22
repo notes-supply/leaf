@@ -34,10 +34,6 @@
  * sending to a town and its card (`offerViews`), Tester and another member having sold hull sections and steel hulls
  * to Saltby's building. Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
- * `--thanks` stages a sign with invented names in Guild Town's hall through the tuning route (the play server
- * as staff, `--admin`), and looks at the hall close in on both sides; then, on the PR's side alone, the board opened by
- * a press on the hall and scrolled to its end (desktop and phone), and from the capital's card, a name on the
- * sign pressed (desktop).
  * `--titles` opens the founder's gift and Account settings, then a neighbour's home with and without a title,
  * pressing the title where there is one, on a desktop and a phone.
  * `--type` compares the kit's text in the Works, town and Critters, one browser per ref, a CSS pixel to a screen
@@ -73,7 +69,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 
-import { stage as stageGame, stageThanks } from "./stage.ts";
+import { stage as stageGame } from "./stage.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -320,7 +316,6 @@ const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
 const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel || machines;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
-const thanks = given("--thanks");
 const ordersGiven = given("--orders");
 /** `--anyone` (with `--orders`): Saltby's order opened seven hours ago, so it is open to all. */
 const anyoneGiven = given("--anyone");
@@ -385,7 +380,6 @@ interface WorldData {
     readonly gate: { readonly x: number; readonly y: number };
   })[];
   readonly features: readonly (Box & { readonly kind: string })[];
-  readonly stands: readonly (Box & { readonly kind: string })[];
 }
 /**
  * A named view: the window, and the world point looked at at the step nearest `scale` (screen pixels a tile; 0
@@ -808,12 +802,6 @@ function yardViews(world: WorldData, home: number): View[] {
 const buttonAt = (text: string): string =>
   `(() => { const r = (${button(text)})?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; })()`;
 
-/** Whether the board in the hall is up after a step, as it should be: a drive step that fails the run where it is not. */
-const up = (open: boolean, after: string) => [
-  "eval",
-  `(() => { if ((document.querySelector('.t-scrim') !== null) !== ${open}) throw new Error('the board is ${open ? "down" : "up"} after ${after}'); return '${open ? "up" : "down"} after ${after}'; })()`,
-];
-
 /** The page opens on Tester's gift. Two neighbours hold homes, only Birchwood a founder. */
 function titleViews(world: WorldData, founder: number, plain: number, after: boolean): View[] {
   const desk = { w: W, h: H, ratio: 1 };
@@ -896,137 +884,6 @@ function titleViews(world: WorldData, founder: number, plain: number, after: boo
     );
   }
   return shots;
-}
-
-/** The board's wall scrolled to its end: the last plaque and the room under it. */
-const WALL_END =
-  "(() => { const w = document.querySelector('.t-wall'); w.scrollTop = w.scrollHeight; return 'scrolled to ' + w.scrollTop; })()";
-
-/** `--thanks`: the capital's hall close in, both sides; the board in it, on the PR's side alone. */
-function thanksViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
-  const capital = world.towns.find((t) => t.kind === "capital");
-  const hall = world.stands.find((s) => s.kind === "hall");
-  if (capital === undefined || hall === undefined) throw new Error("no capital, or no hall");
-  const door = { x: hall.x + hall.w / 2, y: hall.y + hall.h - 0.5 };
-  const above = { x: door.x, y: hall.y };
-  // On a phone the yard's lesson tip stands over the middle of the screen: the hall is looked at from north of it, so it
-  // stands below the tip.
-  const low = { x: door.x, y: hall.y - 8 };
-  const readSign = [
-    ["click", ".t-sign"],
-    ["wait", 500],
-  ];
-  const pressHall = [
-    ["tapAt", `worksScreenAt(${door.x}, ${door.y})`],
-    ["wait", 1500],
-  ];
-  const sq = middle(capital.square);
-  // Each view takes the board and the card down first, as a player would, so none rests on what the last left up.
-  const shut = [
-    [
-      "eval",
-      "(document.querySelector('.t-board .k-btn.coral')?.click(), document.querySelector('.t-leave')?.click(), document.querySelector('.c-dock .c-head button')?.click(), 'shut')",
-    ],
-    ["wait", 500],
-  ];
-  return [
-    { name: "hall", what: `${capital.name}'s hall close in`, ...desk, look: { ...above, scale: 16 } },
-    {
-      name: "phone-hall",
-      what: `${capital.name}'s hall close in`,
-      ...PHONE,
-      look: { ...low, scale: 16 * PHONE.ratio },
-    },
-    {
-      name: "desk-board",
-      what: "the hall pressed: its board",
-      ...desk,
-      mine: true,
-      look: { ...above, scale: 16 },
-      acts: [...pressHall, up(false, "entering the hall"), ...readSign, up(true, "reading the sign")],
-    },
-    {
-      name: "desk-board-last",
-      what: "the board scrolled to its end",
-      ...desk,
-      mine: true,
-      acts: [
-        ["eval", WALL_END],
-        ["wait", 800],
-      ],
-    },
-    {
-      name: "desk-hall-card",
-      what: `Escape, then ${capital.name}'s card: its Town hall button`,
-      ...desk,
-      mine: true,
-      acts: [
-        ["key", "Escape", "Escape"],
-        ["wait", 500],
-        up(false, "Escape"),
-        ["click", ".t-leave"],
-        ["look", `worksCountryAt(${sq.x}, ${sq.y})`, 4],
-        ["wait", 2500],
-        ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
-        ["wait", 1500],
-      ],
-    },
-    {
-      name: "desk-town-hall",
-      what: "Enter the hall, read the sign, close it and read it again",
-      ...desk,
-      mine: true,
-      acts: [
-        ["tapAt", buttonAt("Town hall")],
-        ["wait", 1000],
-        ...readSign,
-        up(true, "the sign"),
-        ["tap", 40, desk.h / 2],
-        ["wait", 500],
-        up(false, "a press outside it"),
-        ...readSign,
-        ["wait", 1500],
-      ],
-    },
-    {
-      name: "desk-see-yard",
-      what: "a name on the sign pressed",
-      ...desk,
-      mine: true,
-      acts: [
-        ["click", ".t-wall button"],
-        ["wait", 6000],
-      ],
-    },
-    {
-      name: "phone-board",
-      what: "the hall pressed: its board",
-      ...PHONE,
-      mine: true,
-      acts: [
-        ...shut,
-        ["eval", `(worksCountryAt(${low.x}, ${low.y}), 'looked')`],
-        ["look", `worksCountryAt(${low.x}, ${low.y})`, 16 * PHONE.ratio],
-        ["wait", 2500],
-        ["finger", "down", `worksScreenAt(${door.x}, ${door.y})`],
-        ["wait", 60],
-        ["finger", "up", `worksScreenAt(${door.x}, ${door.y})`],
-        ["wait", 1500],
-        ...readSign,
-        up(true, "a finger on the sign"),
-      ],
-    },
-    {
-      name: "phone-board-last",
-      what: "the board scrolled to its end",
-      ...PHONE,
-      mine: true,
-      acts: [
-        ["eval", WALL_END],
-        ["wait", 800],
-      ],
-    },
-  ];
 }
 
 /** `--orders`: Saltby's card, its order staged, on the desktop and on a phone. */
@@ -1607,7 +1464,6 @@ function views(world: WorldData, home: number): View[] {
     },
     { name: "phone-home", what: `home site ${site.name} whole`, ...PHONE, look: { ...middle(site), scale: whole } },
     ...closeInViews(desk),
-    ...(thanks ? thanksViews(world, desk) : []),
     ...looks.flatMap(({ name, ...look }) => [
       { name, what: `${name}: (${look.x}, ${look.y})`, ...desk, look },
       { name: `phone-${name}`, what: `${name}: (${look.x}, ${look.y})`, ...PHONE, look },
@@ -1917,7 +1773,7 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     }
     const port = freePort();
     const base = `http://127.0.0.1:${port}`;
-    const flags = thanks ? ["--admin"] : typeGiven ? ["--talk"] : [];
+    const flags = typeGiven ? ["--talk"] : [];
     const size = Math.max(homes, typeGiven ? 3 : 0);
     const crowd = size > 0 ? ["--crowd", String(size)] : [];
     server = Bun.spawn(
@@ -1967,7 +1823,6 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       if (home !== null) break;
     }
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
-    if (thanks) await stageThanks(base);
     // Saltby's building, sold to by Tester and by another member, for the town's card in Send to (a side without it skips it).
     if (offers) {
       const saltby = world.towns.findIndex((t) => t.name === "Saltby");
