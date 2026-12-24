@@ -95,6 +95,7 @@ import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
 import { offSite } from "./view/location.ts";
+import type { MapLinks } from "./view/map-links.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen, waitingForLeaf } from "./yard.ts";
@@ -472,7 +473,7 @@ function cannotDraw(): null {
   return null;
 }
 
-function paceDrawing(frame: (now: number, dt: number, hidden: boolean) => void): void {
+function paceDrawing(frame: (now: number, dt: number, hidden: boolean) => void, links?: MapLinks): void {
   const sc = scope();
   const p = stage.on?.p;
   const detail = new WorksWindow(p?.webgl ? drawingFor(p.renderer) : { renderer: "2d", sprites: false, sheets: false });
@@ -521,7 +522,7 @@ function paceDrawing(frame: (now: number, dt: number, hidden: boolean) => void):
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
     if (!measuring.closed && now - first.at >= 2000 && stage.on) {
       measuring.close();
-      tellFloor(stage.on.p, first.longest, first.parts);
+      tellFloor(stage.on.p, first.longest, first.parts, links?.report);
       if (spent.frames === counting.rows) spent.frames = null;
       if (!counting.was) [spent.on, spent.ms] = [false, {}];
     }
@@ -607,9 +608,13 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // or a deck opens without a yard floor.
   const yard = !S.world.inside && !deckAt(S.site) && !firstHome.on && !homeless.on;
   floorOn(stage.on.p, yard ? S.world.land : undefined);
-  // A hidden page looks at nothing: the floor's link is not timed across it (`LinkTime`).
+  let links: MapLinks | undefined;
+  // A hidden page looks at nothing. Neither link time should include a spell in the background.
   held.on(document, "visibilitychange", () => {
-    if (document.hidden && stage.on) floorOn(stage.on.p).hidden();
+    if (document.hidden && stage.on) {
+      floorOn(stage.on.p).hidden();
+      links?.hidden();
+    }
   });
   // Send the floor's programs before painting the art. The driver can link while the
   // interface and the pieces are being made, instead of holding up the first view.
@@ -621,13 +626,13 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   activeYard.use(() => camera(picture.canvas));
 
   // The country failing to open leaves the yard as it is without it, and says so.
-  country.waiting =
-    country.on && stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
-  if (country.on)
-    askCountry(
+  if (country.on) {
+    const atCity = stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
+    links = askCountry(
       stage.on.p,
       held,
       async (world) => {
+        if (!atCity) country.waiting = false;
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
         await openWorldUi(
@@ -636,7 +641,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
             country.on = false;
             camera(picture.canvas);
           },
-          country.waiting,
+          atCity && country.waiting,
         );
         country.waiting = false;
       },
@@ -648,11 +653,14 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       },
       waitingForLeaf,
     );
+    // The mill opens without asking for the country. Elsewhere, let a slow card finish behind the door.
+    country.waiting = atCity || (links?.slow === true && !S.world.inside);
+  }
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
   picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
-  return { art, canvas, ctx, country };
+  return { art, canvas, ctx, country, links };
 }
 
 /** Everything over the yard, put up in three tasks, the browser given a turn between (`steps.ts`). */
@@ -690,7 +698,7 @@ async function boot(): Promise<Page | null> {
   const held = scope();
   const drawing = await openDrawing(params, held);
   if (!drawing) return cannotDraw();
-  const { art, canvas, ctx, country } = drawing;
+  const { art, canvas, ctx, country, links } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 
@@ -932,7 +940,7 @@ async function boot(): Promise<Page | null> {
         approaching = now;
         tell({ town: "arriving" });
       }
-      if (now - approaching < 7000) return;
+      if (now - approaching < 7000 || links?.waiting) return;
       country.waiting = false;
     }
     told = true;
@@ -949,7 +957,7 @@ async function boot(): Promise<Page | null> {
     // The first advance updates the whole interface from the latest tick.
     if (told || S.held) refreshAll();
   });
-  paceDrawing(frame);
+  paceDrawing(frame, links);
   /** A yard was put in place of the one the page had: the depot's sounds and the lessons begin again from it (with these taken). */
   function restaged(lessonsTaken: string[] | null): void {
     heard = Float64Array.from(S.world.depot);

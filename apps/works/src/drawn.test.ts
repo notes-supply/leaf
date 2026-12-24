@@ -8,11 +8,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { create, step } from "@sequoia-leaf/factory";
 import { bareLand } from "@sequoia-leaf/factory/test/land.ts";
 import { lay, must } from "@sequoia-leaf/factory/test/yards.ts";
+import { outside } from "@sequoia-leaf/kit/net.ts";
 import { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { GOLD } from "@sequoia-leaf/kit/palette.ts";
 import type { Pen } from "@sequoia-leaf/kit/pix.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { FakeCard, standInCanvases } from "@sequoia-leaf/kit/standin-gl.ts";
+import { MemoryStore } from "@sequoia-leaf/kit/standin.ts";
 import { canvases, must as sure } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
 import { firstRegion, joinCountry, REGION } from "@sequoia-leaf/world/regions";
@@ -32,7 +34,9 @@ import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { eyeX, eyeY, S } from "./state.ts";
 import { CountryView, linkTerrain, makeLooks, warmTerrain } from "./view/country.ts";
+import { MapLinks } from "./view/map-links.ts";
 import { painterBytes } from "./view/memory.ts";
+import { keepLink, slowLinkHere } from "./view/yard-ground.ts";
 import { Wires } from "./wires.ts";
 
 const card = new FakeCard();
@@ -135,6 +139,75 @@ test.each(["fenced link", "parallel link", "warm-up draw"])(
     sc.close();
   },
 );
+
+test.each([false, true])("the map spreads its links over separate frames only after a slow link (%s)", async (slow) => {
+  const sc = scope();
+  const store = outside.store.bind(outside);
+  const memory = new MemoryStore();
+  outside.store = () => memory;
+  try {
+    keepLink(slow ? 730 : 20, Date.now(), "map");
+    const world = joinCountry([
+      firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
+    ]);
+    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+    const links = new MapLinks(sc);
+    links.preparing();
+    expect(links.waiting).toBe(slow);
+    const sent: number[] = [];
+    let frame = 0;
+    sc.frame = (draw) => {
+      queueMicrotask(() => draw(++frame));
+      return () => {};
+    };
+    p.custom((gl) => {
+      gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_COMPLETE;
+      gl.linkProgram = () => void sent.push(frame);
+    });
+    const looks = await makeLooks(p, world, sc, undefined, undefined, links);
+    expect(looks.terrain).toBeDefined();
+    expect(sent.length).toBeGreaterThan(1);
+    expect(new Set(sent).size === sent.length).toBe(slow);
+    await links.finish();
+    expect(links.waiting).toBe(false);
+    expect(slowLinkHere(Date.now(), "map")).toBeNull();
+  } finally {
+    outside.store = store;
+    sc.close();
+  }
+});
+
+test("the map waits for the last program's fence and names it in the report", async () => {
+  const sc = scope();
+  const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+  const links = new MapLinks(sc);
+  links.loading();
+  const result = links.report;
+  links.preparing();
+  const timers: (() => void)[] = [];
+  sc.after = (_, run) => {
+    timers.push(run);
+    return () => {};
+  };
+  let busy = true;
+  const before = card.fences.size;
+  p.custom((gl) => {
+    gl.clientWaitSync = () => (busy ? gl.TIMEOUT_EXPIRED : gl.ALREADY_SIGNALED);
+    links.link(gl, "", "", "hedges");
+  });
+  let finished = false;
+  const opening = links.finish().then(() => void (finished = true));
+  sure(timers.shift(), "first look")();
+  await Promise.resolve();
+  expect(finished).toBe(false);
+  busy = false;
+  sure(timers.shift(), "next look")();
+  await opening;
+  expect(finished).toBe(true);
+  expect(await result).toMatch(/hedges \d+ ms/);
+  expect(card.fences.size).toBe(before);
+  sc.close();
+});
 
 test.each(["ground", "layers", "stands"])("country links in turns and forgets %s on restore", async (last) => {
   const world = joinCountry([

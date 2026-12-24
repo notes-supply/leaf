@@ -758,7 +758,7 @@ export function floorOn(p: Painter, first?: Land): YardFloor {
  * view's parts, and what the longest frame went on (`gapParts`). The renderer's family only, nothing that tells one member's card from another's. A
  * floor first made after that is said on a line of its own when it is.
  */
-export function tellFloor(p: Painter, longest: number, parts: string): void {
+export function tellFloor(p: Painter, longest: number, parts: string, map?: Promise<string>): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
   const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}`;
@@ -771,9 +771,14 @@ export function tellFloor(p: Painter, longest: number, parts: string): void {
     if (made?.ms == null) return `${ready}; first view not made yet`;
     return `${ready}; first view made on the card in ${Math.round(made.ms)} ms (${made.parts} parts)`;
   };
-  report("field", `${card}; ${now()}; ${frame}`);
-  // Made later (a slow compile, the number the report is for), or kept on the CPU after all: said on a line of its own when it is.
-  if (floor.onCpu === null && floor.firstMade?.ms == null) floor.whenMade = () => report("field", `${card}; ${now()}`);
+  const tell = (links: string) => {
+    report("field", `${card}; ${now()}${links}; ${frame}`);
+    // Made later (a slow compile, the number the report is for), or kept on the CPU after all: said on a line of its own when it is.
+    if (floor.onCpu === null && floor.firstMade?.ms == null)
+      floor.whenMade = () => report("field", `${card}; ${now()}`);
+  };
+  if (map) void map.then(tell);
+  else tell("");
 }
 
 /** A renderer's family: who made the card and what the browser draws through, without the model. */

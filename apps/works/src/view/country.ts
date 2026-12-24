@@ -41,12 +41,13 @@ import {
   tileKey,
   tileOfKey,
 } from "./kept-below.ts";
+import { type Link, type MapLinks, queued, sent } from "./map-links.ts";
 import { INPUTS, program, uniforms } from "./program.ts";
 import { layRoads, MARK, Roads, type RoadShapes, STREET_SURFACE } from "./roads.ts";
 import { growTowns, paintStands, type StandPictures, Stands, standsOf } from "./stands.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
-import { GROUND_ART } from "./yard-ground.ts";
+import { HASH, MAP_ART, MAP_NOISE, palette, ramps, withPalette } from "./yard-ground.ts";
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 const mix = (a: string, b: string, t: number): string => {
@@ -132,15 +133,15 @@ export const LIGHT_AT = `float lightAt(vec2 w) {
   float hy = texture(height, (w + vec2(0.0, e)) / N).r - texture(height, (w - vec2(0.0, e)) / N).r;
   return clamp(1.0 + (hx + hy) * 7.0, 0.6, 1.35);
 }`;
-/**
- * A ground byte as the kept tiles draw it (`laid`), their ways laid over them from centre lines (`Roads`): a road tile
- * as the ground it was laid over (`ROAD_UNDER`), but for a house's path, drawn as its tile.
- */
-// A chain of choices, not a table: a software renderer makes a table again at every look into it, a dozen a pixel.
-const SEEN = `uint seen(uint b, bool laid) {
-  if (!laid || (b & 15u) != 5u) return b;
-  uint d = b >> 4;
-  return ${ROAD_UNDER.flatMap((u, d) => (u === null ? [] : [`d == ${d}u ? ${u}u : `])).join("")}b;
+/** The sixteen road details packed four to a word. Keep house paths (detail zero) as
+ * roads, and read the land beneath every other way with a single shift. */
+const under = [0, 4, 8, 12].map(
+  (i) => ROAD_UNDER.slice(i, i + 4).reduce<number>((word, byte, j) => word + (byte ?? 5) * 256 ** j, 0) + "u",
+);
+const SEEN = `uint seen(uint b) {
+  const uvec4 land = uvec4(${under.join(",")});
+  uint detail = b >> 4;
+  return (b & 15u) == 5u ? (land[detail / 4u] >> (8u * (detail % 4u))) & 255u : b;
 }`;
 /** The light from the hills on the colour `c` at `w`, under its haze, as the frame's colour. */
 const LIGHT = `  colour = vec4(mix(c * lightAt(w), PAST, hazeAt(w)), 1.0);`;
@@ -149,63 +150,49 @@ const QUAD = `#version 300 es
 in vec2 corner;
 void main() { gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0); }`;
 /** What every look of the country's ground reads: the world's files, and the frame it draws into. */
-const HEAD = `#version 300 es
+const GROUND = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp usampler2D ground;
-uniform sampler2D tints;
 uniform sampler2D height;
-uniform sampler2D far;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
 out vec4 colour;
 const float N = ${SIZE}.0;
-${LIGHT_AT}
+${LIGHT_AT}`;
+const HEAD = `${GROUND}
+uniform sampler2D tints;
+uniform sampler2D far;
 ${HELD}`;
 
-/**
- * Stone laid by hand on low ground (quays, squares): rounded cobbles in staggered rows, lit from the north-west; up on
- * the hills, rock with grass between. A town's green: its grass.
- */
-const PLAIN_STONE = `vec3 stoneAt(int x, int y, float high) {
-  if (high > 0.55) return vnoise(float(x) / 8.0, float(y) / 8.0, 93) > 0.6 ? grassAt(x, y, 2u) : rockAt(x, y);
-  int row = y / 6;
-  int lx = x + (row & 1) * 4 - ((x + (row & 1) * 4) / 8) * 8, ly = y - row * 6;
-  if (lx == 0 || ly == 0) return STONE[0] * 0.85;
-  float s = hash((x + (row & 1) * 4) / 8, row, 92);
-  vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
-  if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
-  if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
-  return c;
-}
-vec3 greenAt(int x, int y) { return grassAt(x, y, 0u); }`;
-
-/**
- * The country's ground in each of its looks, each a program of its own (a renderer that runs every
- * branch of a shader, a software one, would otherwise make the close look under the far ones): close
- * in, every tile's sixteen art pixels a side drawn in the yard's own hand (`GROUND_ART`), each kind as
- * the yard draws its like, the edges between kinds as soft as the yard's patches; drawing back, each
- * tile its colour (`TINTED`), then the map's averaged colours (`FAR`). Light falls from the hills.
- */
-const CLOSE = `${HEAD}
-${GROUND_ART}
+/** Only a fallback drawn straight into the frame needs the land past the window and
+ * the timber of bridges. Kept tiles are wholly on a held square (each close zoom divides
+ * the square into whole tiles), with the ways already laid by Roads. */
+const closeGround = (laid: boolean) =>
+  withPalette(`${laid ? `${GROUND}\n${TEXEL}\n${SEEN}` : HEAD}
+${MAP_ART}
 ${STREET_SURFACE}
-${SEEN}
-/** Whether the ways are laid over this from their centre lines (a kept tile), or drawn as their tiles. */
-uniform bool laid;
-uint rawAt(float x, float y) { return texelFetch(ground, texel(ivec2(floor(vec2(x, y) / 16.0))), 0).r; }
-/** The ground under a pixel as drawn (\`seen\`): asked only for the pixel's own tile and its patch's, the rest read raw. */
-uint byteAt(float x, float y) { return seen(rawAt(x, y), laid); }
-/** Water, or laid over it a bridge, which the kept tiles draw as the water under it. */
-bool wet(float x, float y) {
-  uint b = rawAt(x, y), k = b & 15u;
-  return k == 4u || k == 7u || (laid && k == 5u && ((b >> 4) == 1u || (b >> 4) == 2u));
+uint at(ivec2 t) { return texelFetch(ground, texel(t), 0).r; }
+uint rawAt(float x, float y) { return at(ivec2(floor(vec2(x,y) / 16.0))); }
+bool wet(uint b) {
+  uint k = b & 15u;
+  return k == 4u || k == 7u ${laid ? "|| b == 21u || b == 37u" : ""};
 }
-bool ringedWet(float x, float y, float r) { return wet(x - r, y) && wet(x + r, y) && wet(x, y - r) && wet(x, y + r); }
-bool ringedDry(float x, float y, float r) { return !wet(x - r, y) && !wet(x + r, y) && !wet(x, y - r) && !wet(x, y + r); }
-/** A road drawn as its tile: every road where the ways keep to their tiles; laid over, a house's path alone. */
-bool road(float x, float y) { uint b = rawAt(x, y); return (b & 15u) == 5u && (!laid || (b >> 4) == 0u); }
+bool road(float x, float y) { return ${laid ? "rawAt(x,y)" : "(rawAt(x,y) & 15u)"} == 5u; }
+
+// Each of the two shoreline rings reaches at most half a tile. Along either axis
+// only the nearer edge can lead to different ground. Read that neighbour once.
+vec2 shore(vec2 j, ivec2 t, bool water) {
+  vec2 stepTo = step(vec2(t)*16.0+8.0, j)*2.0-1.0;
+  ivec2 n = t + ivec2(stepTo);
+  if (wet(at(ivec2(n.x,t.y))) == water) stepTo.x = 0.0;
+  if (wet(at(ivec2(t.x,n.y))) == water) stepTo.y = 0.0;
+  return stepTo;
+}
+bool crosses(vec2 j, ivec2 t, vec2 dir, float r) {
+  return ivec2(floor((j + dir*r)/16.0)) != t;
+}
 
 // A little comb of grass. Pick one root per patch, clump it on the lit banks
 // and break up the grass line with the occasional bud or dry seed head.
@@ -235,7 +222,7 @@ vec3 grassAt(int x, int y, uint d) {
   float bank = vnoise(float(x) / 80.0, float(y) / 36.0, 3);
   float blade = vnoise(float(x) / 12.0, float(y) / 6.0, 59);
   float n = bank * 0.62 + blade * 0.32 + hash(x >> 1, y, 60) * 0.06;
-  int idx = ((d >> 2) & 3u) >= 2u || (d & 3u) >= 2u ? 1 : 2;
+  int idx = (d & 10u) != 0u ? 1 : 2;
   float tint = floor((n - 0.5) * 10.0 + 0.5) * 0.18;
   vec3 c = mix(GREEN[idx], GREEN[tint < 0.0 ? idx - 1 : idx + 1], abs(tint));
   float roll = vnoise(float(x)*.01 + float(y)*.00325, float(y)*.019375, 732);
@@ -247,92 +234,93 @@ vec3 grassAt(int x, int y, uint d) {
   return sprig(x, y, n, c);
 }
 
-/**
- * The woods' floor under their trees (\`Woods\`), as the yard's forest floor where it is not cleared:
- * dark, a little green coming through; pine needles in the pine woods, standing water in the wet, leaf
- * litter in the old.
- */
-vec3 woodsAt(int x, int y, uint d) {
-  uint wood = d & 3u;
-  float n = vnoise(float(x) / 22.0, float(y) / 16.0, 7);
-  if (wood == 2u && vnoise(float(x) / 11.0, float(y) / 8.0, 77) > 0.72) return (y & 3) == 0 && hash(x >> 2, y, 78) > 0.8 ? WATER[1] : mix(WATER[0], DEEP[0], 0.35);
-  if (hash(x, y, 8) > 0.975) return wood == 1u ? BARK[1] : wood == 3u ? CLAY[0] : GREEN[1];
-  return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
-}
-
-/** Rock: grey, cracked, flecked. */
-vec3 rockAt(int x, int y) {
-  float fx = float(x), fy = float(y);
-  if (abs(vnoise(fx / 28.0, fy / 9.0, 72) - 0.5) < 0.018) return STONE[0];
-  float n = vnoise(fx / 24.0, fy / 18.0, 71);
-  return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
-}
-
-${PLAIN_STONE}
-
-vec3 waterAt(int x, int y, float jx, float jy, uint d, bool shallow) {
-  if (!ringedWet(jx, jy, 3.0)) return WATER[2];
-  if (shallow) return (y & 3) == 0 && hash(x >> 2, y, 67) > 0.8 ? WATER[3] : mix(WATER[2], PAPER[0], 0.22);
-  if (!ringedWet(jx, jy, 8.0)) return WATER[1];
-  float depth = (d & 8u) != 0u ? 0.0 : float(d & 7u) / 7.0;
-  vec3 c = mix(WATER[0], vec3(0.09, 0.15, 0.3), depth);
-  return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 + depth * 0.1 ? WATER[1] : c;
-}
-
 // Between the centres of four surveyed tiles, blend the wear on the ground. The track is a continuous
 // contour, frayed at grass scale. The Works road over it still follows its original centre line.
-float bedWeight(vec2 p, bool field) {
-  uint b = rawAt(p.x,p.y);
-  if (field) return (seen(b, laid) & 15u) == 11u ? 1.0 : 0.0;
+float bedWeight(ivec2 p, bool field) {
+  uint b = at(p);
+  if (field) return (b & 15u) == 11u ${laid ? `|| b == ${(ROAD_UNDER.indexOf(11) << 4) | 5}u` : ""} ? 1.0 : 0.0;
   return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : (b & 15u) == 5u ? 0.83 : 0.0;
 }
 float coverAt(vec2 p, bool field) {
-  vec2 a = floor((p - 8.0) / 16.0) * 16.0 + 8.0;
-  vec2 t = (p-a) / 16.0;
-  return mix(mix(bedWeight(a,field), bedWeight(a+vec2(16.0,0.0),field), t.x),
-             mix(bedWeight(a+vec2(0.0,16.0),field), bedWeight(a+16.0,field), t.x),t.y);
+  ivec2 a = ivec2(floor((p-8.0)/16.0));
+  vec2 t = (p - (vec2(a)*16.0+8.0))/16.0;
+  return mix(mix(bedWeight(a,field), bedWeight(a+ivec2(1,0),field), t.x),
+             mix(bedWeight(a+ivec2(0,1),field), bedWeight(a+1,field), t.x),t.y);
 }
 vec3 countryAt(int x, int y, float high) {
   float fx = float(x), fy = float(y);
   float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
   float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
-  uint plain = byteAt(fx, fy);
+  uint plain = ${laid ? "seen(at(ivec2(x,y)>>4))" : "at(ivec2(x,y)>>4)"};
   // Roads and bridges drawn as tiles keep to them; everything else meets its neighbours as the yard's patches do.
   if ((plain & 15u) == 5u) {
-    if ((plain >> 4) == 1u || (plain >> 4) == 2u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];
+    ${laid ? "" : "if (plain == 21u || plain == 37u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];"}
     if (!road(jx - 2.5, jy) || !road(jx + 2.5, jy) || !road(jx, jy - 2.5) || !road(jx, jy + 2.5)) return EARTH[0];
     if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
     if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
     return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
   }
-  uint raw = rawAt(jx, jy);
-  uint b = seen(raw, laid);
+  vec2 j = vec2(jx,jy);
+  ivec2 t = ivec2(floor(j/16.0));
+  uint raw = at(t);
+  ${
+    laid
+      ? `uint b = seen(raw);
   // A road can run over old woodland. Where a walk reaches it, continue the paving across the
   // exposed shoulder instead of leaving a thread of forest floor between the street and the road.
-  if (laid && (raw & 15u) == 5u && (raw >> 4) > 2u &&
+  if ((raw & 15u) == 5u && (raw >> 4) > 2u &&
       (paved(rawAt(jx + 16.0, jy)) || paved(rawAt(jx - 16.0, jy)) ||
-       paved(rawAt(jx, jy + 16.0)) || paved(rawAt(jx, jy - 16.0)))) b = ${VERGE}u;
+       paved(rawAt(jx, jy + 16.0)) || paved(rawAt(jx, jy - 16.0)))) b = ${VERGE}u;`
+      : "uint b = raw;"
+  }
+  if ((b & 15u) == 5u) b = plain;
   uint k = b & 15u, d = b >> 4;
-  if (k == 5u) { b = plain; k = plain & 15u; d = plain >> 4; }
-  if (k == 4u || k == 7u) return waterAt(x, y, jx, jy, d, k == 7u);
-  // The banks: pebbles at the water's edge, then bare earth, where the land is soft.
-  if (k == 0u || k == 1u || k == 8u || k == 11u || k == 12u) {
-    if (!ringedDry(jx, jy, 3.0)) {
+  bool water = k == 4u || k == 7u;
+  if (water || k == 0u || k == 1u || k == 8u || k == 11u || k == 12u) {
+    vec2 dir = shore(j,t,water);
+    if (wet(raw) != water || crosses(j,t,dir,3.0)) {
+      if (water) return WATER[2];
       float peb = hash(x >> 1, y >> 1, 53);
       return peb > 0.9 ? STONE[2] : peb > 0.8 ? STONE[1] : EARTH[2];
     }
-    if (!ringedDry(jx, jy, 5.0)) return EARTH[0];
+    if (water) {
+      if (k == 7u) return (y & 3) == 0 && hash(x >> 2, y, 67) > 0.8 ? WATER[3] : mix(WATER[2], PAPER[0], 0.22);
+      if (crosses(j,t,dir,8.0)) return WATER[1];
+      float depth = (d & 8u) != 0u ? 0.0 : float(d & 7u) / 7.0;
+      vec3 c = mix(WATER[0], vec3(0.09, 0.15, 0.3), depth);
+      return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 + depth * 0.1 ? WATER[1] : c;
+    }
+    if (crosses(j,t,dir,5.0)) return EARTH[0];
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
-  if (paved(b) || b == ${VERGE}u) {
-    float wear = coverAt(vec2(jx,jy), false) + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
-    vec3 earth = streetSurface(ivec2(x, y), g2, wear > 0.63);
-    return mix(grassAt(x,y,0u),earth,smoothstep(0.36,0.66,wear));
+  bool street = paved(b) || b == ${VERGE}u;
+  // The woods floor: standing water under alders, needles under pines.
+  if (k == 1u) {
+    uint wood = d & 3u;
+    float n = vnoise(fx / 22.0, fy / 16.0, 7);
+    if (wood == 2u && vnoise(fx / 11.0, fy / 8.0, 77) > 0.72) return (y & 3) == 0 && hash(x >> 2, y, 78) > 0.8 ? WATER[1] : mix(WATER[0], DEEP[0], 0.35);
+    if (hash(x, y, 8) > 0.975) return wood == 1u ? BARK[1] : wood == 3u ? CLAY[0] : GREEN[1];
+    return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
   }
-  if (k == 1u) return woodsAt(x, y, d);
-  if (k == 2u) return mix(patchOf(4, false, f, g2, x, y, jy), EARTH[1], 0.45);
-  if (k == 3u) return stoneAt(x, y, high);
-  if (k == 13u) return patchOf(int(d) + 1, false, f, g2, x, y, jy);
+  if (k == 2u || k == 13u) {
+    vec3 c = patchOf(k == 2u ? 4 : int(d) + 1, false, f, g2, x, y, jy);
+    return k == 2u ? mix(c, EARTH[1], 0.45) : c;
+  }
+  if (k == 3u && !street) {
+    // Low cobbles laid by hand. In the hills, grass between rocks.
+    if (high <= 0.55) {
+      int row = y / 6;
+      int u = x + (row & 1) * 4, lx = u - u / 8 * 8, ly = y - row * 6;
+      if (lx == 0 || ly == 0) return STONE[0] * 0.85;
+      float s = hash(u / 8, row, 92);
+      vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
+      if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
+      if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
+      return c;
+    }
+    if (vnoise(fx/8.0,fy/8.0,93) <= 0.6) k = 9u;
+    d = 2u;
+  }
   if (k == 6u) {
     if (hash(x, y, 64) > 0.985) return CREAM;
     return fract((fy + vnoise(fx / 24.0, fy / 24.0, 63) * 8.0) / 6.0) < 0.18 ? PAPER[1] : PAPER[0];
@@ -344,10 +332,23 @@ vec3 countryAt(int x, int y, float high) {
     if (hash(cx, cy, 83) > 0.55 && x - cx * 5 == 2 && y - cy * 7 >= 1 && y - cy * 7 <= 4) return y - cy * 7 == 1 ? GOLD[0] : EARTH[1];
     return vnoise(fx / 14.0, fy / 11.0, 82) > 0.5 ? GREEN[1] : DEEP[2];
   }
-  if (k == 9u) return rockAt(x, y);
+  if (k == 9u) {
+    if (abs(vnoise(fx / 28.0, fy / 9.0, 72) - 0.5) < 0.018) return STONE[0];
+    float n = vnoise(fx / 24.0, fy / 18.0, 71);
+    return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
+  }
   if (k == 10u) {
     int band = (x + int(vnoise(fy / 5.0, fx / 40.0, 73) * 4.0)) % 6;
     return band == 0 ? STONE[0] * 0.8 : band == 1 ? STONE[0] : vnoise(fx / 7.0, fy / 3.0, 75) > 0.55 ? STONE[1] : STONE[0];
+  }
+  // Share one copy of the grass and its tufts between the hills, greens, streets and fields.
+  float cover = street || k == 11u ? coverAt(j,k == 11u) : 0.0;
+  vec3 grass = vec3(0);
+  if (k != 11u || cover < 1.0) grass = grassAt(x,y,street || k == 11u || k == 12u ? 0u : d);
+  if (street) {
+    float wear = cover + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
+    vec3 earth = streetSurface(ivec2(x, y), g2, wear > 0.63);
+    return mix(grass,earth,smoothstep(0.36,0.66,wear));
   }
   if (k == 11u) {
     // The furrows bend with the land. Sow in tufts, leaving stubble and a
@@ -358,63 +359,65 @@ vec3 countryAt(int x, int y, float high) {
     float bend = vnoise(along/65.0,across/42.0,75);
     float leaf = vnoise(fx/8.0,fy/6.0,83);
     vec3 soil = mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
-    float cropCover = coverAt(vec2(jx,jy), true);
-    if (cropCover < 1.0) {
-      float edge = cropCover + (leaf-0.5)*0.27 + (bend-0.5)*0.29 + (g2-0.5)*0.13;
-      vec3 grass = grassAt(x,y,0u);
-      if (edge < 0.57) return grass;
-      if (edge < 0.82) return sprig(x,y,0.85,mix(grass,soil,smoothstep(0.57,0.88,edge)));
-    }
-    uint crop = (d >> 1) & 3u;
-    vec2 shift = vec2((bend-0.5)*13.0,(leaf-0.5)*2.1);
-    ivec2 at = ivec2(floor(vec2(fx,fy) + (north ? shift : shift.yx)));
-    int row = int(floor(float(at.y) / 7.0));
-    at.x += int(hashU(row,0,85) & 7u);
-    int clump = int(floor(float(at.x)/6.0));
-    uint seed = hashU(clump,row,76);
-    int dx = at.x - clump*6 - 2 - int(seed&1u);
-    int dy = at.y - row*7 - 5 - int((seed>>1u)&1u);
-    if ((seed & 4u) == 0u) dx = -dx;
-    float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
-    if (crop == 3u) {
-      if ((seed & 384u) == 0u) {
-        if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.43);
-        if (dx == 2 && dy == -1) return EARTH[2];
-        if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
+    float edge = cover < 1.0 ? cover + (leaf-0.5)*0.27 + (bend-0.5)*0.29 + (g2-0.5)*0.13 : 1.0;
+    if (edge < 0.57) return grass;
+    vec3 stubble;
+    if (edge < 0.82) stubble = mix(grass,soil,smoothstep(0.57,0.88,edge));
+    else {
+      uint crop = (d >> 1) & 3u;
+      vec2 shift = vec2((bend-0.5)*13.0,(leaf-0.5)*2.1);
+      ivec2 at = ivec2(floor(vec2(fx,fy) + (north ? shift : shift.yx)));
+      int row = int(floor(float(at.y) / 7.0));
+      at.x += int(hashU(row,0,85) & 7u);
+      int clump = int(floor(float(at.x)/6.0));
+      uint seed = hashU(clump,row,76);
+      int dx = at.x - clump*6 - 2 - int(seed&1u);
+      int dy = at.y - row*7 - 5 - int((seed>>1u)&1u);
+      if ((seed & 4u) == 0u) dx = -dx;
+      float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
+      if (crop == 3u) {
+        if ((seed & 384u) == 0u) {
+          if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.43);
+          if (dx == 2 && dy == -1) return EARTH[2];
+          if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
+        }
+        vec3 cut = f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
+        if (leaf <= 0.54) return cut;
+        stubble = mix(cut,GREEN[2],0.17);
+      } else {
+        vec3 straw = mix(GOLD[0],GOLD[1],light);
+        vec3 stalk = mix(GREEN[1],GREEN[4],light);
+        vec3 head = crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
+        float bed = across + shift.x;
+        float ridge = smoothstep(0.0,0.5,fract(bed/(north ? 6.0 : 7.0)));
+        vec3 base = mix(soil,head,0.12 + light*0.43 + ridge*0.22);
+        if (light<0.24 || dy>0) return base;
+        int height = 3 + int((seed>>7u)%3u);
+        if (dy == 0 && abs(dx)<=1) return mix(base,EARTH[0],0.65);
+        if ((dx == 0 && dy == -height) || (dx == 1 && dy == 1-height))
+          return crop == 2u ? GREEN[4] : mix(head,GOLD[2],0.67);
+        if ((dx==0 && dy>=-height) || (dx==1 && dy==-2) || (dx==-1 && dy==-3)) return head;
+        return base;
       }
-      vec3 cut = f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
-      return leaf>0.54 ? sprig(x,y,0.6,mix(cut,GREEN[2],0.17)) : cut;
     }
-    vec3 straw = mix(GOLD[0],GOLD[1],light);
-    vec3 stalk = mix(GREEN[1],GREEN[4],light);
-    vec3 head = crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
-    float bed = across + shift.x;
-    float ridge = smoothstep(0.0,0.5,fract(bed/(north ? 6.0 : 7.0)));
-    vec3 base = mix(soil,head,0.12 + light*0.43 + ridge*0.22);
-    if (light<0.24 || dy>0) return base;
-    int height = 3 + int((seed>>7u)%3u);
-    if (dy == 0 && abs(dx)<=1) return mix(base,EARTH[0],0.65);
-    if ((dx == 0 && dy == -height) || (dx == 1 && dy == 1-height))
-      return crop == 2u ? GREEN[4] : mix(head,GOLD[2],0.67);
-    if ((dx==0 && dy>=-height) || (dx==1 && dy==-2) || (dx==-1 && dy==-3)) return head;
-    return base;
+    return sprig(x,y,edge < 0.82 ? 0.85 : 0.6,stubble);
   }
-  if (k == 12u) return greenAt(x, y);
-  return grassAt(x, y, d);
+  return grass;
 }
 
 
 void main() {
-${WORLD_HERE}
+${laid ? WORLD_POINT : WORLD_HERE}
   // The art pixel this pixel shows, reached for a little past the pixel's middle: a frame a pixel to two art
   // pixels (8 a tile) has its middles on the art pixels' edges. Lit, as all of it, at the art pixel's middle.
   ivec2 a = ivec2(floor(w * 16.0 + 4.0 / scale));
   vec2 mid = (vec2(a) + 0.5) / 16.0;
   vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
   colour = vec4(c * lightAt(mid), 1.0);
-}`;
+}`);
+const CLOSE = closeGround(true);
 const TINTED = `${HEAD}
-${GROUND_ART}
+${MAP_NOISE}
 void main() {
 ${WORLD_HERE}
   uint b = texelFetch(ground, texel(ivec2(floor(w))), 0).r;
@@ -506,7 +509,7 @@ void main() {
 ${WORLD_HERE}
   vec4 m = texelFetch(made, ivec2(gl_FragCoord.xy), 0);
   vec3 c = m.rgb;
-  uint b = seen(texelFetch(ground, texel(ivec2(floor(w))), 0).r, true);
+  uint b = seen(texelFetch(ground, texel(ivec2(floor(w))), 0).r);
   if (m.a < ${(MARK.road + MARK.bridge) / 2}) b = ${5 | (1 << 4)}u;
   else if (m.a < ${(1 + MARK.road) / 2}) b = 5u;
   if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
@@ -738,8 +741,8 @@ export function prepareTowns(world: World, held: Scope, landOf: (t: Town) => Lan
   );
 }
 
-const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures): Stands =>
-  new Stands(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures ?? atOnce(paintStands(standsOf(world))));
+const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures, link: Link = program): Stands =>
+  new Stands(gl, (vs, fs) => link(gl, vs, fs, "stands"), LIGHT_AT, pictures ?? atOnce(paintStands(standsOf(world))));
 
 function quad(gl: WebGL2RenderingContext) {
   const vao = gl.createVertexArray();
@@ -753,37 +756,13 @@ function quad(gl: WebGL2RenderingContext) {
   return { vao, buffer };
 }
 
-/** Poll the work already sent to the card without holding up a frame. */
-function queued(gl: WebGL2RenderingContext) {
-  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-  const at = performance.now();
-  gl.flush();
-  return {
-    pending: (fenceLimit = Infinity) =>
-      !!fence && performance.now() - at < fenceLimit && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
-    release: () => {
-      if (fence && !gl.isContextLost()) gl.deleteSync(fence);
-    },
-  };
-}
-
-/** Check a batch of links without waiting on the driver. With no completion query,
- * wait for a fence after the last link. Fall back to the link checks if it never signals. */
-function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = []) {
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  if (!parallel) return { look, ...queued(gl) };
-  const compiling = (p: WebGLProgram) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) !== true;
-  gl.flush();
-  return { look, pending: () => compiling(look) || rest.some(compiling), release: () => {} };
-}
-
 const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
 
 /** The plain look is shared by every world. Start linking while the page paints the yard's art. */
-export function linkTerrain(p: Painter): void {
+export function linkTerrain(p: Painter, link: Link = program): void {
   if (!p.webgl || BELOW === "instant" || drawingFor(p.renderer).renderer !== "hardware") return;
   p.custom((gl) => {
-    warmed.set(p, sent(gl, program(gl, QUAD, CLOSE)));
+    warmed.set(p, sent(gl, link(gl, QUAD, CLOSE, "close")));
     p.restored(() => warmed.delete(p));
   });
 }
@@ -841,19 +820,35 @@ export function warmTerrain(p: Painter): void {
   layer.release();
 }
 
-const makeRoads = (gl: WebGL2RenderingContext, shape: RoadShapes): Roads =>
-  new Roads(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, shape);
-const makeWoods = (gl: WebGL2RenderingContext, pictures?: WoodPictures): Woods =>
-  new Woods(gl, (vs, fs) => program(gl, vs, fs), LIGHT_AT, pictures);
+const makeRoads = (gl: WebGL2RenderingContext, shape: RoadShapes, link: Link = program): Roads =>
+  new Roads(gl, (vs, fs) => link(gl, vs, fs, "roads"), LIGHT_AT, shape);
+const makeWoods = (gl: WebGL2RenderingContext, pictures?: WoodPictures, link: Link = program): Woods =>
+  new Woods(gl, (vs, fs) => link(gl, vs, fs, "woods"), LIGHT_AT, pictures);
 
-const terrain = (gl: WebGL2RenderingContext) => ({
-  tinted: program(gl, QUAD, TINTED),
-  far: program(gl, QUAD, FAR),
-  kept: program(gl, QUAD, KEPT),
-  tiles: program(gl, TILE_QUAD, TILE),
-  fade: program(gl, QUAD, FADE),
-  haze: program(gl, QUAD, HAZE),
-});
+type Terrain = Record<"tinted" | "far" | "kept" | "tiles" | "fade" | "haze", WebGLProgram> & {
+  live: WebGLProgram | null;
+};
+
+/** One batch on a fast card. Where links stall the browser, give it a frame between each pair. */
+function* terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false): Generator<void, Terrain> {
+  let live: WebGLProgram | null = null;
+  if (drawLive) {
+    live = link(gl, QUAD, closeGround(false), "live");
+    yield;
+  }
+  const tinted = link(gl, QUAD, TINTED, "tinted");
+  yield;
+  const far = link(gl, QUAD, FAR, "far");
+  yield;
+  const kept = link(gl, QUAD, KEPT, "kept");
+  yield;
+  const tiles = link(gl, TILE_QUAD, TILE, "tiles");
+  yield;
+  const fade = link(gl, QUAD, FADE, "fade");
+  yield;
+  const haze = link(gl, QUAD, HAZE, "haze");
+  return { tinted, far, kept, tiles, fade, haze, live };
+}
 
 /** Ground and sites have one byte per tile. The first region fills both textures in row order. */
 function tileTexture(gl: WebGL2RenderingContext, unit: number): WebGLTexture {
@@ -897,7 +892,7 @@ function* sendFirst(p: Painter, pictures: Pictures, looks: Looks): Generator<voi
 export interface Looks {
   first?: First;
   store?: TileStore;
-  terrain?: ReturnType<typeof terrain>;
+  terrain?: Terrain;
   close?: WebGLProgram;
   stands?: Stands;
   roads?: Roads;
@@ -916,6 +911,7 @@ export async function makeLooks(
   held: Scope,
   towns?: Promise<StandPictures>,
   first?: Pictures,
+  links?: MapLinks,
 ): Promise<Looks> {
   const looks: Looks = {};
   if (!p.webgl || BELOW === "instant") {
@@ -932,7 +928,11 @@ export async function makeLooks(
     delete looks.roads;
     delete looks.woods;
   });
-  const frame = () => new Promise<void>((done) => held.frame(() => done()));
+  const link: Link = links?.link ?? program;
+  const frame = () => {
+    const next = new Promise<void>((done) => held.frame(() => done()));
+    return links?.slow ? Promise.all([next, links.last]) : next;
+  };
   const readyAfter = (gl: WebGL2RenderingContext, status: ReturnType<typeof queued>) =>
     new Promise<void>((done) => {
       const start = performance.now();
@@ -953,10 +953,10 @@ export async function makeLooks(
     let ready: Promise<void> | undefined;
     const start = performance.now();
     p.custom((gl) => {
-      const link = warmed.get(p) ?? sent(gl, program(gl, QUAD, CLOSE));
+      const close = warmed.get(p) ?? sent(gl, link(gl, QUAD, CLOSE, "close"));
       warmed.delete(p);
-      looks.close = link.look;
-      ready = readyAfter(gl, link);
+      looks.close = close.look;
+      ready = readyAfter(gl, close);
     });
     mapTime("map programs", start);
     await ready;
@@ -987,7 +987,7 @@ export async function makeLooks(
     // as the first region upload stalled the opening yard on integrated graphics.
     const start = performance.now();
     p.custom((gl) => {
-      looks.stands = makeStands(gl, world, pictures);
+      looks.stands = makeStands(gl, world, pictures, link);
     });
     mapTime("map stands", start);
     await frame();
@@ -996,7 +996,7 @@ export async function makeLooks(
     if (!looks.stands) return looks;
     const roads = performance.now();
     p.custom((gl) => {
-      looks.roads = makeRoads(gl, shape);
+      looks.roads = makeRoads(gl, shape, link);
     });
     mapTime("map roads", roads);
     await frame();
@@ -1005,18 +1005,28 @@ export async function makeLooks(
     if (!looks.roads) return looks;
     const woods = performance.now();
     p.custom((gl) => {
-      looks.woods = makeWoods(gl, trees);
+      looks.woods = makeWoods(gl, trees, link);
     });
     mapTime("map trees", woods);
     await frame();
     if (!looks.woods) return looks;
     // Keep shader work out of the first 16 MiB texture transfer.
-    const programs = performance.now();
-    p.custom((gl) => {
-      looks.terrain = terrain(gl);
-    });
-    mapTime("map programs", programs);
-    await frame();
+    let steps: Generator<void, Terrain> | undefined;
+    const sendGround = async (): Promise<void> => {
+      const began = performance.now();
+      const drew = p.custom((gl) => {
+        steps ??= terrain(gl, link, looks.store?.tiles === null);
+        if (!links?.slow) looks.terrain = atOnce(steps);
+        else {
+          const step = steps.next();
+          if (step.done) looks.terrain = step.value;
+        }
+      });
+      mapTime("map programs", began);
+      await frame();
+      if (drew && looks.woods && !looks.terrain) return sendGround();
+    };
+    await sendGround();
     if (looks.terrain && first) {
       await inSteps(timed("map upload", sendFirst(p, first, looks)), held);
       await frame();
@@ -1045,6 +1055,7 @@ export class CountryView {
   readonly #country: Country;
   /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
   readonly #close: WebGLProgram;
+  #live: WebGLProgram | null = null;
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
   /** The country from kept tiles, and a tile made below 16 pixels a tile faded as its step fades. */
@@ -1112,6 +1123,7 @@ export class CountryView {
     country: Country,
     focus: { readonly x: number; readonly y: number },
     looks: Looks = {},
+    link: Link = program,
   ) {
     // The country arrives between animation frames. Time only the synchronous setup
     // of its view so the opening report can separate it from the rest of the gap.
@@ -1123,8 +1135,9 @@ export class CountryView {
     this.#country = country;
     this.#store = looks.store ?? new TileStore(gl);
     const { world } = country;
-    this.#close = looks.close ?? program(gl, QUAD, CLOSE);
-    const ground = looks.terrain ?? terrain(gl);
+    this.#close = looks.close ?? link(gl, QUAD, CLOSE, "close");
+    const ground = looks.terrain ?? atOnce(terrain(gl, link));
+    this.#live = ground.live;
     this.#tinted = ground.tinted;
     this.#far = ground.far;
     this.#kept = ground.kept;
@@ -1132,21 +1145,21 @@ export class CountryView {
     this.#fade = ground.fade;
     this.#haze = ground.haze;
     took("map programs");
-    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)));
+    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)), link);
     took("map roads");
-    this.#woods = looks.woods ?? makeWoods(gl);
+    this.#woods = looks.woods ?? makeWoods(gl, undefined, link);
     this.#hedges = new Hedges(
       gl,
-      (vs, fs) => program(gl, vs, fs),
+      (vs, fs) => link(gl, vs, fs, "hedges"),
       {
-        art: GROUND_ART,
+        art: `${ramps("GREEN", "DEEP", "BARK")}\n${HASH}`,
         light: LIGHT_AT,
         world: WORLD_POINT,
       },
       { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
     );
     took("map trees");
-    this.#stands = looks.stands ?? makeStands(gl, world);
+    this.#stands = looks.stands ?? makeStands(gl, world, undefined, link);
     this.#links = sent(gl, this.#keptTiles, this.#programs());
     const q = SIZE / HEIGHT_STEP;
     took("map stands");
@@ -1485,6 +1498,7 @@ export class CountryView {
         ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(loc(name), unit));
         gl.uniform1i(loc("haze"), 9);
         gl.uniform1i(loc("wide"), 10);
+        if (p === this.#close || p === this.#live) gl.uniform3fv(loc("C"), palette);
       }
       if (last !== this.#frame) {
         this.#bound.set(p, this.#frame);
@@ -1515,14 +1529,16 @@ export class CountryView {
     if (spent.window && kept) spent.window.kept = true;
     if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
-      const close = this.#close;
-      const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : close;
+      const look =
+        cam.scale < 1
+          ? this.#far
+          : cam.scale < 8
+            ? this.#tinted
+            : (this.#live ??= program(gl, QUAD, closeGround(false)));
       set(look);
-      // Made as it is drawn, the ways keep to their tiles.
-      if (look === close) gl.uniform1i(uniforms(gl, look)("laid"), 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (look === this.#tinted) this.#stands.draw(cam, w, h);
-      if (look === close) {
+      if (look === this.#live) {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
         [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
@@ -1740,9 +1756,7 @@ export class CountryView {
     gl.depthFunc(gl.LESS);
     gl.depthMask(false);
     const tile = keptBox(tx, ty, at);
-    const look = this.#close;
-    set(look, c, KEPT_SIDE, KEPT_SIDE);
-    gl.uniform1i(uniforms(gl, look)("laid"), 1);
+    set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
     gl.bindVertexArray(this.#quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     // The hedgerows on the ground, where no way lies.
@@ -1985,6 +1999,7 @@ export class CountryView {
   #programs(): WebGLProgram[] {
     return [
       this.#close,
+      ...(this.#live ? [this.#live] : []),
       this.#tinted,
       this.#far,
       this.#kept,
