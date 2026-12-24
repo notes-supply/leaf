@@ -31,7 +31,7 @@ import { dashes } from "./marks.ts";
 import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { eyeX, eyeY, S } from "./state.ts";
-import { CountryView, makeLooks } from "./view/country.ts";
+import { CountryView, linkTerrain, makeLooks, warmTerrain } from "./view/country.ts";
 import { painterBytes } from "./view/memory.ts";
 import { Wires } from "./wires.ts";
 
@@ -82,7 +82,61 @@ test("the painter reads its test pixel once the card has caught up, including af
   sc.close();
 });
 
-test.each(["ground", "stands"])("country links in turns and forgets %s on restore", async (last) => {
+test.each(["fenced link", "parallel link", "warm-up draw"])(
+  "the map waits for the %s and tile storage before checking both framebuffers",
+  async (work) => {
+    const world = joinCountry([
+      firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
+    ]);
+    const sc = scope();
+    const canvas = document.createElement("canvas");
+    canvas.width = 2560;
+    canvas.height = 1440;
+    const p = sure(Painter.open(canvas, sc), "painter");
+    let frame = 0;
+    let layers = -1;
+    let atlas = -1;
+    const checks: number[] = [];
+    const fences = card.fences.size;
+    sc.frame = (draw) => {
+      queueMicrotask(() => {
+        frame++;
+        draw(performance.now());
+      });
+      return () => {};
+    };
+    p.custom((gl) => {
+      if (work !== "fenced link") {
+        const completion = 0x91b1;
+        Object.assign(gl, { getExtension: () => ({ COMPLETION_STATUS_KHR: completion }) });
+        gl.getProgramParameter = (_, key) => key !== completion || work === "warm-up draw" || frame >= 3;
+      }
+      gl.clientWaitSync = () => (frame < (layers < 0 ? 3 : layers + 3) ? gl.TIMEOUT_EXPIRED : gl.ALREADY_SIGNALED);
+      gl.texStorage3D = () => {
+        layers = frame;
+      };
+      gl.checkFramebufferStatus = () => {
+        checks.push(frame);
+        return gl.FRAMEBUFFER_COMPLETE;
+      };
+      gl.texImage2D = () => {
+        if (atlas < 0) atlas = frame;
+      };
+    });
+    linkTerrain(p);
+    warmTerrain(p);
+    const looks = await makeLooks(p, world, sc);
+    expect(layers).toBeGreaterThanOrEqual(3);
+    expect(checks).toHaveLength(2);
+    expect(Math.min(...checks)).toBeGreaterThanOrEqual(layers + 3);
+    expect(atlas).toBeGreaterThan(Math.max(...checks));
+    expect(looks.store?.tiles?.layers).toBe(256);
+    expect(card.fences.size).toBe(fences);
+    sc.close();
+  },
+);
+
+test.each(["ground", "layers", "stands"])("country links in turns and forgets %s on restore", async (last) => {
   const world = joinCountry([
     firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
   ]);
@@ -103,10 +157,18 @@ test.each(["ground", "stands"])("country links in turns and forgets %s on restor
   frame();
   await Promise.resolve();
   expect(card.programs - before).toBe(1);
-  if (last === "stands") {
+  if (last !== "ground") {
     busy = false;
     frame();
     await Promise.resolve();
+    expect(card.programs - before).toBe(1);
+  }
+  if (last === "stands") {
+    frame();
+    await Promise.resolve();
+    expect(card.programs - before).toBe(1);
+    frame();
+    await Bun.sleep(0);
     expect(card.programs - before).toBe(2);
   }
   card.lose();
