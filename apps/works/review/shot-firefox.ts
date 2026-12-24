@@ -17,7 +17,6 @@ export async function shootFirefox(
         ...process.env,
         COST_DPR: "1",
         PATH: `${process.env.HOME}/.cache/sequoia-rig/sway-local/bin:${process.env.PATH}`,
-        RENDER: process.env.RENDER ?? "/dev/dri/renderD129",
       },
       stdout: results ? Bun.file(results) : "ignore",
       stderr: "inherit",

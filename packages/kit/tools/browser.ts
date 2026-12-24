@@ -32,6 +32,17 @@ export function radeon610m(): string | undefined {
   return join("/dev/dri", node);
 }
 
+export function renderNode(): string {
+  const asked = radeon610m() ?? process.env.RENDER;
+  if (asked) return asked;
+  const node = readdirSync("/sys/class/drm")
+    .filter((name) => /^renderD\d+$/.test(name))
+    .toSorted()
+    .find((name) => !/^PCI_ID=1002:13c0$/im.test(readFileSync(join("/sys/class/drm", name, "device/uevent"), "utf8")));
+  if (!node) throw new Error("No graphics card but the Radeon 610M. Set RENDER to a render node to use one anyway");
+  return join("/dev/dri", node);
+}
+
 /** A fresh profile per launch. The driver owns the process and removes home after the browser exits. */
 export function testBrowser(options: Options) {
   const env = { ...(options.env ?? process.env) };
