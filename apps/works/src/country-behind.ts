@@ -188,7 +188,8 @@ async function openCountry(p: Painter, held: Scope, country: Country): Promise<G
     const on = country.picturesOn([Math.floor(q.x / REGION), Math.floor(q.y / REGION)]);
     return on && { ...on.pictures, side: on.region.size, at: on.region.at };
   };
-  const pictures = p.webgl ? await prepareTowns(world, held, landOf) : undefined;
+  // Lay out the towns while the card links the terrain and reserves its tiles.
+  const pictures = p.webgl ? prepareTowns(world, held, landOf) : undefined;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;

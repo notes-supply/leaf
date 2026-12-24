@@ -753,25 +753,28 @@ function quad(gl: WebGL2RenderingContext) {
   return { vao, buffer };
 }
 
-/** Check a batch of links without waiting on the driver. With no completion query,
- * wait for a fence after the last link. Fall back to the link checks if it never signals. */
-function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = []) {
-  const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  const compiling =
-    parallel && ((p: WebGLProgram) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) !== true);
-  const fence = parallel ? null : gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+/** Poll the work already sent to the card without holding up a frame. */
+function queued(gl: WebGL2RenderingContext) {
+  const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   const at = performance.now();
   gl.flush();
   return {
-    look,
     pending: (fenceLimit = Infinity) =>
-      compiling
-        ? compiling(look) || rest.some(compiling)
-        : fence && performance.now() - at < fenceLimit && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
+      !!fence && performance.now() - at < fenceLimit && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
     release: () => {
       if (fence && !gl.isContextLost()) gl.deleteSync(fence);
     },
   };
+}
+
+/** Check a batch of links without waiting on the driver. With no completion query,
+ * wait for a fence after the last link. Fall back to the link checks if it never signals. */
+function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = []) {
+  const parallel = gl.getExtension("KHR_parallel_shader_compile");
+  if (!parallel) return { look, ...queued(gl) };
+  const compiling = (p: WebGLProgram) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) !== true;
+  gl.flush();
+  return { look, pending: () => compiling(look) || rest.some(compiling), release: () => {} };
 }
 
 const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
@@ -789,10 +792,8 @@ export function linkTerrain(p: Painter): void {
  * compiling the pipeline. Draw just one pixel off screen while the interface opens. */
 export function warmTerrain(p: Painter): void {
   const link = warmed.get(p);
-  if (!link) return;
-  const waiting = link.pending();
-  link.release();
-  if (waiting) return;
+  // makeLooks still needs the fence if the country arrived before the link finished.
+  if (!link || link.pending()) return;
   const { look } = link;
   const layer = p.layer();
   layer.begin(1, 1);
@@ -833,7 +834,8 @@ export function warmTerrain(p: Painter): void {
     gl.deleteTexture(paint);
     gl.deleteBuffer(buffer);
     gl.deleteVertexArray(vao);
-    gl.flush();
+    link.release();
+    warmed.set(p, { look, ...queued(gl) });
   });
   layer.end();
   layer.release();
@@ -912,11 +914,14 @@ export async function makeLooks(
   p: Painter,
   world: World,
   held: Scope,
-  pictures?: StandPictures,
+  towns?: Promise<StandPictures>,
   first?: Pictures,
 ): Promise<Looks> {
   const looks: Looks = {};
-  if (!p.webgl || BELOW === "instant") return looks;
+  if (!p.webgl || BELOW === "instant") {
+    await towns;
+    return looks;
+  }
   // A restored context needs fresh programs, even if it is the same WebGL object.
   const reset = p.restored(() => {
     delete looks.first;
@@ -927,43 +932,57 @@ export async function makeLooks(
     delete looks.roads;
     delete looks.woods;
   });
-  const link = (): Promise<void> | undefined => {
+  const frame = () => new Promise<void>((done) => held.frame(() => done()));
+  const readyAfter = (gl: WebGL2RenderingContext, status: ReturnType<typeof queued>) =>
+    new Promise<void>((done) => {
+      const start = performance.now();
+      const release = held.hold(() => {
+        if (looks.close) status.release();
+      });
+      const check = (): void => {
+        if (looks.close && !gl.isContextLost() && performance.now() - start < 3000 && status.pending()) {
+          held.frame(check);
+          return;
+        }
+        release();
+        done();
+      };
+      held.frame(check);
+    });
+  const prepare = async () => {
     let ready: Promise<void> | undefined;
     const start = performance.now();
     p.custom((gl) => {
-      looks.close = program(gl, QUAD, CLOSE);
-      const status = sent(gl, looks.close);
-      ready = new Promise<void>((done) => {
-        const release = held.hold(() => {
-          if (looks.close) status.release();
-        });
-        const check = (): void => {
-          if (looks.close && !gl.isContextLost() && performance.now() - start < 3000 && status.pending()) {
-            held.frame(check);
-            return;
-          }
-          release();
-          done();
-        };
-        held.frame(check);
-      });
+      const link = warmed.get(p) ?? sent(gl, program(gl, QUAD, CLOSE));
+      warmed.delete(p);
+      looks.close = link.look;
+      ready = readyAfter(gl, link);
     });
     mapTime("map programs", start);
-    return ready;
+    await ready;
+    if (!looks.close || BELOW === "live") return;
+    // Both status queries can wait on everything ahead of them, including up to
+    // 64 MiB of tile storage. Let the card catch up first.
+    let layers: Kept | null = null;
+    const tiles = performance.now();
+    p.custom((gl, { w, h }) => {
+      looks.store = new TileStore(gl);
+      layers = looks.store.reserve(Math.min(MOST_LAYERS, roomFor(w, h)), w, h);
+      ready = readyAfter(gl, queued(gl));
+    });
+    mapTime("map layers", tiles);
+    await ready;
+    if (!looks.store) return;
+    const check = performance.now();
+    p.custom(() => {
+      if (layers) looks.store?.check(layers);
+    });
+    mapTime("map status", check);
+    await frame();
   };
   try {
-    const pre = warmed.get(p);
-    if (pre) looks.close = pre.look;
-    else await link();
+    const [pictures] = await Promise.all([towns, prepare()]);
     if (!looks.close) return looks;
-    if (BELOW !== "live") {
-      const tiles = performance.now();
-      p.custom((gl, { w, h }) => {
-        looks.store = new TileStore(gl);
-        looks.store.keep(Math.min(MOST_LAYERS, roomFor(w, h)));
-      });
-      mapTime("map textures", tiles);
-    }
     // Give the town atlas a frame of its own. Painting it in the same frame
     // as the first region upload stalled the opening yard on integrated graphics.
     const start = performance.now();
@@ -971,7 +990,6 @@ export async function makeLooks(
       looks.stands = makeStands(gl, world, pictures);
     });
     mapTime("map stands", start);
-    const frame = () => new Promise<void>((done) => held.frame(() => done()));
     await frame();
     if (!looks.stands) return looks;
     const shape = await inSteps(timed("map roads", layRoads(world)), held);
@@ -1000,7 +1018,7 @@ export async function makeLooks(
     mapTime("map programs", programs);
     await frame();
     if (looks.terrain && first) {
-      await inSteps(timed("map textures", sendFirst(p, first, looks)), held);
+      await inSteps(timed("map upload", sendFirst(p, first, looks)), held);
       await frame();
     }
     return looks;
@@ -1167,6 +1185,7 @@ export class CountryView {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       nearest();
     });
+    took("map textures");
     this.#window = windowFor(null, { x: focus.x, y: focus.y, w: 0, h: 0 }, 0);
     // At the world's origin the first region fills all four slots in texture order.
     // Send each picture once instead of handing WebGL the same array for every square.
@@ -1175,6 +1194,7 @@ export class CountryView {
       this.#send(this.#window, cells, !!looks.first);
     else for (const c of cells) this.#send(c);
     this.#farMipmaps();
+    took("map upload");
     this.#quad = quad(gl).vao;
     this.#tileQuads = quad(gl).vao;
     this.#tileList = gl.createBuffer();
@@ -1554,9 +1574,7 @@ export class CountryView {
     // Reserve room once. Resizing the texture to keep a ring while zooming would discard the whole view.
     const ring = (gw + 2) * (gh + 2);
     const room = roomFor(w, h);
-    const before = this.#store.tiles;
-    const k = this.#store.keep(Math.max(gw * gh, Math.min(room, MOST_LAYERS)));
-    if (k !== before) lap("map textures");
+    const k = this.#store.keep(Math.max(gw * gh, Math.min(room, MOST_LAYERS)), w, h);
     if (!k) return false;
     if (this.#mapScale) {
       anew(k.map, null);
@@ -1760,9 +1778,7 @@ export class CountryView {
     const { tx0, tx1, ty0, ty1 } = v.span;
     const gw = tx1 - tx0 + 1;
     const gh = ty1 - ty0 + 1;
-    const before = this.#store.tiles;
-    const k = this.#store.keep((gw + 2) * (gh + 2));
-    if (k !== before) lap("map textures");
+    const k = this.#store.keep((gw + 2) * (gh + 2), w, h);
     if (!k) return false;
     const wide = v.at < 1 && !holds;
     const now = performance.now();
@@ -2027,29 +2043,44 @@ class TileStore {
     this.#gl = gl;
   }
 
-  /** Require n layers. When allocating, reserve for zooming out, or half as many again to pan back to. */
-  keep(n: number): Kept | null {
-    const gl = this.#gl;
+  /** After opening, a larger view may need a new store on this very draw. */
+  keep(n: number, w: number, h: number): Kept | null {
     const had = this.tiles;
     if (had && had.layers >= n) return had;
     if (!this.#keeps) return null;
+    const layers = this.reserve(n, w, h);
+    lap("map layers");
+    if (!layers) return null;
+    const kept = this.check(layers);
+    lap("map status");
+    return kept;
+  }
+
+  #drop(k: Kept): void {
+    const gl = this.#gl;
+    gl.deleteTexture(k.tiles);
+    gl.deleteTexture(k.index);
+    gl.deleteFramebuffer(k.into);
+    gl.deleteTexture(k.made);
+    gl.deleteFramebuffer(k.first);
+    gl.deleteRenderbuffer(k.depth);
+  }
+
+  /** Reserve for zooming out, or half as many again to pan back to. The painter already
+   * knows the size. Asking Firefox for the drawing buffer dimensions can block. */
+  reserve(n: number, w: number, h: number): Kept | null {
+    const gl = this.#gl;
     const layers = Math.min(
       Number(gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS)) || MOST_LAYERS,
       MOST_LAYERS,
-      Math.max(n + Math.max(8, n >> 1), reserveFor(gl.drawingBufferWidth, gl.drawingBufferHeight)),
+      Math.max(n + Math.max(8, n >> 1), reserveFor(w, h)),
     );
-    if (had) {
-      gl.deleteTexture(had.tiles);
-      gl.deleteTexture(had.index);
-      gl.deleteFramebuffer(had.into);
-      gl.deleteTexture(had.made);
-      gl.deleteFramebuffer(had.first);
-      gl.deleteRenderbuffer(had.depth);
-    }
+    if (this.tiles) this.#drop(this.tiles);
     this.tiles = null;
     const memory = storage(gl);
     memory.textures.tiles = memory.textures.index = memory.textures.scratch = memory.depth = 0;
     if (layers < n) return null;
+    const was = drawingInto(gl);
     const tiles = gl.createTexture();
     gl.activeTexture(gl.TEXTURE4);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tiles);
@@ -2078,32 +2109,15 @@ class TileStore {
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, KEPT_SIDE, KEPT_SIDE);
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-    const was = drawingInto(gl);
     gl.bindFramebuffer(gl.FRAMEBUFFER, first);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, into);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, tiles, 0, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
-    const complete = madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, was);
-    if (!complete) {
-      gl.deleteTexture(tiles);
-      gl.deleteTexture(index);
-      gl.deleteFramebuffer(into);
-      gl.deleteTexture(made);
-      gl.deleteFramebuffer(first);
-      gl.deleteRenderbuffer(depth);
-      this.#keeps = false;
-      report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
-      return null;
-    }
-    memory.textures.tiles = layers * KEPT_SIDE * KEPT_SIDE * 4;
-    memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
-    memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
     const free = Array.from({ length: layers }, (_, i) => layers - 1 - i);
-    this.tiles = {
+    return {
       tiles,
       layers,
       at: new Map(),
@@ -2115,7 +2129,29 @@ class TileStore {
       first,
       depth,
     };
-    return this.tiles;
+  }
+
+  /** Publish tiles only after both targets have passed. Keep drawing live on failure. */
+  check(k: Kept): Kept | null {
+    const gl = this.#gl;
+    const was = drawingInto(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
+    const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
+    const complete = madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, was);
+    if (!complete) {
+      this.#drop(k);
+      this.#keeps = false;
+      report("error", "Works country: the card could not keep the country's tiles; it is made as it is drawn");
+      return null;
+    }
+    const memory = storage(gl);
+    memory.textures.tiles = k.layers * KEPT_SIDE * KEPT_SIDE * 4;
+    memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
+    memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
+    this.tiles = k;
+    return k;
   }
 }
 
