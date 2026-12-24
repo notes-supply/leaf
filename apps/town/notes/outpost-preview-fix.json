@@ -1,0 +1,9 @@
+{
+  "id": "outpost-preview-fix",
+  "at": "2026-12-24T00:33Z",
+  "title": "Tunnel and pylon previews work in outposts and Modular Machines",
+  "lines": [
+    "Aiming a blueprint, copy or move in an outpost or inside a Modular Machine could break the preview.",
+    "A splitter feeding a tunnel failed, and pylons showed no reach. Both previews now show correctly."
+  ]
+}

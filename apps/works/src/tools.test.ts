@@ -8,6 +8,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
+  addOutpost,
   ALL_KINDS,
   at,
   BELT,
@@ -47,6 +48,7 @@ import {
   takes,
   type Yard,
 } from "@sequoia-leaf/factory";
+import { designYard, gearMill } from "@sequoia-leaf/factory/test/designed.ts";
 import { near, xy } from "@sequoia-leaf/factory/test/near.ts";
 import { deck } from "@sequoia-leaf/kit/card.ts";
 
@@ -55,6 +57,7 @@ import { act, clear, ctx, isRecord, kindAt, kindOn, opened, until, useFakeLeaf }
 import { armAt } from "./art/belts.ts";
 import { turnTile } from "./kinds/carrier.ts";
 import { farBend, farMouthArms } from "./kinds/tunnel.ts";
+import { lampReach } from "./lamps.ts";
 import { armsAt, asIf, layout } from "./layout.ts";
 import { markedTiles, pinPulse } from "./pinned.ts";
 import { DRAWN, draws, S, toolHooks } from "./state.ts";
@@ -708,6 +711,25 @@ describe("a tunnel's card", () => {
 });
 
 describe("pieces in hand, drawn as they would stand", () => {
+  test.each(["outpost", "machine floor"])(
+    "a blueprint on the %s uses the home's wide mouths and pylon reach",
+    (where) => {
+      const home = designYard();
+      const yard = where === "outpost" ? addOutpost(home, home.land, 7) : gearMill(home).floor;
+      const ghost = asIf(yard, {
+        as: 0,
+        tiles: [],
+        at: [
+          { kind: SPLITTER, x: 2, y: 2, dir: 0, span: 0 },
+          { kind: kind("tunnel"), x: 2, y: 3, dir: 0, span: 2 },
+        ],
+      });
+      expect(armsOf(ghost, at(yard, 2, 2))).toEqual([0, 2, 1, 0]);
+      expect(armsOf(ghost, at(yard, 2, 3))).toEqual([0, 0, 0, 1]);
+      expect(lampReach(ghost)).toBe(lampReach(yard));
+    },
+  );
+
   test("are drawn from a yard that shares all but its own few arrays with the real one, and nothing is written to it", async () => {
     const y = yardAt(3);
     for (let dx = -6; dx < -2; dx++) build(y, BELT, ...xy(dx, -5), 0, Infinity);
