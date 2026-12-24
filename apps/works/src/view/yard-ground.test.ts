@@ -4,7 +4,7 @@ import { item, LAND, NONE } from "@sequoia-leaf/factory";
 import { outside, type Store } from "@sequoia-leaf/kit/net.ts";
 
 import { LYING, rawAt } from "../art/lying.ts";
-import { LinkTime, slowLinkHere, yardTiles } from "./yard-ground.ts";
+import { keepLink, LinkTime, slowLinkHere, yardTiles } from "./yard-ground.ts";
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.UTC(2026, 11, 9, 18);
@@ -73,6 +73,19 @@ describe("whether a device keeps the floor on the CPU", () => {
     };
     expect(slowLinkHere(NOW)).toBeNull();
   });
+});
+
+test("the first map can use a slow floor link, then remembers only its own links for a week", () => {
+  keeping(lastLink(1427, NOW - DAY));
+  expect(slowLinkHere(NOW, "map")).not.toBeNull();
+  keepLink(25, NOW, "map");
+  expect(slowLinkHere(NOW, "map")).toBeNull();
+  expect(slowLinkHere(NOW)).not.toBeNull();
+  keeping(null);
+  keepLink(660, NOW, "map");
+  expect(slowLinkHere(NOW, "map")).not.toBeNull();
+  expect(slowLinkHere(NOW)).toBeNull();
+  expect(slowLinkHere(NOW + 7 * DAY, "map")).toBeNull();
 });
 
 describe("the floor's link time kept for a device", () => {

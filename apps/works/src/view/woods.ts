@@ -15,7 +15,7 @@ import { type WoodPictures, woodPictures } from "../art/woods.ts";
 import type { Camera } from "./camera.ts";
 import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
-import { GROUND_ART } from "./yard-ground.ts";
+import { MAP_NOISE } from "./yard-ground.ts";
 
 const LISTS = [
   "broad",
@@ -74,8 +74,6 @@ function atlasOf(pics: WoodPictures): Atlas {
 /** How far a picture reaches from the tile its foot is on, in tiles: left and right, up, and down (its shade). */
 const REACH = { side: 2, up: 4, down: 1 } as const;
 
-const vec = (n: number[]): string => n.map((v) => v.toFixed(1)).join(", ");
-
 /** Each tile's tree or undergrowth, placed, as quads over its picture and its shade, lit as the hills light its foot (`light`, a GLSL `lightAt`). */
 const treesV = (a: Atlas, light: string): string => `#version 300 es
 precision highp float;
@@ -98,9 +96,9 @@ flat out float lit;
 const float N = ${SIZE}.0;
 ${light}
 const int PICS = ${a.boxes.length};
-const vec4 BOX[PICS] = vec4[PICS](${a.boxes.map((b) => `vec4(${vec([...b])})`).join(", ")});
-const vec2 FOOT[PICS] = vec2[PICS](${a.feet.map((f) => `vec2(${vec([...f])})`).join(", ")});
-${GROUND_ART}
+uniform vec4 BOX[PICS];
+uniform vec2 FOOT[PICS];
+${MAP_NOISE}
 uint byteAt(ivec2 t) { return texelFetch(ground, t & ivec2(${SIZE - 1}), 0).r; }
 bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
 int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
@@ -199,6 +197,9 @@ export class Woods {
   readonly #gl: WebGL2RenderingContext;
   readonly program: WebGLProgram;
   readonly #atlas: WebGLTexture;
+  readonly #boxes: Float32Array;
+  readonly #feet: Float32Array;
+  #loc: ReturnType<typeof uniforms> | null = null;
 
   constructor(
     gl: WebGL2RenderingContext,
@@ -209,6 +210,8 @@ export class Woods {
     this.#gl = gl;
     const a = atlasOf(pictures);
     this.program = made(treesV(a, light), TREES_F);
+    this.#boxes = Float32Array.from(a.boxes.flat());
+    this.#feet = Float32Array.from(a.feet.flat());
     this.#atlas = gl.createTexture();
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, this.#atlas);
@@ -220,6 +223,19 @@ export class Woods {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** The atlas is fixed. Send the boxes and feet once after linking, so the driver
+   * need not expand a table of constants at every lookup in the vertex shader. */
+  #bind() {
+    const gl = this.#gl;
+    const loc = uniforms(gl, this.program);
+    gl.uniform4fv(loc("BOX"), this.#boxes);
+    gl.uniform2fv(loc("FOOT"), this.#feet);
+    gl.uniform1i(loc("ground"), 0);
+    gl.uniform1i(loc("height"), 2);
+    gl.uniform1i(loc("atlas"), 6);
+    return loc;
   }
 
   /**
@@ -239,13 +255,10 @@ export class Woods {
       Math.floor(cam.y + h / 2 / cam.scale) + REACH.up,
     ];
     gl.useProgram(p);
-    const loc = uniforms(gl, p);
+    const loc = (this.#loc ??= this.#bind());
     gl.uniform2f(loc("centre"), cam.x, cam.y);
     gl.uniform1f(loc("scale"), cam.scale);
     gl.uniform2f(loc("size"), w, h);
-    gl.uniform1i(loc("ground"), 0);
-    gl.uniform1i(loc("height"), 2);
-    gl.uniform1i(loc("atlas"), 6);
     gl.uniform2i(loc("first"), x0, y0);
     gl.uniform1i(loc("across"), x1 - x0 + 1);
     gl.activeTexture(gl.TEXTURE6);

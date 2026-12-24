@@ -2,8 +2,8 @@
  * The country behind the yard: one view, the world, wherever the painter can draw it (`countryFor`). The world's ground
  * (`view/country.ts`) is drawn through the yard's own camera (`world-camera.ts`), with the sites' and towns' name plates
  * in the yard's hand, the yard on the capital's home site nearest its square until the page asks Leaf for its own. It is
- * fetched and made only once the yard's first frame is drawn, and drawn once the card has made it: it never holds the
- * yard back. Where it is not drawn (the 2D painter, the world shut), the yard is alone, bounded by its own ground.
+ * fetched once the yard's first frame is drawn. Cards with slow links keep the door up while it is made.
+ * With a 2D painter or the world shut, the yard is alone, bounded by its own ground.
  */
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -42,6 +42,7 @@ import {
   type SiteTiles,
   warmTerrain,
 } from "./view/country.ts";
+import { MapLinks } from "./view/map-links.ts";
 import { worldKnown } from "./world-known.ts";
 
 const shown: {
@@ -167,22 +168,33 @@ export function askCountry(
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
   waiting: () => boolean,
-): void {
+): MapLinks | undefined {
+  const links = p.webgl ? new MapLinks(held) : undefined;
+  const fail = (e: unknown) => {
+    links?.failed();
+    failed(e);
+  };
   async function open() {
-    linkTerrain(p);
+    links?.loading();
+    linkTerrain(p, links?.link);
     const part = await loadPart(import("./country-data.ts"), "the map", waiting);
-    if (!part) return failed(null);
+    if (!part) return fail(null);
     const country = await part.countryData();
+    links?.preparing();
     warmTerrain(p);
-    return opened(await openCountry(p, held, country));
+    const world = await openCountry(p, held, country, links);
+    if (links?.slow) await links.finish();
+    else void links?.finish();
+    return opened(world);
   }
   shown.asked = () => {
-    held.frame(() => void open().catch(failed));
+    held.frame(() => void open().catch(fail));
   };
+  return links;
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
-async function openCountry(p: Painter, held: Scope, country: Country): Promise<Grown> {
+async function openCountry(p: Painter, held: Scope, country: Country, links?: MapLinks): Promise<Grown> {
   const { world } = country;
   const landOf = ({ square: q }: Town): Ground | null => {
     const on = country.picturesOn([Math.floor(q.x / REGION), Math.floor(q.y / REGION)]);
@@ -196,7 +208,14 @@ async function openCountry(p: Painter, held: Scope, country: Country): Promise<G
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   const win = windowFor(null, { x: site?.x ?? place.x, y: site?.y ?? place.y, w: 0, h: 0 }, 0);
   const first = win[0] === 0 && win[1] === 0 ? country.picturesOn(win) : null;
-  const looks = await makeLooks(p, world, held, pictures, first?.region.size === SIZE ? first.pictures : undefined);
+  const looks = await makeLooks(
+    p,
+    world,
+    held,
+    pictures,
+    first?.region.size === SIZE ? first.pictures : undefined,
+    links,
+  );
   if (site) Object.assign(place, { x: site.x, y: site.y });
   Object.assign(madeBox, country.made);
   shown.world = world;
@@ -205,7 +224,7 @@ async function openCountry(p: Painter, held: Scope, country: Country): Promise<G
   const lay = (prepared?: Looks): void => {
     shown.view = null;
     p.custom((gl) => {
-      const view = new CountryView(gl, country, place, prepared);
+      const view = new CountryView(gl, country, place, prepared, prepared ? links?.link : undefined);
       view.bake = bakeJoined;
       shown.view = view;
     });

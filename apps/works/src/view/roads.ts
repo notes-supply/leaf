@@ -15,7 +15,7 @@ import { PAVEMENT, SETTS } from "@sequoia-leaf/world/roads";
 import type { Camera } from "./camera.ts";
 import { INPUTS, uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
-import { GROUND_ART } from "./yard-ground.ts";
+import { MAP_NOISE, ramps, TUFT } from "./yard-ground.ts";
 
 /** Each kind of way's style as the shader numbers it (a square's way is not drawn). */
 const STYLE: Readonly<Record<EdgeKind, number>> = { spur: 0, lane: 1, road: 2, square: -1 };
@@ -146,7 +146,9 @@ uniform int pass;
 out vec4 colour;
 const float N = ${SIZE}.0;
 ${light}
-${GROUND_ART}
+${ramps("GREEN", "EARTH", "STONE", "BARK", "PAPER", "DEEP")}
+${MAP_NOISE}
+${TUFT}
 ${STREET_SURFACE}
 ${HALVES}
 uint byteAt(vec2 p) { return texelFetch(ground, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r; }

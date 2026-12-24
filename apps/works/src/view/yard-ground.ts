@@ -22,8 +22,9 @@ import { BUSH_IN, BUSH_OUT, BUSH_VERTEX, Bushes, HEDGE_PAINT, nearCleared, place
 import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 
-const vec3 = (hex: string): string =>
-  `vec3(${[1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5)).join(", ")})`;
+const channels = (hex: string): string[] =>
+  [1, 3, 5].map((i) => (Number.parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5));
+const vec3 = (hex: string): string => `vec3(${channels(hex).join(", ")})`;
 const ramp = (name: string, hexes: readonly string[]): string =>
   `const vec3 ${name}[${hexes.length}] = vec3[${hexes.length}](${hexes.map(vec3).join(", ")});`;
 
@@ -39,62 +40,41 @@ export function yardTiles(land: Land, cleared: Cleared): Uint8Array {
   return out;
 }
 
-/**
- * The ground art's hand in GLSL, shared by the yard's floor and the country's ground (`view/country.ts`):
- * the art's colour ramps, its hashes and value noise, the grass's tones and tufts, the ford's stones and
- * the soft-edged patch of each thing that lies in the ground. Pure functions of art pixels.
- */
-export const GROUND_ART = `${ramp("GREEN", GREEN)}
-${ramp("EARTH", EARTH)}
-${ramp("STONE", STONE)}
-${ramp("WATER", WATER)}
-${ramp("BARK", BARK)}
-${ramp("PAPER", PAPER)}
-${ramp("GOLD", GOLD)}
-${ramp("DEEP", DEEP)}
-${ramp("CLAY", CLAY)}
-${ramp("IRON", IRON)}
-${ramp("LILAC", LILAC)}
-${ramp("COAL", COAL)}
-const vec3 CREAM = ${vec3(CREAM)};
-const vec3 TAR = ${vec3("#1f1b24")};
-const vec3 SALVAGE = ${vec3("#7a6a5c")};
-const int TILE = ${TILE};
+const RAMPS = { GREEN, EARTH, STONE, WATER, BARK, PAPER, GOLD, DEEP, CLAY, IRON, LILAC, COAL };
+export const ramps = (...names: (keyof typeof RAMPS)[]): string =>
+  names.map((name) => ramp(name, RAMPS[name])).join("\n");
 
-uint hashU(int x, int y, int s) {
+const INKS = { CREAM, TAR: "#1f1b24", SALVAGE: "#7a6a5c" };
+
+export const HASH = `uint hashU(int x, int y, int s) {
   uint h = (uint(x) * 374761393u) ^ (uint(y) * 668265263u) ^ (uint(s) * 1442695041u);
   h = (h ^ (h >> 13u)) * 1274126177u;
   return h ^ (h >> 16u);
 }
-float hash(int x, int y, int s) { return float(hashU(x, y, s)) / 4294967296.0; }
-float vnoise(float x, float y, int s) {
-  int xi = int(floor(x)), yi = int(floor(y));
-  float fx = x - floor(x), fy = y - floor(y);
-  float sx = fx * fx * (3.0 - 2.0 * fx), sy = fy * fy * (3.0 - 2.0 * fy);
-  float a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
-  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
-}
-vec3 tone3(int i) { return GREEN[clamp(i, 0, 4)]; }
+float hash(int x, int y, int s) { return float(hashU(x, y, s)) / 4294967296.0; }`;
 
-int tuft(int x, int y) {
+/** The map takes the four corners of each noise cell together. Keep the yard's order of
+ * interpolation: even the last bit can decide which side of a bank an art pixel is on. */
+export const MAP_NOISE = `${HASH}
+float vnoise(float x, float y, int s) {
+  vec2 p = vec2(x,y), f = p - floor(p);
+  vec2 t = f*f*(3.0-2.0*f);
+  uvec2 i = uvec2(ivec2(floor(p)));
+  uvec4 h = (i.x + uvec4(0,1,0,1))*374761393u ^ (i.y + uvec4(0,0,1,1))*668265263u ^ uint(s)*1442695041u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  vec4 v = vec4(h ^ (h >> 16u)) / 4294967296.0;
+  return v.x + (v.y-v.x)*t.x + (v.z-v.x)*t.y + (v.x-v.y-v.z+v.w)*t.x*t.y;
+}`;
+
+export const TUFT = `int tuft(int x, int y) {
   int gx = int(floor(float(x) / 13.0)), gy = int(floor(float(y) / 9.0));
   if (hash(gx, gy, 31) <= 0.62) return 0;
   int dx = x - (gx * 13 + 1 + int(floor(hash(gx, gy, 32) * 9.0)));
   int dy = y - (gy * 9 + 3 + int(floor(hash(gx, gy, 33) * 5.0)));
   if ((dx == 0 && dy == 0) || (dx == 2 && dy == 0)) return -1;
   return dx == 1 && dy == -1 ? 1 : 0;
-}
-bool stone(int x, int y, out vec3 c) {
-  ivec2 cs[3] = ivec2[3](ivec2(3, 4), ivec2(8, 8), ivec2(13, 12));
-  for (int k = 0; k < 3; k++) {
-    float dx = float(x - cs[k].x), dy = float(y - cs[k].y);
-    if (dx * dx * 0.6 + dy * dy > 4.5) continue;
-    c = dy >= 1.5 ? STONE[0] : dx + dy <= -2.0 ? STONE[2] : STONE[1];
-    return true;
-  }
-  return false;
-}
-vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
+}`;
+const PATCH = `vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
   if (d == 1) return rim ? GREEN[0] : g2 > 0.55 ? EARTH[0] : f > 0.9 ? BARK[1] : f < 0.08 ? GREEN[1] : GREEN[0];
   if (d == 2) return rim ? EARTH[0] : g2 > 0.8 ? STONE[1] : f > 0.95 ? STONE[2] : STONE[0];
   if (d == 3) return rim ? BARK[0] : f > 0.965 ? GOLD[0] : g2 > 0.8 ? BARK[2] : BARK[1];
@@ -110,6 +90,69 @@ vec3 patchOf(int d, bool rim, float f, float g2, int x, int y, float jy) {
   return rim ? EARTH[0] : f > 0.92 ? COAL[2] : g2 > 0.55 ? COAL[0] : COAL[1];
 }
 `;
+
+// One upload per program. The greens come first so the two variable grass indices
+// can use the same array as the fixed colours. Keep the yard's five-place rounding.
+const colours = new Map<string, string>();
+for (const [name, hexes] of Object.entries(RAMPS)) hexes.forEach((hex, i) => colours.set(`${name}[${i}]`, hex));
+for (const [name, hex] of Object.entries(INKS)) colours.set(name, hex);
+const ink = new Map([...colours.keys()].map((name, i) => [name, `C[${i}]`]));
+ink.set("GREEN", "C");
+export const palette = Float32Array.from([...colours.values()].flatMap(channels), Number);
+export const MAP_ART = `uniform vec3 C[${colours.size}];
+${MAP_NOISE}
+${PATCH}`;
+
+export function withPalette(source: string): string {
+  const first = source.indexOf("\n") + 1;
+  // Keep the readable shader here. Send the driver just its tokens, with #version on its own line.
+  return (
+    source.slice(0, first) +
+    source
+      .slice(first)
+      .replace(/\/\*[^]*?\*\/|\/\/[^\n]*/g, "")
+      .replace(/\b[A-Z]+\b(?:\[\d+\])?/g, (name) => ink.get(name) ?? name)
+      .replace(/(?<=\d)\.0\b|\b0\.(?=\d)/g, ".")
+      .replace(/\s*([^\w.\s])\s*/g, "$1")
+      .replace(/\s+/g, " ")
+  );
+}
+
+/**
+ * The ground art's hand in GLSL, shared by the yard's floor and the country's ground (`view/country.ts`):
+ * the art's colour ramps, its hashes and value noise, the grass's tones and tufts, the ford's stones and
+ * the soft-edged patch of each thing that lies in the ground. Pure functions of art pixels.
+ */
+const GROUND_ART = `${Object.entries(RAMPS)
+  .map(([name, hexes]) => ramp(name, hexes))
+  .join("\n")}
+${Object.entries(INKS)
+  .map(([name, hex]) => `const vec3 ${name} = ${vec3(hex)};`)
+  .join("\n")}
+const int TILE = ${TILE};
+
+${HASH}
+float vnoise(float x, float y, int s) {
+  int xi = int(floor(x)), yi = int(floor(y));
+  float fx = x - floor(x), fy = y - floor(y);
+  float sx = fx * fx * (3.0 - 2.0 * fx), sy = fy * fy * (3.0 - 2.0 * fy);
+  float a = hash(xi, yi, s), b = hash(xi + 1, yi, s), c = hash(xi, yi + 1, s), d = hash(xi + 1, yi + 1, s);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}
+vec3 tone3(int i) { return GREEN[clamp(i, 0, 4)]; }
+
+${TUFT}
+bool stone(int x, int y, out vec3 c) {
+  ivec2 cs[3] = ivec2[3](ivec2(3, 4), ivec2(8, 8), ivec2(13, 12));
+  for (int k = 0; k < 3; k++) {
+    float dx = float(x - cs[k].x), dy = float(y - cs[k].y);
+    if (dx * dx * 0.6 + dy * dy > 4.5) continue;
+    c = dy >= 1.5 ? STONE[0] : dx + dy <= -2.0 ? STONE[2] : STONE[1];
+    return true;
+  }
+  return false;
+}
+${PATCH}`;
 
 /** The picture's corner in the land's art pixels, its pixels to an art pixel, where the art pixel grid lies, its size, whether its rows run up, and the disc that clips it (art pixels from the corner; r below 0, none). */
 const FRAME_IN = `uniform vec2 corner;
@@ -315,12 +358,12 @@ const GIVE_UP_MS = 5000;
  * nothing up). Kept in the browser, for this device alone. Bump this key's version when the floor
  * shaders or their link method change. Ordinary releases keep the week's reprieve.
  */
-const LINKED = "works.floor-link.v1";
+const LINKED = { floor: "works.floor-link.v1", map: "works.map-link.v1" };
 /** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */
 const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
 
-const keepLink = (ms: number | null, at: number): boolean =>
-  ms !== null && keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
+export const keepLink = (ms: number | null, at: number, which: keyof typeof LINKED = "floor"): boolean =>
+  ms !== null && keepText(LINKED[which], JSON.stringify({ ms: Math.round(ms), at }));
 
 /**
  * How long the floor's link took, as far as the page can tell: told when it was sent, each look that
@@ -346,11 +389,11 @@ export class LinkTime {
   }
 }
 
-/** Why this device keeps the floor on the CPU (its last link slow, and less than a week ago), or null. */
-export function slowLinkHere(now: number): string | null {
+/** A slow link less than a week ago. Until the first map measurement, use what we already know of this card. */
+export function slowLinkHere(now: number, which: keyof typeof LINKED = "floor"): string | null {
   let last: unknown = null;
   try {
-    last = JSON.parse(keptText(LINKED) ?? "null");
+    last = JSON.parse(keptText(LINKED[which]) ?? (which === "map" ? keptText(LINKED.floor) : null) ?? "null");
   } catch {
     return null;
   }
