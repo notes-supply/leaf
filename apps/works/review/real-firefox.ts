@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { radeon610m, testBrowser } from "../../../packages/kit/tools/browser.ts";
+import { renderNode, testBrowser } from "../../../packages/kit/tools/browser.ts";
 import { startup } from "../../../packages/kit/tools/journey-start.ts";
 import { type Input, Journey, starting, townUrl } from "../../../packages/kit/tools/journey.ts";
 import { type Asked, framesNotAsPlayers, notAsPlayers, type PlayerFacts, stateOf } from "./as-players.ts";
@@ -222,7 +222,7 @@ async function startBrowser(): Promise<{
         ? { WLR_RENDERER: "pixman" }
         : {
             WLR_RENDERER: "gles2",
-            WLR_RENDER_DRM_DEVICE: radeon610m() ?? process.env.RENDER ?? "/dev/dri/renderD128",
+            WLR_RENDER_DRM_DEVICE: renderNode(),
           }),
       WLR_LIBINPUT_NO_DEVICES: "1",
     }),
