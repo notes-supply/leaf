@@ -38,6 +38,7 @@ import {
   wayOut,
   waysOf,
   type Yard,
+  type YardPlace,
 } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
@@ -437,6 +438,13 @@ export function layout(y: Yard, lap?: LayoutLap): Layout {
 // neighbour building a layout in parts already has its own time in the record.
 type LayoutLap = (part: LanePart | "piece index" | "wires" | "signs") => void;
 
+/** Outposts and machine floors inherit the home's fields, including open and rev.
+ * Spreading the place alone would leave them out of the preview. */
+function previewYard(y: Yard, changes: Partial<YardPlace>): Yard {
+  const place: YardPlace | null = y.home ? y : null;
+  return { ...(y.home ?? y), ...place, ...changes };
+}
+
 /** A cleared plot may be bought as soon as the page takes the yard. Trace
  * its lane while the read can yield, before the Land or Map panel asks for
  * the new layout. Only the lane cache sees this extra plot. */
@@ -448,8 +456,7 @@ export function* preparePlotLane(y: Yard): Generator<void, Lane | undefined> {
     y.land,
     y.land.plots.map((p) => plots.includes(p.plot)),
   );
-  // An outpost inherits its revision from home.
-  return yield* laneSteps({ ...y, rev: y.rev, plots }, gate);
+  return yield* laneSteps(previewYard(y, { plots }), gate);
 }
 
 /** A read can work out the first layout while the yard is still private. No part
@@ -552,7 +559,7 @@ export function asIf(y: Yard, grp: Pick<Group, "as" | "tiles" | "at">): Yard {
   if (grp.as !== "copy") for (const i of tilesOf(y, piecesAt(y, grp.tiles))) if (i >= 0) emptyIn(o, i);
   for (const p of grp.at) setDown(o, y, p);
   // Where power reaches is the real yard's, worked out by the rules first; nothing works it out again here.
-  return { ...y, ...o, lit: litOf(y), powered: true, wire: null };
+  return previewYard(y, { ...o, lit: litOf(y), powered: true, wire: null });
 }
 
 /** Empties a tile of a drawing of pieces in hand. */
