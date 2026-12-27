@@ -1,0 +1,38 @@
+{
+  "id": "nexus-of-light",
+  "at": "2026-12-29T00:00Z",
+  "title": "Guild members are on the banners",
+  "post": "now",
+  "lines": [
+    "You can now pull guild members, each with their own skin and ability. Nexus of Light is a new banner, open until 26 January. Groot Night is back until 12 January.",
+    "On both banners, when a pull's rarity has members in it, half the time you get one of them. You can play them in raids with your own figures."
+  ],
+  "more": [
+    {
+      "head": "How members work",
+      "points": [
+        "Members only come from the banner they are on. They are not in Evergreen, and Seeds don't buy them.",
+        "A member's rarity comes from their guild rank and their place on the world leaderboard for that raid.",
+        "If a figure is you and you don't want it, tell staff and it comes down. You don't need a reason. The Terms and Privacy pages say this too."
+      ]
+    },
+    {
+      "head": "Nexus of Light",
+      "points": [
+        "The top prize is the player with the most Nexus of Light clears in the world. 18 members are featured.",
+        "While the banner is open, anyone can buy its top prize in any raid.",
+        "New origin: Noler. When a Noler uses an ability, your most hurt figure gets health back and the enemy nearest the Noler takes magic damage.",
+        "With 2, 4 and 6 Nolers, that is 40, 80 and 150 of each.",
+        "Bottled Light is a new charm. The figure holding it counts as Noler."
+      ]
+    },
+    {
+      "head": "Groot Night",
+      "points": [
+        "The Commodore is the top prize again. Copies you already have still count.",
+        "7 members are featured, and one of them is on both banners.",
+        "While Groot Night is open, anyone can buy the Commodore in any raid."
+      ]
+    }
+  ]
+}

@@ -501,6 +501,7 @@ def main():
             "resume": ("", "Publish main and resume automatic promotion"),
             "rollback": ("SHA", "Revert one main commit through a checked PR"),
             "flip": ("NAME on|off|default", "Set an outpost or growth override"),
+            "cast": ("FILE | --remove ID [--write]", "Say who each banner figure is, or take one down"),
         }
         for name, (usage, detail) in commands.items():
             if name in ("status", "check") or name.split()[0] in tools:
