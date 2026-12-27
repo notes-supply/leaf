@@ -22,6 +22,7 @@ export interface Roll {
   readonly at: number;
   readonly pool: string;
   readonly people: readonly BannerPerson[];
+  readonly skins: Readonly<Record<string, string>>;
   readonly notes: readonly PullsNote[];
 }
 

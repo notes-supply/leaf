@@ -5,8 +5,8 @@
  */
 import { join } from "node:path";
 
-import { canvases } from "@sequoia-leaf/kit/util.ts";
-import { Canvas, FontLibrary } from "skia-canvas";
+import { canvases, makeCanvas } from "@sequoia-leaf/kit/util.ts";
+import { Canvas, FontLibrary, loadImage } from "skia-canvas";
 
 const FONTS = join(import.meta.dir, "..", "..", "..", "..", "packages", "kit", "src", "fonts");
 const skia = new WeakMap<HTMLCanvasElement, Canvas>();
@@ -30,6 +30,13 @@ const own = (c: HTMLCanvasElement): Canvas => {
   if (found === undefined) throw new Error("A canvas not made off the page");
   return found;
 };
+
+export async function sheetOf(png: Uint8Array): Promise<HTMLCanvasElement> {
+  const skin = await loadImage(Buffer.from(png));
+  const { c, g } = makeCanvas(skin.width, skin.height);
+  g.drawImage(skin as unknown as HTMLImageElement, 0, 0);
+  return c;
+}
 
 /** A canvas's pixels, RGBA, row by row. */
 export const pixelsOf = (c: HTMLCanvasElement): Uint8Array => own(c).toBufferSync("raw");

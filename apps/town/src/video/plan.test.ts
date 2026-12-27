@@ -6,7 +6,7 @@ import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 import { type Clip, clipsOf, fileOf, type Pooled, shownOrder } from "./plan.ts";
 
 const pulled = (prize: string, rarity: Rarity, have = 1): PullsNote => ({ t: "pull", prize, rarity, have });
-const grove: Pooled = { pool: "grove", person: null, people: [], era: eraAt(0) };
+const grove: Pooled = { pool: "grove", people: [], skins: {}, era: eraAt(0) };
 const stands = (id: string) => [
   { id: "groot-night", from: 0, until: 1, headliner: { id, name: id }, called: [], cast: [] },
 ];
@@ -46,10 +46,7 @@ describe("a roll's video", () => {
 
   test("shares a figure's reveal across pools, and tells a new one from a copy", () => {
     const fromGrove = clipsOf({ ...grove, notes: [pulled("figure:a", "Sprite")] }, "v1");
-    const fromBanner = clipsOf(
-      { ...grove, pool: "groot-night", person: "p1", notes: [pulled("figure:a", "Sprite")] },
-      "v1",
-    );
+    const fromBanner = clipsOf({ ...grove, pool: "groot-night", notes: [pulled("figure:a", "Sprite")] }, "v1");
     const copy = clipsOf({ ...grove, notes: [pulled("figure:a", "Sprite", 4)] }, "v1");
     expect(keyOf(fromGrove[1])).toBe(keyOf(fromBanner[1]));
     expect(keyOf(copy[1])).not.toBe(keyOf(fromGrove[1]));
@@ -57,9 +54,25 @@ describe("a roll's video", () => {
 
   test("draws a headliner's reveal again for another member standing for the banner", () => {
     const notes = [pulled("headliner:groot-night", "Yggdrasil")];
-    const one = clipsOf({ ...grove, pool: "groot-night", person: "p1", people: stands("p1"), notes }, "v1");
-    const other = clipsOf({ ...grove, pool: "groot-night", person: "p2", people: stands("p2"), notes }, "v1");
+    const one = clipsOf({ ...grove, pool: "groot-night", people: stands("p1"), notes }, "v1");
+    const other = clipsOf({ ...grove, pool: "groot-night", people: stands("p2"), notes }, "v1");
     expect(keyOf(one[1])).not.toBe(keyOf(other[1]));
+  });
+
+  test("draws a clip again once a person on it has another skin, or is taken off the banner", () => {
+    const cast = [{ figure: "suit", id: "p9", name: "Plainface" }];
+    const on = [{ id: "nexus", from: 0, until: 1, headliner: null, called: [], cast }];
+    const roll = { ...grove, pool: "nexus", people: on, notes: [pulled("figure:suit", "Druid")] };
+    const keys = (one: Parameters<typeof clipsOf>[0]): string[] => clipsOf(one, "v1").slice(0, 2).map(keyOf);
+    const [tell, reveal] = keys({ ...roll, skins: { p9: "a skin" } });
+    for (const other of [
+      keys({ ...roll, skins: { p9: "another" } }),
+      keys({ ...roll, people: on.map((b) => ({ ...b, cast: [] })) }),
+    ]) {
+      expect(other[0]).not.toBe(tell);
+      expect(other[1]).not.toBe(reveal);
+    }
+    expect(keys({ ...roll, skins: { p9: "a skin" } })).toEqual([tell ?? "", reveal ?? ""]);
   });
 
   test("never reuses a clip drawn by other drawings", () => {

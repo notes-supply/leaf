@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 
 import { leaf, playerId } from "@sequoia-leaf/core";
 import type { PullsNote } from "@sequoia-leaf/pulls";
+import { NEXUS_OPENS } from "@sequoia-leaf/raid/content/releases.ts";
 import { Effect, Option, Redacted } from "effect";
 
 import { readAsked } from "../src/discord/answering.ts";
@@ -10,7 +11,15 @@ import { pullAskOf, rollLines } from "../src/discord/pulls.ts";
 import { DISCORD_DEFAULT } from "../src/discord/tuned.ts";
 import type { Roll, Want } from "../src/discord/videos.ts";
 import { Tuning } from "../src/tuning/tuning.ts";
-import { discordLayer, fakeBackend, linkedAccountOf, standInDiscord, testLeaf } from "./support.ts";
+import {
+  discordLayer,
+  fakeBackend,
+  fakeMojang,
+  linkedAccountOf,
+  skinPng,
+  standInDiscord,
+  testLeaf,
+} from "./support.ts";
 
 const T0 = Date.UTC(2026, 11, 10, 12);
 const ANNA = "200000000000000001";
@@ -28,17 +37,22 @@ let discord: ReturnType<typeof standInDiscord>;
 let made: { want: Want; roll: Roll }[];
 const clock = { now: T0 };
 
-function leafWith(settings: Parameters<typeof testLeaf>[2] = {}) {
+function leafWith(settings: Parameters<typeof testLeaf>[2] = {}, extras: Parameters<typeof testLeaf>[3] = {}) {
   const fake = fakeBackend();
   fake.backend.discordAccounts[ANNA] = () => Response.json(linkedAccountOf(MEMBER, "Anna"));
   fake.backend.members = () => Response.json({ guild_rank: "CAPTAIN", website_admin: false });
   discord = standInDiscord();
   clock.now = T0;
-  return testLeaf(clock, async (url, init) => (await discord.answer(url, init)) ?? fake.fetcher(url, init), {
-    activity: ACTIVITY,
-    gameLeafSpending: true,
-    ...settings,
-  });
+  return testLeaf(
+    clock,
+    async (url, init) => (await discord.answer(url, init)) ?? fake.fetcher(url, init),
+    {
+      activity: ACTIVITY,
+      gameLeafSpending: true,
+      ...settings,
+    },
+    extras,
+  );
 }
 
 beforeEach(() => {
@@ -98,6 +112,30 @@ describe("/pull", () => {
     expect(textOf(edit?.body)).toContain(`<@${ANNA}> pulled 10 in Evergreen`);
     expect(textOf(edit?.body)).toContain("Leaf: 2,000");
     expect(made.map((m) => [m.want, m.roll.notes.length, m.roll.pool])).toEqual([["video", 10, "grove"]]);
+  });
+
+  it("sends the skins of the people on the banner with the roll, and of nobody taken off it", async () => {
+    await leafs.dispose();
+    const mojang = fakeMojang();
+    const people = [playerId("10000000-0000-4000-8000-000000000001"), playerId("10000000-0000-4000-8000-000000000002")];
+    const grey = [90, 90, 90, 255] as const;
+    for (const [i, id] of people.entries()) {
+      mojang.profiles.set(id, { name: `Person${i}`, skin: `http://textures.minecraft.net/texture/${i}a` });
+      const look = { skin: grey, hair: grey, shirt: [i, 0, 0, 255], legs: grey } as const;
+      mojang.textures.set(`https://textures.minecraft.net/texture/${i}a`, skinPng(look));
+    }
+    leafs = leafWith({}, { mojang: mojang.service });
+    clock.now = NEXUS_OPENS + 60_000;
+    const [headliner = "", suit = ""] = people;
+    await leafs.query((sql) => sql`INSERT INTO banner_people (banner, player_id) VALUES ('nexus', ${headliner})`);
+    await leafs.query((sql) => sql`INSERT INTO figure_people (figure, player_id) VALUES ('suit', ${suit})`);
+    await earned(25_000);
+    await take(pull("1010", { count: 10, banner: "nexus" }));
+    await leafs.query((sql) => sql`DELETE FROM figure_people`);
+    await take(pull("1011", { count: 10, banner: "nexus" }));
+    expect(made.map((m) => Object.keys(m.roll.skins).toSorted())).toEqual([[headliner, suit], [headliner]]);
+    const sent = Buffer.from(made[0]?.roll.skins[suit] ?? "", "base64");
+    expect(sent.subarray(1, 4).toString()).toBe("PNG");
   });
 
   it("takes a waiting free pull first for a single pull, and no Leaf", async () => {

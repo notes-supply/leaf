@@ -75,9 +75,12 @@ function readAsked(v: unknown): Asked | null {
     return null;
   const notes = readNotes(roll.notes);
   const people = readBanners({ banners: roll.people });
+  const skins: Record<string, string> = {};
+  if (isRecord(roll.skins))
+    for (const [id, png] of Object.entries(roll.skins)) if (typeof png === "string") skins[id] = png;
   return notes === null || people === null
     ? null
-    : { id: v.id, want: v.want, roll: { at: roll.at, pool: roll.pool, people, notes } };
+    : { id: v.id, want: v.want, roll: { at: roll.at, pool: roll.pool, people, skins, notes } };
 }
 
 const say = (answer: unknown): void => void process.stdout.write(`${JSON.stringify(answer)}\n`);

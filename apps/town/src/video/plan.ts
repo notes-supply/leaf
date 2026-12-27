@@ -10,7 +10,7 @@
  */
 import type { PullsNote } from "@sequoia-leaf/pulls";
 import { RARITIES, type Rarity } from "@sequoia-leaf/pulls";
-import { type BannerPerson, personOf } from "@sequoia-leaf/pulls/wire.ts";
+import { type BannerPerson, facesOn, type Named, personOf } from "@sequoia-leaf/pulls/wire.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
 export const FPS = 30;
@@ -32,10 +32,13 @@ export const shownOrder = (notes: readonly PullsNote[]): PullsNote[] =>
 /** Who stands for a pool's banner on its field, and for its headliner prize: a member by id, or nobody. */
 export interface Pooled {
   readonly pool: string;
-  readonly person: string | null;
   readonly people: readonly BannerPerson[];
+  readonly skins: Readonly<Record<string, string>>;
   readonly era: Era;
 }
+
+export const drawnAs = (who: Named | null, skins: Pooled["skins"]): string =>
+  who === null ? "" : `${who.id}/${Bun.hash(`${who.name} ${skins[who.id] ?? ""}`).toString(36)}`;
 
 /** A clip of a roll's video: what it is (its key, which names its file), and which prize, for a reveal. */
 export type Clip =
@@ -52,12 +55,15 @@ export const haveOf = (note: PullsNote): string => (note.have > 1 ? `have ${note
  */
 export function clipsOf(roll: Pooled & { readonly notes: readonly PullsNote[] }, art: string): Clip[] {
   const notes = shownOrder(roll.notes);
-  const person = roll.person ?? "";
+  const people = facesOn(roll.pool, [], roll.people).map((who) => drawnAs(who, roll.skins));
   return [
-    { kind: "tell", key: `tell|${art}|${roll.era}|${roll.pool}|${person}|${notes.map((n) => n.rarity).join(",")}` },
+    {
+      kind: "tell",
+      key: `tell|${art}|${roll.era}|${roll.pool}|${people.join("+")}|${notes.map((n) => n.rarity).join(",")}`,
+    },
     ...notes.map((note): Clip => {
       const have = haveOf(note);
-      const who = personOf(note.prize, roll.people)?.id ?? "";
+      const who = drawnAs(personOf(note.prize, roll.people), roll.skins);
       return {
         kind: "reveal",
         key: `reveal|${art}|${roll.era}|${note.prize}|${who}|${note.rarity}|${have}`,
