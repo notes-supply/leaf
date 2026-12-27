@@ -183,6 +183,8 @@ export async function makeRenderer(dirs: {
       const who = now.roll?.people.find((p) => p.id === id)?.headliner ?? undefined;
       return who === undefined ? null : { id: who.id, body: faceOf(who) };
     },
+    cast: () =>
+      (people().find((b) => b.id === now.roll?.pool)?.cast ?? []).map((who) => ({ as: who.id, body: faceOf(who) })),
     pool: () => now.roll?.pool ?? "grove",
     banner,
     poolName: () => banner()?.title ?? EVERGREEN,
