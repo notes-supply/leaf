@@ -6,7 +6,7 @@
 import { join } from "node:path";
 
 import { canvases, makeCanvas } from "@sequoia-leaf/kit/util.ts";
-import { Canvas, FontLibrary, loadImage } from "skia-canvas";
+import { Canvas, FontLibrary, Image, loadImage } from "skia-canvas";
 
 const FONTS = join(import.meta.dir, "..", "..", "..", "..", "packages", "kit", "src", "fonts");
 const skia = new WeakMap<HTMLCanvasElement, Canvas>();
@@ -30,6 +30,9 @@ const own = (c: HTMLCanvasElement): Canvas => {
   if (found === undefined) throw new Error("A canvas not made off the page");
   return found;
 };
+
+// It finds its native half by the class's name, which bundling changes: https://github.com/samizdatco/skia-canvas/blob/v4.0.2/lib/classes/neon.js
+Object.defineProperty(Image, "name", { value: "Image" });
 
 export async function sheetOf(png: Uint8Array): Promise<HTMLCanvasElement> {
   const skin = await loadImage(Buffer.from(png));
