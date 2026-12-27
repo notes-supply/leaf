@@ -3,6 +3,7 @@ import { cone, distance, line } from "../../hex.ts";
 import { around, type Cast, ids, say, spread } from "../cast.ts";
 import {
   alliesOf,
+  blocks,
   brace,
   crack,
   emit,
@@ -131,12 +132,10 @@ export const NEXUS_CASTS: Partial<Record<UnitKind, Cast>> = {
       const to = landingBy(f, u, t);
       if (to !== u.cell) leap(f, u, to, "ability");
       u.target = t.id;
+      if (hurt(f, t, damage, "physical", "ability", u) <= 0 || !t.alive) return;
       const taken = Math.floor(t.mana);
-      if (taken > 0) {
-        t.mana = 0;
-        emit(f, { t: "drain", id: t.id, by: u.id, amount: taken });
-      }
-      hurt(f, t, damage, "physical", "ability", u);
+      t.mana = 0;
+      if (taken > 0) emit(f, { t: "drain", id: t.id, by: u.id, amount: taken });
     });
     return true;
   },
@@ -179,6 +178,7 @@ export const NEXUS_CASTS: Partial<Record<UnitKind, Cast>> = {
     say(f, u, spread(u.cell, 2), ids(foes), 0);
     brace(f, u, n("less"), 0, n("lasts"));
     for (const o of foes) {
+      if (blocks(f, o, u)) continue;
       taunt(f, o, n("taunt"), u);
       crack(f, o, n("crack"), u);
     }
@@ -353,7 +353,7 @@ export const NEXUS_CASTS: Partial<Record<UnitKind, Cast>> = {
     const hit = foesOn(f, u.side, cells);
     say(f, u, cells, ids(hit), 0);
     for (const o of hit) {
-      hurt(f, o, powered(u, n("damage")), "physical", "ability", u);
+      if (hurt(f, o, powered(u, n("damage")), "physical", "ability", u) <= 0) continue;
       crack(f, o, n("crack"), u);
       stun(f, o, n("stun"), u);
     }

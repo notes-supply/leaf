@@ -168,8 +168,8 @@ export function waysToGet(
   const cat = catalogOf(view);
   const access = cat.figures[entry.figure]?.access ?? "shared";
   if (typeof access === "object") {
-    const open = view.open.find((b) => b.id === access.headliner);
-    const called = bannerCalled(access.headliner, people);
+    const open = view.open.find(({ id }) => BANNERS.some((b) => b.id === id && b.headliner === entry.figure));
+    const called = bannerCalled(open?.id ?? access.headliner, people);
     return open
       ? [`The top prize of ${called}, at the Grove. Open until ${dayAndTime(open.until, zone)}.`]
       : [`Was the top prize of ${called}. That banner has ended.`];

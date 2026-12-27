@@ -49,7 +49,7 @@ export function makePeople(askLeaf: () => Promise<Answer>, now: () => number): P
     const said = kept.get(id);
     const row = BANNERS.find((b) => b.id === id);
     if (said === undefined || (said.headliner === null && row?.look === "skin")) return true;
-    return said.cast.length === 0 && row?.featured.some(isMemberId) === true;
+    return said.cast.length < (row?.featured.filter(isMemberId).length ?? 0);
   };
 
   async function answered(): Promise<void> {

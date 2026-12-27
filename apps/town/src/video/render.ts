@@ -6,11 +6,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join as joinPath } from "node:path";
 
+import { isPersonId, rigOf } from "@sequoia-leaf/figures/sprites.ts";
 import { bake, type Body, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { openBanners, type PullsNote, RARITIES } from "@sequoia-leaf/pulls";
 import { type BannerPerson, personOf } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
-import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
+import { catalogAt, figureOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { makeCampArt } from "../campart.ts";
@@ -196,13 +197,15 @@ export async function makeRenderer(dirs: {
     const roll = now.roll;
     const cat = catalogAt(eraAt(roll?.at ?? 0));
     const who = personOf(note.prize, people());
+    const figure = figureOf(note.prize);
+    const unnamed = isPersonId(figure) ? rigOf(figure) : null;
     return {
       note,
       says: revealOf(cat, note, people()),
       finish: FINISH[tierOf(note.rarity)],
       tones: tonesOf(RARITIES[note.rarity].colour),
       pic: drawing.picture(note.prize),
-      body: who === null ? null : faceOf(who),
+      body: who === null ? unnamed : faceOf(who),
     };
   };
 
