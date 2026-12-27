@@ -1,4 +1,4 @@
-import { parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
+import { parsePlayerId } from "@sequoia-leaf/core";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
 import { Effect, Schema } from "effect";
@@ -35,7 +35,6 @@ export const bannerPeople = (sql: SqlClient.SqlClient, names: PlayerNames["Servi
       ),
     ).filter(({ figure }) => open.some((b) => b.featured.some((id) => id === figure)));
     const named = yield* names.of([...headliners, ...seats, ...cast].map(({ id }) => id));
-    const nameOf = (id: PlayerId) => ({ id, name: named.get(id) ?? "Someone" });
     return open.map((banner): BannerPerson => {
       const rows = (of: { readonly banner: string }): boolean =>
         of.banner === banner.id || (banner.again !== undefined && of.banner === banner.again);
@@ -44,11 +43,11 @@ export const bannerPeople = (sql: SqlClient.SqlClient, names: PlayerNames["Servi
         id: banner.id,
         from: banner.from,
         until: banner.until,
-        headliner: headliner === undefined ? null : nameOf(headliner.id),
-        called: seats.filter(rows).map(({ seat, id }) => ({ seat, ...nameOf(id) })),
+        headliner: headliner === undefined ? null : { id: headliner.id, name: named.get(headliner.id) ?? "Someone" },
+        called: seats.filter(rows).map(({ seat, id }) => ({ seat, id, name: named.get(id) ?? "Someone" })),
         cast: banner.featured.flatMap((figure) => {
           const row = cast.find((c) => c.figure === figure);
-          return row === undefined ? [] : [{ figure, ...nameOf(row.id) }];
+          return row === undefined ? [] : [{ figure, id: row.id, name: named.get(row.id) ?? "Someone" }];
         }),
       };
     });

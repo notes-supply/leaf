@@ -397,7 +397,7 @@ describe("people on a banner", () => {
       pulled(GROVE),
       available(cat, { for: "exchange" }).filter((id) => PEOPLE_IDS.some((p) => p === id)),
     ]).toEqual([[], []]);
-    const featured = new Set(BANNERS.flatMap((b) => [b.headliner, ...b.featured]));
+    const featured = new Set([...HEADLINERS, ...BANNERS.flatMap((b) => b.featured)]);
     expect(PEOPLE_IDS.filter((id) => !featured.has(id))).toEqual([]);
   });
   test("are on nobody's stall but their owner's", () => {

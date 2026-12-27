@@ -41,7 +41,16 @@ import {
 const bannersNow = (sql: SqlClient.SqlClient, names: PlayerNames["Service"]) =>
   Effect.gen(function* () {
     const said = yield* bannerPeople(sql, names, yield* Clock.currentTimeMillis);
-    return { banners: said.map((b) => ({ ...b, from: iso(b.from), until: iso(b.until) })) };
+    return {
+      banners: said.map(({ id, from, until, headliner, called, cast }) => ({
+        id,
+        from: iso(from),
+        until: iso(until),
+        headliner,
+        called,
+        cast,
+      })),
+    };
   });
 
 /**
