@@ -61,13 +61,13 @@ describe("a roll's video", () => {
 
   test("draws a clip again once a person on it has another skin, or is taken off the banner", () => {
     const cast = [{ figure: "suit", id: "p9", name: "Plainface" }];
-    const on = [{ id: "nexus", from: 0, until: 1, headliner: null, called: [], cast }];
-    const roll = { ...grove, pool: "nexus", people: on, notes: [pulled("figure:suit", "Druid")] };
+    const nexus = { id: "nexus", from: 0, until: 1, headliner: null, called: [], cast };
+    const roll = { ...grove, pool: "nexus", people: [nexus], notes: [pulled("figure:suit", "Druid")] };
     const keys = (one: Parameters<typeof clipsOf>[0]): string[] => clipsOf(one, "v1").slice(0, 2).map(keyOf);
     const [tell, reveal] = keys({ ...roll, skins: { p9: "a skin" } });
     for (const other of [
       keys({ ...roll, skins: { p9: "another" } }),
-      keys({ ...roll, people: on.map((b) => ({ ...b, cast: [] })) }),
+      keys({ ...roll, people: [{ ...nexus, cast: [] }] }),
     ]) {
       expect(other[0]).not.toBe(tell);
       expect(other[1]).not.toBe(reveal);

@@ -174,15 +174,16 @@ export async function makeRenderer(dirs: {
   const faceOf = (who: Named): Body | null => now.faces.get(drawnAs(who, now.roll?.skins ?? {})) ?? null;
   async function meet(roll: Roll): Promise<void> {
     const prizes = roll.notes.map((n) => n.prize);
-    for (const who of facesOn(roll.pool, prizes, roll.people)) {
-      const as = drawnAs(who, roll.skins);
-      if (now.faces.has(as)) continue;
-      const png = roll.skins[who.id];
-      // oxlint-disable-next-line no-await-in-loop -- one small picture after another, kept from then on
-      now.faces.set(
-        as,
-        bake(png === undefined ? paintSkin(lookFor(who.name)) : await sheetOf(Buffer.from(png, "base64"))),
-      );
+    const fresh = facesOn(roll.pool, prizes, roll.people).filter((who) => !now.faces.has(drawnAs(who, roll.skins)));
+    const sheets = await Promise.all(
+      fresh.map((who) => {
+        const png = roll.skins[who.id];
+        return png === undefined ? paintSkin(lookFor(who.name)) : sheetOf(Buffer.from(png, "base64"));
+      }),
+    );
+    for (const [i, who] of fresh.entries()) {
+      const sheet = sheets[i];
+      if (sheet) now.faces.set(drawnAs(who, roll.skins), bake(sheet));
     }
   }
   const drawing = makeGroveDrawing(sprites, art, {
