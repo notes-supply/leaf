@@ -1,5 +1,5 @@
 // All of it read from the catalogue of Leaf's view, so a banner before its release opens has nothing to show.
-import { nameOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
+import { isPersonId, nameOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { featuredOf, type PullsView, type Rarity } from "@sequoia-leaf/pulls";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -21,8 +21,9 @@ export function bannerHead(view: Pick<PullsView, "era">, open: boolean, b: Showi
 }
 
 function featuredBlock(view: Pick<PullsView, "era">, b: Showing | null): HTMLElement[] {
-  const featured = b ? featuredOf(catalogOf(view), b.id) : [];
-  if (!b || featured.length === 0) return [];
+  const all = b ? featuredOf(catalogOf(view), b.id) : [];
+  if (!b || all.length === 0) return [];
+  const featured = all.filter((f) => !isPersonId(f.id));
   const cat = catalogOf(view);
   const headliner = figureIn(cat, b.headliner);
   return [
@@ -38,23 +39,27 @@ function featuredBlock(view: Pick<PullsView, "era">, b: Showing | null): HTMLEle
       ),
       headliner.ability ? el("span", "k-read", { text: abilityShort(cat, b.headliner, 1) }) : null,
     ),
-    el(
-      "div",
-      "grove-featured",
-      {},
-      el("span", "k-over", { text: "Featured" }),
-      el(
-        "span",
-        "k-row",
-        {},
-        ...featured.map((f) => {
-          const c = portrait(f.id);
-          c.setAttribute("role", "img");
-          c.setAttribute("aria-label", nameOf(cat, f.id));
-          c.title = nameOf(cat, f.id);
-          return c;
-        }),
-      ),
-    ),
+    ...(featured.length === 0
+      ? []
+      : [
+          el(
+            "div",
+            "grove-featured",
+            {},
+            el("span", "k-over", { text: "Featured" }),
+            el(
+              "span",
+              "k-row",
+              {},
+              ...featured.map((f) => {
+                const c = portrait(f.id);
+                c.setAttribute("role", "img");
+                c.setAttribute("aria-label", nameOf(cat, f.id));
+                c.title = nameOf(cat, f.id);
+                return c;
+              }),
+            ),
+          ),
+        ]),
   ];
 }

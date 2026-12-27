@@ -1075,18 +1075,18 @@
        * and the pulls: with one, the count and the pulls come first, the block under them, all of it
        * at the foot while it fits, and the words scroll when it does not.
        */
-      .grove-words:has(.grove-featured) {
+      .grove-words:has(.grove-headliner) {
         overflow-y: auto;
         overscroll-behavior: contain;
         scrollbar-width: thin;
       }
-      .grove-words:has(.grove-featured) > :is(.k-over:first-child, .grove-headliner, .grove-featured) {
+      .grove-words:has(.grove-headliner) > :is(.k-over:first-child, .grove-headliner, .grove-featured) {
         order: 1;
       }
-      .grove-words:has(.grove-featured) > .grove-pity {
+      .grove-words:has(.grove-headliner) > .grove-pity {
         margin-top: auto;
       }
-      .grove-words:has(.grove-featured) > .grove-pulls {
+      .grove-words:has(.grove-headliner) > .grove-pulls {
         margin-top: 0;
       }
       .tall .grove-words {
