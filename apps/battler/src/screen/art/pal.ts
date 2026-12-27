@@ -24,6 +24,7 @@ export const TRAIT_COLOUR: Readonly<Record<TraitId, string>> = {
   huddle: WATER[2],
   canopy: BARK[3],
   lhz: "#6fb0e8",
+  noler: "#ffe7a3",
   bulwark: STONE[3],
   fang: "#f4a08c",
   slinger: GOLD[0],

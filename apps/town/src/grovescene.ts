@@ -1,10 +1,11 @@
 import { PEOPLE } from "@sequoia-leaf/figures/people.ts";
+import { isPersonId, rigOf, shownAs } from "@sequoia-leaf/figures/sprites.ts";
 import { type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
 import { bake, type Body, lookFor, paintSkin, skinOf } from "@sequoia-leaf/kit/skin.ts";
 import { noise, sfx, tone } from "@sequoia-leaf/kit/sound.ts";
 import { must } from "@sequoia-leaf/kit/util.ts";
 import { BANNERS, type PullsCommand, type PullsNote, type PullsView, RARITIES } from "@sequoia-leaf/pulls";
-import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
+import { catalogOf, figureOf } from "@sequoia-leaf/raid/content/catalog.ts";
 
 import type { CampArt } from "./campart.ts";
 import { loadSkin } from "./faces.ts";
@@ -43,6 +44,16 @@ export interface Grove extends Scene {
     again(): Promise<void>;
   };
 }
+
+const bodyOf = (prize: string): Body | null => {
+  const figure = figureOf(prize);
+  return isPersonId(figure) ? rigOf(figure) : null;
+};
+const castOf = (pool: string): { as: string; body: Body }[] =>
+  (BANNERS.find((b) => b.id === pool)?.featured ?? []).flatMap((id) => {
+    const body = isPersonId(id) ? rigOf(id) : null;
+    return body ? [{ as: shownAs(id), body }] : [];
+  });
 
 export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
   let play: PullsPlay | null = null;
@@ -120,7 +131,12 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     },
     picture: (prize) => pic.picture(prize),
   });
-  const pic = makeGrovePicture(sprites, art, ui, { person: faces.of, pool: () => on.now(), banner });
+  const pic = makeGrovePicture(sprites, art, ui, {
+    person: faces.of,
+    cast: () => castOf(on.now()),
+    pool: () => on.now(),
+    banner,
+  });
   function done(): void {
     if (state() !== "end") return;
     show = null;
@@ -141,7 +157,7 @@ export function makeGrove(sprites: Sprites, art: CampArt, stage: Stage): Grove {
     finish: FINISH[tierOf(drawn.rarity)],
     tones: tonesOf(RARITIES[drawn.rarity].colour),
     pic: pic.picture(drawn.prize),
-    body: faces.bodyOf(drawn.prize),
+    body: bodyOf(drawn.prize),
   });
 
   function begin(notes: readonly PullsNote[], repeat: 1 | 10 | null): void {
@@ -300,10 +316,7 @@ interface Face {
 interface Faces {
   meet(banner: string, who: { readonly id: string; readonly name: string }): void;
   readonly of: (banner: string) => Face | null;
-  readonly bodyOf: (prize: string) => Body | null;
 }
-
-const HEADLINER = "headliner:";
 
 function makeFaces(load: (face: Face) => void): Faces {
   const kept = new Map<string, Face>();
@@ -316,6 +329,5 @@ function makeFaces(load: (face: Face) => void): Faces {
       load(face);
     },
     of,
-    bodyOf: (prize) => (prize.startsWith(HEADLINER) ? (of(prize.slice(HEADLINER.length))?.body ?? null) : null),
   };
 }

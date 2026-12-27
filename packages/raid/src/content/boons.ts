@@ -31,6 +31,7 @@ export const BOON_IDS = [
   "huddlecharm",
   "canopycharm",
   "lhzcharm",
+  "nolercharm",
 ] as const;
 export type BoonId = (typeof BOON_IDS)[number];
 

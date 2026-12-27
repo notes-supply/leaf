@@ -28,11 +28,12 @@ test("a banner's member is called by their name alone once Leaf says who, and dr
   const stood: string[] = [];
   const art = { stand: (id: string): number => stood.push(id) };
   nameMembers(art, store);
-  expect([thingOf("member-banner-1")?.name, thingOf("member-groot-night")?.name, stood]).toEqual([
+  expect([thingOf("member-banner-1")?.name, thingOf("member-groot-night")?.name, stood.slice(0, 2)]).toEqual([
     "A guild member",
     "Commodore",
     ["member-banner-1", "member-groot-night"],
   ]);
+  expect(stood).toContain("figure-suit");
   store.see(["banner-1", "groot-night"]);
   answers.shift()?.({
     status: 200,

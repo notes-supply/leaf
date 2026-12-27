@@ -6,16 +6,17 @@
  * A roll is named by its interaction, so whatever asks again for the same interaction never rolls twice. A refusal
  * is told to the player alone, in the Grove's words.
  */
-import { type Balances, parsePlayerId, type PlayerId, whole } from "@sequoia-leaf/core";
+import { type Balances, type PlayerId, whole } from "@sequoia-leaf/core";
 import { BANNERS, isOpen, type PullsNote, type PullsView, RARITIES, type Rarity } from "@sequoia-leaf/pulls";
 import { EVERGREEN, pityLine, poolName, prizeName, refusedLine } from "@sequoia-leaf/pulls/names.ts";
-import { readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
+import { type BannerPerson, readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { GROVE } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
-import { Clock, Context, Effect, Exit, Fiber, Layer, Option, Schema } from "effect";
+import { Clock, Context, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 
+import { bannerPeople } from "../game/banner-people.ts";
 import { PlayerNames } from "../game/names.ts";
 import { GAMES } from "../play/games.ts";
 import { Play } from "../play/service.ts";
@@ -131,25 +132,13 @@ export function rollCard(roll: {
 }
 
 /** The pools a player may pull from now, as `/pull`'s banner offers them: Evergreen, then each banner open. */
-export function poolChoices(now: number, people: readonly { readonly id: string; readonly name: string }[]) {
+export function poolChoices(now: number, people: readonly BannerPerson[]) {
   const named = BANNERS.filter((b) => isOpen(b.id, now)).map((b) => ({
-    name: `${poolName(b.id, peopleAsBanners(people))} (until ${new Date(b.until).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })})`,
+    name: `${poolName(b.id, people)} (until ${new Date(b.until).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })})`,
     value: b.id,
   }));
   return [{ name: EVERGREEN, value: GROVE }, ...named];
 }
-
-const peopleAsBanners = (people: readonly { readonly id: string; readonly name: string; readonly banner?: string }[]) =>
-  BANNERS.map((b) => {
-    const said = people.find((p) => p.banner === b.id);
-    return {
-      id: b.id,
-      from: b.from,
-      until: b.until,
-      headliner: said ? { id: said.id, name: said.name } : null,
-      called: [],
-    };
-  });
 
 /** The commands Leaf's app has, in servers and as a user's own app, in servers, DMs and group DMs alike. */
 export const COMMANDS = [
@@ -196,8 +185,6 @@ type Rolled =
       readonly playerId: PlayerId;
     };
 
-const Headliner = Schema.Struct({ banner: Schema.String, playerId: Schema.String });
-
 export class DiscordPulls extends Context.Service<
   DiscordPulls,
   {
@@ -217,19 +204,7 @@ export class DiscordPulls extends Context.Service<
       const { callback, editOriginal, deleteOriginal, tellAlone, playerOf } = yield* answering("pull");
       const paced = { rolls: pace(), videos: pace() };
 
-      /** Each banner's headliner, named as the boards name players (`GET /v1/game/banners`). */
-      const people = Effect.gen(function* () {
-        const rows = yield* sql`SELECT banner, player_id AS playerId FROM banner_people`.pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Headliner))),
-          Effect.orDie,
-        );
-        const known = rows.flatMap(({ banner, playerId }) => {
-          const id = parsePlayerId(playerId);
-          return id === undefined ? [] : [{ banner, id }];
-        });
-        const named = yield* names.of(known.map(({ id }) => id));
-        return known.map(({ banner, id }) => ({ banner, id, name: named.get(id) ?? "Someone" }));
-      });
+      const people = Effect.flatMap(Clock.currentTimeMillis, (now) => bannerPeople(sql, names, now));
 
       const roll = (asked: Asked, ask: PullAsk, discord: DiscordId, name: string) =>
         Effect.gen(function* () {
@@ -265,10 +240,9 @@ export class DiscordPulls extends Context.Service<
           const tuned = tuning.discord();
           const where = asked.channel_id ?? `dm:${who}`;
           const want: Want = paced.videos(tuned.videos_per_minute, where, now) ? "video" : "still";
-          const pictured = yield* people;
-          const drawn: Roll = { at: now, pool: ask.pool, people: pictured, notes: rolled.notes };
+          const banners = yield* people;
+          const drawn: Roll = { at: now, pool: ask.pool, people: banners, notes: rolled.notes };
           const made = yield* videos.make(want, drawn, tuned.waiting);
-          const banners = peopleAsBanners(pictured);
           const cat = catalogAt(eraAt(now));
           const best = rolled.notes.reduce<Rarity>((b, n) => (worth(n.rarity) > worth(b) ? n.rarity : b), "Leafkin");
           const file = made === null ? null : made.want === "video" ? "pulls.mp4" : "pulls.png";

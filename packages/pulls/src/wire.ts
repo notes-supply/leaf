@@ -74,6 +74,9 @@ export interface Named {
 export interface Called extends Named {
   readonly seat: number;
 }
+export interface CastAs extends Named {
+  readonly figure: string;
+}
 /**
  * A banner as `GET /v1/game/banners` gives it: its dates in Leaf's clock, its headliner if it has
  * one, and the players it calls, each in their seat, none until they are put in.
@@ -84,11 +87,18 @@ export interface BannerPerson {
   readonly until: number;
   readonly headliner: Named | null;
   readonly called: readonly Called[];
+  readonly cast: readonly CastAs[];
 }
 const readNamed = (v: unknown): Named | null =>
   isRecord(v) && typeof v.id === "string" && typeof v.name === "string" ? { id: v.id, name: v.name } : null;
 /** A seat: a whole number from 1. */
 const isSeat = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 1;
+
+export function personOf(prize: string, banners: readonly BannerPerson[]): Named | null {
+  const [kind, id] = prize.split(":");
+  if (kind === "headliner") return banners.find((b) => b.id === id)?.headliner ?? null;
+  return kind === "figure" ? (banners.flatMap((b) => b.cast).find((c) => c.figure === id) ?? null) : null;
+}
 
 /** The banners route's answer: the banners these rules know, each with its headliner. Null for anything else. */
 export function readBanners(v: unknown): BannerPerson[] | null {
@@ -107,7 +117,13 @@ export function readBanners(v: unknown): BannerPerson[] | null {
     const called = named.flatMap(([c, person]) =>
       person && isRecord(c) && isSeat(c.seat) ? [{ seat: c.seat, ...person }] : [],
     );
-    out.push({ ...banner, headliner: readNamed(b.headliner), called });
+    const parts: unknown = b.cast ?? [];
+    if (!Array.isArray(parts)) return null;
+    const cast = parts.flatMap((c: unknown) => {
+      const person = readNamed(c);
+      return person && isRecord(c) && typeof c.figure === "string" ? [{ figure: c.figure, ...person }] : [];
+    });
+    out.push({ ...banner, headliner: readNamed(b.headliner), called, cast });
   }
   return out;
 }

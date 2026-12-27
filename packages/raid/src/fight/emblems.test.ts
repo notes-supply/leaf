@@ -150,6 +150,15 @@ const ROWS: Readonly<Record<EmblemId, Row>> = {
     bare: true,
     check: ({ u, off, v }) => expect(u.mana).toBe(off.mana + v("mana")),
   },
+  nolercharm: {
+    holder: "crab12",
+    kin: ["paws"],
+    check: ({ f, u, v }) => {
+      const events = stepUntil(f, (e) => e.t === "hit" && e.by === u.id && e.kind === "magic", 20 * HZ);
+      expect(only(events, "hit").some((e) => e.by === u.id && e.kind === "magic")).toBe(true);
+      expect(v("damage")).toBeGreaterThan(0);
+    },
+  },
 };
 
 function board(row: Row, emblem: EmblemId | null, kin: readonly FigureId[]): { f: Fight; u: Unit } {

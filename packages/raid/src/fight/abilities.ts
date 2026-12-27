@@ -3,6 +3,7 @@ import { formNumber } from "../content/graid.ts";
 import { cone, distance, line, neighbours } from "../hex.ts";
 import { around, type Cast, ids, say, spread } from "./cast.ts";
 import { GROOT_NIGHT_CASTS } from "./casts/groot-night.ts";
+import { NEXUS_CASTS } from "./casts/nexus.ts";
 import { PENGUIN_MONTH_CASTS } from "./casts/penguin-month.ts";
 import { UP_THE_TREE_CASTS } from "./casts/up-the-tree.ts";
 import {
@@ -63,6 +64,7 @@ export const CASTS: Partial<Record<UnitKind, Cast>> = {
   ...GROOT_NIGHT_CASTS,
   ...PENGUIN_MONTH_CASTS,
   ...UP_THE_TREE_CASTS,
+  ...NEXUS_CASTS,
   emberkit: (f, u, n) => {
     const t = aim(f, u);
     if (!t) return false;

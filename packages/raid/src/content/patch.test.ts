@@ -136,15 +136,16 @@ describe("the fold", () => {
       const night = cat.era >= eraOf("groot-night") ? 4 : 0;
       const penguin = cat.era >= eraOf("penguin-month") ? 1 : 0;
       const tree = cat.era >= eraOf("up-the-tree") ? 1 : 0;
+      const light = cat.era >= eraOf("nexus") ? 1 : 0;
       const counts: number[] = [
         5 + penguin,
         FINISHED_IDS.length,
-        7 + night + 7 * penguin + tree,
-        20 + night + 2 * penguin + tree,
+        7 + night + 7 * penguin + tree + light,
+        20 + night + 2 * penguin + tree + light,
       ];
       const { components, finished, emblems, boons } = cat.ids;
       expect([components, finished, emblems, boons].map((kind) => kind.length)).toEqual(counts);
-      expect([COMPONENT_IDS.length, EMBLEM_IDS.length, BOON_IDS.length]).toEqual([6, 19, 27]);
+      expect([COMPONENT_IDS.length, EMBLEM_IDS.length, BOON_IDS.length]).toEqual([6, 20, 28]);
     }
   });
 });

@@ -11,11 +11,11 @@
  * headliner by a title (`shows: "title"`) keeps the rules' name and takes only the skin.
  */
 import { bake, type Body, lookFor, NOBODY, paintSkin, skinFigure } from "@sequoia-leaf/kit/skin.ts";
-import type { Called } from "@sequoia-leaf/pulls/wire.ts";
+import type { Called, Named } from "@sequoia-leaf/pulls/wire.ts";
 import { type Banner, BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
-import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
+import { catalogAt, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { figureIn, SUMMONS } from "@sequoia-leaf/raid/content/figures.ts";
-import { isMemberId, type MemberId } from "@sequoia-leaf/raid/content/members.ts";
+import { isMemberId, MEMBER_IDS, type MemberId } from "@sequoia-leaf/raid/content/members.ts";
 import { LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 
 import type { People } from "./people.ts";
@@ -29,17 +29,14 @@ import { CALLED, type PersonId, wear } from "./sprites.ts";
  * seat, and only the raid's table shows them. A banner that opens while the page is open is worn
  * as soon as the store has heard who its people are.
  */
-export function wearPeople(store: People, seen: (banner: string, name: string, body: Body) => void): void {
+export function wearPeople(store: People, seen: (prize: string, name: string, body: Body) => void): void {
   const nobody = bake(paintSkin(NOBODY));
-  const known = (banner: string, figure: MemberId, name: string, body: Body): void => {
+  const known = (figure: MemberId, name: string, body: Body): void => {
     wear(figure, name, body);
-    seen(banner, name, body);
+    seen(prizeOf(figure), name, body);
   };
   // Until Leaf says who each is, everyone goes by their figure's name, as the catalogue with every release open has it.
-  for (const { id } of BANNERS) {
-    const figure = memberOf(id, BANNERS);
-    if (figure) known(id, figure, ruleName(figure), nobody);
-  }
+  for (const id of MEMBER_IDS) known(id, ruleName(id), nobody);
   for (const id of CALLED) wear(id, SUMMONS[id].name, nobody);
   /** Who each figure is worn as now, so that a person is met (and their skin asked for) once. */
   const worn = new Map<PersonId, string>();
@@ -48,15 +45,17 @@ export function wearPeople(store: People, seen: (banner: string, name: string, b
     worn.set(figure, person);
     return true;
   };
+  const meetAs = (figure: MemberId, person: Named, name: string): void => {
+    if (!wearing(figure, person.id)) return;
+    known(figure, name, bake(paintSkin(lookFor(person.name))));
+    skinFigure(person.id, (body) => known(figure, name, body));
+  };
   const apply = (): void => {
     // Leaf says who by the banner; the figure they are is the one that banner names, whatever its id.
-    for (const { id, headliner, called } of store.people()) {
+    for (const { id, headliner, called, cast } of store.people()) {
       const figure = memberOf(id, BANNERS);
-      if (headliner && figure && wearing(figure, headliner.id)) {
-        const name = shownName(id, figure, headliner.name);
-        known(id, figure, name, bake(paintSkin(lookFor(headliner.name))));
-        skinFigure(headliner.id, (body) => known(id, figure, name, body));
-      }
+      if (headliner && figure) meetAs(figure, headliner, shownName(id, figure, headliner.name));
+      for (const part of cast) if (isMemberId(part.figure)) meetAs(part.figure, part, part.name);
       for (const [grooter, person] of seated(called))
         if (wearing(grooter, person.id)) meet(grooter, person.id, person.name);
     }

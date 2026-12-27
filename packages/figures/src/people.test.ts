@@ -7,7 +7,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { Answer } from "@sequoia-leaf/kit/net.ts";
 import { blankCanvas, noCanvas } from "@sequoia-leaf/kit/standin.ts";
 import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
-import { eraOf } from "@sequoia-leaf/raid/content/releases.ts";
+import { eraOf, LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { wearPeople } from "./member.ts";
 import { ASK_AGAIN, bannersIn, makePeople } from "./people.ts";
@@ -58,24 +58,37 @@ test("an open raid crossing 8 December 00:00 gets the Commodore and his grooters
   const seen: string[] = [];
   wearPeople(store, (banner, name) => seen.push(`${banner}: ${name}`));
   // Until Leaf says who, the Commodore is nobody under his title, and the grooters are the rules' own.
-  expect(seen).toEqual(["banner-1: A guild member", "groot-night: Commodore"]);
+  expect(seen.slice(0, 2)).toEqual(["headliner:banner-1: A guild member", "headliner:groot-night: Commodore"]);
+  expect(seen).toContain("figure:suit: The Suit");
   const before = shownAs("commodore");
   // The raid's first view, before Groot Night: Leaf is asked once, and says who banner-1's member is.
   store.see(BEFORE);
   expect(world.out()).toBe(1);
   await world.answer(200, [MOSS]);
   store.see(BEFORE);
-  expect([world.out(), seen.at(-1)]).toEqual([0, "banner-1: Mossback"]);
+  expect([world.out(), seen.at(-1)]).toEqual([0, "headliner:banner-1: Mossback"]);
   // The view after midnight has Groot Night open: Leaf is asked at once, and its answer is worn.
   store.see(NIGHT);
   expect(world.out()).toBe(1);
   await world.answer(200, [MOSS, GROOT]);
-  expect(seen.at(-1)).toBe("groot-night: Commodore");
+  expect(seen.at(-1)).toBe("headliner:groot-night: Commodore");
   expect(shownAs("commodore")).not.toBe(before);
   expect(CALLED.map((id) => nameOf(NIGHT_CAT, id))).toEqual(["Ash", "Birch", "Cedar", "Dogwood"]);
   // Everyone has their people: later views ask nothing more.
   store.see(NIGHT);
   expect(world.out()).toBe(0);
+});
+
+test("a person on a banner is worn by the figure they are, under their own name", async () => {
+  const world = leaf();
+  const store = makePeople(world.ask, () => EVE);
+  const seen: string[] = [];
+  wearPeople(store, (prize, name) => seen.push(`${prize}: ${name}`));
+  store.see(["nexus"]);
+  const light = { id: "nexus", headliner: { id: "p-light", name: "Lumen" }, called: [] };
+  await world.answer(200, [{ ...light, cast: [{ figure: "suit", id: "p-suit", name: "Plainface" }] }]);
+  expect(seen.slice(-2)).toEqual(["headliner:nexus: Lumen", "figure:suit: Plainface"]);
+  expect(nameOf(catalogAt(LAST_ERA), "suit")).toBe("Plainface");
 });
 
 test("one question at a time, and again as soon as it is answered when a banner opened while it was out", async () => {

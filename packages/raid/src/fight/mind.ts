@@ -60,6 +60,8 @@ const MENDS: Partial<Record<UnitKind, number>> = {
   seqwawa: CELLS,
   dibs: 1,
   yule: CELLS,
+  lunamoth: CELLS,
+  fieldkit: CELLS,
 };
 export function wanted(f: Fight, u: Unit): boolean {
   const reach = MENDS[u.kind];

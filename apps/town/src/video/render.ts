@@ -6,11 +6,12 @@
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join as joinPath } from "node:path";
 
+import { isPersonId, rigOf } from "@sequoia-leaf/figures/sprites.ts";
 import { bake, type Body, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { openBanners, type PullsNote, RARITIES } from "@sequoia-leaf/pulls";
-import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
+import { type BannerPerson, personOf } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
-import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
+import { catalogAt, figureOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { makeCampArt } from "../campart.ts";
@@ -30,8 +31,7 @@ import { makeSynth, pcm16, RATE } from "./synth.ts";
 export interface Roll {
   readonly at: number;
   readonly pool: string;
-  /** Each banner's headliner by name, as Leaf names them (`GET /v1/game/banners`). */
-  readonly people: readonly { readonly banner: string; readonly id: string; readonly name: string }[];
+  readonly people: readonly BannerPerson[];
   readonly notes: readonly PullsNote[];
 }
 
@@ -168,17 +168,7 @@ export async function makeRenderer(dirs: {
   // What the drawing shows of the Grove is the roll's being drawn.
   const now = { roll: null as Roll | null, faces: new Map<string, Body>() };
   const view = () => ({ open: openBanners(now.roll?.at ?? 0), era: eraAt(now.roll?.at ?? 0) });
-  const people = (): BannerPerson[] =>
-    BANNERS.map((b) => {
-      const said = now.roll?.people.find((p) => p.banner === b.id);
-      return {
-        id: b.id,
-        from: b.from,
-        until: b.until,
-        headliner: said ? { id: said.id, name: said.name } : null,
-        called: [],
-      };
-    });
+  const people = (): readonly BannerPerson[] => now.roll?.people ?? [];
   const banner = (): Showing | null => showings(view(), people(), BANNERS).find((b) => b.id === now.roll?.pool) ?? null;
   const faceOf = (who: { readonly id: string; readonly name: string }): Body => {
     let body = now.faces.get(who.id);
@@ -191,9 +181,11 @@ export async function makeRenderer(dirs: {
   };
   const drawing = makeGroveDrawing(sprites, art, {
     person: (id) => {
-      const who = now.roll?.people.find((p) => p.banner === id);
+      const who = now.roll?.people.find((p) => p.id === id)?.headliner ?? undefined;
       return who === undefined ? null : { id: who.id, body: faceOf(who) };
     },
+    cast: () =>
+      (people().find((b) => b.id === now.roll?.pool)?.cast ?? []).map((who) => ({ as: who.id, body: faceOf(who) })),
     pool: () => now.roll?.pool ?? "grove",
     banner,
     poolName: () => banner()?.title ?? EVERGREEN,
@@ -204,15 +196,16 @@ export async function makeRenderer(dirs: {
   const shownOf = (note: PullsNote): Shown => {
     const roll = now.roll;
     const cat = catalogAt(eraAt(roll?.at ?? 0));
-    const id = note.prize.startsWith("headliner:") ? note.prize.slice("headliner:".length) : null;
-    const who = id === null ? undefined : roll?.people.find((p) => p.banner === id);
+    const who = personOf(note.prize, people());
+    const figure = figureOf(note.prize);
+    const unnamed = isPersonId(figure) ? rigOf(figure) : null;
     return {
       note,
       says: revealOf(cat, note, people()),
       finish: FINISH[tierOf(note.rarity)],
       tones: tonesOf(RARITIES[note.rarity].colour),
       pic: drawing.picture(note.prize),
-      body: who === undefined ? null : faceOf(who),
+      body: who === null ? unnamed : faceOf(who),
     };
   };
 
@@ -262,7 +255,8 @@ export async function makeRenderer(dirs: {
     now.roll = roll;
     const pooled = {
       pool: roll.pool,
-      person: roll.people.find((p) => p.banner === roll.pool)?.id ?? null,
+      person: roll.people.find((p) => p.id === roll.pool)?.headliner?.id ?? null,
+      people: roll.people,
       era: eraAt(roll.at),
     };
     const list = shownOrder(roll.notes).map(shownOf);

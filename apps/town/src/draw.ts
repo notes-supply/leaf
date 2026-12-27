@@ -6,7 +6,7 @@ import { bubble, bubbleSize, prompt, promptSize, wrap } from "@sequoia-leaf/kit/
 import { FOOT_X, FOOT_Y, SIT, WALK } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, dist, makeCanvas, type Pt, type Rect } from "@sequoia-leaf/kit/util.ts";
-import { isMemberThing } from "@sequoia-leaf/town/things.ts";
+import { isPersonThing } from "@sequoia-leaf/town/things.ts";
 
 import { feet, headOf, onScreen } from "./actors.ts";
 import {
@@ -475,7 +475,7 @@ export function drawPicture(pic: Picture): HTMLCanvasElement {
     if (hit && (hit.x - cx > w + 8 || hit.x + hit.w - cx < -8 || hit.y - cy > h + 8 || hit.y + hit.h - cy < -30))
       continue;
     orderLen = pushItem(orderLen, p.z, p, null, null);
-    if (isMemberThing(p.kind)) shadow(g, Math.round(p.x) - cx, Math.round(p.y) - cy, bumped(p).y < -2);
+    if (isPersonThing(p.kind)) shadow(g, Math.round(p.x) - cx, Math.round(p.y) - cy, bumped(p).y < -2);
   }
   for (const a of people) {
     if (a.away || a.alpha <= 0.02) continue;

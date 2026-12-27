@@ -27,7 +27,7 @@ import { decodeSitting, encodeSitting } from "./sitting/keep.ts";
 const SAYS_GROOT = /groot(?!slang)(?! night)(?!er)/i;
 
 // A release's id is its own (`groot`, `groot-night`), never shown, and stays as it is.
-const RELEASE_IDS = new Set<string>(RELEASES.map((r) => r.id));
+const RELEASE_IDS = new Set<string>([...RELEASES.map((r) => r.id), ...banners.BANNERS.map((b) => b.id)]);
 
 function strings(v: unknown, seen = new Set<unknown>()): string[] {
   if (typeof v === "string") return [v];

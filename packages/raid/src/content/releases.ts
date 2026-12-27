@@ -4,7 +4,10 @@ export const CLOSES = {
   "groot-night": Date.UTC(2026, 11, 22),
   "penguin-month": Date.UTC(2027, 0, 5),
   "up-the-tree": Date.UTC(2027, 0, 19),
+  nexus: Date.UTC(2027, 0, 26),
+  "groot-night-again": Date.UTC(2027, 0, 12),
 } as const;
+export const NEXUS_OPENS = Date.UTC(2026, 11, 29);
 
 export const RELEASES = [
   { id: "base", at: 0, joins: "opening" },
@@ -15,8 +18,11 @@ export const RELEASES = [
   { id: "up-the-tree", at: ALL_OPEN, joins: "opening" },
   { id: "banner-1-ends", at: CLOSES["banner-1"], joins: "opening" },
   { id: "groot-night-ends", at: CLOSES["groot-night"], joins: "opening" },
+  { id: "nexus", at: NEXUS_OPENS, joins: "opening" },
   { id: "penguin-month-ends", at: CLOSES["penguin-month"], joins: "opening" },
+  { id: "groot-night-again-ends", at: CLOSES["groot-night-again"], joins: "opening" },
   { id: "up-the-tree-ends", at: CLOSES["up-the-tree"], joins: "opening" },
+  { id: "nexus-ends", at: CLOSES.nexus, joins: "opening" },
 ] as const;
 export type ReleaseId = (typeof RELEASES)[number]["id"];
 

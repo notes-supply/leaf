@@ -89,7 +89,7 @@ describe("Leetanns is everyone's while its banner is open", () => {
     expect(available(catalogAt(eraAt(CLOSES)), own)).toContain("leetanns");
   });
   test("the release that closes it brings nothing", () => {
-    const [open, closed] = [catalogAt(eraOf("up-the-tree")), catalogAt(eraOf("up-the-tree-ends"))];
+    const [open, closed] = [catalogAt(eraOf("groot-night-again-ends")), catalogAt(eraOf("up-the-tree-ends"))];
     expect(closed.order).toEqual(open.order);
     expect([closed.traits, closed.items, closed.boons]).toEqual([open.traits, open.items, open.boons]);
   });

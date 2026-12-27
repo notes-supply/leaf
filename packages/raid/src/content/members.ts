@@ -1,7 +1,34 @@
 import type { FigureSpec } from "./figures.ts";
 
+export const PEOPLE_IDS = [
+  "firstlight",
+  "caller",
+  "lunamoth",
+  "fallenangel",
+  "nightcoat",
+  "longshot",
+  "banker",
+  "suit",
+  "flowers",
+  "suspenders",
+  "lastlight",
+  "paws",
+  "oracle",
+  "fieldkit",
+  "sergeant",
+  "violet",
+  "redcoat",
+  "stripes",
+  "sketch",
+  "ranger",
+  "hamster",
+  "cape",
+  "star",
+  "ribbon",
+  "knight",
+] as const;
 // The first banner's member is known by its banner's id, as the pull game knows the banner; a later one by a title of its own, never the member's name.
-export const MEMBER_IDS = ["banner-1", "commodore"] as const;
+export const MEMBER_IDS = ["banner-1", "commodore", ...PEOPLE_IDS] as const;
 export type MemberId = (typeof MEMBER_IDS)[number];
 export const isMemberId = (v: unknown): v is MemberId => MEMBER_IDS.some((id) => id === v);
 

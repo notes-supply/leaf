@@ -191,6 +191,7 @@ const BOON_LIKES: Record<BoonId, number> = {
   sneakcharm: 3,
   canopycharm: 3,
   lhzcharm: 3,
+  nolercharm: 3,
 };
 function likesBoon(run: RunView, habit: Habit, boon: BoonId): number {
   let score = BOON_LIKES[boon];

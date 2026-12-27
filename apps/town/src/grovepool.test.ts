@@ -20,7 +20,7 @@ const viewAt = (now: number): PullsView => PULLS.view(PULLS.create(ctxAt(now)), 
 const gaz = BANNERS.find((b) => b.id === "banner-1");
 const night = BANNERS.find((b) => b.id === "groot-night");
 const NAMED: BannerPerson[] = [gaz, night].flatMap((b, i) =>
-  b ? [{ ...b, headliner: { id: `p-${i}`, name: i === 0 ? "Mossback" : "Gazzy" }, called: [] }] : [],
+  b ? [{ ...b, headliner: { id: `p-${i}`, name: i === 0 ? "Mossback" : "Gazzy" }, called: [], cast: [] }] : [],
 );
 const NONE: BannerPerson[] = [];
 const shownAt = (now: number, people: readonly BannerPerson[]): Showing[] => showings(viewAt(now), people, BANNERS);

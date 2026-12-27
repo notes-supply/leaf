@@ -28,6 +28,8 @@ export const knownAmong = (
         SELECT player_id AS playerId FROM banner_people WHERE ${sql.in("player_id", playerIds)}
         UNION
         SELECT player_id AS playerId FROM banner_called WHERE ${sql.in("player_id", playerIds)}
+        UNION
+        SELECT player_id AS playerId FROM figure_people WHERE ${sql.in("player_id", playerIds)}
       `.pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(Known))),
         Effect.map((rows) => new Set(rows.map((row) => row.playerId))),

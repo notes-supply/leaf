@@ -9,6 +9,7 @@
 import { readFileSync, rmSync } from "node:fs";
 
 import type { PullsNote } from "@sequoia-leaf/pulls";
+import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { Clock, Context, Duration, Effect, Exit, Layer, Option, Queue, Schema, Scope, Semaphore, Stream } from "effect";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
@@ -20,7 +21,7 @@ import type { FightClip, Picture } from "./critter-cards.ts";
 export interface Roll {
   readonly at: number;
   readonly pool: string;
-  readonly people: readonly { readonly banner: string; readonly id: string; readonly name: string }[];
+  readonly people: readonly BannerPerson[];
   readonly notes: readonly PullsNote[];
 }
 

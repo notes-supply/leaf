@@ -7,8 +7,8 @@
 import { describe, expect, it } from "bun:test";
 
 import { type Ctx, isRefused } from "@sequoia-leaf/core";
-import { catalogAt, everyShared, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
-import { ALL_OPEN, CLOSES, eraAt, eraOf } from "@sequoia-leaf/raid/content/releases.ts";
+import { catalogAt, everyPerson, everyShared, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
+import { ALL_OPEN, CLOSES, eraAt, eraOf, NEXUS_OPENS } from "@sequoia-leaf/raid/content/releases.ts";
 
 import {
   BANNERS,
@@ -90,7 +90,7 @@ describe("several banners open at once", () => {
   it("each keep the pool, featured figures and headliner they were designed with; the grove has every figure and no headliner", () => {
     const cat = catalogAt(eraAt(AT));
     // Each pool as it would have been in its own release's era, the era it was designed to open in.
-    for (const b of BANNERS)
+    for (const b of BANNERS.filter(({ id }) => IDS.some((known) => known === id)))
       expect([b.id, prizesOf(cat, b.id)]).toEqual([b.id, prizesOf(catalogAt(eraOf(b.opens)), b.id)]);
     const sizes = (pool: string) => Object.values(prizesOf(cat, pool)).map((list) => list.length);
     expect(IDS.map((id) => [id, sizes(id), prizesOf(cat, id).Yggdrasil])).toEqual([
@@ -142,6 +142,29 @@ describe("several banners open at once", () => {
       true,
     );
     expect(featuredOf(cat, "grove")).toEqual([]);
+  });
+
+  it("give a person of theirs half the time a pull is of that person's rarity, and never from the grove", () => {
+    const cat = catalogAt(eraOf("nexus"));
+    const people = new Set(everyPerson().map(prizeOf));
+    expect(
+      Object.values(prizesOf(cat, "grove"))
+        .flat()
+        .filter((prize) => people.has(prize)),
+    ).toEqual([]);
+    const nexus = featuredOf(cat, "nexus");
+    expect(nexus.length).toBe(BANNERS.find((b) => b.id === "nexus")?.featured.length ?? 0);
+    expect(nexus.every((f) => people.has(f.prize))).toBe(true);
+    const at = NEXUS_OPENS + 60_000;
+    let s = player();
+    for (let i = 0; i < 40; i++)
+      s = { ...done(s, pull("nexus", 10, at), ctx(at, i)).state, history: s.history.concat() };
+    const got = Object.entries(s.have);
+    const of = (rarity: string, theirs: boolean) =>
+      got.reduce((n, [prize, k]) => n + (rarityOf(prize) === rarity && people.has(prize) === theirs ? k : 0), 0);
+    const share = of("Sprite", true) / (of("Sprite", true) + of("Sprite", false));
+    expect(share).toBeGreaterThan(0.35);
+    expect(share).toBeLessThan(0.65);
   });
 
   it("share one count towards a top prize: it carries from banner to banner pull by pull, and the grove's is untouched", () => {

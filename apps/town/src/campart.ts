@@ -5,7 +5,7 @@ import { type Body, type Dir, FOOT_X, FOOT_Y, FRAME_H, FRAME_W } from "@sequoia-
 import { type Ctx, hash, makeCanvas, must, type Pt } from "@sequoia-leaf/kit/util.ts";
 import { everySetDrawn } from "@sequoia-leaf/raid/content/catalog.ts";
 import type { PetId } from "@sequoia-leaf/town/camp.ts";
-import { figureThing, isMemberThing, SET_MEMBERS, THINGS } from "@sequoia-leaf/town/things.ts";
+import { figureThing, isPersonThing, SET_MEMBERS, THINGS } from "@sequoia-leaf/town/things.ts";
 
 import { dirOf } from "./actors.ts";
 import { characterSprites, parcelSprite } from "./draw-helpers.ts";
@@ -1447,7 +1447,7 @@ export function makeCampArt(s: Sprites): CampArt {
   for (const id of everySetDrawn()) makers[figureThing(id)] = () => characterSprites(id);
   const memberBodies = new Map<string, Body>();
   const memberPainters = new Map<string, (body: Body) => void>();
-  for (const { id } of THINGS.filter((t) => isMemberThing(t.id))) {
+  for (const { id } of THINGS.filter((t) => isPersonThing(t.id))) {
     makers[id] = () => {
       const ways = MEMBER_LOOKS.map((looks) => looks.map((dir) => ({ dir, ...makeCanvas(FRAME_W, FRAME_H) })));
       const paint = (body: Body): void => {

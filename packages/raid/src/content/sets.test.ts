@@ -225,8 +225,11 @@ describe("the lists", () => {
       ["up-the-tree", tree.toSorted()],
       ["banner-1-ends", tree.toSorted()],
       ["groot-night-ends", tree.toSorted()],
+      ["nexus", tree.toSorted()],
       ["penguin-month-ends", tree.toSorted()],
+      ["groot-night-again-ends", tree.toSorted()],
       ["up-the-tree-ends", tree.toSorted()],
+      ["nexus-ends", tree.toSorted()],
     ]);
   });
 

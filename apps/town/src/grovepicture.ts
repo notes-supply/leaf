@@ -5,7 +5,7 @@ import { type Body, WALK } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, hash, lerp, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 import type { PullsNote } from "@sequoia-leaf/pulls";
-import { figureThing } from "@sequoia-leaf/town/things.ts";
+import { figureThing, thingWon } from "@sequoia-leaf/town/things.ts";
 
 import { type CampArt, pictureOf } from "./campart.ts";
 import { buildStage, type Light, type Stage as Backdrop } from "./grovestage.ts";
@@ -122,6 +122,7 @@ function partAt(s: Show, at: number): Part {
 /** What the ceremony shows of the Grove: its banners' faces, the pool chosen, and the pool's name and top prizes. */
 export interface GroveOn {
   person(banner: string): { readonly id: string; readonly body: Body } | null;
+  cast(): readonly { readonly as: string; readonly body: Body }[];
   pool(): string;
   banner(): Showing | null;
   poolName(): string;
@@ -170,7 +171,10 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
   const shownCache = new Map<string, HTMLCanvasElement>();
   function picture(prize: string, beat: 0 | 1 = 0): HTMLCanvasElement {
     const [kind, id = ""] = prize.split(":");
-    if (kind === "headliner" && !setHeadliner(id)) return grove.person(id)?.body.frames[0]?.[0] ?? art.parcel.c;
+    const standing = kind === "headliner" && !setHeadliner(id) ? grove.person(id) : null;
+    if (standing) return standing.body.frames[0]?.[0] ?? art.parcel.c;
+    if (kind === "headliner" && !setHeadliner(id))
+      return pictureOf(art, thingWon(`pull:${prize}`), 0, beat)?.c ?? art.parcel.c;
     return pictureOf(art, figureThing(setHeadliner(id) ?? id), 0, beat)?.c ?? art.parcel.c;
   }
 
@@ -467,9 +471,32 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
     say(name, x, at.y + sink + (4 - px) * 5, px, CREAM, INK);
   }
 
+  function group(cast: ReturnType<GroveOn["cast"]>, ti: number, left: number, front: number): void {
+    const k = 3;
+    const rows = cast.length > 12 ? 3 : cast.length > 5 ? 2 : 1;
+    const across = Math.ceil(cast.length / rows);
+    for (let row = rows - 1; row >= 0; row--) {
+      const feet = front - row * 28;
+      const right = (TALL ? W - 4 : 384 - 0.3 * feet) - 18;
+      const step = Math.min(34, (right - left) / Math.max(1, across - 0.5));
+      const line = cast.slice(row * across, (row + 1) * across);
+      const shift = line.length < across ? (across - line.length) / 2 : (row % 2) / 2;
+      for (const [i, { as, body }] of line.entries()) {
+        const x = left + (i + shift) * step;
+        const y = feet - (TALL ? Math.floor(x / 24) * 3 - 12 : 0);
+        const spr = sized(body.frames[0]?.[0] ?? art.parcel.c, `cast${as}`, k);
+        const hop = hopOf(mod(ti + (row * across + i) * 2.3, 9) - 8, k);
+        ellipse(x, y - 1, 5 * k, k / 2, INK);
+        g.drawImage(spr, r(x - spr.width / 2), r(y - spr.height + 2 * k - hop));
+      }
+    }
+  }
+
   function faces(ti: number, sink: number): void {
     const feet = (TALL ? THIRD - 18 : 344) + sink;
-    const cx = TALL ? 118 : 110;
+    const cast = grove.cast();
+    const cx = cast.length > 0 ? 58 : TALL ? 118 : 110;
+    group(cast, ti, cx + 62, feet - 22);
     const b = grove.banner();
     const person = b && grove.person(b.id);
     if (grove.pool() !== GROVE && b && person) {

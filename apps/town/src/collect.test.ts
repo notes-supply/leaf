@@ -4,7 +4,7 @@ import type { First, PullsView } from "@sequoia-leaf/pulls";
 import type { BannerPerson } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
-import { ALL_OPEN, CLOSES, eraAt } from "@sequoia-leaf/raid/content/releases.ts";
+import { ALL_OPEN, CLOSES, eraAt, NEXUS_OPENS } from "@sequoia-leaf/raid/content/releases.ts";
 
 import {
   arranged,
@@ -43,6 +43,7 @@ const PEOPLE: readonly BannerPerson[] = BANNERS.map((b) => ({
   until: b.until,
   headliner: b.look === "skin" ? { id: `id-${b.id}`, name: "Mossback" } : null,
   called: [],
+  cast: [],
 }));
 const names = (list: readonly Entry[]): string[] => list.map((e) => (e.owned ? e.name : `?${e.figure}`));
 const byFigure = (shelf: readonly Entry[], figure: string): Entry => {
@@ -185,6 +186,18 @@ describe("an opened card's words", () => {
     expect(ways("yule")).toEqual(["The top prize of Penguin Month, at the Grove. Open until 5 January, 00:00."]);
     expect(CLOSES["banner-1"]).toBeLessThan(NOW);
     expect(ways("banner-1")).toEqual(["Was the top prize of Mossback's banner. That banner has ended."]);
+  });
+  test("say a banner run again is open, not ended, for the same top prize", () => {
+    const again: Shown = {
+      ...view({}),
+      era: eraAt(NEXUS_OPENS),
+      open: [{ id: "groot-night-again", until: CLOSES["groot-night-again"] }],
+    };
+    const shelf = shelfOf(again, PEOPLE, 0);
+    const ways = (figure: string): string[] => waysToGet(again, byFigure(shelf, figure), PEOPLE, "UTC");
+    expect(ways("commodore")).toEqual(["The top prize of Groot Night, at the Grove. Open until 12 January, 00:00."]);
+    expect(ways("ranger")).toEqual(["Featured in Groot Night until 12 January, 00:00: likelier there."]);
+    expect(ways("lunamoth")).toEqual(["Was in Nexus of Light. That banner has ended."]);
   });
   test("say one no pool gives yet is in no pool", () => {
     const early = { ...view({}), era: eraAt(ALL_OPEN - DAY), open: [] };

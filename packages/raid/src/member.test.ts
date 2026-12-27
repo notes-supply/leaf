@@ -108,6 +108,8 @@ describe("the twenty-eight", () => {
       ["groot-night", "title", "Commodore"],
       ["penguin-month", "title", "Yule"],
       ["up-the-tree", "title", "Leetanns"],
+      ["nexus", "name", "First Light"],
+      ["groot-night-again", "title", "Commodore"],
     ]);
     for (const b of BANNERS) expect([b.id, isMemberId(b.headliner)]).toEqual([b.id, b.look === "skin"]);
   });

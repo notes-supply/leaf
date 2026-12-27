@@ -4,7 +4,7 @@ import { type Ctx, isRefused } from "@sequoia-leaf/core";
 import { figureIn, RAID } from "@sequoia-leaf/raid";
 import { available, catalogAt, everyShared, prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { isBoughtLook } from "@sequoia-leaf/raid/content/looks.ts";
-import { ALL_OPEN, eraAt, eraOf } from "@sequoia-leaf/raid/content/releases.ts";
+import { ALL_OPEN, eraAt, eraOf, NEXUS_OPENS } from "@sequoia-leaf/raid/content/releases.ts";
 import { TOWN } from "@sequoia-leaf/town";
 import { figureThing, isThing, memberThing } from "@sequoia-leaf/town/things.ts";
 
@@ -148,13 +148,15 @@ describe("the prizes", () => {
     expect(GROVE).toEqual({ ...BANNER, Yggdrasil: [] });
     // The town has a thing to send for each figure, and for each banner's headliner.
     expect(everyones.filter((id) => !isThing(figureThing(id)))).toEqual([]);
-    expect(BANNERS.filter(({ id }) => !isThing(memberThing(id)))).toEqual([]);
+    expect(BANNERS.filter(({ id, again }) => !isThing(memberThing(again ?? id)))).toEqual([]);
     // And each banner's headliner is a figure of the raid, which no `figure:` prize is.
     expect(BANNERS.map((b) => [b.id, b.headliner])).toEqual([
       ["banner-1", "banner-1"],
       ["groot-night", "commodore"],
       ["penguin-month", "yule"],
       ["up-the-tree", "leetanns"],
+      ["nexus", "firstlight"],
+      ["groot-night-again", "commodore"],
     ]);
     expect(every.filter((prize) => BANNERS.some((b) => prize === `figure:${b.headliner}`))).toEqual([]);
     expect(rarityOf("figure:greg")).toBe("Treant");
@@ -246,6 +248,8 @@ describe("a pull", () => {
     const night = { id: "groot-night", until: Date.UTC(2026, 11, 22) };
     const penguins = { id: "penguin-month", until: Date.UTC(2027, 0, 5) };
     const tree = { id: "up-the-tree", until: Date.UTC(2027, 0, 19) };
+    const again = { id: "groot-night-again", until: Date.UTC(2027, 0, 12) };
+    const light = { id: "nexus", until: Date.UTC(2027, 0, 26) };
     const openAt = (t: number) => PULLS.view(s, ctx(t)).open;
     expect(openAt(ALL_OPEN - 1)).toEqual([gaz]);
     // Listed the one closing soonest first.
@@ -254,10 +258,12 @@ describe("a pull", () => {
     expect(openAt(Date.UTC(2026, 11, 8))).toEqual([night, penguins, tree]);
     expect(openAt(Date.UTC(2026, 11, 22) - 1)).toEqual([night, penguins, tree]);
     expect(openAt(Date.UTC(2026, 11, 22))).toEqual([penguins, tree]);
-    expect(openAt(Date.UTC(2027, 0, 5) - 1)).toEqual([penguins, tree]);
-    expect(openAt(Date.UTC(2027, 0, 5))).toEqual([tree]);
-    expect(openAt(Date.UTC(2027, 0, 19) - 1)).toEqual([tree]);
-    expect(openAt(Date.UTC(2027, 0, 19))).toEqual([]);
+    expect(openAt(NEXUS_OPENS - 1)).toEqual([penguins, tree]);
+    expect(openAt(NEXUS_OPENS)).toEqual([penguins, again, tree, light]);
+    expect(openAt(Date.UTC(2027, 0, 5))).toEqual([again, tree, light]);
+    expect(openAt(Date.UTC(2027, 0, 12))).toEqual([tree, light]);
+    expect(openAt(Date.UTC(2027, 0, 19))).toEqual([light]);
+    expect(openAt(Date.UTC(2027, 0, 26))).toEqual([]);
     for (const b of BANNERS) {
       expect([b.id, refused(s, pull(b.id, 10, "leaf", b.from - 1), ctx(b.from - 1))]).toEqual([b.id, "closed"]);
       expect([b.id, refused(s, pull(b.id, 10, "leaf", b.from), ctx(b.from))]).toEqual([b.id, null]);

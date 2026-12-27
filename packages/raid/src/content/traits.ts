@@ -15,6 +15,7 @@ export const KINS = [
   "huddle",
   "canopy",
   "lhz",
+  "noler",
 ] as const;
 export type KinId = (typeof KINS)[number];
 export const CALLINGS = ["bulwark", "fang", "slinger", "sage", "mender", "sneak", "chorus"] as const;

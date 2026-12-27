@@ -45,6 +45,7 @@ function onFile<A, E>(path: string, program: Effect.Effect<A, E, SqlClient.SqlCl
 
 const beforeTownHelp = (sql: SqlClient.SqlClient) =>
   Effect.all([
+    sql`DROP TABLE figure_people`,
     sql`DROP TABLE works_travellers`,
     sql`DROP TABLE works_buggies`,
     sql`DROP TABLE town_street_start`,
@@ -438,6 +439,7 @@ describe("the database", () => {
       { migration_id: 95, name: "works_buggies" },
       { migration_id: 96, name: "works_travellers" },
       { migration_id: 97, name: "settle_post" },
+      { migration_id: 98, name: "figure_people" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -614,6 +616,7 @@ describe("the database", () => {
           "works_companies",
           "post_runs",
           "post_received",
+          "figure_people",
           "world_outposts",
           "works_relaid",
           "feedback",
@@ -632,7 +635,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 97 },
+      { latest: 98 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

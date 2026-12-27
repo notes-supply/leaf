@@ -167,9 +167,9 @@ export function waysToGet(
 ): string[] {
   const cat = catalogOf(view);
   const access = cat.figures[entry.figure]?.access ?? "shared";
-  if (access !== "shared") {
-    const open = view.open.find((b) => b.id === access.headliner);
-    const called = bannerCalled(access.headliner, people);
+  if (typeof access === "object") {
+    const open = view.open.find(({ id }) => BANNERS.some((b) => b.id === id && b.headliner === entry.figure));
+    const called = bannerCalled(open?.id ?? access.headliner, people);
     return open
       ? [`The top prize of ${called}, at the Grove. Open until ${dayAndTime(open.until, zone)}.`]
       : [`Was the top prize of ${called}. That banner has ended.`];
@@ -190,7 +190,9 @@ export function waysToGet(
   }
   if ((entry.rarity === "Dryad" || entry.rarity === "Druid") && forSeeds(cat).includes(entry.prize))
     lines.push(`Or ${whole(RATES.exchange[entry.rarity])} Seeds at the Grove, under Seeds.`);
-  return lines.length > 0 ? lines : ["Not in a pool yet."];
+  if (lines.length > 0) return lines;
+  const was = access === "people" ? BANNERS.find((b) => b.featured.includes(entry.figure)) : undefined;
+  return [was ? `Was in ${bannerCalled(was.id, people)}. That banner has ended.` : "Not in a pool yet."];
 }
 
 export interface TraitSaid {
