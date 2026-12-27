@@ -107,6 +107,7 @@ const hopOf = (t: number, k: number, times = 1, each = 0.26): number =>
 const seam = (x: number): number => (hash(x >> 1, 7, 3) - 0.5) * 0.2;
 const revealSize = (p: Shown): number => (p.body ? 10 : 7);
 const endSize = (p: Shown): number => (p.body ? 6 : 3);
+const cardSize = (p: Shown, one: boolean): number => (p.body ? (one ? 8 : 4) : one ? revealSize(p) : endSize(p));
 export const worth = (p: Shown): number => RARITY_NAMES.indexOf(p.note.rarity);
 
 type Part = { kind: "tell" } | { kind: "reveal"; i: number; u: number } | { kind: "end"; v: number };
@@ -1028,7 +1029,7 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
     s.list.forEach((p, k) => {
       const cx = r(W / 2 + ((k % cols) - (cols - 1) / 2) * cellW);
       const feet = one ? 214 : 124 + Math.floor(k / cols) * 156;
-      const size = one ? revealSize(p) : endSize(p);
+      const size = cardSize(p, one);
       const { spr } = standing(p, size);
       const tones = lit(p, 2, k);
       if (k === s.rarest && !one) {

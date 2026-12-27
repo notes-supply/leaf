@@ -6,18 +6,19 @@
  * A roll is named by its interaction, so whatever asks again for the same interaction never rolls twice. A refusal
  * is told to the player alone, in the Grove's words.
  */
-import { type Balances, type PlayerId, whole } from "@sequoia-leaf/core";
+import { type Balances, parsePlayerId, type PlayerId, whole } from "@sequoia-leaf/core";
 import { BANNERS, isOpen, type PullsNote, type PullsView, RARITIES, type Rarity } from "@sequoia-leaf/pulls";
 import { EVERGREEN, pityLine, poolName, prizeName, refusedLine } from "@sequoia-leaf/pulls/names.ts";
-import { type BannerPerson, readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
+import { type BannerPerson, facesOn, readNotes, readView } from "@sequoia-leaf/pulls/wire.ts";
 import { GROVE } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
-import { Clock, Context, Effect, Exit, Fiber, Layer, Option } from "effect";
+import { Clock, Context, Duration, Effect, Exit, Fiber, Layer, Option } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { bannerPeople } from "../game/banner-people.ts";
 import { PlayerNames } from "../game/names.ts";
+import { Skins } from "../game/skins.ts";
 import { GAMES } from "../play/games.ts";
 import { Play } from "../play/service.ts";
 import { Tuning } from "../tuning/tuning.ts";
@@ -185,6 +186,9 @@ type Rolled =
       readonly playerId: PlayerId;
     };
 
+const SKINS_AT_ONCE = 6;
+const SKINS_WITHIN = Duration.seconds(8);
+
 export class DiscordPulls extends Context.Service<
   DiscordPulls,
   {
@@ -198,6 +202,7 @@ export class DiscordPulls extends Context.Service<
     Effect.gen(function* () {
       const play = yield* Play;
       const names = yield* PlayerNames;
+      const skins = yield* Skins;
       const tuning = yield* Tuning;
       const videos = yield* Renderer;
       const sql = yield* SqlClient.SqlClient;
@@ -205,6 +210,21 @@ export class DiscordPulls extends Context.Service<
       const paced = { rolls: pace(), videos: pace() };
 
       const people = Effect.flatMap(Clock.currentTimeMillis, (now) => bannerPeople(sql, names, now));
+      const skinsOf = (asker: PlayerId, ids: readonly string[], now: number) =>
+        Effect.forEach(
+          ids.flatMap((id) => parsePlayerId(id) ?? []),
+          (id) =>
+            Effect.map(
+              skins.sheet(id, asker, now),
+              Option.map((png) => [id, Buffer.from(png).toString("base64")] as const),
+            ),
+          { concurrency: SKINS_AT_ONCE },
+        ).pipe(
+          Effect.timeoutOption(SKINS_WITHIN),
+          Effect.map((got) =>
+            Object.fromEntries(Option.getOrElse(got, () => []).flatMap((one) => Option.toArray(one))),
+          ),
+        );
 
       const roll = (asked: Asked, ask: PullAsk, discord: DiscordId, name: string) =>
         Effect.gen(function* () {
@@ -241,7 +261,10 @@ export class DiscordPulls extends Context.Service<
           const where = asked.channel_id ?? `dm:${who}`;
           const want: Want = paced.videos(tuned.videos_per_minute, where, now) ? "video" : "still";
           const banners = yield* people;
-          const drawn: Roll = { at: now, pool: ask.pool, people: banners, notes: rolled.notes };
+          const prizes = rolled.notes.map((n) => n.prize);
+          const faces = facesOn(ask.pool, prizes, banners).map((who) => who.id);
+          const worn = yield* skinsOf(rolled.playerId, faces, now);
+          const drawn: Roll = { at: now, pool: ask.pool, people: banners, skins: worn, notes: rolled.notes };
           const made = yield* videos.make(want, drawn, tuned.waiting);
           const cat = catalogAt(eraAt(now));
           const best = rolled.notes.reduce<Rarity>((b, n) => (worth(n.rarity) > worth(b) ? n.rarity : b), "Leafkin");

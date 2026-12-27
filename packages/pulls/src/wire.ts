@@ -100,6 +100,12 @@ export function personOf(prize: string, banners: readonly BannerPerson[]): Named
   return kind === "figure" ? (banners.flatMap((b) => b.cast).find((c) => c.figure === id) ?? null) : null;
 }
 
+export function facesOn(pool: string, prizes: readonly string[], banners: readonly BannerPerson[]): readonly Named[] {
+  const on = banners.find((b) => b.id === pool);
+  const all = [on?.headliner ?? null, ...(on?.cast ?? []), ...prizes.map((prize) => personOf(prize, banners))];
+  return [...new Map(all.flatMap((who) => (who === null ? [] : [[who.id, who] as const]))).values()];
+}
+
 /** The banners route's answer: the banners these rules know, each with its headliner. Null for anything else. */
 export function readBanners(v: unknown): BannerPerson[] | null {
   if (!isRecord(v) || !Array.isArray(v.banners)) return null;

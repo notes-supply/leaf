@@ -9,7 +9,7 @@ import { join as joinPath } from "node:path";
 import { isPersonId, rigOf } from "@sequoia-leaf/figures/sprites.ts";
 import { bake, type Body, lookFor, paintSkin } from "@sequoia-leaf/kit/skin.ts";
 import { openBanners, type PullsNote, RARITIES } from "@sequoia-leaf/pulls";
-import { type BannerPerson, personOf } from "@sequoia-leaf/pulls/wire.ts";
+import { type BannerPerson, facesOn, type Named, personOf } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt, figureOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
@@ -19,11 +19,11 @@ import { FINISH, makeGroveDrawing, type Show, type Shown, TELL, tonesOf, worth }
 import { beats } from "../grovesound.ts";
 import { clearing, EVERGREEN, revealOf, type Showing, showings, tierOf, timeline } from "../pulls.ts";
 import { makeSpritesSliced } from "../sprites.ts";
-import { pixelsOf, pngTwice } from "./canvas.ts";
+import { pixelsOf, pngTwice, sheetOf } from "./canvas.ts";
 import { drawCritters, type Picture } from "./critters.ts";
 import { type FightAsk, filmFight } from "./fight.ts";
 import { type Clip as Kept, join, type Part, readClip } from "./mp4.ts";
-import { CARD_HOLD, type Clip, clipsOf, fileOf, FPS, H, shownOrder, W } from "./plan.ts";
+import { CARD_HOLD, type Clip, clipsOf, drawnAs, fileOf, FPS, H, shownOrder, W } from "./plan.ts";
 import { drawRates, isRates, type RatesPicture } from "./rates.ts";
 import { makeSynth, pcm16, RATE } from "./synth.ts";
 
@@ -32,6 +32,7 @@ export interface Roll {
   readonly at: number;
   readonly pool: string;
   readonly people: readonly BannerPerson[];
+  readonly skins: Readonly<Record<string, string>>;
   readonly notes: readonly PullsNote[];
 }
 
@@ -170,22 +171,32 @@ export async function makeRenderer(dirs: {
   const view = () => ({ open: openBanners(now.roll?.at ?? 0), era: eraAt(now.roll?.at ?? 0) });
   const people = (): readonly BannerPerson[] => now.roll?.people ?? [];
   const banner = (): Showing | null => showings(view(), people(), BANNERS).find((b) => b.id === now.roll?.pool) ?? null;
-  const faceOf = (who: { readonly id: string; readonly name: string }): Body => {
-    let body = now.faces.get(who.id);
-    if (body === undefined) {
-      // The look the page shows for a member before their skin comes: drawn from their name, the same every time.
-      body = bake(paintSkin(lookFor(who.name)));
-      now.faces.set(who.id, body);
+  const faceOf = (who: Named): Body | null => now.faces.get(drawnAs(who, now.roll?.skins ?? {})) ?? null;
+  async function meet(roll: Roll): Promise<void> {
+    const prizes = roll.notes.map((n) => n.prize);
+    const fresh = facesOn(roll.pool, prizes, roll.people).filter((who) => !now.faces.has(drawnAs(who, roll.skins)));
+    const sheets = await Promise.all(
+      fresh.map((who) => {
+        const png = roll.skins[who.id];
+        return png === undefined ? paintSkin(lookFor(who.name)) : sheetOf(Buffer.from(png, "base64"));
+      }),
+    );
+    for (const [i, who] of fresh.entries()) {
+      const sheet = sheets[i];
+      if (sheet) now.faces.set(drawnAs(who, roll.skins), bake(sheet));
     }
-    return body;
-  };
+  }
   const drawing = makeGroveDrawing(sprites, art, {
     person: (id) => {
       const who = now.roll?.people.find((p) => p.id === id)?.headliner ?? undefined;
-      return who === undefined ? null : { id: who.id, body: faceOf(who) };
+      const body = who === undefined ? null : faceOf(who);
+      return who === undefined || body === null ? null : { id: who.id, body };
     },
     cast: () =>
-      (people().find((b) => b.id === now.roll?.pool)?.cast ?? []).map((who) => ({ as: who.id, body: faceOf(who) })),
+      (people().find((b) => b.id === now.roll?.pool)?.cast ?? []).flatMap((who) => {
+        const body = faceOf(who);
+        return body === null ? [] : [{ as: drawnAs(who, now.roll?.skins ?? {}), body }];
+      }),
     pool: () => now.roll?.pool ?? "grove",
     banner,
     poolName: () => banner()?.title ?? EVERGREEN,
@@ -251,12 +262,14 @@ export async function makeRenderer(dirs: {
     return readClip(new Uint8Array(await Bun.file(file).arrayBuffer()));
   }
 
-  const begin = (roll: Roll) => {
+  const begin = async (roll: Roll) => {
+    await meet(roll);
+    drawing.forget();
     now.roll = roll;
     const pooled = {
       pool: roll.pool,
-      person: roll.people.find((p) => p.id === roll.pool)?.headliner?.id ?? null,
       people: roll.people,
+      skins: roll.skins,
       era: eraAt(roll.at),
     };
     const list = shownOrder(roll.notes).map(shownOf);
@@ -264,7 +277,7 @@ export async function makeRenderer(dirs: {
   };
 
   /** The part of a roll's video one clip makes. */
-  async function partOf(clip: Clip, roll: ReturnType<typeof begin>): Promise<Part | null> {
+  async function partOf(clip: Clip, roll: Awaited<ReturnType<typeof begin>>): Promise<Part | null> {
     const { show, list } = roll;
     if (clip.kind === "tell") {
       const c = await keptClip(
@@ -305,7 +318,7 @@ export async function makeRenderer(dirs: {
 
   return {
     async video(asked) {
-      const roll = begin(asked);
+      const roll = await begin(asked);
       const clips = clipsOf({ ...roll.pooled, notes: asked.notes }, dirs.art);
       // One clip after another, so a roll never takes more than the one core it is given.
       const parts = await clips.reduce<Promise<Part[]>>(
@@ -315,10 +328,10 @@ export async function makeRenderer(dirs: {
       );
       return join(parts);
     },
-    still(roll) {
-      const { show } = begin(roll);
+    async still(roll) {
+      const { show } = await begin(roll);
       drawing.card(show);
-      return Promise.resolve(pngTwice(drawing.whole));
+      return pngTwice(drawing.whole);
     },
     async picture(picture) {
       const file = joinPath(kept, fileOf(`picture|${dirs.art}|${JSON.stringify(picture)}`, "png"));

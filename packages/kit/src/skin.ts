@@ -29,7 +29,7 @@ function flatten(sheet: Sheet): HTMLCanvasElement {
   let clear = 0;
   for (let i = 3; i < hat.length; i += 4) if ((hat[i] ?? 0) < 255) clear++;
   if (clear > 0) g.drawImage(full.c, 32, 0, 32, 16, 0, 0, 32, 16);
-  const tall = sheet instanceof HTMLImageElement ? sheet.naturalHeight : sheet.height;
+  const tall = "naturalHeight" in sheet ? sheet.naturalHeight : sheet.height;
   if (tall >= 64) g.drawImage(full.c, 0, 32, 56, 16, 0, 16, 56, 16);
   return c;
 }
