@@ -17,12 +17,13 @@ import {
   everyFigure,
   type Figure,
   PATCHES,
+  prizeOf,
   type Purpose,
   RARITY_IDS,
   type Roster,
 } from "./catalog.ts";
 import { FIGURE_IDS, type FigureId, isFigureId, TIERS } from "./figures.ts";
-import { MEMBER_IDS } from "./members.ts";
+import { MEMBER_IDS, PEOPLE_IDS } from "./members.ts";
 import { ALL_OPEN, type Era, eraAt, eraOf, LAST_ERA, LEGACY_ERA, type ReleaseId, RELEASES } from "./releases.ts";
 
 const releaseOf = (id: ReleaseId) => RELEASES.find((r) => r.id === id) ?? RELEASES[0];
@@ -48,8 +49,11 @@ describe("the releases", () => {
       ["up-the-tree", all],
       ["banner-1-ends", Date.UTC(2026, 11, 8)],
       ["groot-night-ends", Date.UTC(2026, 11, 22)],
+      ["nexus", Date.UTC(2026, 11, 29)],
       ["penguin-month-ends", Date.UTC(2027, 0, 5)],
+      ["groot-night-again-ends", Date.UTC(2027, 0, 12)],
       ["up-the-tree-ends", Date.UTC(2027, 0, 19)],
+      ["nexus-ends", Date.UTC(2027, 0, 26)],
     ]);
     expect(ALL_OPEN).toBe(all);
     expect(RELEASES.map((r) => r.at)).toEqual(RELEASES.map((r) => r.at).toSorted((a, b) => a - b));
@@ -57,14 +61,14 @@ describe("the releases", () => {
       const [before, by] = [RELEASES.filter((r) => r.at < at).length, RELEASES.filter((r) => r.at <= at).length];
       expect([eraAt(at - 1), eraAt(at)].map(Number)).toEqual([before, by]);
     }
-    expect(OPENINGS.map(({ at }) => Number(eraAt(at)))).toEqual([6, 7, 8, 9, 10]);
+    expect(OPENINGS.map(({ at }) => Number(eraAt(at)))).toEqual([6, 7, 8, 9, 10, 11, 12, 13]);
     // What no era means stays the era of the expansion's first release, whatever opens after it; the era live today, gaz-stall's, keeps its number.
     expect([eraAt(0), eraAt(ALL_OPEN - 1), LEGACY_ERA, LAST_ERA, eraAt(Number.MAX_SAFE_INTEGER)]).toEqual([
       eraOf("gaz-stall"),
       eraOf("gaz-stall"),
       eraOf("groot"),
-      eraOf("up-the-tree-ends"),
-      eraOf("up-the-tree-ends"),
+      eraOf("nexus-ends"),
+      eraOf("nexus-ends"),
     ]);
     expect([LEGACY_ERA, eraOf("gaz-stall")].map(Number)).toEqual([2, 3]);
   });
@@ -83,14 +87,25 @@ describe("the releases", () => {
       ["up-the-tree", true],
       ["banner-1-ends", true],
       ["groot-night-ends", true],
+      ["nexus", true],
       ["penguin-month-ends", true],
+      ["groot-night-again-ends", true],
       ["up-the-tree-ends", true],
+      ["nexus-ends", true],
     ]);
   });
 
-  test("the releases that close a banner bring nothing: their eras' catalogues are Up The Tree's, but for who is everyone's", () => {
-    const tree = catalogAt(eraOf("up-the-tree"));
-    for (const id of ["banner-1-ends", "groot-night-ends", "penguin-month-ends", "up-the-tree-ends"] as const) {
+  test("the releases that close a banner bring nothing: their eras' catalogues are the last release's that brought something, but for who is everyone's", () => {
+    const closes = [
+      ["up-the-tree", "banner-1-ends"],
+      ["up-the-tree", "groot-night-ends"],
+      ["nexus", "penguin-month-ends"],
+      ["nexus", "groot-night-again-ends"],
+      ["nexus", "up-the-tree-ends"],
+      ["nexus", "nexus-ends"],
+    ] as const;
+    for (const [brought, id] of closes) {
+      const tree = catalogAt(eraOf(brought));
       const cat = catalogAt(eraOf(id));
       expect([id, cat.order, cat.traits, cat.items, cat.boons, cat.ids, cat.fight]).toEqual([
         id,
@@ -111,13 +126,13 @@ describe("the catalogue", () => {
     const night: readonly FigureId[] = ["peep", "crab31", "munch", "clutch", "crab8", "commodore"];
     const penguins: readonly FigureId[] = ["dibs", "jet", "larp", "flurry", "pomp", "yule"];
     const tree: readonly FigureId[] = ["vi", "flop", "bhlue", "ace", "unc", "leetanns"];
-    const later = [...night, ...penguins, ...tree];
+    const later = [...night, ...penguins, ...tree, ...PEOPLE_IDS];
     const drawn = [...FIGURE_IDS, ...MEMBER_IDS].filter((id) => !later.includes(id));
     expect(catalogAt(LEGACY_ERA).order).toEqual(drawn);
     expect(catalogAt(eraOf("base")).order).toEqual(drawn.filter((id) => id !== "seqwawa"));
     expect(catalogAt(eraOf("groot-night")).order).toEqual([...drawn, ...night]);
     expect(catalogAt(eraOf("penguin-month")).order).toEqual([...drawn, ...night, ...penguins]);
-    expect(catalogAt(eraOf("up-the-tree")).order).toEqual([...drawn, ...later]);
+    expect(catalogAt(eraOf("up-the-tree")).order).toEqual([...drawn, ...night, ...penguins, ...tree]);
     expect(catalogAt(LAST_ERA).order).toEqual([...drawn, ...later]);
     for (const [r, next] of RELEASES.slice(1).map((n, i) => [RELEASES[i] ?? n, n] as const)) {
       const [was, is] = [catalogAt(eraOf(r.id)), catalogAt(eraOf(next.id))];
@@ -134,7 +149,10 @@ describe("the catalogue", () => {
     expect([by("Druid"), by("Yggdrasil")]).toEqual([["crab40", "apothecary"], ["banner-1"]]);
     for (const banner of BANNERS) {
       expect(banner.from).toBeGreaterThanOrEqual(releaseOf(banner.opens).at);
-      expect(catalogAt(eraOf(banner.opens)).figures[banner.headliner]?.access).toEqual({ headliner: banner.id });
+      expect(catalogAt(eraOf(banner.opens)).figures[banner.headliner]?.access).toEqual({
+        headliner: banner.again ?? banner.id,
+      });
+      if (banner.again !== undefined) continue;
       const before = RELEASES[RELEASES.findIndex((r) => r.id === banner.opens) - 1];
       if (before) expect(catalogAt(eraOf(before.id)).figures[banner.headliner]).toBeUndefined();
     }
@@ -164,7 +182,7 @@ function retiredAt(id: FigureId, t: number): boolean {
 }
 function everyones({ access }: Figure, t: number, id: FigureId): boolean {
   if (access === "shared") return !retiredAt(id, t);
-  return BANNERS.some((b) => b.id === access.headliner && openAt(b, t));
+  return access !== "people" && BANNERS.some((b) => b.headliner === id && openAt(b, t));
 }
 
 interface Case {
@@ -209,10 +227,10 @@ const CASES: readonly Case[] = [
     RARITY_IDS.map((rarity): Case => ({
       name: `${banner.id}'s ${rarity}`,
       purpose: { for: "pull", pool: banner.id, rarity },
-      suits: (f) =>
+      suits: (f, _t, id) =>
         rarity === "Yggdrasil"
-          ? f.access !== "shared" && f.access.headliner === banner.id
-          : shared(f) && f.prize === rarity,
+          ? banner.headliner === id
+          : f.prize === rarity && (shared(f) || (f.access === "people" && banner.featured.includes(id))),
       from: (f) =>
         rarity === "Yggdrasil" || joiningRelease(f) <= orderOf(banner.opens)
           ? Math.max(opens(f), releaseOf(banner.opens).at)
@@ -271,7 +289,7 @@ function madeUp(era: Era): Catalog {
   return { ...catalogAt(era), figures, order, earlier: madeUp };
 }
 
-const HEADLINERS = BANNERS.map((b) => b.headliner);
+const HEADLINERS = [...new Set(BANNERS.map((b) => b.headliner))];
 function everyonesWays(cat: Catalog): Record<string, FigureId[]> {
   const of = (ids: readonly FigureId[]): FigureId[] => ids.filter((id) => HEADLINERS.includes(id));
   const met = (id: FigureId): boolean =>
@@ -317,7 +335,10 @@ describe("a headliner is everyone's only while its banner is open", () => {
       all("banner-1", "commodore", "yule", "leetanns"),
       all("commodore", "yule", "leetanns"),
       all("yule", "leetanns"),
-      all("leetanns"),
+      all("commodore", "yule", "leetanns", "firstlight"),
+      all("commodore", "leetanns", "firstlight"),
+      all("leetanns", "firstlight"),
+      all("firstlight"),
       all(),
     ]);
   });
@@ -326,7 +347,7 @@ describe("a headliner is everyone's only while its banner is open", () => {
     const got = MOMENTS.map(({ t, said }) => [said, everyonesWays(catalogAt(eraAt(t)))]);
     const want = MOMENTS.map(({ t, said }) => [
       said,
-      all(...BANNERS.filter((b) => openAt(b, t)).map((b) => b.headliner)),
+      all(...HEADLINERS.filter((id) => BANNERS.some((b) => b.headliner === id && openAt(b, t)))),
     ]);
     expect(got).toEqual(want);
     expect(got.slice(0, 4)).toEqual([
@@ -356,6 +377,41 @@ describe("a headliner is everyone's only while its banner is open", () => {
     expect([groveTreants("gaz-stall").includes("seqwawa"), groveTreants("groot-night").includes("seqwawa")]).toEqual([
       false,
       true,
+    ]);
+  });
+});
+
+describe("people on a banner", () => {
+  const cat = catalogAt(eraOf("nexus"));
+  const pulled = (pool: string): FigureId[] =>
+    RARITY_IDS.flatMap((rarity) => available(cat, { for: "pull", pool, rarity })).filter(
+      (id) => cat.figures[id]?.access === "people",
+    );
+  test("come out of the banners that feature them and nowhere else, not the grove nor Seeds", () => {
+    for (const b of BANNERS)
+      expect([b.id, abc(pulled(b.id))]).toEqual([
+        b.id,
+        abc(b.featured.filter((id) => cat.figures[id]?.access === "people")),
+      ]);
+    expect([
+      pulled(GROVE),
+      available(cat, { for: "exchange" }).filter((id) => PEOPLE_IDS.some((p) => p === id)),
+    ]).toEqual([[], []]);
+    const featured = new Set(BANNERS.flatMap((b) => [b.headliner, ...b.featured]));
+    expect(PEOPLE_IDS.filter((id) => !featured.has(id))).toEqual([]);
+  });
+  test("are on nobody's stall but their owner's", () => {
+    const five = (figures: Extract<Purpose, { for: "stall" }>["figures"]) =>
+      available(cat, { for: "stall", holds: [], figures, tier: 5 });
+    expect(five({ pool: "fair" })).not.toContain("lunamoth");
+    expect(five({ pool: "own", roster: { lunamoth: 0 } })).toEqual(["lunamoth"]);
+  });
+  test("one person on two banners is one figure, and a banner run again gives the same headliner's prize", () => {
+    expect([pulled("nexus").includes("suit"), pulled("groot-night-again").includes("suit")]).toEqual([true, true]);
+    const top = (pool: string) => available(cat, { for: "pull", pool, rarity: "Yggdrasil" }).map(prizeOf);
+    expect([top("groot-night"), top("groot-night-again")]).toEqual([
+      ["headliner:groot-night"],
+      ["headliner:groot-night"],
     ]);
   });
 });

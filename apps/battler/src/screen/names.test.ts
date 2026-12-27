@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { abilityText, refusalText, TRAIT_IDS } from "@sequoia-leaf/raid";
+import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
 import { catalogAt, everyShared } from "@sequoia-leaf/raid/content/catalog.ts";
 import { BOSS_IDS, specOf, SUMMON_IDS } from "@sequoia-leaf/raid/content/figures.ts";
 import { TRUE_FORM_IDS, TRUE_FORMS } from "@sequoia-leaf/raid/content/graid.ts";
@@ -244,6 +245,7 @@ describe("the words", () => {
         .filter(
           (s) =>
             /groot(?!slang)(?! night)(?!er)/i.test(s) &&
+            !BANNERS.some((b) => b.id === s) &&
             !RELEASES.some((r) => [r.id, `./releases/${r.id}.ts`].includes(s)),
         )
         .map((s) => `${path.slice(ROOT.length + 1)}: ${s}`),

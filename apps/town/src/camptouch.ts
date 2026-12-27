@@ -6,7 +6,7 @@ import { clamp, type Ctx, pick } from "@sequoia-leaf/kit/util.ts";
 import { TOGGLES } from "@sequoia-leaf/town";
 import type { Placed } from "@sequoia-leaf/town/camp.ts";
 import { LOST_CRAB } from "@sequoia-leaf/town/catalogue.ts";
-import { figureOfThing, footprint, isMemberThing, type Thing } from "@sequoia-leaf/town/things.ts";
+import { figureOfThing, footprint, isPersonThing, type Thing } from "@sequoia-leaf/town/things.ts";
 
 import { onScreen } from "./actors.ts";
 import { type CampArt, HUES, lookTowards, pictureOf, SHELF_SLOTS, TUBES, WICKS } from "./campart.ts";
@@ -477,8 +477,7 @@ export function touch(l: Live, w: TouchWorld, wx: number, wy: number): void {
     l.prop.hops = true;
     nudge(l);
     sfx.pop();
-    if (isMemberThing(l.thing.id) && !figureOfThing(l.thing))
-      forAWhile(l, w, lookTowards(l.placed.t, l.prop, G.player), 2.4);
+    if (isPersonThing(l.thing.id)) forAWhile(l, w, lookTowards(l.placed.t, l.prop, G.player), 2.4);
     else float(l.prop.x, top(l) - 2, l.thing.about, CREAM, 2.6);
     return;
   }

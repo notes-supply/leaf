@@ -8,7 +8,6 @@ import {
   type EndlessWay,
   isEndlessWay,
   isFigureId,
-  isMemberId,
   isRackItem,
   isRuleId,
   keepRoom,
@@ -31,6 +30,7 @@ import {
   wayOn,
   weekAt,
 } from "@sequoia-leaf/raid";
+import { prizeOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { Effect, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -158,7 +158,7 @@ export const stageRaid = (playerId: PlayerId, ops: readonly unknown[]) =>
     }
     const pulled = ops.flatMap((op) => (isRecord(op) && isRecord(op.pulled) ? Object.entries(op.pulled) : []));
     const won = pulled.flatMap(([id, copies]) => {
-      const prize = isMemberId(id) ? `headliner:${id}` : `figure:${id}`;
+      const prize = isFigureId(id) ? prizeOf(id) : `figure:${id}`;
       return Array.from({ length: whole(copies, 1, 99) ?? 0 }, (_, i) =>
         i === 0 ? `pull:${prize}` : `copies:${prize}:${i + 1}`,
       );

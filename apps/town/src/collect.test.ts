@@ -43,6 +43,7 @@ const PEOPLE: readonly BannerPerson[] = BANNERS.map((b) => ({
   until: b.until,
   headliner: b.look === "skin" ? { id: `id-${b.id}`, name: "Mossback" } : null,
   called: [],
+  cast: [],
 }));
 const names = (list: readonly Entry[]): string[] => list.map((e) => (e.owned ? e.name : `?${e.figure}`));
 const byFigure = (shelf: readonly Entry[], figure: string): Entry => {

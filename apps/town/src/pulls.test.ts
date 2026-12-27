@@ -73,8 +73,8 @@ const T0 = Date.UTC(2026, 10, 25, 12);
 const ERA = eraAt(T0);
 const GROVE_PRIZES = prizesOf(catalogAt(ERA), "grove");
 const BANNER_PRIZES = prizesOf(catalogAt(ERA), banner.id);
-const WITH: BannerPerson[] = [{ ...banner, headliner: { id: "mossback", name: "Mossback" }, called: [] }];
-const WITHOUT: BannerPerson[] = [{ ...banner, headliner: null, called: [] }];
+const WITH: BannerPerson[] = [{ ...banner, headliner: { id: "mossback", name: "Mossback" }, called: [], cast: [] }];
+const WITHOUT: BannerPerson[] = [{ ...banner, headliner: null, called: [], cast: [] }];
 
 test("what a reveal says of a prize: its name, whether it is new, and the Seeds it gave; never how a 50/50 fell", () => {
   expect(
@@ -147,7 +147,9 @@ test("a banner whose headliner the set draws is shown at once: nobody has to be 
     featured: [],
   } as const;
   const open = { open: [{ id: penguins.id, until: penguins.until }], era: CAT.era };
-  const people: BannerPerson[] = [{ id: penguins.id, from: 0, until: penguins.until, headliner: null, called: [] }];
+  const people: BannerPerson[] = [
+    { id: penguins.id, from: 0, until: penguins.until, headliner: null, called: [], cast: [] },
+  ];
   expect(showing(open, people, [penguins])).toEqual({
     id: penguins.id,
     until: penguins.until,
@@ -162,7 +164,7 @@ test("a banner whose headliner the set draws is shown at once: nobody has to be 
 test("a banner that shows its headliner by a title is called by its own name, the headliner by the rules', and the member only lends a skin", () => {
   const night = { ...banner, id: "a-title-banner", name: "A Night Of It", shows: "title" } as const;
   const open = { open: [{ id: night.id, until: night.until }], era: CAT.era };
-  const lent: BannerPerson = { ...night, headliner: { id: "mossback", name: "Mossback" }, called: [] };
+  const lent: BannerPerson = { ...night, headliner: { id: "mossback", name: "Mossback" }, called: [], cast: [] };
   const shown = showing(open, [lent], [night]);
   expect([shown?.title, shown?.name, shown?.person?.id]).toEqual(["A Night Of It", "A guild member", "mossback"]);
   expect(bannerLine(showings(open, [lent], [night]), "UTC")).toBe("A Night Of It is open until 8 December, 00:00.");
@@ -486,7 +488,7 @@ test("the clearing: the always-open pool's first three Treants on their stands, 
 const viewAt = (now: number): PullsView => PULLS.view(PULLS.create(ctxAt(now)), ctxAt(now));
 const NAMED: BannerPerson[] = [
   ...WITH,
-  { ...banner, id: "groot-night", headliner: { id: "p-gaz", name: "Gazzy" }, called: [] },
+  { ...banner, id: "groot-night", headliner: { id: "p-gaz", name: "Gazzy" }, called: [], cast: [] },
 ];
 
 test("with several banners open the chooser lists each the page can show, the one closing soonest first, with its closing day; the Grove opens on it", () => {

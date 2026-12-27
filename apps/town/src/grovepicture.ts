@@ -5,7 +5,7 @@ import { type Body, WALK } from "@sequoia-leaf/kit/skin.ts";
 import { widthOf, write } from "@sequoia-leaf/kit/text.ts";
 import { clamp, type Ctx, hash, lerp, makeCanvas, must, vnoise } from "@sequoia-leaf/kit/util.ts";
 import type { PullsNote } from "@sequoia-leaf/pulls";
-import { figureThing } from "@sequoia-leaf/town/things.ts";
+import { figureThing, thingWon } from "@sequoia-leaf/town/things.ts";
 
 import { type CampArt, pictureOf } from "./campart.ts";
 import { buildStage, type Light, type Stage as Backdrop } from "./grovestage.ts";
@@ -170,7 +170,10 @@ export function makeGroveDrawing(sprites: Sprites, art: CampArt, grove: GroveOn)
   const shownCache = new Map<string, HTMLCanvasElement>();
   function picture(prize: string, beat: 0 | 1 = 0): HTMLCanvasElement {
     const [kind, id = ""] = prize.split(":");
-    if (kind === "headliner" && !setHeadliner(id)) return grove.person(id)?.body.frames[0]?.[0] ?? art.parcel.c;
+    const standing = kind === "headliner" && !setHeadliner(id) ? grove.person(id) : null;
+    if (standing) return standing.body.frames[0]?.[0] ?? art.parcel.c;
+    if (kind === "headliner" && !setHeadliner(id))
+      return pictureOf(art, thingWon(`pull:${prize}`), 0, beat)?.c ?? art.parcel.c;
     return pictureOf(art, figureThing(setHeadliner(id) ?? id), 0, beat)?.c ?? art.parcel.c;
   }
 

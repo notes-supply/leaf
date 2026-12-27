@@ -13,6 +13,7 @@ import { type Answer, ask, outside } from "@sequoia-leaf/kit/net.ts";
 import { type BannerPerson, readBanners } from "@sequoia-leaf/pulls/wire.ts";
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
 import type { Catalog } from "@sequoia-leaf/raid/content/catalog.ts";
+import { isMemberId } from "@sequoia-leaf/raid/content/members.ts";
 
 /** How long a banner still without its people waits before Leaf is asked about it again. */
 export const ASK_AGAIN = 60_000;
@@ -46,7 +47,9 @@ export function makePeople(askLeaf: () => Promise<Answer>, now: () => number): P
   /** Whether a banner has nobody kept: none said, or a member's banner with no headliner named yet. */
   const nobody = (id: string): boolean => {
     const said = kept.get(id);
-    return said === undefined || (said.headliner === null && BANNERS.find((b) => b.id === id)?.look === "skin");
+    const row = BANNERS.find((b) => b.id === id);
+    if (said === undefined || (said.headliner === null && row?.look === "skin")) return true;
+    return said.cast.length === 0 && row?.featured.some(isMemberId) === true;
   };
 
   async function answered(): Promise<void> {

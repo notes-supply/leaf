@@ -1,5 +1,5 @@
 // All of it read from the catalogue of Leaf's view, so a banner before its release opens has nothing to show.
-import { portrait } from "@sequoia-leaf/figures/sprites.ts";
+import { nameOf, portrait } from "@sequoia-leaf/figures/sprites.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { featuredOf, type PullsView, type Rarity } from "@sequoia-leaf/pulls";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
@@ -50,7 +50,8 @@ function featuredBlock(view: Pick<PullsView, "era">, b: Showing | null): HTMLEle
         ...featured.map((f) => {
           const c = portrait(f.id);
           c.setAttribute("role", "img");
-          c.setAttribute("aria-label", figureIn(cat, f.id).name);
+          c.setAttribute("aria-label", nameOf(cat, f.id));
+          c.title = nameOf(cat, f.id);
           return c;
         }),
       ),

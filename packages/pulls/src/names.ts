@@ -10,7 +10,7 @@ import { LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 import { thingOf } from "@sequoia-leaf/town/things.ts";
 
 import { type Counters, RATES } from "./game.ts";
-import type { BannerPerson } from "./wire.ts";
+import { type BannerPerson, personOf } from "./wire.ts";
 
 /** The grove's own name. */
 export const EVERGREEN = "Evergreen";
@@ -28,7 +28,7 @@ export const poolName = (pool: string, banners: readonly BannerPerson[]): string
 
 export function prizeName(cat: Catalog, prize: string, banners: readonly BannerPerson[]): string {
   const [kind = "", id = ""] = prize.split(":");
-  if (kind === "figure") return isFigureId(id) ? figureIn(cat, id).name : id;
+  if (kind === "figure") return personOf(prize, banners)?.name ?? (isFigureId(id) ? figureIn(cat, id).name : id);
   if (kind === "thing") return thingOf(id)?.name ?? id;
   if (kind === "look") return LOOK_KINDS.flatMap((k) => LOOKS[k]).find((l) => l.id === id)?.name ?? id;
   return headlinerName(id, banners) ?? "The headliner";

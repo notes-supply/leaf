@@ -10,6 +10,7 @@
  */
 import type { PullsNote } from "@sequoia-leaf/pulls";
 import { RARITIES, type Rarity } from "@sequoia-leaf/pulls";
+import { type BannerPerson, personOf } from "@sequoia-leaf/pulls/wire.ts";
 import type { Era } from "@sequoia-leaf/raid/content/releases.ts";
 
 export const FPS = 30;
@@ -32,6 +33,7 @@ export const shownOrder = (notes: readonly PullsNote[]): PullsNote[] =>
 export interface Pooled {
   readonly pool: string;
   readonly person: string | null;
+  readonly people: readonly BannerPerson[];
   readonly era: Era;
 }
 
@@ -55,8 +57,7 @@ export function clipsOf(roll: Pooled & { readonly notes: readonly PullsNote[] },
     { kind: "tell", key: `tell|${art}|${roll.era}|${roll.pool}|${person}|${notes.map((n) => n.rarity).join(",")}` },
     ...notes.map((note): Clip => {
       const have = haveOf(note);
-      // A headliner is drawn as the member who stands for the banner; any other prize as itself, whatever the pool.
-      const who = note.prize.startsWith("headliner:") ? person : "";
+      const who = personOf(note.prize, roll.people)?.id ?? "";
       return {
         kind: "reveal",
         key: `reveal|${art}|${roll.era}|${note.prize}|${who}|${note.rarity}|${have}`,

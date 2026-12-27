@@ -70,8 +70,9 @@ describe("the roster", () => {
       });
       expect([r.id, short]).toEqual([r.id, []]);
     }
-    expect(TIERS.map((tier) => EVERY.order.filter((id) => figureIn(EVERY, id).tier === tier).length)).toEqual([
-      10, 9, 10, 9, 10,
+    const cast = EVERY.order.filter((id) => figureIn(EVERY, id).access !== "people");
+    expect(TIERS.map((tier) => cast.filter((id) => figureIn(EVERY, id).tier === tier).length)).toEqual([
+      10, 9, 10, 9, 11,
     ]);
   });
   test("everyone has a name of their own; the Commodore's four grooters are one figure", () => {
@@ -82,7 +83,7 @@ describe("the roster", () => {
   });
   test("every kin has four members, on at least three tiers, starting cheap", () => {
     const many: Readonly<Partial<Record<string, number>>> = { crab: 6, grooter: 3, gnome: 6, canopy: 5, feather: 5 };
-    for (const kin of KINS.filter((k) => k !== "graid" && k !== "lhz")) {
+    for (const kin of KINS.filter((k) => k !== "graid" && k !== "lhz" && k !== "noler")) {
       const members = FIGURE_IDS.filter((id) => figureIn(EVERY, id).kin === kin);
       expect([kin, members.length]).toEqual([kin, many[kin] ?? 4]);
       expect(new Set(members.map((id) => figureIn(EVERY, id).tier)).size).toBeGreaterThanOrEqual(3);
@@ -175,8 +176,8 @@ describe("the roster", () => {
 });
 
 describe("traits", () => {
-  test("there are twelve kins and seven callings: Grooter and Chorus from Groot Night, Huddle and LHZ from Penguin Month, Canopy from Up The Tree", () => {
-    expect(KINS.length).toBe(12);
+  test("there are thirteen kins and seven callings: Noler from Nexus of Light, Grooter and Chorus from Groot Night, Huddle and LHZ from Penguin Month, Canopy from Up The Tree", () => {
+    expect(KINS.length).toBe(13);
     expect(CALLINGS.length).toBe(7);
     expect(CAT.ids.traits).not.toContain("grooter");
     expect(CAT.ids.traits).not.toContain("chorus");

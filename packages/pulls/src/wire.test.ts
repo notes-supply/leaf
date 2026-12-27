@@ -4,7 +4,7 @@ import type { Ctx } from "@sequoia-leaf/core";
 import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 
 import { type Banner, BANNERS, PULLS } from "./game.ts";
-import { readBanners, readNotes, readView } from "./wire.ts";
+import { personOf, readBanners, readNotes, readView } from "./wire.ts";
 
 /** Wednesday 25 November 2026, 12:00 UTC: banner-1 is open. */
 const ctx: Ctx = {
@@ -55,9 +55,9 @@ const sent = (headliner: unknown, called?: unknown) => ({
 });
 test("the banners route reads into this package's banners, each with its headliner or none, and whom it calls", () => {
   expect(readBanners(sent({ id: "mossback", name: "Mossback" }))).toEqual([
-    { ...banner, headliner: { id: "mossback", name: "Mossback" }, called: [] },
+    { ...banner, headliner: { id: "mossback", name: "Mossback" }, called: [], cast: [] },
   ]);
-  expect(readBanners(sent(null))).toEqual([{ ...banner, headliner: null, called: [] }]);
+  expect(readBanners(sent(null))).toEqual([{ ...banner, headliner: null, called: [], cast: [] }]);
   expect(readBanners({})).toBeNull();
   // Groot Night calls players besides its headliner, each in their seat: grooterN is seat N.
   const calls = [
@@ -66,7 +66,17 @@ test("the banners route reads into this package's banners, each with its headlin
   ];
   const groot = { id: "groot-night", from: "", until: "", headliner: { id: "c", name: "Cedar" }, called: calls };
   if (!night) throw new Error("no second banner");
-  expect(readBanners({ banners: [groot] })).toEqual([{ ...night, headliner: groot.headliner, called: calls }]);
+  expect(readBanners({ banners: [groot] })).toEqual([
+    { ...night, headliner: groot.headliner, called: calls, cast: [] },
+  ]);
+  const cast = [{ figure: "suit", id: "d", name: "Dogwood" }];
+  const read = readBanners({ banners: [{ ...groot, cast: [...cast, { id: "e", name: "Elder" }] }] });
+  expect(read?.[0]?.cast).toEqual(cast);
+  expect([personOf("figure:suit", read ?? []), personOf("headliner:groot-night", read ?? [])]).toEqual([
+    cast[0] ?? null,
+    groot.headliner,
+  ]);
+  expect([personOf("figure:greg", read ?? []), personOf("thing:gnome", read ?? [])]).toEqual([null, null]);
   // Anything but players there does not read.
   expect(readBanners({ banners: [{ ...groot, called: [{ seat: 1, id: 1 }] }] })).toBeNull();
   expect(readBanners({ banners: [{ ...groot, called: "Ash" }] })).toBeNull();

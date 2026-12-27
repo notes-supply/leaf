@@ -4,7 +4,7 @@
  * and what touching it shows are the town page's (`campart.ts`, `camptouch.ts`).
  */
 import { BANNERS } from "@sequoia-leaf/raid/content/banners.ts";
-import { type Catalog, catalogAt, everyShared } from "@sequoia-leaf/raid/content/catalog.ts";
+import { type Catalog, catalogAt, everyPerson, everyShared } from "@sequoia-leaf/raid/content/catalog.ts";
 import { type FigureId, isFigureId } from "@sequoia-leaf/raid/content/figures.ts";
 import { eraOf, LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 
@@ -104,7 +104,7 @@ function thing(
 export const figureThing = (figure: string): string => `figure-${figure}`;
 /** The banners' headliners the set draws (Yule), by their member's thing: drawn as their own figure, not from a skin. */
 export const SET_MEMBERS: readonly (readonly [thing: string, figure: FigureId])[] = BANNERS.flatMap((b) =>
-  b.look === "set" ? [[`member-${b.id}`, b.headliner] as const] : [],
+  b.look === "set" && b.again === undefined ? [[`member-${b.id}`, b.headliner] as const] : [],
 );
 /**
  * The figure of the raid a camp's character is: a figure's carving, or a banner's headliner the set
@@ -114,11 +114,16 @@ export function figureOfThing(of: Pick<Thing, "id" | "kind">): FigureId | null {
   if (of.kind !== "characters") return null;
   const set = SET_MEMBERS.find(([id]) => id === of.id)?.[1];
   const id = of.id.slice("figure-".length);
-  return set ?? (of.id.startsWith("figure-") && isFigureId(id) ? id : null);
+  return set ?? (of.id.startsWith("figure-") && !isPersonThing(of.id) && isFigureId(id) ? id : null);
 }
 /** The camp thing a pull banner's member is, and whether a thing is one. */
 export const memberThing = (banner: string): string => `member-${banner}`;
 export const isMemberThing = (id: string): boolean => id.startsWith(memberThing(""));
+const PEOPLE_THINGS: ReadonlySet<string> = new Set([
+  ...BANNERS.flatMap((b) => (b.look === "skin" && b.again === undefined ? [memberThing(b.id)] : [])),
+  ...everyPerson().map(figureThing),
+]);
+export const isPersonThing = (id: string): boolean => PEOPLE_THINGS.has(id);
 
 export const THINGS: readonly Thing[] = [
   // What every camp begins with.
@@ -341,7 +346,12 @@ export const THINGS: readonly Thing[] = [
   // A banner's member, one for each of the pull game's banners: a person, who takes a person's square.
   // Only Leaf knows who; the page gives the thing their name and draws them (`members.ts`). A headliner
   // the set draws (Yule) is a figure like the others, on 3 squares with its line.
-  ...BANNERS.map(({ id, headliner, look }) =>
+  ...everyPerson().map((id) =>
+    thing(figureThing(id), asBrought(id).name, "characters", 1, 1, asBrought(id).quip, "Hops and looks at you.", {
+      turns: "flip",
+    }),
+  ),
+  ...BANNERS.filter((b) => b.again === undefined).map(({ id, headliner, look }) =>
     look === "set"
       ? thing(
           memberThing(id),
@@ -370,7 +380,7 @@ const BY_ID = new Map(THINGS.map((t) => [t.id, t]));
  */
 export function thingOpen(cat: Catalog, id: string): boolean {
   if (id.startsWith(figureThing("")))
-    return everyShared().some((f) => figureThing(f) === id && cat.figures[f] !== undefined);
+    return [...everyShared(), ...everyPerson()].some((f) => figureThing(f) === id && cat.figures[f] !== undefined);
   if (isMemberThing(id)) return cat.banners.some((b) => memberThing(b.id) === id);
   return true;
 }

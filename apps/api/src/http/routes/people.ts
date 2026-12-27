@@ -1,6 +1,5 @@
-import { parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
-import { BANNERS } from "@sequoia-leaf/pulls";
-import { Clock, Effect, Option, Schema } from "effect";
+import { parsePlayerId } from "@sequoia-leaf/core";
+import { Clock, Effect, Option } from "effect";
 import { HttpServerResponse } from "effect/http";
 import { HttpApiBuilder } from "effect/http-api";
 import { SqlClient } from "effect/sql";
@@ -10,6 +9,7 @@ import { CurrentIdentity, isGuest, LeafApi } from "../../api/api.ts";
 import { Invalid, Missing, Refused } from "../../api/errors.ts";
 import { LeafRole } from "../../discord/roles.ts";
 import { Events } from "../../events/store.ts";
+import { bannerPeople } from "../../game/banner-people.ts";
 import { GUILD_EVENT_TYPES, guildDay, guildEvents } from "../../game/guild.ts";
 import { knownAmong } from "../../game/known.ts";
 import { PlayerNames } from "../../game/names.ts";
@@ -21,8 +21,6 @@ import { Coins } from "../../play/coins.ts";
 import { PlayStore } from "../../play/store.ts";
 import { GuildFeed, OpenStreams } from "../streams.ts";
 import {
-  BannerCalled,
-  BannerPerson,
   eventId,
   eventStreamFrom,
   guildAnswer,
@@ -42,40 +40,8 @@ import {
  */
 const bannersNow = (sql: SqlClient.SqlClient, names: PlayerNames["Service"]) =>
   Effect.gen(function* () {
-    const rows = yield* sql`SELECT banner, player_id AS playerId FROM banner_people`.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(BannerPerson))),
-      Effect.orDie,
-    );
-    const calls = yield* sql`
-      SELECT banner, seat, player_id AS playerId FROM banner_called ORDER BY banner, seat
-    `.pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(BannerCalled))), Effect.orDie);
-    const people = new Map(
-      rows.flatMap(({ banner, playerId }) => {
-        const id = parsePlayerId(playerId);
-        return id === undefined ? [] : [[banner, id] as const];
-      }),
-    );
-    const called = calls.flatMap(({ banner, seat, playerId }) => {
-      const id = parsePlayerId(playerId);
-      return id === undefined ? [] : [{ banner, seat, id }];
-    });
-    const now = yield* Clock.currentTimeMillis;
-    const named = yield* names.of([...people.values(), ...called.map(({ id }) => id)]);
-    const nameOf = (player: PlayerId) => ({ id: player, name: named.get(player) ?? "Someone" });
-    return {
-      banners: BANNERS.filter(({ from }) => from <= now).map(({ id, from, until }) => {
-        const person = people.get(id);
-        return {
-          id,
-          from: iso(from),
-          until: iso(until),
-          headliner: person === undefined ? null : nameOf(person),
-          called: called
-            .filter((c) => c.banner === id)
-            .map((c) => ({ seat: c.seat, id: c.id, name: named.get(c.id) ?? "Someone" })),
-        };
-      }),
-    };
+    const said = yield* bannerPeople(sql, names, yield* Clock.currentTimeMillis);
+    return { banners: said.map((b) => ({ ...b, from: iso(b.from), until: iso(b.until) })) };
   });
 
 /**

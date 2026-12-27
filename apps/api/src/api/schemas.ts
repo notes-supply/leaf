@@ -659,6 +659,7 @@ export const CampVisitors = Schema.Struct({ likes: Schema.Array(CampCaller), sta
 
 const Named = Schema.Struct({ id: Schema.String, name: Schema.String });
 const Called = Schema.Struct({ seat: Schema.Number, id: Schema.String, name: Schema.String });
+const Cast = Schema.Struct({ figure: Schema.String, id: Schema.String, name: Schema.String });
 export const Banners = Schema.Struct({
   banners: Schema.Array(
     Schema.Struct({
@@ -667,6 +668,7 @@ export const Banners = Schema.Struct({
       until: Schema.String,
       headliner: Schema.NullOr(Named),
       called: Schema.Array(Called),
+      cast: Schema.Array(Cast),
     }),
   ),
 });

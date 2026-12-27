@@ -6,7 +6,10 @@ import { eraAt } from "@sequoia-leaf/raid/content/releases.ts";
 import { type Clip, clipsOf, fileOf, type Pooled, shownOrder } from "./plan.ts";
 
 const pulled = (prize: string, rarity: Rarity, have = 1): PullsNote => ({ t: "pull", prize, rarity, have });
-const grove: Pooled = { pool: "grove", person: null, era: eraAt(0) };
+const grove: Pooled = { pool: "grove", person: null, people: [], era: eraAt(0) };
+const stands = (id: string) => [
+  { id: "groot-night", from: 0, until: 1, headliner: { id, name: id }, called: [], cast: [] },
+];
 const keyOf = (clip: Clip | undefined): string => (clip === undefined || clip.kind === "card" ? "" : clip.key);
 
 describe("a roll's video", () => {
@@ -54,8 +57,8 @@ describe("a roll's video", () => {
 
   test("draws a headliner's reveal again for another member standing for the banner", () => {
     const notes = [pulled("headliner:groot-night", "Yggdrasil")];
-    const one = clipsOf({ ...grove, pool: "groot-night", person: "p1", notes }, "v1");
-    const other = clipsOf({ ...grove, pool: "groot-night", person: "p2", notes }, "v1");
+    const one = clipsOf({ ...grove, pool: "groot-night", person: "p1", people: stands("p1"), notes }, "v1");
+    const other = clipsOf({ ...grove, pool: "groot-night", person: "p2", people: stands("p2"), notes }, "v1");
     expect(keyOf(one[1])).not.toBe(keyOf(other[1]));
   });
 

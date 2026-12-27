@@ -73,7 +73,7 @@ import {
   TABLE_VERSION,
   type TableView,
 } from "@sequoia-leaf/raid";
-import { ALL_OPEN } from "@sequoia-leaf/raid/content/releases.ts";
+import { ALL_OPEN, NEXUS_OPENS } from "@sequoia-leaf/raid/content/releases.ts";
 import { regularOf } from "@sequoia-leaf/raid/content/rooms.ts";
 import { keptBoard } from "@sequoia-leaf/raid/foe.ts";
 import { decodeTown, readView as readTownView, type TownView } from "@sequoia-leaf/town";
@@ -3830,7 +3830,7 @@ const bannerDates = (id: string, from: string, until: string) => ({
   from: `${from}T00:00:00.000Z`,
   until: `${until}T00:00:00.000Z`,
 });
-const unnamed = (b: ReturnType<typeof bannerDates>) => Object.assign({ headliner: null, called: [] }, b);
+const unnamed = (b: ReturnType<typeof bannerDates>) => Object.assign({ headliner: null, called: [], cast: [] }, b);
 
 describe("the banners", () => {
   const NIGHT = { id: "groot-night", from: "2026-12-06T00:00:00.000Z", until: "2026-12-22T00:00:00.000Z" };
@@ -3843,7 +3843,7 @@ describe("the banners", () => {
     mojang.profiles.set(headliner, { name: "Fernwhistle", skin: undefined });
     start({ mojang: mojang.service });
     const dates = { id: "banner-1", from: "2026-11-23T00:00:00.000Z", until: "2026-12-08T00:00:00.000Z" };
-    expect(await banners()).toEqual({ banners: [{ ...dates, headliner: null, called: [] }] });
+    expect(await banners()).toEqual({ banners: [{ ...dates, headliner: null, called: [], cast: [] }] });
     const known = () =>
       services.run(
         Effect.gen(function* () {
@@ -3855,7 +3855,7 @@ describe("the banners", () => {
 
     await services.query((sql) => sql`INSERT INTO banner_people (banner, player_id) VALUES ('banner-1', ${headliner})`);
     expect(await banners()).toEqual({
-      banners: [{ ...dates, headliner: { id: headliner, name: "Fernwhistle" }, called: [] }],
+      banners: [{ ...dates, headliner: { id: headliner, name: "Fernwhistle" }, called: [], cast: [] }],
     });
     expect(await known()).toEqual([headliner]);
     expect((await app.request("/v1/game/banners")).status).toBe(401);
@@ -3887,7 +3887,36 @@ describe("the banners", () => {
       ...NIGHT,
       headliner: { id: commodore, name: "Mossway" },
       called: [{ seat: 1, id: first, name: "Ashgrove" }],
+      cast: [],
     });
+  });
+
+  it("name the people on them, each with the figure they are, on every banner that features it; one run again keeps its people", async () => {
+    await app.dispose();
+    const mojang = fakeMojang();
+    const [commodore, both, light] = [stranger(31), stranger(32), stranger(33)];
+    mojang.profiles.set(commodore, { name: "Mossway", skin: undefined });
+    mojang.profiles.set(both, { name: "Ashgrove", skin: undefined });
+    mojang.profiles.set(light, { name: "Birchwood", skin: undefined });
+    start({ mojang: mojang.service });
+    await services.query(
+      (sql) =>
+        sql`INSERT INTO banner_people (banner, player_id) VALUES ('groot-night', ${commodore}), ('nexus', ${light})`,
+    );
+    await services.query(
+      (sql) => sql`INSERT INTO figure_people (figure, player_id) VALUES ('suit', ${both}), ('paws', 'not a player')`,
+    );
+    clock.now = NEXUS_OPENS - 1;
+    expect((await banners()).banners.flatMap((b) => b.cast)).toEqual([]);
+    clock.now = NEXUS_OPENS;
+    const open = (await banners()).banners;
+    const suit = { figure: "suit", id: both, name: "Ashgrove" };
+    expect(open.filter((b) => b.cast.length > 0).map((b) => [b.id, b.cast])).toEqual([
+      ["nexus", [suit]],
+      ["groot-night-again", [suit]],
+    ]);
+    expect(open.find((b) => b.id === "groot-night-again")?.headliner).toEqual({ id: commodore, name: "Mossway" });
+    expect(open.find((b) => b.id === "nexus")?.headliner).toEqual({ id: light, name: "Birchwood" });
   });
 
   it("list whom Groot Night calls by their seats, who Leaf then knows; a row naming no player names nobody", async () => {
@@ -3960,11 +3989,12 @@ describe("the banners", () => {
       `,
     );
     const [first, night, ...set] = (await banners()).banners;
-    expect(first).toEqual({ ...gazs, headliner: { id: gaz, name: "Fernwhistle" }, called: [] });
+    expect(first).toEqual({ ...gazs, headliner: { id: gaz, name: "Fernwhistle" }, called: [], cast: [] });
     expect(night).toEqual({
       ...nights,
       headliner: { id: commodore, name: "Mossway" },
       called: grooters.map((id, i) => ({ seat: i + 1, id, name: names[i] ?? "" })),
+      cast: [],
     });
     expect(set).toEqual([penguins, tree].map(unnamed));
 

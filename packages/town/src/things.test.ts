@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { catalogAt, everyShared } from "@sequoia-leaf/raid/content/catalog.ts";
+import { catalogAt, everyPerson, everyShared } from "@sequoia-leaf/raid/content/catalog.ts";
 import { figureIn } from "@sequoia-leaf/raid/content/figures.ts";
 import { eraOf, LAST_ERA } from "@sequoia-leaf/raid/content/releases.ts";
 
@@ -32,11 +32,17 @@ describe("the catalogue", () => {
     const characters = THINGS.filter((t) => t.kind === "characters");
     expect(characters.map((t) => t.id)).toEqual([
       ...everyShared().map(figureThing),
+      ...everyPerson().map(figureThing),
       memberThing("banner-1"),
       memberThing("groot-night"),
       memberThing("penguin-month"),
       memberThing("up-the-tree"),
+      memberThing("nexus"),
     ]);
+    for (const id of everyPerson()) {
+      expect(thingOf(figureThing(id))).toMatchObject({ w: 1, d: 1, turns: "flip" });
+      expect(figureOfThing({ id: figureThing(id), kind: "characters" })).toBeNull();
+    }
     // A character is its figure: Yule's camp thing too, which says its line and stands as its figure does; a skin's member is none.
     expect(figureOfThing({ id: memberThing("penguin-month"), kind: "characters" })).toBe("yule");
     expect(figureOfThing({ id: figureThing("dibs"), kind: "characters" })).toBe("dibs");
@@ -151,6 +157,6 @@ describe("what is open of the camp's things", () => {
         ].includes(id),
       ),
     ).toEqual([]);
-    expect(shown.length).toBe(THINGS.length - 18);
+    expect(shown.length).toBe(THINGS.length - 18 - everyPerson().length - 1);
   });
 });

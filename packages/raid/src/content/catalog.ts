@@ -15,13 +15,14 @@ import {
   type ItemSpec,
   sortOf,
 } from "./items.ts";
-import { MEMBER_IDS } from "./members.ts";
+import { isMemberId, MEMBER_IDS } from "./members.ts";
 import { type Arrival, fields, fold, type Patch, type Stands } from "./patch.ts";
 import { type Era, eraOf, LAST_ERA, pullsEra, type ReleaseId, RELEASES } from "./releases.ts";
 import { BASE } from "./releases/base.ts";
 import { GAZ_STALL } from "./releases/gaz-stall.ts";
 import { GROOT_NIGHT } from "./releases/groot-night.ts";
 import { GROOT } from "./releases/groot.ts";
+import { NEXUS } from "./releases/nexus.ts";
 import { PENGUIN_MONTH } from "./releases/penguin-month.ts";
 import { UP_THE_TREE } from "./releases/up-the-tree.ts";
 import { type FightRules, ruled } from "./rules.ts";
@@ -33,7 +34,7 @@ export type { Era } from "./releases.ts";
 export const RARITY_IDS = ["Leafkin", "Sapling", "Sprite", "Dryad", "Druid", "Treant", "Yggdrasil"] as const;
 export type Rarity = (typeof RARITY_IDS)[number];
 
-export type Access = "shared" | { readonly headliner: Banner["id"] };
+export type Access = "shared" | "people" | { readonly headliner: Banner["id"] };
 
 export interface Figure extends FigureSpec {
   readonly since: ReleaseId;
@@ -46,7 +47,7 @@ export interface Figure extends FigureSpec {
   readonly stands?: Stands;
 }
 
-export const PATCHES: readonly Patch[] = [BASE, GROOT, GAZ_STALL, GROOT_NIGHT, PENGUIN_MONTH, UP_THE_TREE];
+export const PATCHES: readonly Patch[] = [BASE, GROOT, GAZ_STALL, GROOT_NIGHT, PENGUIN_MONTH, UP_THE_TREE, NEXUS];
 
 const ALL_FIGURES: readonly FigureId[] = [...FIGURE_IDS, ...MEMBER_IDS];
 // Every figure after these comes in the order its release brings it, after all of them, so the order only grows at its end and a draw never changes because a list was reordered.
@@ -120,9 +121,15 @@ function whoseOf(
   retired: boolean,
 ): { readonly access: Access; readonly look: Look; readonly everyones: boolean; readonly retired: boolean } {
   const banner = BANNERS.find((b) => b.headliner === id);
+  if (!banner && isMemberId(id)) return { access: "people", look: "skin", everyones: false, retired: false };
   if (!banner) return { access: "shared", look: "set", everyones: !retired, retired };
   if (banner.opens !== since) throw new Error(`${banner.id}'s headliner comes with ${since}, not with its banner`);
-  return { access: { headliner: banner.id }, look: banner.look, everyones: openIn(banner, era), retired: false };
+  return {
+    access: { headliner: banner.id },
+    look: banner.look,
+    everyones: BANNERS.some((b) => b.headliner === id && openIn(b, era)),
+    retired: false,
+  };
 }
 
 function retiredAfter(
@@ -224,6 +231,9 @@ export const everySetDrawn = (): readonly FigureId[] =>
 export const everyShared = (): readonly FigureId[] =>
   catalogAt(LAST_ERA).order.filter((id) => catalogAt(LAST_ERA).figures[id]?.access === "shared");
 
+export const everyPerson = (): readonly FigureId[] =>
+  catalogAt(LAST_ERA).order.filter((id) => catalogAt(LAST_ERA).figures[id]?.access === "people");
+
 export type Roster = Readonly<Partial<Record<FigureId, number>>>;
 export type Figures = { readonly pool: "fair" } | { readonly pool: "own"; readonly roster: Roster };
 
@@ -252,7 +262,11 @@ function prizes(cat: Catalog, pool: string, rarity: Rarity): FigureId[] {
   if (!banner && pool !== GROVE) return [];
   if (rarity === "Yggdrasil") return banner ? [banner.headliner] : [];
   const pooled = cat.earlier(pullsEra(banner ? eraOf(banner.opens) : cat.era));
-  return pooled.order.filter((id) => pooled.figures[id]?.access === "shared" && pooled.figures[id]?.prize === rarity);
+  return pooled.order.filter((id) => {
+    const f = pooled.figures[id];
+    const given = f?.access === "shared" || (f?.access === "people" && banner?.featured.includes(id));
+    return given && f?.prize === rarity;
+  });
 }
 
 export function available(cat: Catalog, p: Purpose): readonly FigureId[] {
@@ -281,7 +295,7 @@ export function available(cat: Catalog, p: Purpose): readonly FigureId[] {
 const EVER = catalogAt(LAST_ERA);
 export function prizeOf(id: FigureId): string {
   const access = EVER.figures[id]?.access ?? "shared";
-  return access === "shared" ? `figure:${id}` : `headliner:${access.headliner}`;
+  return typeof access === "string" ? `figure:${id}` : `headliner:${access.headliner}`;
 }
 export function figureOf(prize: string): FigureId | null {
   return EVER.order.find((id) => prizeOf(id) === prize) ?? null;

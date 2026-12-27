@@ -486,6 +486,7 @@ describe("the counters' first counts", () => {
         "works_companies",
         "post_runs",
         "post_received",
+        "figure_people",
         "town_built",
         "world_outposts",
         "works_founders",

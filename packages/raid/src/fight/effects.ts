@@ -9,6 +9,7 @@ import { UP_THE_TREE_KINDS, upTheTree } from "./casts/up-the-tree.ts";
 import {
   brace,
   emit,
+  foesByDistance,
   foesWithin,
   freeNear,
   gainMana,
@@ -142,6 +143,14 @@ const TRAITS: Readonly<Record<TraitId, Hooks>> = {
     casts: (f, u, { members, v }) => {
       const gift = v("gift");
       if (gift > 0) for (const to of members) if (to.id !== u.id && to.alive) giveMana(f, to, gift, u);
+    },
+  },
+  noler: {
+    casts: (f, u, { v }) => {
+      const friend = mostHurt(f, u.side, true)[0];
+      if (friend) heal(f, friend, v("heal"), "ability", u);
+      const foe = foesByDistance(f, u.side, u.cell)[0];
+      if (foe) hurt(f, foe, v("damage"), "magic", "ability", u);
     },
   },
   gnome: {

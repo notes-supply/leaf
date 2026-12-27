@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { readNotes } from "@sequoia-leaf/pulls/wire.ts";
+import { readBanners, readNotes } from "@sequoia-leaf/pulls/wire.ts";
 
 import { drawOffPage } from "./canvas.ts";
 import { type Picture, readPicture } from "./critters.ts";
@@ -74,12 +74,10 @@ function readAsked(v: unknown): Asked | null {
   if (!isRecord(roll) || typeof roll.at !== "number" || typeof roll.pool !== "string" || !Array.isArray(roll.people))
     return null;
   const notes = readNotes(roll.notes);
-  const people = roll.people.flatMap((p: unknown) =>
-    isRecord(p) && typeof p.banner === "string" && typeof p.id === "string" && typeof p.name === "string"
-      ? [{ banner: p.banner, id: p.id, name: p.name }]
-      : [],
-  );
-  return notes === null ? null : { id: v.id, want: v.want, roll: { at: roll.at, pool: roll.pool, people, notes } };
+  const people = readBanners({ banners: roll.people });
+  return notes === null || people === null
+    ? null
+    : { id: v.id, want: v.want, roll: { at: roll.at, pool: roll.pool, people, notes } };
 }
 
 const say = (answer: unknown): void => void process.stdout.write(`${JSON.stringify(answer)}\n`);

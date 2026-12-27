@@ -1,6 +1,6 @@
 // Every other `from` and `until` is a release's moment, so a banner is open for the whole of an era or none of it.
 import type { FigureId } from "./figures.ts";
-import { ALL_OPEN, CLOSES, type ReleaseId } from "./releases.ts";
+import { ALL_OPEN, CLOSES, NEXUS_OPENS, type ReleaseId } from "./releases.ts";
 
 export interface Banner {
   readonly id: string;
@@ -12,6 +12,7 @@ export interface Banner {
   readonly look: Look;
   readonly shows: "name" | "title";
   readonly featured: readonly FigureId[];
+  readonly again?: string;
 }
 export type Look = "set" | "skin";
 
@@ -58,6 +59,48 @@ export const BANNERS: readonly Banner[] = [
     look: "set",
     shows: "title",
     featured: ["unc", "ace", "bhlue", "flop", "vi"],
+  },
+  {
+    id: "nexus",
+    name: "Nexus of Light",
+    opens: "nexus",
+    from: NEXUS_OPENS,
+    until: CLOSES.nexus,
+    headliner: "firstlight",
+    look: "skin",
+    shows: "name",
+    featured: [
+      "caller",
+      "lastlight",
+      "suspenders",
+      "redcoat",
+      "lunamoth",
+      "fallenangel",
+      "nightcoat",
+      "longshot",
+      "banker",
+      "suit",
+      "flowers",
+      "stripes",
+      "sketch",
+      "paws",
+      "fieldkit",
+      "oracle",
+      "sergeant",
+      "violet",
+    ],
+  },
+  {
+    id: "groot-night-again",
+    name: "Groot Night",
+    again: "groot-night",
+    opens: "nexus",
+    from: NEXUS_OPENS,
+    until: CLOSES["groot-night-again"],
+    headliner: "commodore",
+    look: "skin",
+    shows: "title",
+    featured: ["ribbon", "hamster", "ranger", "cape", "knight", "suit", "star"],
   },
 ];
 
