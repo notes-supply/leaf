@@ -10,6 +10,7 @@ import { expect, test } from "bun:test";
 import {
   anotherFactory,
   BELT,
+  BENCH,
   BOX,
   build,
   CARTDOCK,
@@ -88,6 +89,19 @@ test("with nothing in hand the line says how to open a piece's card until one ha
   expect(line()).toBe("");
   // Kept on the device: a page opened again says nothing either.
   expect(net.world?.store.getItem("works.card.v1")).toBe("1");
+});
+
+test("the lesson names the next tool without reopening the idle strip between cards", async () => {
+  await page();
+  S.finger = true;
+  S.nudge = { id: "bench", x: 0, y: 0, text: "", tool: BENCH, lasting: true };
+  try {
+    expect(line()).toContain("Bench");
+    openCard(depot().x, depot().y);
+    expect(line()).toBe("");
+  } finally {
+    S.nudge = null;
+  }
 });
 
 test("idle, with a card learnt, the line has no words and no buttons, so it is not drawn", async () => {

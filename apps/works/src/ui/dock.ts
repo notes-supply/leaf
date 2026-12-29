@@ -309,7 +309,13 @@ function handLine(): { text: string; bad: boolean } {
   const f = S.finger;
   if (tool === "select") return selectLine(f);
   const next = S.nudge?.tool;
-  if (S.world.open.tier === 0 && typeof next === "number" && next !== tool && !S.run && (tool === null || builds(tool)))
+  if (
+    S.world.open.tier === 0 &&
+    typeof next === "number" &&
+    next !== tool &&
+    !S.run &&
+    (tool === null ? !cardLearnt() : builds(tool) && !S.aim?.why)
+  )
     return { text: `Pick the ${KIND_INFO[next]?.name} below.`, bad: false };
   if (tool === null) {
     if (S.world.inside && layout(S.world).built === 0)
