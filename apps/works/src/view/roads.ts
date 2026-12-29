@@ -1,24 +1,11 @@
-/**
- * The country's ways close in, drawn from the centre lines the graph publishes (`world.edges`), not from their road
- * tiles: each piece of a way (a straight, or an arc cut into short ones) a quad about it, its fragments half the way's
- * width either side of the line at art-pixel precision. The worn path drifts inside this strip. Laid into the
- * kept tiles before the ground, which fills the verges with the land they cross (`ROAD_UNDER`), and before the
- * woods and stands, in two passes so that where ways meet their edges join: every way's rim, then every surface over
- * the rims. Where ways meet a round of the widest fills the corner. A road has two ruts and a worn crown, a lane a
- * worn middle, a spur is bare earth and narrower; over water a way is a bridge of planks across it between rails. The
- * ride across a square is not drawn. Its pixels are marked in their alpha (`MARK`) for the fade below 16 a tile.
- */
-
 import { type EdgeKind, ROAD_HALF, SIZE, type World } from "@sequoia-leaf/world";
-import { PAVEMENT, SETTS } from "@sequoia-leaf/world/roads";
 
 import type { Camera } from "./camera.ts";
 import { INPUTS, uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
 import { MAP_NOISE, ramps, TUFT } from "./yard-ground.ts";
 
-/** Each kind of way's style as the shader numbers it (a square's way is not drawn). */
-const STYLE: Readonly<Record<EdgeKind, number>> = { spur: 0, lane: 1, road: 2, square: -1 };
+const STYLE: Readonly<Record<EdgeKind, number>> = { spur: 0, lane: 1, road: 2, square: 1 };
 /** Half of each style's width as drawn, in tiles: a road's and a lane's as painted (`WIDTH`), a spur's narrower. */
 const HALF = [ROAD_HALF.spur, ROAD_HALF.lane, ROAD_HALF.road] as const;
 /** The longest stretch of an arc drawn as one piece, in tiles, so its quad stays close about it. */
@@ -35,7 +22,7 @@ function* makePieces(world: World): Generator<void, Float32Array> {
   const out: number[] = [];
   const widest = new Map<number, number>();
   const meeting = new Map<number, number>();
-  const ways = world.edges.filter((e) => STYLE[e.kind] >= 0);
+  const ways = world.edges;
   let i = 0;
   for (const e of ways) {
     if (++i % 256 === 0) yield;
@@ -70,10 +57,8 @@ function* makePieces(world: World): Generator<void, Float32Array> {
 
 const HALVES = `const float HALF[3] = float[3](${HALF.map((h) => h.toFixed(3)).join(", ")});`;
 
-/** One surface underfoot where a walking street joins a trade road. Its grain and stones line up across both draws. */
-export const STREET_SURFACE = `
-bool paved(uint b) { return b == ${PAVEMENT}u || b == ${SETTS}u; }
-vec3 streetSurface(ivec2 a, float grain, bool stones) {
+const ROAD_SURFACE = `
+vec3 roadSurface(ivec2 a, float grain, bool stones) {
   int x = a.x, y = a.y;
   float fx = float(x), fy = float(y), f = hash(x, y, 34);
   vec3 c = mix(EARTH[1], EARTH[2], vnoise(fx / 23.0, fy / 10.0, 27) * 0.76);
@@ -149,7 +134,7 @@ ${light}
 ${ramps("GREEN", "EARTH", "STONE", "BARK", "PAPER", "DEEP")}
 ${MAP_NOISE}
 ${TUFT}
-${STREET_SURFACE}
+${ROAD_SURFACE}
 ${HALVES}
 uint byteAt(vec2 p) { return texelFetch(ground, ivec2(floor(p)) & ivec2(${SIZE - 1}), 0).r; }
 /** Water, or a road tile laid over it: a bridge. */
@@ -238,13 +223,12 @@ void main() {
   vec3 c;
   ivec2 ai = ivec2(a);
   float px = ad * 16.0, edge = (w - ad) * 16.0;
-  bool street = margin > 0.0 && edge < 10.0 && paved(byteAt(on + normal * (round ? 0.5 : sign(d) * (hw + 0.5))));
-  if (pass == 0 && !street) c = bridge ? BARK[0] : style == 0 ? mix(EARTH[0], DEEP[1], 0.3) : mix(EARTH[0], GREEN[1], 0.52);
+  if (pass == 0) c = bridge ? BARK[0] : style == 0 ? mix(EARTH[0], DEEP[1], 0.3) : mix(EARTH[0], GREEN[1], 0.52);
   else if (bridge) c = timber(along * 16.0, edge, d * 16.0, style);
   else {
     float wear = vnoise(a.x / 15.0, a.y / 8.0, 41);
     float grain = hash(ai.x >> 1, ai.y >> 1, 44);
-    c = streetSurface(ai, grain, bank || (street && edge < 2.0 + 7.0 * wear));
+    c = roadSurface(ai, grain, bank);
     if (style == 2 && !round) {
       // A broken pair of ruts. The dry stretches lose their dark centres and the grass comes back.
       float rut = abs(px - 11.5 - 2.0 * wear);
@@ -256,7 +240,7 @@ void main() {
     // The verge creeping in at the edge, a stone now and then.
     if (style == 0) {
       if (edge < 2.0 && hash(ai.x, ai.y, 50) > 0.6) c = mix(c, GREEN[1], 0.45);
-    } else if (!street && edge < 5.0 + wear * 2.0) {
+    } else if (edge < 5.0 + wear * 2.0) {
       float grass = hash(ai.x, ai.y, 50);
       if (edge < 1.0 + 2.0 * wear + 2.8 * grass) c = mix(c, GREEN[1], grass > 0.67 ? 0.72 : 0.38);
       int leaf = tuft(ai.x, ai.y);

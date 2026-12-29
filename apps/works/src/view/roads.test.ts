@@ -8,7 +8,7 @@ import { layRoads } from "./roads.ts";
 
 const world = readWorld(JSON.stringify(file));
 
-test("every way but a square's is drawn whole from its pieces, its arcs in short ones, the rounds first and roads last", () => {
+test("every way is drawn whole from its pieces, its arcs in short ones, the rounds first and roads last", () => {
   const { pieces, boxes } = atOnce(layRoads(world));
   expect(boxes.length).toBe(pieces.length / 2);
   const n = pieces.length / 8;
@@ -32,7 +32,7 @@ test("every way but a square's is drawn whole from its pieces, its arcs in short
     if (type === 1) expect(length).toBeLessThanOrEqual(8 + 1e-3);
     drawn += length;
   }
-  const ways = world.edges.filter((e) => e.kind !== "square");
+  const ways = world.edges;
   expect(drawn).toBeCloseTo(
     ways.reduce((s, e) => s + edgeLength(e), 0),
     -1,

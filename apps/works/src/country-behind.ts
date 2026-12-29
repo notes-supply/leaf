@@ -1,19 +1,11 @@
-/**
- * The country behind the yard: one view, the world, wherever the painter can draw it (`countryFor`). The world's ground
- * (`view/country.ts`) is drawn through the yard's own camera (`world-camera.ts`), with the sites' and towns' name plates
- * in the yard's hand, the yard on the capital's home site nearest its square until the page asks Leaf for its own. It is
- * fetched once the yard's first frame is drawn. Cards with slow links keep the door up while it is made.
- * With a 2D painter or the world shut, the yard is alone, bounded by its own ground.
- */
 import type { Land, Yard } from "@sequoia-leaf/factory";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { loadPart } from "@sequoia-leaf/kit/part.ts";
 import type { Cover } from "@sequoia-leaf/kit/place.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, SIZE, type Town, type World } from "@sequoia-leaf/world";
-import { type Grown, REGION } from "@sequoia-leaf/world/regions";
-import type { Land as Ground } from "@sequoia-leaf/world/sprawl";
+import { type Site, SIZE, type World } from "@sequoia-leaf/world";
+import type { Grown } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "./art/belts.ts";
 import { gatePost, gateSign, signBounds, signPost, signSize } from "./art/gate-sign.ts";
@@ -38,7 +30,6 @@ import {
   linkTerrain,
   type Looks,
   makeLooks,
-  prepareTowns,
   type SiteTiles,
   warmTerrain,
 } from "./view/country.ts";
@@ -194,26 +185,13 @@ export function askCountry(
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
 async function openCountry(p: Painter, held: Scope, country: Country, links?: MapLinks): Promise<Grown> {
   const { world } = country;
-  const landOf = ({ square: q }: Town): Ground | null => {
-    const on = country.picturesOn([Math.floor(q.x / REGION), Math.floor(q.y / REGION)]);
-    return on && { ...on.pictures, side: on.region.size, at: on.region.at };
-  };
-  // Lay out the towns while the card links the terrain and reserves its tiles.
-  const pictures = p.webgl ? prepareTowns(world, held, landOf) : undefined;
   const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
   const near = (s: { x: number; y: number }): number =>
     capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
   const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
   const win = windowFor(null, { x: site?.x ?? place.x, y: site?.y ?? place.y, w: 0, h: 0 }, 0);
   const first = win[0] === 0 && win[1] === 0 ? country.picturesOn(win) : null;
-  const looks = await makeLooks(
-    p,
-    world,
-    held,
-    pictures,
-    first?.region.size === SIZE ? first.pictures : undefined,
-    links,
-  );
+  const looks = await makeLooks(p, world, held, first?.region.size === SIZE ? first.pictures : undefined, links);
   if (site) Object.assign(place, { x: site.x, y: site.y });
   Object.assign(madeBox, country.made);
   shown.world = world;

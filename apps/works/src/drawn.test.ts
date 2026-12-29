@@ -164,7 +164,7 @@ test.each([false, true])("the map spreads its links over separate frames only af
       gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_COMPLETE;
       gl.linkProgram = () => void sent.push(frame);
     });
-    const looks = await makeLooks(p, world, sc, undefined, undefined, links);
+    const looks = await makeLooks(p, world, sc, undefined, links);
     expect(looks.terrain).toBeDefined();
     expect(sent.length).toBeGreaterThan(1);
     expect(new Set(sent).size === sent.length).toBe(slow);
@@ -209,7 +209,7 @@ test("the map waits for the last program's fence and names it in the report", as
   sc.close();
 });
 
-test.each(["ground", "layers", "stands"])("country links in turns and forgets %s on restore", async (last) => {
+test.each(["ground", "layers"])("country links in turns and forgets %s on restore", async (last) => {
   const world = joinCountry([
     firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
   ]);
@@ -235,14 +235,6 @@ test.each(["ground", "layers", "stands"])("country links in turns and forgets %s
     frame();
     await Promise.resolve();
     expect(card.programs - before).toBe(1);
-  }
-  if (last === "stands") {
-    frame();
-    await Promise.resolve();
-    expect(card.programs - before).toBe(1);
-    frame();
-    await Bun.sleep(0);
-    expect(card.programs - before).toBe(2);
   }
   card.lose();
   card.restore();
@@ -285,7 +277,7 @@ test("the opening country sends the first region once, but only its overlapping 
     queueMicrotask(() => draw(performance.now()));
     return () => {};
   };
-  const looks = await makeLooks(p, country.world, sc, undefined, country.picturesOn([0, 0])?.pictures);
+  const looks = await makeLooks(p, country.world, sc, country.picturesOn([0, 0])?.pictures);
   p.custom((gl) => {
     // On a card without parallel compile, even asking whether a link succeeded can wait
     // on every command before it. The yard must keep drawing while the map is busy.

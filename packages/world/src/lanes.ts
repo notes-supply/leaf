@@ -112,6 +112,7 @@ export function regradeRoads(
   size: number,
   left: number,
   top: number,
+  junctions: readonly Edge[] = [],
 ) {
   const stroke = (edge: Edge, lift: boolean) => {
     const half = ROAD_HALF[edge.kind] + (lift ? 0.68 : 0.03);
@@ -154,4 +155,5 @@ export function regradeRoads(
   };
   for (const { before } of changes) stroke(before, true);
   for (const { after } of changes) stroke(after, false);
+  for (const lane of junctions) stroke(lane, false);
 }

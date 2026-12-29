@@ -4,11 +4,13 @@ import { join } from "node:path";
 
 import { readGrey } from "../tools/png.ts";
 import { edgesBeside, growNext, type GrownRegion, madeEdges, placesNext, type RegionData, roadChecks } from "./grow.ts";
-import { bends, regradeRoads } from "./lanes.ts";
+import { bends } from "./lanes.ts";
 import { chance, coastAt, frameOf, inlandOf, noiseOf, portOf, wildLand } from "./make.ts";
 import { cellsOf, endOf, firstRegion, joinCountry, joinRegions, REGION } from "./regions.ts";
+import { roadsOf, surfaceRoads } from "./roads.ts";
 import {
   along,
+  cartRoads,
   edgeLength,
   ESTATE_YARD,
   GREAT,
@@ -16,6 +18,7 @@ import {
   HEIGHT_STEP,
   reach,
   readWorld,
+  RING,
   roadLengths,
 } from "./world.ts";
 
@@ -53,37 +56,43 @@ const steepest = (r: RegionData): number => {
 };
 
 describe("the world grown past the first region", () => {
-  it("carries traffic across each town without a ring and keeps freight quotes unchanged from every gate", () => {
+  it("keeps every home and outpost at its gate with the same freight distances and a road to every other gate", () => {
     const current = joinCountry(made.map((m) => m.file));
-    const roads = current.highStreets ?? [];
-    expect(roads).toHaveLength(world.towns.length);
-    for (const { town, lanes } of roads) {
-      const points = new Set(lanes.flatMap((e) => [e.a, e.b]));
-      expect(points.has(town.node)).toBe(true);
-      expect(lanes.length).toBe(points.size - 1);
-      const near = new Set([town.node]);
-      for (let i = 0; i < lanes.length; i++)
-        for (const e of lanes) {
-          if (near.has(e.a)) near.add(e.b);
-          if (near.has(e.b)) near.add(e.a);
-        }
-      expect(near).toEqual(points);
-      for (const e of lanes) {
-        const d = edgeLength(e);
-        expect(d).toBeGreaterThan(0);
-        for (const [p, n] of [
-          [along(e, 0), e.a],
-          [along(e, d), e.b],
-        ] as const) {
-          expect(p.x).toBeCloseTo(current.nodes[n]?.x ?? NaN, 4);
-          expect(p.y).toBeCloseTo(current.nodes[n]?.y ?? NaN, 4);
-        }
-      }
-    }
+    expect(current.sites).toEqual(world.sites);
+    const carts = cartRoads(current);
     for (const s of world.sites) {
+      expect(current.nodes[s.node]).toEqual(world.nodes[s.node]);
       const after = roadLengths(current, s.node),
         before = roadLengths(world, s.node);
-      for (const town of current.towns) expect(after(town.node)).toBe(before(town.node));
+      for (const site of current.sites) {
+        expect(carts(s.node, site.node)).not.toBeNull();
+        expect(after(site.node)).toBe(before(site.node));
+      }
+    }
+  });
+  it("carries the lanes through each former square over meadow or woods", () => {
+    const current = joinCountry(made.map((m) => m.file));
+    for (const { file, ground, sites } of made) {
+      const land = ground.slice();
+      surfaceRoads(roadsOf(file), land, sites, file.size);
+      const at = (x: number, y: number) =>
+        groundOf(land[(Math.floor(y) - file.at[1]) * file.size + Math.floor(x) - file.at[0]] ?? 0).ground;
+      for (const { square: q } of file.towns) {
+        const cover = new Set<string>();
+        for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) cover.add(at(x, y));
+        expect(cover.has("grass")).toBe(true);
+        expect(cover.has("stone") || cover.has("green")).toBe(false);
+        const near = (x: number, y: number) =>
+          Math.abs(x - q.x - q.w / 2) <= q.w / 2 + RING + 2 && Math.abs(y - q.y - q.h / 2) <= q.h / 2 + RING + 2;
+        for (const edge of current.edges) {
+          if (![current.nodes[edge.a], current.nodes[edge.b]].some((p) => p && near(p.x, p.y))) continue;
+          const length = edgeLength(edge);
+          for (let d = 0; d <= length; d += 0.5) {
+            const p = along(edge, d);
+            if (near(p.x, p.y)) expect(at(p.x, p.y)).toBe("road");
+          }
+        }
+      }
     }
   });
   it("curves the country lanes without moving a junction or changing the ground inside any estate", () => {
@@ -100,7 +109,7 @@ describe("the world grown past the first region", () => {
         }
       }
       const land = ground.slice();
-      regradeRoads(changes, land, sites, file.size, ...file.at);
+      surfaceRoads(roadsOf(file), land, sites, file.size);
       let changed = 0;
       for (let i = 0; i < land.length; i++)
         if (land[i] !== ground[i]) {

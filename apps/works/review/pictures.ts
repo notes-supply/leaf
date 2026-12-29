@@ -309,7 +309,8 @@ const scenes: Record<string, Scene> = {
   "open-road": countryView(1887, 1680, 50, 36),
   "crop-edge": countryView(1978.5, 1732.5, 56, 32),
   "river-bend": countryView(1317, 2232, 24),
-  "guild-approach": countryView(2014, 1824, 22, 7),
+  "guild-country": countryView(2016, 1824, 3, 2),
+  "guild-approach": countryView(2016, 1824, 18, 10),
   "saltby-road": countryView(2168, 2640, 9, 6),
   "powerhouse-cold": { ...lesson(-5, -3), stage: "power" },
   "powerhouse-lit": { ...lesson(3, -3), stage: "power" },
@@ -1755,7 +1756,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
-    ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ["wait", outer.has(name) ? 5500 : entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "map-home" && i === 0
       ? [
           tapElement('document.querySelector(".c-compass [aria-expanded]")'),

@@ -10,10 +10,8 @@ import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { BARK, EARTH, GREEN, PAPER, STONE, WATER } from "@sequoia-leaf/kit/palette.ts";
 import { report } from "@sequoia-leaf/kit/report.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
-import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type Town, type World } from "@sequoia-leaf/world";
+import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@sequoia-leaf/world";
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
-import { PAVEMENT, SETTS, VERGE } from "@sequoia-leaf/world/roads";
-import type { Land } from "@sequoia-leaf/world/sprawl";
 
 import { DEEP } from "../art/pal.ts";
 import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
@@ -43,8 +41,7 @@ import {
 } from "./kept-below.ts";
 import { type Link, type MapLinks, queued, sent } from "./map-links.ts";
 import { INPUTS, program, uniforms } from "./program.ts";
-import { layRoads, MARK, Roads, type RoadShapes, STREET_SURFACE } from "./roads.ts";
-import { growTowns, paintStands, type StandPictures, Stands, standsOf } from "./stands.ts";
+import { layRoads, MARK, Roads, type RoadShapes } from "./roads.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods } from "./woods.ts";
 import { HASH, MAP_ART, MAP_NOISE, palette, ramps, withPalette } from "./yard-ground.ts";
@@ -78,8 +75,6 @@ const BASE: Record<string, string> = {
 };
 /** Each ground byte's colour: its ground's, varied by its detail (`groundOf`). */
 function colourOf(byte: number): string {
-  if (byte === SETTS) return EARTH[1];
-  if (byte === PAVEMENT) return EARTH[0];
   const { ground, detail } = groundOf(byte);
   if (ground === "grass")
     return [GREEN[2], mix(GREEN[2], PAPER[0], 0.25), GREEN[1], mix(GREEN[1], STONE[2], 0.3)][detail & 3] ?? GREEN[2];
@@ -172,7 +167,6 @@ ${HELD}`;
 const closeGround = (laid: boolean) =>
   withPalette(`${laid ? `${GROUND}\n${TEXEL}\n${SEEN}` : HEAD}
 ${MAP_ART}
-${STREET_SURFACE}
 uint at(ivec2 t) { return texelFetch(ground, texel(t), 0).r; }
 uint rawAt(float x, float y) { return at(ivec2(floor(vec2(x,y) / 16.0))); }
 bool wet(uint b) {
@@ -234,20 +228,17 @@ vec3 grassAt(int x, int y, uint d) {
   return sprig(x, y, n, c);
 }
 
-// Between the centres of four surveyed tiles, blend the wear on the ground. The track is a continuous
-// contour, frayed at grass scale. The Works road over it still follows its original centre line.
-float bedWeight(ivec2 p, bool field) {
+float fieldAt(ivec2 p) {
   uint b = at(p);
-  if (field) return (b & 15u) == 11u ${laid ? `|| b == ${(ROAD_UNDER.indexOf(11) << 4) | 5}u` : ""} ? 1.0 : 0.0;
-  return b == ${SETTS}u ? 1.0 : b == ${PAVEMENT}u ? 0.62 : (b & 15u) == 5u ? 0.83 : 0.0;
+  return (b & 15u) == 11u ${laid ? `|| b == ${(ROAD_UNDER.indexOf(11) << 4) | 5}u` : ""} ? 1.0 : 0.0;
 }
-float coverAt(vec2 p, bool field) {
+float coverAt(vec2 p) {
   ivec2 a = ivec2(floor((p-8.0)/16.0));
   vec2 t = (p - (vec2(a)*16.0+8.0))/16.0;
-  return mix(mix(bedWeight(a,field), bedWeight(a+ivec2(1,0),field), t.x),
-             mix(bedWeight(a+ivec2(0,1),field), bedWeight(a+1,field), t.x),t.y);
+  return mix(mix(fieldAt(a), fieldAt(a+ivec2(1,0)), t.x),
+             mix(fieldAt(a+ivec2(0,1)), fieldAt(a+1), t.x),t.y);
 }
-vec3 countryAt(int x, int y, float high) {
+vec3 countryAt(int x, int y) {
   float fx = float(x), fy = float(y);
   float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
   float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
@@ -263,16 +254,7 @@ vec3 countryAt(int x, int y, float high) {
   vec2 j = vec2(jx,jy);
   ivec2 t = ivec2(floor(j/16.0));
   uint raw = at(t);
-  ${
-    laid
-      ? `uint b = seen(raw);
-  // A road can run over old woodland. Where a walk reaches it, continue the paving across the
-  // exposed shoulder instead of leaving a thread of forest floor between the street and the road.
-  if ((raw & 15u) == 5u && (raw >> 4) > 2u &&
-      (paved(rawAt(jx + 16.0, jy)) || paved(rawAt(jx - 16.0, jy)) ||
-       paved(rawAt(jx, jy + 16.0)) || paved(rawAt(jx, jy - 16.0)))) b = ${VERGE}u;`
-      : "uint b = raw;"
-  }
+  uint b = ${laid ? "seen(raw)" : "raw"};
   if ((b & 15u) == 5u) b = plain;
   uint k = b & 15u, d = b >> 4;
   bool water = k == 4u || k == 7u;
@@ -293,7 +275,6 @@ vec3 countryAt(int x, int y, float high) {
     if (crosses(j,t,dir,5.0)) return EARTH[0];
   }
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
-  bool street = paved(b) || b == ${VERGE}u;
   // The woods floor: standing water under alders, needles under pines.
   if (k == 1u) {
     uint wood = d & 3u;
@@ -306,18 +287,7 @@ vec3 countryAt(int x, int y, float high) {
     vec3 c = patchOf(k == 2u ? 4 : int(d) + 1, false, f, g2, x, y, jy);
     return k == 2u ? mix(c, EARTH[1], 0.45) : c;
   }
-  if (k == 3u && !street) {
-    // Low cobbles laid by hand. In the hills, grass between rocks.
-    if (high <= 0.55) {
-      int row = y / 6;
-      int u = x + (row & 1) * 4, lx = u - u / 8 * 8, ly = y - row * 6;
-      if (lx == 0 || ly == 0) return STONE[0] * 0.85;
-      float s = hash(u / 8, row, 92);
-      vec3 c = s > 0.66 ? STONE[2] : s > 0.33 ? STONE[1] : mix(STONE[1], EARTH[2], 0.35);
-      if (lx == 1 || ly == 1) return mix(c, STONE[3], 0.45);
-      if (lx == 7 || ly == 5) return mix(c, STONE[0], 0.5);
-      return c;
-    }
+  if (k == 3u) {
     if (vnoise(fx/8.0,fy/8.0,93) <= 0.6) k = 9u;
     d = 2u;
   }
@@ -341,15 +311,9 @@ vec3 countryAt(int x, int y, float high) {
     int band = (x + int(vnoise(fy / 5.0, fx / 40.0, 73) * 4.0)) % 6;
     return band == 0 ? STONE[0] * 0.8 : band == 1 ? STONE[0] : vnoise(fx / 7.0, fy / 3.0, 75) > 0.55 ? STONE[1] : STONE[0];
   }
-  // Share one copy of the grass and its tufts between the hills, greens, streets and fields.
-  float cover = street || k == 11u ? coverAt(j,k == 11u) : 0.0;
+  float cover = k == 11u ? coverAt(j) : 0.0;
   vec3 grass = vec3(0);
-  if (k != 11u || cover < 1.0) grass = grassAt(x,y,street || k == 11u || k == 12u ? 0u : d);
-  if (street) {
-    float wear = cover + (vnoise(fx/19.0,fy/15.0,42)-0.5)*0.46 + (g2-0.5)*0.16;
-    vec3 earth = streetSurface(ivec2(x, y), g2, wear > 0.63);
-    return mix(grass,earth,smoothstep(0.36,0.66,wear));
-  }
+  if (cover < 1.0) grass = grassAt(x,y,k == 11u || k == 12u ? 0u : d);
   if (k == 11u) {
     // The furrows bend with the land. Sow in tufts, leaving stubble and a
     // little turned soil between heads rather than unbroken ruled lines.
@@ -412,7 +376,7 @@ ${laid ? WORLD_POINT : WORLD_HERE}
   // pixels (8 a tile) has its middles on the art pixels' edges. Lit, as all of it, at the art pixel's middle.
   ivec2 a = ivec2(floor(w * 16.0 + 4.0 / scale));
   vec2 mid = (vec2(a) + 0.5) / 16.0;
-  vec3 c = countryAt(a.x, a.y, texture(height, mid / N).r);
+  vec3 c = countryAt(a.x, a.y);
   colour = vec4(c * lightAt(mid), 1.0);
 }`);
 const CLOSE = closeGround(true);
@@ -515,10 +479,6 @@ ${WORLD_HERE}
   if ((b & 15u) != 1u) c = mix(texelFetch(tints, ivec2(int(b), 0), 0).rgb * lightAt(w), c, detail);
   colour = vec4(mix(c, PAST, hazeAt(w)), 1.0);
 }`;
-/**
- * The haze laid over a kept tile made close in, its woods and what stands in its towns under it too (`FADE` hazes
- * those drawn back): drawn only over a tile with haze on it, so a tile near the homes costs nothing more.
- */
 const HAZE = `${HEAD}
 void main() {
 ${WORLD_POINT}
@@ -728,22 +688,6 @@ function* timed<T>(part: WorksPart, steps: Generator<void, T>): Generator<void, 
   }
 }
 
-/** Lay out the towns and paint their buildings a few milliseconds at a time before linking. */
-export function prepareTowns(world: World, held: Scope, landOf: (t: Town) => Land | null): Promise<StandPictures> {
-  return inSteps(
-    timed(
-      "map stands",
-      (function* () {
-        return yield* paintStands(yield* growTowns(world, landOf));
-      })(),
-    ),
-    held,
-  );
-}
-
-const makeStands = (gl: WebGL2RenderingContext, world: World, pictures?: StandPictures, link: Link = program): Stands =>
-  new Stands(gl, (vs, fs) => link(gl, vs, fs, "stands"), LIGHT_AT, pictures ?? atOnce(paintStands(standsOf(world))));
-
 function quad(gl: WebGL2RenderingContext) {
   const vao = gl.createVertexArray();
   const buffer = gl.createBuffer();
@@ -894,7 +838,6 @@ export interface Looks {
   store?: TileStore;
   terrain?: Terrain;
   close?: WebGLProgram;
-  stands?: Stands;
   roads?: Roads;
   woods?: Woods;
 }
@@ -909,13 +852,11 @@ export async function makeLooks(
   p: Painter,
   world: World,
   held: Scope,
-  towns?: Promise<StandPictures>,
   first?: Pictures,
   links?: MapLinks,
 ): Promise<Looks> {
   const looks: Looks = {};
   if (!p.webgl || BELOW === "instant") {
-    await towns;
     return looks;
   }
   // A restored context needs fresh programs, even if it is the same WebGL object.
@@ -924,7 +865,6 @@ export async function makeLooks(
     delete looks.store;
     delete looks.terrain;
     delete looks.close;
-    delete looks.stands;
     delete looks.roads;
     delete looks.woods;
   });
@@ -981,19 +921,10 @@ export async function makeLooks(
     await frame();
   };
   try {
-    const [pictures] = await Promise.all([towns, prepare()]);
+    await prepare();
     if (!looks.close) return looks;
-    // Give the town atlas a frame of its own. Painting it in the same frame
-    // as the first region upload stalled the opening yard on integrated graphics.
-    const start = performance.now();
-    p.custom((gl) => {
-      looks.stands = makeStands(gl, world, pictures, link);
-    });
-    mapTime("map stands", start);
-    await frame();
-    if (!looks.stands) return looks;
     const shape = await inSteps(timed("map roads", layRoads(world)), held);
-    if (!looks.stands) return looks;
+    if (!looks.close) return looks;
     const roads = performance.now();
     p.custom((gl) => {
       looks.roads = makeRoads(gl, shape, link);
@@ -1068,10 +999,8 @@ export class CountryView {
   readonly #fade: WebGLProgram;
   /** The haze over a tile made close in (`HAZE`). */
   readonly #haze: WebGLProgram;
-  /** The ways laid over the ground close in from their centre lines, the woods' trees, and what stands in the towns over them. */
   readonly #roads: Roads;
   readonly #woods: Woods;
-  readonly #stands: Stands;
   /** The hedgerows round the sites, under the ways, over the ground. */
   readonly #hedges: Hedges;
   /** The tiles kept; null until the country is first drawn close in, and for good where the card could not keep them. */
@@ -1159,10 +1088,8 @@ export class CountryView {
       { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
     );
     took("map trees");
-    this.#stands = looks.stands ?? makeStands(gl, world, undefined, link);
     this.#links = sent(gl, this.#keptTiles, this.#programs());
     const q = SIZE / HEIGHT_STEP;
-    took("map stands");
     const nearest = (): void => {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -1537,11 +1464,10 @@ export class CountryView {
             : (this.#live ??= program(gl, QUAD, closeGround(false)));
       set(look);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (look === this.#tinted) this.#stands.draw(cam, w, h);
       if (look === this.#live) {
         this.#hedges.draw(cam, w, h);
         gl.bindVertexArray(this.#quad);
-        [this.#woods, this.#stands].forEach((o) => o.draw(cam, w, h));
+        this.#woods.draw(cam, w, h);
         if (this.#country.hazeIn({ x: cam.x - hw, y: cam.y - hh, w: 2 * hw, h: 2 * hh }) > 0) {
           gl.bindVertexArray(this.#quad);
           this.#hazeOver(set, cam, w, h);
@@ -1745,8 +1671,6 @@ export class CountryView {
     // Drawing back, made first on its own, then faded into its layer.
     if (detail < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
     else gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, k.tiles, 0, layer);
-    // The ways first, nearest; then the ground only where no way lies, the card shading none under them (the ground
-    // under a way is as dear as any, and hidden); then the woods and stands over both.
     gl.enable(gl.DEPTH_TEST);
     gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -1764,7 +1688,7 @@ export class CountryView {
     gl.bindVertexArray(this.#quad);
     gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
-    [this.#woods, this.#stands].forEach((o) => o.draw(c, KEPT_SIDE, KEPT_SIDE));
+    this.#woods.draw(c, KEPT_SIDE, KEPT_SIDE);
     gl.bindVertexArray(this.#quad);
     if (detail < 1) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
@@ -1836,7 +1760,6 @@ export class CountryView {
       set(look, c, KEPT_SIDE, KEPT_SIDE);
       gl.bindVertexArray(this.#quad);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      if (look === this.#tinted) this.#stands.draw(c, KEPT_SIDE, KEPT_SIDE);
       if (this.bake !== null) {
         // Over the ground as the painter lays them over the frame: premultiplied.
         gl.enable(gl.BLEND);
@@ -2007,7 +1930,6 @@ export class CountryView {
       this.#haze,
       this.#roads.program,
       this.#woods.program,
-      this.#stands.program,
       this.#hedges.program,
     ];
   }
@@ -2185,7 +2107,6 @@ function numbers(gl: WebGL2RenderingContext, send: () => void): void {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premultiplied);
 }
 
-/** Town names always, and sites' names once a site is wide enough on the screen to hold one. */
 export function names(
   g: CanvasRenderingContext2D,
   world: World,
@@ -2210,8 +2131,4 @@ export function names(
       const [x, y] = toScreen(cam, w, h, s.x + s.w / 2, s.y + s.h / 2);
       if (x > -200 && y > -50 && x < w + 200 && y < h + 50) say(s.name, x, y, 11);
     }
-  for (const t of world.towns) {
-    const [x, y] = toScreen(cam, w, h, t.square.x + t.square.w / 2, t.square.y - 8 / cam.scale);
-    say(t.name, x, y, t.kind === "capital" ? 20 : 16);
-  }
 }
