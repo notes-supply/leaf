@@ -39,3 +39,24 @@ node tools/smooth.mjs          # frame times on the RTX 5090
 ```
 
 Browser tools refuse to run on anything but the RTX 5090 (or software) and are always muted.
+
+## Where it stands (29 December 2026: on hold)
+
+One playable page: build a ship, crew it, fight eleven rivals. No players have seen it.
+
+Settle these first when work starts again:
+
+- **The look is wrong.** It came out as a detailed, realistic game that looks unrelated to Leaf. The
+  future setting stays. The drawing goes back towards Leaf's pixel art, a renewed version of it and
+  not a second style beside it.
+- **Balance.** The best single design beats 80 to 90% of the others. The bar is 60%.
+- Small ships and crew are hard to read at a distance, the start is too easy, and there is no sound.
+
+`market/market.ts` simulates the trading between ports with invented numbers (120 days; 12, 50 and
+500 players). What held in every run:
+
+- A small, cheap first ship is needed. Without it latecomers rarely reach a second ship in 60 days.
+- Self-flying hauling in safe space earns almost nothing once many do it.
+- Buying up all the fuel at a port is undone within a day, and prices never ran away.
+- With 12 or 50 players, ports need computer crews from the first day.
+- Digging was 56 to 88% of income and hunting about 1%, so making and fighting have to pay more.
