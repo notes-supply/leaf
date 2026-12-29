@@ -259,15 +259,11 @@ describe("what is worked out from the yard and kept", () => {
   test("is worked out again when a goal is finished: a plot it puts up for sale has its sign", async () => {
     // The last lesson in hand, all but one gear of it given.
     const y = yardAt(0);
-    for (const [name, n] of [
-      ["plank", 12],
-      ["ingot", 12],
-      ["brick", 12],
-      ["tool", 10],
-      ["gear", 9],
-      ["frame", 10],
-    ] as const)
-      deliver(y, item(name), n);
+    for (const name of ["plank", "ingot", "brick", "tool", "gear", "frame"] as const) {
+      const good = item(name);
+      const need = GOALS[y.hand]?.want?.[good] ?? 0;
+      deliver(y, good, name === "gear" ? need - 1 : need);
+    }
     expect(GOALS[y.hand]?.id).toBe("gears");
     await opened(y);
     const meadow = plotOn(LAND, "meadow");

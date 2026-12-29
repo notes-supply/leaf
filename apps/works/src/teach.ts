@@ -47,6 +47,8 @@ import {
   STATES,
   STUDY,
   STUDYING,
+  takes,
+  toward,
   TROUBLE,
   type Yard,
 } from "@sequoia-leaf/factory";
@@ -153,9 +155,7 @@ function trouble(w: Yard, told: (id: string) => boolean, kept: Kept | null): Nud
   if (!told("short") && power(w).pace < 1)
     return {
       id: "short",
-      text: startingOrder(w)
-        ? "Low power slows the line. A Bench can still make poles from frames and gears."
-        : "Your yard is using more power than it makes, so every machine slows down. Check the power bar up top for the current speed.",
+      text: "Your yard is using more power than it makes, so every machine slows down. Check the power bar up top for the current speed.",
       x: cx,
       y: cy - 1,
       tool: null,
@@ -220,7 +220,7 @@ export function nudge(
       if (spot)
         return {
           id: "gatherer",
-          text: "Start here. Pick the Gatherer below and place it on this deadfall.",
+          text: "Place a Gatherer on this deadfall.",
           ...spot,
           tool: GATHERER,
           lasting: true,
@@ -232,7 +232,7 @@ export function nudge(
       if (to >= 0 && empty(to))
         return {
           id: "mill",
-          text: "Place a Mill right here in front of the Gatherer. It saws deadfall into planks.",
+          text: "Place a Mill here to saw planks.",
           x: to % w.land.w,
           y: Math.floor(to / w.land.w),
           tool: MILL,
@@ -244,24 +244,13 @@ export function nudge(
       if (to >= 0 && empty(to))
         return {
           id: "belt",
-          text: finger
-            ? "Belts carry planks to the depot. Tap here, tap the depot, then press Build."
-            : "Belts carry planks to the depot. Drag a Belt from here to the depot.",
+          text: finger ? "Tap here, tap the depot, then press Build." : "Drag a Belt from here to the depot.",
           x: to % w.land.w,
           y: Math.floor(to / w.land.w),
           tool: BELT,
           lasting: true,
         };
     }
-    if ((w.depot[PLANKS] ?? 0) > 0 && !told("planks"))
-      return {
-        id: "planks",
-        text: "Planks are rolling in. Cinfy needs 12 for the Treasury floor before the creaking drives her up a redwood. Watch the bar up top.",
-        x: cx,
-        y: cy - 1,
-        tool: null,
-        lasting: false,
-      };
     return null;
   }
 
@@ -276,7 +265,7 @@ export function nudge(
         if (refusal(w, PYLON, x, y, Infinity) === null)
           return {
             id: "pylon",
-            text: "Machines only run on lit tiles, and ore and stone sit in the dark. Place a Pylon here to light the tiles around it.",
+            text: "Place a Pylon here to power the ore line.",
             x,
             y,
             tool: PYLON,
@@ -284,6 +273,31 @@ export function nudge(
           };
       }
     }
+  }
+
+  if (w.hand === LESSON.ingots) {
+    const stalled = w.kind.findIndex(
+      (kind, i) =>
+        (kind === GATHERER || kind === MILL) &&
+        lit[i] === 1 &&
+        empty(nextOf(w, i)) &&
+        [0, 1, 2, 3].some((d) => {
+          const to = toward(w.land, i, d);
+          return w.kind[to] === (kind === GATHERER ? MILL : BELT) && takes(w, to, i);
+        }),
+    );
+    if (stalled >= 0)
+      return {
+        id: "turn",
+        text:
+          w.kind[stalled] === GATHERER
+            ? "Rotate this Gatherer to face the Mill."
+            : "Rotate this Mill to face the belt.",
+        x: stalled % w.land.w,
+        y: Math.floor(stalled / w.land.w),
+        tool: null,
+        lasting: true,
+      };
   }
 
   if (w.hand === LESSON.tools && has(w, BENCH) < 0 && !told("bench")) {
@@ -298,7 +312,7 @@ export function nudge(
     if (spot)
       return {
         id: "bench",
-        text: "A Bench combines 2 different items into 1. It takes items at its back and both sides, so bring planks in on one side and ingots on another.",
+        text: "Feed a Bench planks from 1 side and ingots from another.",
         ...spot,
         tool: BENCH,
         lasting: true,
@@ -349,9 +363,8 @@ export function nudge(
       part: "ways",
     };
 
-  // The order in the corner has the next step. Save the two book tours for the first delivery.
-  const starting = startingOrder(w);
-  if (!starting && w.open.board && !told("board"))
+  if (startingOrder(w)) return trouble(w, (id) => id === "short" || told(id), kept);
+  if (w.open.board && !told("board"))
     return {
       id: "board",
       text: "Side orders are open. Fill one with items, then press Hand over in Orders for extra Coins.",
@@ -365,7 +378,7 @@ export function nudge(
   // tier that has none, its commission and the research it waits on. A tier with neither yet (only
   // research, studied in the Research panel) has no nudge.
   const inTier = GOALS.filter((g) => (g.kind === "project" || g.kind === "commission") && g.tier === w.open.tier);
-  if (!starting && w.open.tier >= 1 && inTier.length > 0 && !told("tier"))
+  if (w.open.tier >= 1 && inTier.length > 0 && !told("tier"))
     return {
       id: "tier",
       text: inTier.some((g) => g.kind === "project")
