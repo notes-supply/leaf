@@ -123,22 +123,18 @@ function said(p: StandingPrint): Block[] {
   if (!l || !pad || pad.done) return [];
   const blocks: Block[] = [
     {
-      body: pad.sustained
-        ? "The Relay keeps cells charged in this pad."
-        : `Every charged cell loses a bar in ${l.untilBeat}.`,
+      body: `Every charged cell loses a bar in ${l.untilBeat}.`,
     },
   ];
   const c = l.counted;
   if (c && pad.ready) {
-    const flat = !pad.sustained && c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
+    const flat = c.stood && c.most < pad.rocket.cells ? " Cells go flat as fast as they come." : "";
     const since = c.sinceLaunch ? "its last launch" : "you opened the yard";
     blocks.push({ body: `The most it has held since ${since}: ${whole(c.most)}.${flat}` });
     const over = c.seconds >= 60 ? "the last minute" : `the last ${c.seconds} second${c.seconds === 1 ? "" : "s"}`;
     const holds = whole(pad.rocket.cells);
     blocks.push({
-      body: pad.sustained
-        ? `In ${over}, ${whole(c.came)} charged cells came in.`
-        : `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute((pad.rocket.cells * 1.1) / CELL_LIFE)}.`,
+      body: `In ${over}, ${whole(c.came)} charged cells came in. To hold ${holds} at once, it needs about ${perMinute((pad.rocket.cells * 1.1) / CELL_LIFE)}.`,
     });
   }
   return blocks;
@@ -202,10 +198,7 @@ export const launchpad: KindPage = {
     rows: holding,
     blocks: said,
     stats: launches,
-    actions: (_art, p, hands) => [
-      ...(p.launch?.project ? [{ label: p.launch.project, look: "blue sm", on: () => hands.panel("orbit") }] : []),
-      ...rocketButtons(p, hands),
-    ],
+    actions: (_art, p, hands) => rocketButtons(p, hands),
   },
   holdsOwn: true,
   map: [LILAC[2], LILAC[1]],

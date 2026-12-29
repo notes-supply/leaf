@@ -90,8 +90,6 @@ export function handOf(y: Yard): string {
     ...(y.redo.length ? [y.redo.map((e) => [e.id, e.site])] : []),
     y.boardBack,
     [...y.launches.levels],
-    ...(y.projects ? [Object.keys(y.projects.stages)] : []),
-    ...(y.sky.flights ? [y.sky] : []),
     y.routes.map(routeOf),
     // The towns' orders as Leaf told them, which change what a town's route does.
     y.towns.orders.map((o, town) => (o?.limit === undefined ? (o?.n ?? 0) : sendingTo(y, town) ? [o.n, o.limit] : 0)),
@@ -128,7 +126,6 @@ export function yardHandOf(home: Yard, site: number | null): string | null {
         ...(home.townHelp.earned ? [home.townHelp.earned] : []),
         ...(home.townPickup ? [home.townPickup] : []),
         [...home.launches.levels],
-        ...(home.projects ? [Object.keys(home.projects.stages)] : []),
         setOf(y),
         routes,
       ]);

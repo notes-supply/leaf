@@ -6,12 +6,10 @@
  */
 import type { Ctx, WorldOrder, YardWay } from "@sequoia-leaf/core";
 
-import { deckAt } from "./content/projects.ts";
 import { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
 import { tally, untally } from "./counted.ts";
 import { first, ORDER, ringSize, type Route, shift } from "./kinds/rings.ts";
 import { arrivalOf, deliver } from "./orders.ts";
-import { hasProjectKey } from "./projects.ts";
 import { ALL_ITEMS, type Item, item, itemName, itemNamed, loadHolds, LOADING } from "./tables.ts";
 import { supply } from "./town-help.ts";
 import { type Counts, counts, earn, type Yard } from "./yard.ts";
@@ -136,9 +134,6 @@ function betweenRead(v: unknown): YardWay[] | null {
 
 /** The road's length between the player's yards of sites `a` and `b` (null the home), either way, as Leaf told it; null where it told none. */
 export function wayBetween(home: Yard, a: number | null, b: number | null): number | null {
-  // A freight hoist joins a completed deck to its home only. Neither end needs a road on the map.
-  const deck = deckAt(a ?? b);
-  if (deck && (a === null || b === null) && hasProjectKey(home, deck.key)) return deck.distance;
   const between = home.towns.between ?? [];
   for (let k = 0; k < between.length; k++) {
     const w = between[k];

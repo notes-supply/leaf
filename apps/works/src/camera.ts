@@ -7,7 +7,6 @@
  * plan's steps, where the yard is read as a plan, it does not go with the figure.
  */
 
-import { deckAt } from "@sequoia-leaf/factory";
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { Follow, onGrid } from "./figure/follow.ts";
@@ -193,10 +192,7 @@ function screen(): { dpr: number; cw: number; ch: number; base: number; clear: n
     const closest = Math.max(natural(cw, ch) + ZOOM.in, Math.ceil(6 * dpr));
     return { dpr, cw, ch, clear, ...floorRests(w, h, width, clear, closest) };
   }
-  const base =
-    deckAt(S.site) && ground
-      ? Math.max(1, Math.round(dpr), Math.round(Math.min(cw / ground.w, clear / ground.h)))
-      : natural(cw, ch);
+  const base = natural(cw, ch);
   const tap = Math.min(cw, ch, 44 * dpr);
   const far = framing.map
     ? mapFar(Math.max(tap, width), Math.max(tap, clear), Math.max(madeBox.w, madeBox.h))
@@ -280,7 +276,7 @@ function fitPicture(carry: boolean, plan?: { w: number; h: number }): void {
   const z = S.view.z;
   const small = S.world.inside ? 1 : Math.min(1, z);
   const spare = z > 1 && (resolution.fine || carry) ? 1 : 0;
-  const spill = framing.map || deckAt(S.site) || S.world.inside ? Infinity : SPILL * 2;
+  const spill = framing.map || S.world.inside ? Infinity : SPILL * 2;
   const w = plan?.w ?? Math.ceil(Math.min(S.view.w + spare, ground.w + spill) * small);
   const h = plan?.h ?? Math.ceil(Math.min(S.view.h + spare, ground.h + spill) * small);
   resolution.fit(z, w * h);

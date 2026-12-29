@@ -19,7 +19,6 @@ import {
   cartPrice,
   cartsMost,
   cartTotal,
-  deckAt,
   holderOf,
   isItem,
   type Item,
@@ -172,7 +171,7 @@ function freeSenders(y: Yard) {
   const was = available.get(y);
   if (was && was.rev === home.rev && was.world === worldKnown.now) return was.ends;
   const ends = yardsOf(home).flatMap((o) => {
-    if (o.site === y.site || ((deckAt(y.site) || deckAt(o.site)) && o.site !== null && y.site !== null)) return [];
+    if (o.site === y.site) return [];
     for (let i = o.kind.indexOf(LOADING); i >= 0; i = o.kind.indexOf(LOADING, i + 1))
       if (!o.part[i] && !routeAt(o, i, true)) return [endOf(o, i, null, true)];
     return [];
@@ -221,23 +220,13 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const i = at(w, x, y);
   const r = routeAt(w, i, load);
   const outpost = w.site !== null;
-  const onDeck = !!deckAt(w.site);
   if (r === null) {
     const loading = load || S.visiting ? [] : freeSenders(w);
-    const decks =
-      !outpost && load
-        ? S.home.outposts.flatMap((o) => {
-            const d = deckAt(o.site);
-            return d ? [{ site: d.site, name: d.name }] : [];
-          })
-        : [];
     return {
       ...(!load ? { landing: dockPlace(w, i) } : {}),
       joined: null,
       loading,
-      yards: S.home.outposts.length > decks.length,
-      ...(decks.length ? { decks } : {}),
-      ...(onDeck ? { onDeck } : {}),
+      yards: S.home.outposts.length > 0,
       outpost,
     };
   }
@@ -249,9 +238,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const funds = coins();
   return {
     outpost,
-    ...(onDeck ? { onDeck } : {}),
     joined: {
-      ...(deckAt(r.from) || deckAt(r.to) ? { hoist: true } : {}),
       route: r.id,
       ...(ends ? { ends } : {}),
       ...(to && !ends ? { landing: dockPlace(to, r.drop) } : {}),

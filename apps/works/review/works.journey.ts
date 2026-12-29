@@ -9,7 +9,7 @@ import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
 import { staged } from "@sequoia-leaf/factory/test/yards.ts";
-import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
+import { coinsText } from "@sequoia-leaf/kit/say.ts";
 import { readWorld } from "@sequoia-leaf/world";
 
 import { startup } from "../../../packages/kit/tools/journey-start.ts";
@@ -24,7 +24,6 @@ import { heatVisit, heatYard } from "./heat.ts";
 import { bring as bringOnPhone, lesson } from "./lesson.ts";
 import { link, opening, pinned, placed, reveal } from "./line.ts";
 import { makers, makingThings } from "./makers.ts";
-import { olderHoist, orbitalYard } from "./orbit.ts";
 import { buildAndClock, buyPlot, phoneBooks, phoneHistory, phoneTools, pressBook } from "./phone-work.ts";
 import { inspectPlot } from "./plot-links.ts";
 import { powerVisit, powerYard } from "./power.ts";
@@ -40,7 +39,7 @@ import {
   routesYard,
   routing,
 } from "./routing.ts";
-import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage, stageDockQueue, stageThanks } from "./stage.ts";
 import { banks, stalls } from "./stalls.ts";
 import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
@@ -933,6 +932,7 @@ async function phoneArm(j: Journey): Promise<void> {
 
 /** On a phone Map shares its column with the door out. It must turn into Yard in place. */
 async function mapButton(j: Journey): Promise<void> {
+  await steadyCamera(j, "the opening yard");
   const at = await j.point(centre(button("Map")));
   const zoom = Number(await j.read(scale));
   await j.picture("phone-before-map");
@@ -949,10 +949,11 @@ async function mapButton(j: Journey): Promise<void> {
   );
   await j.picture("capital-" + process.env.LEAF_JOURNEY_ENGINE, 800);
   await j.press("Close", button("Close", ".c-dock button"));
+  await steadyCamera(j, "the map after closing the capital");
   const back = await j.point(centre(button("Yard")));
   if (back.x !== at.x || back.y !== at.y) throw Error("Yard moved away from Map");
   await j.tap("Yard", at);
-  await j.until("back at the yard", `!${onMap} && ${scale} === ${zoom}`);
+  await j.until("back at the yard", `!${onMap} && Math.abs(${scale} - ${zoom}) < 0.0001`);
   await steadyCamera(j, "the yard");
 }
 
@@ -1781,7 +1782,7 @@ async function reactor(j: Journey): Promise<void> {
 
 // The books slide in from the right, or up on a phone. Aim once the requested
 // book is visible where it was laid out, even if the browser retains a finished animation.
-function bookInPlace(j: Journey, book: "board" | "orders" | "research" | "orbit" | "tier"): Promise<void> {
+function bookInPlace(j: Journey, book: "board" | "research"): Promise<void> {
   return j.until(
     `${book} in place`,
     `(() => {
@@ -1809,163 +1810,6 @@ async function visitLeader(j: Journey): Promise<void> {
     'document.body?.classList.contains("visiting") && win.worksPieces && document.querySelector("#visit .who")',
     12000,
   );
-}
-
-function orbitBook(j: Journey) {
-  const close = () => j.press("Close", button("Close", "#panel button"));
-  const tier = () => j.press("Tier", 'document.querySelector("button[data-book=tier]")');
-  const panel = 'document.querySelector("#panel:not([hidden]) .orbit-book")';
-  const inspect = async () => {
-    await tier();
-    await bookInPlace(j, "tier");
-    await j.press("High Dock", 'document.querySelector(".orbit-link")');
-    await bookInPlace(j, "orbit");
-  };
-  return { close, tier, panel, inspect };
-}
-
-async function keel(j: Journey): Promise<void> {
-  const { close, panel, inspect } = orbitBook(j);
-  await inspect();
-  await j.press("Fund Keel");
-  await j.picture("keel-price");
-  await j.press("Cancel", button("Cancel", ".orbit-plan button"));
-  await j.press("Fund Keel");
-  const pay = 'document.querySelector(".orbit-confirm button")';
-  await j.point(centre(pay));
-  await j.until("the quoted price lights up", `${pay}?.getAttribute("aria-disabled") === null`);
-  await j.press("Pay for the Keel", pay);
-  await j.until("the Keel is funded", `${panel}?.innerText.includes("Funded")`);
-  await j.picture("keel-funded");
-  await close();
-  await leave(j);
-  await door(j);
-  await inspect();
-  await j.until("funded after reopening", `${panel}?.innerText.includes("Funded")`);
-  await close();
-  await visitLeader(j);
-  await j.press("High Dock", button("High Dock", "#visit button"));
-  await bookInPlace(j, "orbit");
-  await j.until(
-    "the other member's work, read only",
-    `${panel}?.innerText.includes("12 / 34") && !${panel}.querySelector("button")`,
-  );
-  await j.picture("keel-visit");
-  await close();
-}
-
-async function highDock(j: Journey): Promise<void> {
-  const { close, tier, panel, inspect } = orbitBook(j);
-  if (!process.env.LEAF_JOURNEY_PART) {
-    await tier();
-    await j.until(
-      "projects stay dark",
-      'document.querySelector("#panel:not([hidden])") && !document.querySelector(".orbit-link")',
-    );
-    await close();
-    return;
-  }
-  await inspect();
-  await j.until("one flight short", `${panel}?.innerText.includes("33 / 34")`);
-  await j.picture("dock-last");
-  await close();
-
-  const tap = async (target: string) => {
-    const p = await j.point(target);
-    await j.input("tap", p.x, p.y);
-  };
-  await tap('(({x,y})=>win.worksYardAt(x,y))(win.worksPieces("Launch pad")[0])');
-  await j.until("pad card", button("Road rocket", ".k-info.pinned button"));
-  await j.picture("dock-pad");
-  await j.press("Road rocket", button("Road rocket", ".k-info.pinned button"));
-  await j.press("High Dock", button("High Dock", ".k-info.pinned button"));
-  await bookInPlace(j, "orbit");
-  await j.until("the final delivery", `${panel}?.innerText.includes("34 / 34")`);
-  await j.press("Build on High Dock");
-  await j.until(
-    "a new deck",
-    'win.worksPieces("Outpost house").length === 1 && !document.querySelector("#panel:not([hidden])")',
-  );
-  await j.picture("dock-builder");
-  await j.press("Gatherer");
-  await tap("win.worksYardAt(9,9)");
-  const gatherer = 'win.worksPieces("Gatherer").length === 1';
-  await j.until("gatherer on meteor iron", gatherer);
-  await j.input("key", "Escape");
-  const home = () => pressBook(j, "Build at home", button("Build at home", "#books button"));
-  await home();
-  await j.until("back home", 'win.worksPieces("Depot").length === 1');
-  await j.press("Cart dock");
-  await tap('(({x,y})=>win.worksYardAt(x-2,y))(win.worksPieces("Depot")[0])');
-  await j.until("a landing for the hoist", 'win.worksPieces("Cart dock").length === 1');
-  await j.input("key", "Escape");
-  await inspect();
-  await j.press("Build on High Dock");
-  await j.until("the gatherer is still there", gatherer);
-  await j.press("Loading dock");
-  const loader = "win.worksYardAt(10,9)";
-  await tap(loader);
-  await j.until("a loading dock beside the gatherer", 'win.worksPieces("Loading dock").length === 1');
-  await j.input("key", "Escape");
-  await tap(loader);
-  await j.press("Send home", button("Send home", ".k-info.pinned button"));
-  await tap(loader);
-  await j.until("a route down the hoist", button("Change cart dock", ".k-info.pinned button"));
-  await j.until(
-    "a new route queues loads",
-    'document.querySelector(".k-info.pinned")?.innerText.includes("Waiting to unload") && !document.querySelector(".k-info.pinned")?.innerText.includes("Queue off")',
-  );
-  await j.picture("dock-hoist");
-}
-
-/** The brand new hoist is empty, with no income to mask a wrong charge. */
-async function buyCarts(j: Journey): Promise<void> {
-  const length = F.PROJECTS.flatMap((p) => p.stages).find((s) => s.key === "high-dock")?.deck?.distance;
-  if (!length) throw Error("No hoist");
-  const most = F.cartsMost(length);
-  const coins = 'Number(document.querySelector("#purse .k-cur:not(.leaf) span")?.textContent.replaceAll(",", ""))';
-  const buy = 'document.querySelector(".k-info.pinned .cart-buy")';
-  const order = async (label: string, carts: number, count: number) => {
-    const price = F.cartTotal({ length, carts }, count);
-    if (!price) throw Error("No room for carts");
-    const before = Number(await j.read(coins));
-    await j.press(label, button(label, ".cart-count button"));
-    await j.until(
-      "the whole price and the new interval",
-      `${buy}?.innerText.includes("Buy ${count} carts") && ${buy}.innerText.includes("${whole(price)}") &&
-        document.querySelector(".cart-times")?.innerText.includes("Every ${timeText(F.cartEvery(length, carts + count))}")`,
-    );
-    await j.press("Buy carts", buy);
-    await j.until(
-      "confirm at the same price before spending",
-      `${buy}?.classList.contains("asking") && ${buy}.getAttribute("aria-disabled") === null &&
-        ${buy}.innerText.includes("${coinsText(price)}") && ${coins} === ${before}`,
-    );
-    await j.picture("dock-confirm-" + count);
-    await j.press("Confirm", buy);
-    await j.until(
-      "one charge and the new fleet",
-      `${coins} === ${before - price} && document.querySelector(".cart-times")?.innerText.includes("${carts + count} carts")
-        && document.querySelector(".cart-order + button")?.disabled`,
-    );
-  };
-  // The purse still counts down from placing the dock. It moves at least one Coin
-  // per draw until it reaches the actual balance.
-  await j.until(
-    "the dock paid for",
-    `(async () => {
-    const balance = ${coins};
-    await new Promise(ok => win.requestAnimationFrame(ok));
-    return balance === ${coins};
-  })()`,
-  );
-  await order("+5", F.CARTS_FIRST, 6);
-  await j.picture("dock-receipt");
-  await order("Max", F.CARTS_FIRST + 6, most - F.CARTS_FIRST - 6);
-  await j.picture("dock-full");
-  await j.input("key", "Escape");
-  await pressBook(j, "Build at home", button("Build at home", "#books button"));
-  await j.until("the pad is still there", 'win.worksPieces("Launch pad").length === 1');
 }
 
 // Each key gets a fresh Town, yard and browser in its own CI job. Add an independent
@@ -2070,17 +1914,6 @@ const visits = {
   research: (j: Journey) => j.rows([["Find, study, pan and follow a recipe", () => research(j)]]),
   "phone-tree": (j: Journey) =>
     phoneTree ? j.rows([["Find, study, pinch and read the tree by touch", () => research(j)]]) : Promise.resolve(),
-  keel: (j: Journey) =>
-    process.env.LEAF_JOURNEY_PART
-      ? j.rows([["Fund a stage, reopen it and inspect a neighbour's work", () => keel(j)]])
-      : Promise.resolve(),
-  orbit: (j: Journey) =>
-    process.env.LEAF_JOURNEY_PART
-      ? j.rows([
-          ["Launch the final load and build in orbit", () => highDock(j)],
-          ["Buy a full hoist of carts at the quoted price and return home", () => buyCarts(j)],
-        ])
-      : j.rows([["Check the locked High Dock", () => highDock(j)]]),
   yard: (j: Journey) =>
     j.rows([
       ["Place a belt, rotate it and remove it", () => turnPiece(j, "Belt")],
@@ -2313,7 +2146,7 @@ if (import.meta.main) {
         ? ["--admin", "--crowd", String(neighbours)]
         : neighbours
           ? ["--crowd", String(neighbours)]
-          : visiting || part === "keel"
+          : visiting
             ? ["--crowd", "2"]
             : [],
       true,
@@ -2448,7 +2281,7 @@ if (import.meta.main) {
       : stallsVisit || framesVisit
         ? banks(framesVisit)
         : cartStopVisit
-          ? olderHoist()
+          ? F.create({ tier: 11, seed: 3 })
           : routingVisit || growerVisit
             ? routesYard()
             : charging
@@ -2463,15 +2296,11 @@ if (import.meta.main) {
                       ? makingThings()
                       : joinerVisit
                         ? joinerYard()
-                        : part === "keel"
-                          ? orbitalYard("keel")
-                          : part === "orbit"
-                            ? orbitalYard("last")
-                            : sideOrdersVisit
-                              ? sideOrders()
-                              : tier === null
-                                ? TESTER
-                                : F.create({ tier, seed: 3 });
+                        : sideOrdersVisit
+                          ? sideOrders()
+                          : tier === null
+                            ? TESTER
+                            : F.create({ tier, seed: 3 });
     if (yard === TESTER) crossing(yard);
     if (growerVisit) growerLine(yard);
     if (commissionsVisit) oneBeltShort(yard);
@@ -2480,6 +2309,7 @@ if (import.meta.main) {
     if (tunnelVisit) layTunnel(yard);
     await stage(base, "works", [{ text: F.encode(yard) }]);
     const home = await placeHome(base, world, yard);
+    if (cartStopVisit) await stageDockQueue(base, world);
     if (neighbours) {
       const yards = [yard, staged("mid"), staged("small")].map((y) => ({ y, text: F.encode(y) }));
       const free = { ...world, sites: world.sites.filter((s) => s.id !== home.id) };
@@ -2501,13 +2331,9 @@ if (import.meta.main) {
       await stage(base, "world", [{ built: { town, sold: { glass: goodsForMarks(15) - orders.onArrival } } }]);
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
-    else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
+    else await stage(base, "town", [{ coins: 1_000_000 }]);
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
-    } else if (part === "keel") {
-      const relay = orbitalYard("relay");
-      relay.sold = 1_123_456_789 * F.MILLI;
-      await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
     }
     const path = thanksVisit ? "/play/works/?at=city" : "/play/town/";
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + path);

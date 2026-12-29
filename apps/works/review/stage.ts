@@ -43,6 +43,13 @@ export async function placeHome(base: string, world: World, yard: Yard, as?: str
 
 export { freePort };
 
+export async function stageDockQueue(base: string, world: World) {
+  const gate = world.sites.find((s) => s.kind === "outpost");
+  if (!gate) throw Error("No outpost");
+  await stage(base, "town", [{ coins: 1_000_000 }]);
+  await stage(base, "world", [{ outpost: gate.id }, { olderRoute: true }]);
+}
+
 /** Buy the earlier gates through the server, leaving Green Field for the mouse to take at the first flat price. */
 export async function beforeTenth(base: string, world: World): Promise<Site> {
   const gates = world.sites.filter((s) => s.kind === "outpost");

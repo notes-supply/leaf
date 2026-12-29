@@ -11,7 +11,6 @@ import {
   forAt,
   GATHERER,
   gathers,
-  groundOutposts,
   item,
   oneWay,
   outpostPrice,
@@ -82,7 +81,7 @@ export interface Gate {
 /** A gate (`site`, an outpost site of the world) as your yard (`yard`, with `coins` to spend) sees it from `home`, your home's site. */
 export function gateOf(w: World, site: Site, home: Pick<Site, "node"> | undefined, yard: Yard, coins: number): Gate {
   const laid = gateSeams(w, site);
-  const held = groundOutposts(yard);
+  const held = yard.outposts.length;
   const road = home === undefined ? null : roadBetween(w, home.node, site.node);
   const seams = laid.tiles.map(([thing, tiles]) => ({
     thing,

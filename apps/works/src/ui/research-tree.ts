@@ -8,20 +8,7 @@ import { tip } from "@sequoia-leaf/kit/tip.ts";
 
 import { S } from "../state.ts";
 import { roadTo, type Stage } from "./branches.ts";
-import {
-  goalPicture,
-  goals,
-  head,
-  type Listed,
-  lockChip,
-  needs,
-  some,
-  unlocks,
-  wants,
-  wantsIn,
-  wantsWorth,
-} from "./goal.ts";
-import { inOrbit, projectLabel } from "./orbit.ts";
+import { goalPicture, goals, head, type Listed, needs, some, unlocks, wants, wantsIn, wantsWorth } from "./goal.ts";
 import { button, iconButton } from "./parts.ts";
 import { machineRef, tierRef } from "./refs.ts";
 import { listedGoal } from "./relations.ts";
@@ -32,7 +19,6 @@ import { tracksPrint, tracksSection } from "./tracks.ts";
 interface Actions {
   study(goal: Goal, into: boolean): void;
   pace(): string;
-  orbit: () => void;
 }
 
 const tierOf = (g: Goal): number => GOALS[g]?.tier ?? 0;
@@ -67,8 +53,7 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
   const { open } = S.world;
   const info = GOALS[g];
   if (!info) return [];
-  const reason = lockOf(g);
-  const locked = reason !== null;
+  const locked = lockOf(g) !== null;
   const waiting = needsOf(g);
   const done = open.done[g] === 1;
   const rewards = gives(g);
@@ -95,18 +80,6 @@ function detail(g: Goal, host: HTMLElement, actions: Actions, reading: HTMLEleme
     el("div", "k-label", { text: isNode(g) ? "Delivery" : "Cost" }),
     ...cost.map((c) => c.node),
   );
-  if (reason && open.gates?.has(info.id)) {
-    const plan = inOrbit() && projectLabel(S.home);
-    reading.append(
-      el(
-        "div",
-        "k-row k-wrap",
-        {},
-        lockChip(reason),
-        plan ? button("wood sm", [plan, icon("play")], actions.orbit) : null,
-      ),
-    );
-  }
   reading.append(...links.map((l) => l.node));
   if (cost.length) reading.append(price);
   if (facts) reading.append(facts);
@@ -401,7 +374,7 @@ export function researchTree(body: HTMLElement, life: Scope, actions: Actions, i
   const shape = when(
     () => {
       const w = S.world;
-      return `${w.open.tier}|${w.open.gates?.size ?? 0}|${w.done.length}|${w.hand}|${w.line.join(",")}|${row.hidden ? JSON.stringify(tracksPrint()) : ""}`;
+      return `${w.open.tier}|${w.done.length}|${w.hand}|${w.line.join(",")}|${row.hidden ? JSON.stringify(tracksPrint()) : ""}`;
     },
     () => {
       const first = findable.length === 0;

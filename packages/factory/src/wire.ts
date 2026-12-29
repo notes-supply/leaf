@@ -41,7 +41,6 @@ import {
   mixShare,
 } from "./planner.ts";
 import { litAt, litOf } from "./power.ts";
-import { fitFlight, hasProjectKey } from "./projects.ts";
 import { lit as litBig, outsOf, OWN, pieceOf, roomRound, sendsThing, takesAt } from "./sizes.ts";
 import { type Steps, together } from "./steps.ts";
 import {
@@ -83,7 +82,6 @@ import {
   locked,
   makesThing,
   MIX_OF,
-  nextHand,
   NONE,
   PACE,
   PACE_MOST,
@@ -147,11 +145,9 @@ import {
   enough,
   type Factory,
   held,
-  hold,
   holderOf,
   type Holders,
   insTo,
-  openFor,
   type Paced,
   place,
   put,
@@ -920,14 +916,6 @@ export function power(y: Yard): Power {
   };
 }
 
-/** A stage finished or a pad setting retired. Only the settings, slots and next
- * commission can change. Keep the yards' power and plumbing, even on the last flight. */
-function finishFreight(y: Yard): void {
-  y.open = openFor(y, (y.home ?? y).outposts.length);
-  y.rev++;
-  if (y.hand === -1) hold(y, nextHand(y.open));
-}
-
 /** How many of each thing the piece on a tile may hold, as its kind says (`Hooks.most`). */
 const mostHeld = (y: Yard, i: number, n: number): number => rulesAt(y, i)?.most(KIT, y, pieceOf(y, i), n) ?? 0;
 
@@ -1010,10 +998,6 @@ export const KIT: Kit = {
   FIRST_ROCKET,
   PAD_HOLDS,
   forNothing,
-  hasProjectKey,
-  flew(y, rocket) {
-    if (y.projects && fitFlight(y.projects, rocket)) finishFreight(y);
-  },
   REACTOR_INFO,
   ROD,
   SPENT,

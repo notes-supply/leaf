@@ -1,7 +1,6 @@
 import { whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
 import {
-  deckAt,
   hearTownOrder,
   isItem,
   ITEM_INFO,
@@ -199,7 +198,7 @@ export const firstHome = { on: false };
 export const homeless = { on: false, alone: false };
 
 export function mapShown(): boolean {
-  if (on.world === null || homeless.alone || S.world.inside || deckAt(S.site)) return false;
+  if (on.world === null || homeless.alone || S.world.inside) return false;
   return firstHome.on || homeless.on || TILE * S.view.z < YARD_TOOLS_FROM;
 }
 
@@ -436,7 +435,7 @@ const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = 
 export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
-  if (S.world.inside || deckAt(S.site)) {
+  if (S.world.inside) {
     void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
@@ -514,7 +513,7 @@ function townAt(w: World, at: Pt): number | null {
  */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
-  if (w === null || S.world.inside || deckAt(S.site)) return false;
+  if (w === null || S.world.inside) return false;
   const sign = signUnder(pageX, pageY);
   // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
@@ -708,8 +707,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
-  joined.behind = () =>
-    !homeless.alone && !S.world.inside && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
+  joined.behind = () => !homeless.alone && !S.world.inside && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.traffic = (win) => {
     const running = runningHome(w)?.id;
