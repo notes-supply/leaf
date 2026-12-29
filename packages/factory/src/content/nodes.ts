@@ -92,7 +92,7 @@ export const START: Unlocks = {
   crate: 32,
   reach: 100,
   range: 1,
-  depot: 20,
+  depot: 30,
   away: 8,
   hooks: 3,
 };

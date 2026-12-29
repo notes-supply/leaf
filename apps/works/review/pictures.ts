@@ -362,6 +362,7 @@ const scenes: Record<string, Scene> = {
   "commission-next": commission("banners", "notices", false),
   "bench-tools": { ...lesson(-3, 0), stage: "makers" },
   "workshop-lanterns": { ...lesson(3, 0), stage: "makers" },
+  "lesson-bench": lesson(-2, -3),
   "lesson-gatherer": lesson(-5, -3),
   "lesson-deadfall": lesson(-5, -3, F.item("deadfall")),
   "lesson-step": lesson(-5, -3, F.item("deadfall"), true),
@@ -846,6 +847,15 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                               : name === "side-orders"
                                 ? sideOrders()
                                 : staged(fixture);
+  if (name === "lesson-bench") {
+    const site = near(-2, -3);
+    must(yard, { do: "remove", ...site });
+    must(yard, { do: "build", kind: "bench", ...site, dir: 0 });
+    must(yard, { do: "recipe", ...site, item: "tool" });
+    const h = F.holderOf(yard, F.at(yard, site.x, site.y));
+    for (let k = 0; k < F.BUFFER; k++) F.put(yard.holders, h, F.item("ingot"));
+    F.stepTo(yard, yard.tick + 15);
+  }
   if (name === "callers") {
     if (process.env.LEAF_CARD_FRAMES) while (yard.board.length < 20) yard.board.push(F.fresh(yard, 3));
     F.stepTo(yard, 90);
@@ -1147,6 +1157,28 @@ function lessonCard({ dx, dy, good, step }: NonNullable<Scene["lesson"]>): Step[
     until(`document.querySelector('${card}[data-kit-card^="tile:"]')`, "The lesson piece did not open"),
     ["wait", 300],
   ];
+  if (name === "lesson-bench") {
+    steps.push(
+      until(`document.querySelector('${card} .recipe-run [data-ref^="tile:"]')`, "No Bench outlet"),
+      [
+        "tapAt",
+        `(() => {
+          const r = ${button("Rotate")}.getBoundingClientRect();
+          return window.turnAt = {x:r.x+r.width/4, y:r.y+r.height/2};
+        })()`,
+      ],
+      until('document.querySelector(".k-info.pinned .said.cause")', "The Bench did not stop"),
+      [
+        "eval",
+        `(() => {
+          const {x,y} = window.turnAt;
+          const hit = document.elementFromPoint(x,y)?.closest("button");
+          if (hit !== ${button("Rotate")}) throw Error("Rotate moved under the tap to " + hit?.innerText);
+          return true;
+        })()`,
+      ],
+    );
+  }
   if (good !== undefined) {
     const name = `document.querySelector('${card} [data-ref="item:${good}"]')`;
     steps.push(

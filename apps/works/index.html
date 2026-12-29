@@ -1162,6 +1162,9 @@
           min-width: 0;
         }
       }
+      .k-info.pinned:not(.sheet) .recipe-run {
+        min-height: calc(3lh + var(--k-label-gap));
+      }
       /* Keep the recipe and first control in reach on a short sheet. */
       .k-tip.k-info.pinned.sheet:has(.recipe-run) {
         --k-info-gap: var(--k-label-gap);

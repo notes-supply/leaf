@@ -452,7 +452,7 @@ export interface Hands extends LandHands {
 const nameOf = (k: number): string => KIND_INFO[k]?.name ?? "";
 /** A kind as a sentence starts with one: "A bench", "An assembler". */
 /** The class of the line on a standing piece's card that says how it stands: what the page measures to keep the card's size (`card.ts`). */
-export const STATUS = "said";
+export const STATUS = "status-room";
 const many = (k: number): string => ITEM_INFO[k]?.many ?? "";
 
 /** Sentences as one block of a card, each on a line of its own. */
@@ -858,7 +858,8 @@ function standingCard(art: Art, p: StandingPrint, hands: Hands): Description {
         ? unpacking(said, p.loadSources, p.state === "idle")
         : said;
   // Shutting an input changes the route as well as the state. Keep room for both.
-  const measured = k === TUNNEL ? state : report;
+  (k === TUNNEL ? state : report).classList.add("said");
+  const measured = k === TUNNEL || recipe ? state : report;
   measured.classList.add(STATUS);
   const room = hands.statusRoom(x, y);
   if (room > 0) measured.style.minHeight = `${room}px`;

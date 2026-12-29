@@ -11,7 +11,7 @@
  *   built with commands, and every goal finished, paid and logged by the rules, by lines of its own
  *   or by what a node wants arriving at the depot (`fillHand`). `new`, as Leaf makes it; `small`, the
  *   first two lessons done by a line each of planks, ingots and bricks; `short`, a bench for tools
- *   too, and the last lesson in hand with the yard short of power; `mid`, the same lines with every
+ *   too, and the last lesson in hand; `mid`, the same lines with every
  *   node of tiers 0 and 1 done (tier 2 open), plots bought, a line painted and a splitter shutting
  *   a way to a crate; `hall`, the same yard with every node of tier 2 done too, so tier 3 has just
  *   opened: the Study may be built, none stands, nothing is studied; `study`, that yard with two

@@ -535,7 +535,7 @@ describe("a card", () => {
   test("of a machine is kept by what it makes a minute: power run short changes it, though nothing else on the card does", () => {
     const ref = tileRef(at(S.world, ...xy(-4, -3)));
     const enough = benches(0);
-    const short = benches(8);
+    const short = benches(10);
     expect([power(enough).pace, power(short).pace < 1]).toEqual([1, true]);
     S.world = enough;
     const before = printOf(ref);
@@ -544,7 +544,7 @@ describe("a card", () => {
     S.world = short;
     const after = printOf(ref);
     expect(before).toMatchObject({ line: "Waiting for planks and ingots to make tools.", perMinute: "30 /min" });
-    expect(after).toMatchObject({ line: "Waiting for planks and ingots to make tools.", perMinute: "21 /min" });
+    expect(after).toMatchObject({ line: "Waiting for planks and ingots to make tools.", perMinute: "25 /min" });
     expect(cardKey(ref)).not.toBe(key);
   });
 
