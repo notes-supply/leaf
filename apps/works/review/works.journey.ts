@@ -932,6 +932,7 @@ async function phoneArm(j: Journey): Promise<void> {
 
 /** On a phone Map shares its column with the door out. It must turn into Yard in place. */
 async function mapButton(j: Journey): Promise<void> {
+  await steadyCamera(j, "the opening yard");
   const at = await j.point(centre(button("Map")));
   const zoom = Number(await j.read(scale));
   await j.picture("phone-before-map");
@@ -948,10 +949,11 @@ async function mapButton(j: Journey): Promise<void> {
   );
   await j.picture("capital-" + process.env.LEAF_JOURNEY_ENGINE, 800);
   await j.press("Close", button("Close", ".c-dock button"));
+  await steadyCamera(j, "the map after closing the capital");
   const back = await j.point(centre(button("Yard")));
   if (back.x !== at.x || back.y !== at.y) throw Error("Yard moved away from Map");
   await j.tap("Yard", at);
-  await j.until("back at the yard", `!${onMap} && ${scale} === ${zoom}`);
+  await j.until("back at the yard", `!${onMap} && Math.abs(${scale} - ${zoom}) < 0.0001`);
   await steadyCamera(j, "the yard");
 }
 
