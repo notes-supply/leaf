@@ -14,6 +14,24 @@ import { beforeReach } from "./goals.ts";
 import { bareLand } from "./land.ts";
 import { delivering, flatOut, generated, junctions, must } from "./yards.ts";
 
+test("old island and project saves keep the yard and write a version readable before retirement", () => {
+  const y = F.create({ tier: 11, seed: 1 });
+  y.launches.ever.set([30, 0, 0, 0, 1]);
+  y.launches.spent.set([3, 0, 0, 0, 1]);
+  const text = F.encode(y);
+  const sky = { flights: "orhbp", show: 1 };
+  for (const fields of [
+    { v: 39, sky },
+    { v: 42, projects: { stages: {} }, sky },
+    { v: F.LARGE_TOTALS, sky },
+  ]) {
+    const back = F.decode(JSON.stringify({ ...record(text), ...fields }), y.land);
+    if (!back) throw Error("unreadable older yard");
+    expect(F.encode(back)).toBe(text);
+    expect(F.check(back)).toBe(F.check(y));
+  }
+});
+
 test("the depot and its last seen totals survive past the old reader's limit", () => {
   const y = F.create({ tier: 9, seed: 1 });
   const n = F.item("rocket");
@@ -654,8 +672,6 @@ describe("the check", () => {
       y.history.length > 0,
       y.redo.length > 0,
     ]).toEqual([true, true, true, true, true, true]);
-    // Flights fitted to a funded stage, with a commission already in hand when the gate opened.
-    y.projects = { stages: { keel: { plain: 3 } }, continued: ["foundry"] };
     // A gift to a town's order.
     y.gifts = [{ town: 1, n: 2, gave: F.untally({ pipe: 3 }, 9) }];
     // What it has sold to a town's building.

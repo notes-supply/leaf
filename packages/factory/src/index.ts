@@ -50,8 +50,6 @@ export * from "./content/machines.ts";
 export * from "./content/nodes.ts";
 export * from "./content/plots.ts";
 export * from "./content/recipes.ts";
-export * from "./content/projects.ts";
-export * from "./projects.ts";
 export * from "./content/research.ts";
 export { CLERK_WAS } from "./content/tier8.ts";
 export * from "./content/tiers.ts";
@@ -67,7 +65,6 @@ export {
   PRINT_BOXES,
   HOPPING,
   HOP_CHOICES,
-  PROJECT_BOOK,
   REDO,
   ARM_PICKUP,
   ARM_ENDS,
@@ -75,7 +72,6 @@ export {
   DOCK_QUEUES,
   JOINED_MACHINES,
   FACTORY_FLOORS,
-  SKY_ISLANDS,
   LARGE_TOTALS,
   GOODS_STUDIED,
   QUEUED,
@@ -112,7 +108,6 @@ export {
   addOutpost,
   giveUpOutpost,
   giveUpRefusal,
-  groundOutposts,
   OUTPOST_FIRST,
   OUTPOST_TIERS,
   OUTPOST_FLAT,
@@ -363,15 +358,4 @@ export {
   rocketSet,
 } from "./launch.ts";
 export { anyLaunches, type Launches, noLaunches } from "./launches.ts";
-export { SKY_LOTS, type SkyChoice } from "./content/islands.ts";
-export {
-  ANY_ROCKET,
-  FLIGHTS,
-  islandCount,
-  islandOnShow,
-  nextFlight,
-  onIsland,
-  type Sky,
-  spareLaunches,
-} from "./islands.ts";
 export { beat, beats, toBeat } from "./beat.ts";

@@ -107,13 +107,15 @@ const ledger = async (): Promise<unknown> => [
 
 const launchesOf = (y: Yard): number[][] => [[...y.launches.ever], [...y.launches.spent], [...y.launches.levels]];
 
-it("rejects flights and pins from an old page without charging the yard", async () => {
+it("rejects retired actions from an old page without charging the yard", async () => {
   const y = tenth(11);
   y.till = 1_000_000_000;
   const tick = await keep(y);
   const before = await kept();
   const entries = await ledger();
   const commands = [
+    { id: "project-1", do: "fundStage", tick, stage: "keel", price: 12_000_000 },
+    { id: "project-2", do: "openDeck", tick, deck: 0x7fff_fff0 },
     { id: "sky-1", do: "flyIsland", tick, from: 0, price: 1_000_000, launches: 1, cargo: "beacon" },
     { id: "sky-2", do: "showIsland", tick, island: 1 },
   ];

@@ -11,13 +11,11 @@
 
 import {
   clearingReady,
-  deckAt,
   factoryName,
   factoryPower,
   type Goal,
   GOALS,
   isFilled,
-  item,
   power,
   TICK_MS,
   tierName,
@@ -46,13 +44,12 @@ import { collect, keepScreen, pendingEdit } from "../yard.ts";
 import { standingIn } from "../yours.ts";
 import { bookDrawer } from "./book-drawer.ts";
 import { foldedCard } from "./folds.ts";
-import { goalPicture, nodeKind, pictureOf, wants, wantsIn, wantsShort } from "./goal.ts";
+import { goalPicture, nodeKind, wants, wantsIn, wantsShort } from "./goal.ts";
 import { millBar } from "./mills.ts";
 import { feed, noticeTip, unreadNotices } from "./notes.ts";
-import { destination, inOrbit, projectLabel, travel } from "./orbit.ts";
 import { openPanel, type PanelId, togglePanel } from "./panels.ts";
 import { $, button, iconButton, pic, shows, when, type YardIcon, yardIcon } from "./parts.ts";
-import { itemRef, orderRef } from "./refs.ts";
+import { orderRef } from "./refs.ts";
 import { studyStrip } from "./research.ts";
 import { givenTo, type Next, nextUp, nextWords, researchOpen, studiable, takeable, tierOpen } from "./standing.ts";
 import { hasViews, refreshWalk, viewHooks, wrongCount } from "./views.ts";
@@ -345,9 +342,7 @@ export const booksPrint = () => ({
   tier: tierOpen() ? S.world.open.tier : null,
   research: researchOpen(),
   yard: hasViews(),
-  deck: !!deckAt(S.site),
   mill: !!S.world.inside,
-  destination: destination()?.name,
   bordersOn: S.borders,
   // Looked for at most once a second, and not at all in a yard of one plot or in a visit.
   wrong: S.visiting ? 0 : wrongCount(),
@@ -423,17 +418,6 @@ function bookButtons(gear: HTMLElement): () => void {
     () => WORKS_KEYS.titled("Plot borders", "borders"),
     () => "Shows the edges of your plots, and of the plots you can buy.",
   );
-  const orbit =
-    S.home.projects && !S.visiting
-      ? iconButton("wood", icon("back"), "Build at home", () => {
-          const d = destination();
-          if (d) travel(d);
-        })
-      : null;
-  if (orbit) {
-    tip(orbit, () => orbit.getAttribute("aria-label") ?? "");
-    host.append(orbit);
-  }
   const bare = bareButton();
   host.append(bordersBtn, bare);
   const mail = iconButton("wood pip", icon("mail"), "Notices", () => togglePanel("notices"));
@@ -443,7 +427,7 @@ function bookButtons(gear: HTMLElement): () => void {
   books.set("notices", mail);
   titles.set("notices", () => "Notices");
   if (!S.visiting) host.append(mail);
-  bookDrawer([board, ...(orbit ? [orbit] : []), bordersBtn, bare, gear]);
+  bookDrawer([board, bordersBtn, bare, gear]);
   return shows(booksPrint, (p) => {
     set(mail, p.notices > 0 ? String(p.notices) : null);
     mail.classList.toggle("wood", !p.notices);
@@ -455,14 +439,6 @@ function bookButtons(gear: HTMLElement): () => void {
     depotBtn.hidden = p.yard;
     yardBtn.hidden = !p.yard;
     bordersBtn.hidden = p.mill;
-    if (orbit) {
-      orbit.hidden = !p.destination;
-      if (p.destination) {
-        orbit.dataset.drawer = p.deck ? "Build at home" : `Build on ${p.destination}`;
-        orbit.setAttribute("aria-label", orbit.dataset.drawer);
-        orbit.replaceChildren(p.deck ? icon("back") : (pictureOf(itemRef(item("rocket")), 14) ?? icon("play")));
-      }
-    }
     bordersBtn.classList.toggle("down", p.bordersOn);
     bordersBtn.classList.toggle("blue", p.bordersOn);
     bordersBtn.classList.toggle("wood", !p.bordersOn);
@@ -529,10 +505,9 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
     if (pos) viewHooks.look(pos.x, pos.y);
   };
   return when(
-    () => `${facesCame()}|${livePositionOf(who.id) !== null ? 1 : 0}|${inOrbit()}`,
+    () => `${facesCame()}|${livePositionOf(who.id) !== null ? 1 : 0}`,
     () => {
       const live = livePositionOf(who.id) !== null;
-      const station = inOrbit() ? [button("blue sm", [projectLabel(S.home)], () => togglePanel("orbit"))] : [];
       const face = el("span", "k-thing-pic", {}, pic(faceFor(who.id, who.name, true), 2));
       const label = el("b", "k-name who", { text: `${who.name}'s yard` });
       if (live) {
@@ -545,9 +520,9 @@ function visitStrip(who: { readonly id: string; readonly name: string }): () => 
           label,
         );
         tip(ownerBtn, `Find ${who.name}`, () => `Jump to where ${who.name} is standing in the yard.`);
-        host.replaceChildren(ownerBtn, ...station, mine);
+        host.replaceChildren(ownerBtn, mine);
       } else {
-        host.replaceChildren(face, label, ...station, mine);
+        host.replaceChildren(face, label, mine);
       }
     },
   );

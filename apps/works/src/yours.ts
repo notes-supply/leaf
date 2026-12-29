@@ -1,4 +1,4 @@
-import { deckAt, factoryName, yardAt, yardsOf } from "@sequoia-leaf/factory";
+import { factoryName, yardAt, yardsOf } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -60,5 +60,5 @@ export function nameWords(site: number | null): string {
     const name = factoryName(f);
     return name + " · " + (f.tile % f.yard.land.w) + ", " + Math.floor(f.tile / f.yard.land.w);
   }
-  return deckAt(site)?.name ?? outpostNamed(site) ?? ANOTHER;
+  return outpostNamed(site) ?? ANOTHER;
 }

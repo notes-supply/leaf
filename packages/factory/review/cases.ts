@@ -68,7 +68,6 @@ export const VERSIONS: Readonly<Record<string, readonly number[]>> = {
     F.SPANNED,
     F.GOODS_STUDIED,
     F.HOPPING,
-    F.SKY_ISLANDS,
     F.LARGE_TOTALS,
     F.HOP_CHOICES,
     F.REDO,
@@ -848,14 +847,9 @@ export function cases(seen: Seen): void {
   hop.holders.also[r] = F.DEADFALL;
   hop.holders.work[r] = 6;
   watch(seen, hop, "hopping");
-  // An old pin survives in the yard, but is no longer published to Top yards.
-  const sky = fullV12();
-  sky.sky = { flights: "o", show: 1 };
-  sky.launches.spent[F.ANY_ROCKET] = 2;
-  watch(seen, sky, "sky");
   const large = fullV12();
-  large.launches.ever[F.ANY_ROCKET] = 2 ** 32 + 1;
-  large.launches.spent[F.ANY_ROCKET] = 2 ** 32;
+  large.launches.ever[F.LAUNCH_KINDS.indexOf("any")] = 2 ** 32 + 1;
+  large.launches.spent[F.LAUNCH_KINDS.indexOf("any")] = 2 ** 32;
   watch(seen, large, "large-totals");
   const [hx, hz] = xyOf(hop, -3, 4);
   sent(hop, { do: "hop", x: hx, y: hz, reach: 3, item: F.itemName(F.DEADFALL) });

@@ -6,7 +6,7 @@
  * lamp does not come and go as the view moves (`scene.ts` cuts them out of its dusk).
  */
 
-import { deckAt, litAt, litOf, NONE, REACH, type Yard } from "@sequoia-leaf/factory";
+import { litAt, litOf, NONE, REACH, type Yard } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { TILE } from "./art/belts.ts";
@@ -143,7 +143,6 @@ export function eachLamp(
     if (lampInView(l, view)) emit(l);
   };
   feedLights(w, bright, emitIn);
-  const deck = deckAt(w.site);
   if (w.inside) {
     if (!litAt(w.inside.yard, w.inside.tile)) return;
     const width = land.w * TILE;
@@ -154,15 +153,6 @@ export function eachLamp(
     }
     for (const x of [-7, width + 7])
       for (let y = -56; y < land.h * TILE; y += 80) emitIn({ x, y, r: 30, power: 0.72, reach: false });
-  } else if (deck) {
-    // The lamps hanging off the girders cast light without extending power.
-    const W = deck.width * TILE;
-    const H = deck.height * TILE;
-    for (const x of [44, W - 44]) {
-      emitIn({ x, y: -15, r: 46, power: 0.89, reach: false });
-      emitIn({ x, y: H + 13, r: 43, power: 0.61, reach: false });
-    }
-    for (const x of [-32, W + 32]) for (const y of [58, H - 58]) emitIn({ x, y, r: 49, power: 0.7, reach: false });
   } else if (gateDrawn(L)) emitIn({ x: L.gate.x - 6, y: L.gate.y - 14, r: 26, power: 0.75, reach: false });
   const reach = ((REACH.pylon * w.open.reach) / 10_000) * TILE * 1.2;
   const m = Math.ceil(Math.max(reach, LAMP_MOST) / TILE) + 1;

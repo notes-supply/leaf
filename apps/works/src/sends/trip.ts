@@ -1,5 +1,5 @@
 /** Follow a route already running. A road offered before Send has only a length. This one has real ends. */
-import { CART_HOLDS, deckAt, roundTrip, type Route, routeNamed, type Yard, yardAt } from "@sequoia-leaf/factory";
+import { CART_HOLDS, roundTrip, type Route, routeNamed, type Yard, yardAt } from "@sequoia-leaf/factory";
 import { type Description, thing } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
@@ -20,7 +20,7 @@ export function endOf(y: Yard, tile: number, route: number | null, load: boolean
 const addressed = new WeakMap<Route, { rev: number; world: typeof worldKnown.now; ends: Ends }>();
 
 export function endsOf(home: Yard, r: Route): Ends | null {
-  if (r.town !== null || deckAt(r.from) || deckAt(r.to)) return null;
+  if (r.town !== null) return null;
   const known = addressed.get(r);
   if (known && known.rev === home.rev && known.world === worldKnown.now) return known.ends;
   const from = yardAt(home, r.from);

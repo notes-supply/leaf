@@ -1,4 +1,4 @@
-import { deckAt, NONE, redwoodAt } from "@sequoia-leaf/factory";
+import { NONE, redwoodAt } from "@sequoia-leaf/factory";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
 import { groundOf, type Site } from "@sequoia-leaf/world";
 
@@ -16,7 +16,7 @@ import { homeAt } from "./yours.ts";
 
 /** No people on the plan or specks on a high-density screen. Apply to words and presses too. */
 export function walkerOrigin(): Pt | null {
-  if (S.view.z < Math.max(1, S.view.dpr) || S.world.inside || deckAt(S.site)) return null;
+  if (S.view.z < Math.max(1, S.view.dpr) || S.world.inside) return null;
   if (framing.map && !countryShown()) return null;
   if (!framing.map && S.site !== null) return null;
   return homeAt();
@@ -44,7 +44,7 @@ export interface Walk {
 /** Wait for the claim. The fence south of the depot is a real gate only in a yard played alone. */
 export function gateWalk(): Walk | null {
   const { land } = S.home;
-  const sited = land.id !== undefined && (framing.map || deckAt(S.site));
+  const sited = land.id !== undefined && framing.map;
   const site = sited ? joined.home() : null;
   if (site === undefined || (framing.map && (!site || !countryShown()))) return null;
   // Building at an outpost can mean the home's land has never been in view.

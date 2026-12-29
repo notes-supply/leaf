@@ -24,7 +24,6 @@ import type { Mention } from "@sequoia-leaf/kit/card.ts";
 import { timeText } from "@sequoia-leaf/kit/say.ts";
 
 import { type PadCounted, padCounted } from "../pads.ts";
-import { projectLabel } from "./orbit.ts";
 import { itemNames, itemRef } from "./refs.ts";
 import { outletTile, type Purpose } from "./relations.ts";
 import { neighbours } from "./stoppage.ts";
@@ -61,7 +60,6 @@ export interface LaunchPrint {
   readonly tests: number;
   /** Whether the yard keeps a log of its launches yet ("A log of every launch", tier 10), which spends them on endless research. */
   readonly logged: boolean;
-  readonly project: string | null;
 }
 
 /** The print of the charger or pad on its own tile `i`; nothing for any other piece. */
@@ -79,6 +77,5 @@ export function launchPrint(y: Yard, i: number, supply?: readonly number[]): Lau
     launched: y.launches.ever[LAUNCH_KINDS.indexOf("any")] ?? 0,
     tests: y.depot[item("testrocket")] ?? 0,
     logged: y.open.tracks,
-    project: pad ? projectLabel(y) : null,
   };
 }
