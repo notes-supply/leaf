@@ -641,7 +641,6 @@ const pointed = { on: false };
 
 /** Hit-test once, after the camera has moved and before any layer of the frame is drawn. */
 export function pointInFrame(): void {
-  // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
   tickPick(mouse);
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
   if (!mouse || isBare()) {

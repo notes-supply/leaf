@@ -62,7 +62,6 @@ export const countrySiteIn = (at: number): SiteIn | null => shown.country?.siteI
 
 /** What the country's interface (`country/wired.ts`) asks of the drawing: whether the country is behind the yard, its marks over it, and what a site's plate says. */
 export const joined: {
-  /** The home whose orders the page shows, even when building at an outpost or visiting. */
   home: () => Site | undefined;
   behind: () => boolean;
   traffic?: Traffic;
@@ -72,7 +71,6 @@ export const joined: {
   clear: () => readonly Cover[];
   /** What a site's signpost says, whether somebody holds it (its gate is drawn over the yard), and whether a founder does. */
   sign: (site: Site) => { readonly text: string; readonly held: boolean; readonly founder: boolean };
-  /** Drawn under the names, in the frame's pixels (`names`): a loading dock's way to a town (`country/pick.ts`). */
   under: (p: Painter, toScreen: (x: number, y: number) => Pt, unit: number) => void;
   /** Before the country is drawn: what changed of the marks painted into its kept tiles is said (`countryMarksMoved`). */
   before: () => void;
@@ -185,14 +183,12 @@ export function askCountry(
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
 async function openCountry(p: Painter, held: Scope, country: Country, links?: MapLinks): Promise<Grown> {
   const { world } = country;
-  const capital = world.towns.find((t) => t.kind === "capital") ?? world.towns[0];
-  const near = (s: { x: number; y: number }): number =>
-    capital ? Math.hypot(s.x - capital.square.x, s.y - capital.square.y) : 0;
-  const site = world.sites.filter((s) => s.kind === "home").toSorted((a, b) => near(a) - near(b))[0];
-  const win = windowFor(null, { x: site?.x ?? place.x, y: site?.y ?? place.y, w: 0, h: 0 }, 0);
+  const { x, y, w, h } = country.made;
+  const start = joined.home() ?? { x: x + w / 2, y: y + h / 2 };
+  const win = windowFor(null, { x: start.x, y: start.y, w: 0, h: 0 }, 0);
   const first = win[0] === 0 && win[1] === 0 ? country.picturesOn(win) : null;
   const looks = await makeLooks(p, world, held, first?.region.size === SIZE ? first.pictures : undefined, links);
-  if (site) Object.assign(place, { x: site.x, y: site.y });
+  Object.assign(place, { x: start.x, y: start.y });
   Object.assign(madeBox, country.made);
   shown.world = world;
   worldKnown.now = world;

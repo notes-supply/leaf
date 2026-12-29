@@ -29,7 +29,6 @@ export interface CountryOut {
   yard(): void;
   /** The card put away for now: a built yard on no site played as it is, off the map. */
   later(): void;
-  /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
   frame(at: "home" | "near" | "far"): void;
   /** A card said once (a founder's gift, a land refund) said: Leaf is told, and its card goes. */

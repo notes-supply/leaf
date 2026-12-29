@@ -32,10 +32,6 @@ export interface Claims {
   /** Refunds their page has yet to say, with the reasons that contributed to the total. */
   readonly refund?: ({ readonly coins: number } & RefundReasons) | null;
 }
-/**
- * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a card
- * said once: a founder's `gift`, or a Works `refund`.
- */
 export type Picked =
   | { readonly site: number }
   | { readonly nowhere: true }

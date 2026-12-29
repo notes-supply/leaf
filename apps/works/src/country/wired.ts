@@ -65,7 +65,17 @@ import { openDockCard } from "../ui/card.ts";
 import { coverBoxes } from "../ui/covers.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
-import { framing, inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import {
+  framing,
+  inWorld,
+  madeBox,
+  OFF_WORLD,
+  place,
+  signsAt,
+  worldBox,
+  YARD_ART_FROM,
+  YARDS_FROM,
+} from "../view/camera.ts";
 import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
@@ -157,17 +167,7 @@ const on: {
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
 export const YARD_TOOLS_FROM = 8;
-/**
- * A new member with no yard yet (Leaf's `no_yard`, `main.ts`): the page opens on the country, the card suggesting the free
- * home nearest the capital, and their yard is made where they take one. The page's own yard meanwhile is a stand-in, kept
- * off the world and never sent.
- */
 export const firstHome = { on: false };
-/**
- * A built yard that stands on no site, with the world open (`main.ts`: it names no land of its own). The page opens on the
- * country too, the home that fits it nearest the capital suggested; the yard is kept off the world, so it never seems to
- * stand on a site it does not hold. Put off (`later`), it is played there alone; each open suggests a home again.
- */
 export const homeless = { on: false, alone: false };
 
 export function mapShown(): boolean {
@@ -409,10 +409,6 @@ export function countryHome(): boolean {
   return true;
 }
 
-/**
- * A press picks the site or town under it, or nothing: out past the yard's own steps anywhere, and nearer off your
- * own land. False where it is the yard's (`input.ts`).
- */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside) return false;
@@ -609,8 +605,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       running === undefined ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
     return passingCarts(win, Date.now(), running === undefined ? [] : ownCarts(S.home, running), sites);
   };
-  // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
-  // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
   joined.labels = (world) => {
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
@@ -790,11 +784,11 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       if (target === "home") {
         const site = runningHome(w);
         if (site) seeYard(site.id);
+        else zoomTo(madeBox, true);
       }
     },
     map: () => {
-      const home = w.sites.find((s) => s.id === on.claims.mine);
-      if (home !== undefined) overHome(w, home);
+      overHome(runningHome(w));
       draw();
     },
     told,
@@ -1098,24 +1092,15 @@ const nowhere = (): { nowhere: true } => {
   return { nowhere: true };
 };
 
-/**
- * The first open of a member with no yard, or a built yard on no site: the free home nearest the capital that fits it
- * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
- */
 function suggestFirst(w: World): void {
   const room = on.room ?? undefined;
   const site = homeless.on ? homeFor(w, on.claims, need(), room) : suggestHome(w, on.claims, need(), new Set(), room);
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
   on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
-  if (site !== undefined) overHome(w, site);
+  overHome(site);
 }
 
-/** The view out over a site and the capital's square, both in it. */
-function overHome(w: World, site: Site): void {
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  if (capital === undefined) return;
-  const q = capital.square;
-  const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];
-  const [x1, y1] = [Math.max(q.x + q.w, site.x + site.w), Math.max(q.y + q.h, site.y + site.h)];
-  zoomTo({ x: x0 - 40, y: y0 - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true);
+function overHome(site: Site | undefined): void {
+  if (!site) return zoomTo(madeBox, true);
+  zoomTo({ x: site.x - 40, y: site.y - 40, w: site.w + 80, h: site.h + 80 }, true);
 }

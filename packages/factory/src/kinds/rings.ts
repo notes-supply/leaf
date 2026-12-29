@@ -20,11 +20,6 @@ export const ARRIVED = CARTS_MOST + 1;
 export const ORDER = CARTS_MOST + 2;
 export const RINGS = CARTS_MOST + 3;
 
-/**
- * A route: its loading dock by yard (a site, or null for the home) and tile; its far end, a cart dock
- * in another of the player's yards (`to`, `drop`); its length in road
- * tiles, when its carts began, how many, and its rings.
- */
 export interface Route {
   /**
    * Its own name, given when it is joined (the player's `routesMade`) and never given again: what
