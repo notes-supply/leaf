@@ -291,7 +291,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             return HttpApiSchema.withHeaders({ body: picture, headers: { etag: region.etag, "cache-control": KEPT } });
           }),
         )
-        // Every member's carts on the roads to the towns, as their yards last said them.
         .handle("carts", () =>
           Effect.gen(function* () {
             yield* open;

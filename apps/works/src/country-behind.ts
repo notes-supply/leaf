@@ -91,11 +91,10 @@ export const joined: {
   home: () => undefined,
   behind: () => true,
   over: () => undefined,
-  labels: (world) => [
-    ...(TILE * framing.k >= 1 ? world.sites : [])
+  labels: (world) =>
+    (TILE * framing.k >= 1 ? world.sites : [])
       .filter((s) => s.x !== place.x || s.y !== place.y)
       .map((s) => ({ text: s.name, x: s.x + s.w / 2, y: s.y + s.h / 2 })),
-  ],
   clear: () => [],
   sign: (site) => ({ text: site.name, held: false, founder: false }),
   under: () => undefined,

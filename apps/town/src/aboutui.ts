@@ -124,6 +124,14 @@ function initPeople(locate: (a: Actor) => void): void {
   });
 }
 
+async function visitYard(site: number) {
+  const { body } = await ask("/v1/game/world");
+  if (!isRecord(body) || !Array.isArray(body.claims)) return;
+  const claim: unknown = body.claims.find((row: unknown) => isRecord(row) && row.site === site);
+  if (isRecord(claim) && typeof claim.player === "string")
+    hooks.go({ to: "game", game: "works", toward: { of: claim.player } });
+}
+
 export function openAbout(): void {
   openPanel({
     id: ABOUT,
@@ -137,13 +145,7 @@ export function openAbout(): void {
           text: "Thank-you board",
           onclick: () => {
             closePanel();
-            void openThanks(scope(), async (site) => {
-              const { body } = await ask("/v1/game/world");
-              if (!isRecord(body) || !Array.isArray(body.claims)) return;
-              const claim: unknown = body.claims.find((row: unknown) => isRecord(row) && row.site === site);
-              if (isRecord(claim) && typeof claim.player === "string")
-                hooks.go({ to: "game", game: "works", toward: { of: claim.player } });
-            });
+            void openThanks(scope(), (site) => void visitYard(site));
           },
         }),
         list,

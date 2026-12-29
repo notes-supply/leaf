@@ -192,7 +192,7 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
 .c-root:focus {
   outline: none;
 }
-.c-towns {
+.c-destinations {
   position: absolute;
   width: 1px;
   height: 1px;

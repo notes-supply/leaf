@@ -162,11 +162,8 @@ negative places or far past the land.
 - At street scale the country is drawn below the yard. Other yards keep small pictures of the parts
   in view. The camera can move and zoom while the page prepares missing pictures.
 
-## Towns on the map
-
-Each town lists what it buys and pays. Guild City's card opens the thank-you board.
-`country/thanks.ts` reads the letters when the board opens. Each link points to the writer's
-current yard. Carts travel along the roads in `country/carts.ts`.
+The thank-you board opens from **Who is about** in Town. Each letter links to the writer's
+current yard if they have one. Carts travel between a player's yards in `country/carts.ts`.
 
 ## Looking at it from outside
 
@@ -176,11 +173,11 @@ staging from this checkout. Only committed pages and game code appear in the pic
 ```sh
 ./leaf pictures clock                              # origin/main beside HEAD
 ./leaf pictures outpost --base HEAD^ --head HEAD    # two commits, branches or PR numbers
-./leaf pictures offers --browser firefox --widths 360,412
+./leaf pictures square --browser firefox --widths 360,412
 ./leaf pictures yard --preview 1                    # private, on the same snapshot as ./leaf preview
 ```
 
-Choose `clock`, `mill`, `boiler`, `workshop`, `gatherer`, `shares`, `home`, `offers`, `town`, `yard`, `map`,
+Choose `clock`, `mill`, `boiler`, `workshop`, `gatherer`, `shares`, `home`, `square`, `thanks-board`, `yard`, `map`,
 `gate` or `outpost`. To add a card, name its stage, opening action and visible element in
 `review/pictures.ts`. Both revisions must support that view. Keep the longer tours for interactions.
 

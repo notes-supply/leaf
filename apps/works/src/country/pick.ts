@@ -30,7 +30,6 @@ export interface PickYard {
   readonly why: string | null;
 }
 
-/** A place to pick: its key for its use (a town's place among the world's, a site's number), its label's words (none other of the ask's), the box framed and pressed, where its mark stands, its way's end on the roads, its mark, and what a screen reader says of it. */
 export interface PickPlace {
   readonly key: number;
   readonly name: string;
@@ -40,7 +39,6 @@ export interface PickPlace {
   readonly end: Pt;
   readonly mark: MarkSays;
   readonly aria: string;
-  /** Whether its mark is placed however crowded the map (a town's always); else it gives way where there is no room, unless shown or picked, still in the list and pressed in its box. */
   readonly keep?: boolean;
 }
 
@@ -59,7 +57,6 @@ export interface PickAsk {
   act(p: PickPlace): string | null;
 }
 
-/** What the map's interface (`country.ts`) shows while a town is picked: the card of the town shown, and Back. */
 export interface PickShown {
   readonly card: Card | null;
 }
@@ -267,10 +264,10 @@ export function closePick(view: "back" | "stay" = "back"): void {
 function placeList(ask: PickAsk): HTMLElement {
   return el(
     "div",
-    "c-towns",
+    "c-destinations",
     { role: "group", "aria-label": ask.words },
     ...ask.places.map((p, i) =>
-      el("button", "c-town", {
+      el("button", "", {
         type: "button",
         "aria-label": p.aria,
         onfocus: () => {

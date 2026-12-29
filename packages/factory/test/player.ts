@@ -66,7 +66,6 @@ export class Player {
     this.r = rng(seed);
     this.took = took;
     this.every = every;
-    // Told the roads to the towns, as Leaf tells a yard on a site: so that its loading docks may send.
     this.names = every ? { items: F.ITEMS.length, nodes: F.NODES.length, research: F.RESEARCH.length } : BEFORE_6;
   }
   int(n: number): number {
