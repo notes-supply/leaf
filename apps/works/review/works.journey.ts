@@ -529,11 +529,12 @@ async function readBoard(j: Journey): Promise<void> {
 
 async function sendBack(j: Journey): Promise<void> {
   await j.press("Close", button("Close", ".c-dock button"));
+  const at = await nearDepot(j, -2, 0);
   await j.press("Loading dock");
-  await j.tap("Place a dock", await nearDepot(j, -3, 0));
+  await j.tap("Place a dock", at);
   await j.until("loading dock placed", button("Undo: Loading dock"));
   await j.input("key", "Escape");
-  await j.tap("Open the dock", await nearDepot(j, -3, 0));
+  await j.tap("Open the dock", at);
   await j.press("Send to…", button("Send to…", ".k-info.pinned button"));
   await j.until("destination map", "win.worksPicking().open");
   await j.press("Back", button("Back", ".c-status button"));
