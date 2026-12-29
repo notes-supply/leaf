@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
+ *         [--titles] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -62,8 +62,9 @@ import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
 
-import { stage as stageGame } from "./stage.ts";
+import { placeHome, stage as stageGame, stageDockQueue } from "./stage.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -1565,6 +1566,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       await Bun.sleep(300);
     }
     if (cat) {
+      const country = readWorld(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
+      const yard = staged("hall");
+      await stageGame(base, "works", [{ text: F.encode(yard) }]);
+      await placeHome(base, country, yard);
+      await stageDockQueue(base, country);
       const tour: unknown[][] = JSON.parse(readFileSync(join(tree, "apps/works/review/cat.json"), "utf8"));
       const vs: View[] = [];
       let w = 0,

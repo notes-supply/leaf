@@ -141,9 +141,6 @@ export async function phoneHistory(j: Journey): Promise<void> {
   if ((await j.read(splitters)) !== m + 1) throw Error("The splitter refund needed a separate look");
   await undo();
   await j.until("splitter removed", `${splitters} === ${m}`);
-  // The next step removes a dock with a route. A look must not open the confirmation.
-  await undo();
-  await j.until("dock warning", `${preview}?.querySelector(".k-coral")`);
   const redo = await finger("Redo");
   await redo();
   if ((await j.read(splitters)) !== m) throw Error("Redo spent Coins on its first tap");

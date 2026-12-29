@@ -131,7 +131,7 @@ import { fitted, TOOL_ICON, yardIcon } from "./parts.ts";
 import { perkCard } from "./perks.ts";
 import type { Connection, PylonPrint } from "./power.ts";
 import { itemNames, itemRef, machineMention, machineRef, pictureRef, recipeRef, stepRef, tierRef } from "./refs.ts";
-import { commissionPurpose, type ItemPurpose, type Purpose } from "./relations.ts";
+import { commissionPurpose, type Purpose } from "./relations.ts";
 import type { SorterPrint } from "./sorter.ts";
 import { type FarOutPrint, type MouthInPrint, wayBlocks, type WaysPrint } from "./splitter.ts";
 import type { Cause } from "./stoppage.ts";
@@ -153,7 +153,7 @@ export interface ItemPrint {
   readonly depotPay: number | null;
   /** Why the yard may not make it yet, or nothing. */
   readonly lock: string | null;
-  readonly purpose: ItemPurpose;
+  readonly purpose: Purpose;
   /** For a thing from the ground: each plot it lies in, how many tiles of it, and whether the plot is the yard's. */
   readonly found: readonly (readonly [Plot, number, boolean])[];
   /** The node in hand and the board's orders still asking for it, with how many they are owed. */

@@ -143,9 +143,9 @@ export function openAbout(): void {
         el("button", "k-btn wood wide", {
           type: "button",
           text: "Thank-you board",
-          onclick: () => {
+          onclick: (event) => {
             closePanel();
-            void openThanks(scope(), (site) => void visitYard(site));
+            void openThanks(scope(), (site) => void visitYard(site), event);
           },
         }),
         list,

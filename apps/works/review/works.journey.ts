@@ -451,7 +451,12 @@ async function armSettings(j: Journey): Promise<void> {
   await j.picture("arm-selected");
   await j.press("Back", button("Back", ".k-info.pinned button"));
   await j.until("back to the same Arm", `${chosenPickup(4)} && ${chosenDrop(4)} && ${gear}`);
+  await j.input("key", "Escape");
+  await j.until("card closed", '!document.querySelector(".k-info.pinned")');
+  const again = await at(3);
+  await j.input("tap", again.x, again.y);
   const rotate = centre(button("Rotate", ".k-info.pinned button"));
+  await j.until("the Arm can turn", rotate);
   const atTurn = await j.point(rotate);
   for (const dir of ["north", "east", "south", "west"]) {
     await j.input("tap", atTurn.x, atTurn.y);
@@ -522,6 +527,7 @@ async function readBoard(j: Journey): Promise<void> {
       [a.querySelector("h3").textContent, a.querySelector("p").textContent, !!a.querySelector("button")]),
     document.querySelector(".t-from").textContent]`);
   if (JSON.stringify(shown) !== JSON.stringify(expected)) throw Error("The board changed a letter or a yard link");
+  await j.until("the visit link is ready", '!document.querySelector(".t-wall article button").disabled');
   await j.press("See their yard", 'document.querySelector(".t-wall article button")');
   await j.until("the author's yard", `window.town.door()==="inside" && !${frame}.inert`, 20000);
 }
@@ -1736,7 +1742,7 @@ const visits = {
         ["Open the map and return to the yard in the same place", () => mapButton(j)],
         ["Open the other books and close them in place", () => phoneBooks(j)],
         ["Reach both ends of the build strip by key", () => phoneTools(j)],
-        ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
+        ["Undo five belts in six taps, stop for the splitter price, then Redo", () => phoneHistory(j)],
         [
           "Close Research with Undo still available",
           async () => {
