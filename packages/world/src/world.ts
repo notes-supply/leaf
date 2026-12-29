@@ -63,6 +63,7 @@ export interface Edge {
 }
 export const CAPITAL_NAME = "Guild City";
 
+export const RING = 11;
 export const greenRadius = (kind: TownKind): number => (kind === "capital" ? 70 : 48);
 
 export interface Town {

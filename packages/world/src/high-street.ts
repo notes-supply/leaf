@@ -1,6 +1,6 @@
 import { fit } from "./lay.ts";
 import type { Grown, RegionFile, XY } from "./regions.ts";
-import type { Edge, Point, Town } from "./world.ts";
+import { type Edge, type Point, RING, type Town } from "./world.ts";
 
 const xy = (p: Point): XY => [p.x, p.y];
 const blend = (a: XY, b: XY, t: number, side: number): XY => {
@@ -24,7 +24,7 @@ function replace(
     y = q.y + q.h / 2;
   const border = (n: number) => {
     const p = at(n);
-    return p && Math.abs(Math.max(Math.abs(p[0] - x) - q.w / 2, Math.abs(p[1] - y) - q.h / 2) - 11) < 0.01;
+    return p && Math.abs(Math.max(Math.abs(p[0] - x) - q.w / 2, Math.abs(p[1] - y) - q.h / 2) - RING) < 0.01;
   };
   const joined = original.flatMap((e, i) => (e.kind === "lane" && border(e.a) && border(e.b) ? [i] : []));
   if (!centre || !joined.length) return;

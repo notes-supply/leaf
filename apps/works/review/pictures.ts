@@ -1862,7 +1862,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
-    ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
+    ["wait", outer.has(name) ? 5500 : entry === "factory" ? 1600 : standalone ? 300 : 1500],
     ...(name === "map-home" && i === 0
       ? [
           tapElement('document.querySelector(".c-compass [aria-expanded]")'),

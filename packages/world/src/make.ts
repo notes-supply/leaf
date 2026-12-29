@@ -29,6 +29,7 @@ import {
   pieceLength,
   reach,
   type Rect,
+  RING,
   type Site,
   SIZE,
   STAND,
@@ -1364,7 +1365,6 @@ export function makeLand(asked: Plan): Made {
    * square's way on across the paving to the node, which paints nothing. Its own road and streets leave the ring at the
    * middles of its sides, square to them; roads from elsewhere join it anywhere.
    */
-  const RING = 11;
   const RING_RADIUS = 13;
   interface Exit {
     readonly at: XY;

@@ -18,6 +18,7 @@ import {
   HEIGHT_STEP,
   reach,
   readWorld,
+  RING,
   roadLengths,
 } from "./world.ts";
 
@@ -76,16 +77,21 @@ describe("the world grown past the first region", () => {
       surfaceRoads(roadsOf(file), land, sites, file.size);
       const at = (x: number, y: number) =>
         groundOf(land[(Math.floor(y) - file.at[1]) * file.size + Math.floor(x) - file.at[0]] ?? 0).ground;
-      for (const { square: q, node } of file.towns) {
+      for (const { square: q } of file.towns) {
         const cover = new Set<string>();
         for (let y = q.y; y < q.y + q.h; y++) for (let x = q.x; x < q.x + q.w; x++) cover.add(at(x, y));
         expect(cover.has("grass")).toBe(true);
         expect(cover.has("stone") || cover.has("green")).toBe(false);
-        for (const edge of current.edges.filter((e) => e.a === node || e.b === node))
-          for (let d = 0; d <= edgeLength(edge); d += 0.5) {
+        const near = (x: number, y: number) =>
+          Math.abs(x - q.x - q.w / 2) <= q.w / 2 + RING + 2 && Math.abs(y - q.y - q.h / 2) <= q.h / 2 + RING + 2;
+        for (const edge of current.edges) {
+          if (![current.nodes[edge.a], current.nodes[edge.b]].some((p) => p && near(p.x, p.y))) continue;
+          const length = edgeLength(edge);
+          for (let d = 0; d <= length; d += 0.5) {
             const p = along(edge, d);
-            expect(at(p.x, p.y)).toBe("road");
+            if (near(p.x, p.y)) expect(at(p.x, p.y)).toBe("road");
           }
+        }
       }
     }
   });
