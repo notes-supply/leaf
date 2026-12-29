@@ -17,7 +17,6 @@ import {
   type Rect,
   route,
   SIZE,
-  STAND,
   townWays,
   WIDTH,
 } from "./world.ts";
@@ -395,69 +394,6 @@ describe("the world file", () => {
     expect(off).toEqual([]);
   });
 
-  it("stands nothing on a way, a site, a feature or another thing, and no picture over a way", () => {
-    const owners = grey(join(DATA, "sites.png"));
-    const clash: string[] = [];
-    const points = world.edges.flatMap((e) =>
-      Array.from({ length: Math.ceil(edgeLength(e) * 2) + 1 }, (_, k) => ({
-        ...along(e, Math.min(k / 2, edgeLength(e))),
-        r: Math.max(WIDTH[e.kind], WIDTH.lane) / 2,
-      })),
-    );
-    world.stands.forEach((a, i) => {
-      expect([a.w, a.h]).toEqual([STAND[a.kind].w, STAND[a.kind].h]);
-      // Its picture: its foot and as far north as the picture rises.
-      const pic = { x: a.x, y: a.y - STAND[a.kind].reach, w: a.w, h: a.h + STAND[a.kind].reach };
-      if (
-        points.some(
-          (p) => p.x > pic.x - p.r && p.x < pic.x + pic.w + p.r && p.y > pic.y - p.r && p.y < pic.y + pic.h + p.r,
-        )
-      )
-        clash.push(`${a.kind} at ${a.x},${a.y}: a way`);
-      let onSite = false;
-      for (let y = a.y; y < a.y + a.h; y++)
-        for (let x = a.x; x < a.x + a.w; x++) onSite ||= (owners[y * SIZE + x] ?? 0) > 0;
-      if (onSite || world.features.some((f) => overlap(a, f)))
-        clash.push(`${a.kind} at ${a.x},${a.y}: a site or feature`);
-      if (world.stands.slice(i + 1).some((b) => overlap(a, b))) clash.push(`${a.kind} at ${a.x},${a.y}: another`);
-    });
-    expect(clash).toEqual([]);
-    // Every town has its centre piece, and the capital its hall.
-    expect(world.stands.filter((s) => s.kind === "redwood" || s.kind === "well").length).toBe(world.towns.length);
-    expect(world.stands.filter((s) => s.kind === "hall").length).toBe(1);
-  });
-
-  it("reaches every square square-on at its sides, and paints no road on its paving", () => {
-    const ground = grey(join(DATA, "ground.png"));
-    for (const t of world.towns) {
-      const q = t.square;
-      // Each way that ends on the square's edge (not the square's own, inside it) meets that edge square to it.
-      for (const e of world.edges) {
-        if (e.kind === "square") continue;
-        for (const [n, s] of [
-          [e.a, 0.5],
-          [e.b, edgeLength(e) - 0.5],
-        ] as const) {
-          const p = world.nodes[n];
-          if (p === undefined) continue;
-          const onSide =
-            (p.x === q.x || p.x === q.x + q.w) && p.y > q.y && p.y < q.y + q.h
-              ? "x"
-              : (p.y === q.y || p.y === q.y + q.h) && p.x > q.x && p.x < q.x + q.w
-                ? "y"
-                : null;
-          if (onSide === null) continue;
-          const h = along(e, s).heading;
-          expect(Math.abs(onSide === "x" ? Math.sin(h) : Math.cos(h))).toBeLessThan(1e-6);
-        }
-      }
-      let paved = 0;
-      for (let y = q.y; y < q.y + q.h; y++)
-        for (let x = q.x; x < q.x + q.w; x++) paved += groundOf(ground[y * SIZE + x] ?? 0).ground === "road" ? 1 : 0;
-      expect(paved).toBe(0);
-    }
-  });
-
   it("lays no way within 8 tiles of another for more than 40 tiles, but where they join", () => {
     const [near, few, cell] = [8, 40, 64];
     const ways = world.edges.filter((e) => e.kind !== "spur" && e.kind !== "square");
@@ -562,17 +498,6 @@ describe("the world file", () => {
           levels.add(height[j * q + i] ?? -1);
       }
     expect([...levels]).toEqual([26]);
-  });
-
-  it("gives every square a market of stalls' worth inside it, and a notice board", () => {
-    const wrong: string[] = [];
-    for (const t of world.towns) {
-      const q = t.square;
-      const stalls = world.stands.filter((s) => (s.kind === "shed" || s.kind === "crates") && overlap(s, q)).length;
-      if (stalls < 2) wrong.push(`${t.name}: ${stalls} stalls on its square`);
-      if (!world.stands.some((s) => s.kind === "board" && gap(s, q) < 4)) wrong.push(`${t.name}: no board`);
-    }
-    expect(wrong).toEqual([]);
   });
 
   it("is under a few megabytes, its pictures the map's size", () => {

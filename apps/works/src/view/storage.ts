@@ -15,14 +15,12 @@ class Storage {
     land: 0,
     lane: 0,
     woods: 0,
-    stands: 0,
     figures: 0,
   };
   readonly buffers = {
     quads: 0,
     list: 0,
     roads: 0,
-    stands: 0,
     floor: 0,
     marks: 0,
   };
