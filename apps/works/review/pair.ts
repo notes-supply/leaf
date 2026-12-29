@@ -1624,19 +1624,19 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
         ? typeViews(world, home)
         : plotShown !== null
           ? plotViews(plotShown, s.side === "right")
-            : machines
-              ? machineViews()
-              : timing
-                ? looks.length > 0
-                  ? timedLooks()
-                  : timedViews()
-                : asPlayer
-                  ? yardViews(world, home)
-                  : hand
-                    ? handViews(s.side === "right")
-                    : tunnel
-                      ? tunnelViews(s.side === "right")
-                      : views(world, home);
+          : machines
+            ? machineViews()
+            : timing
+              ? looks.length > 0
+                ? timedLooks()
+                : timedViews()
+              : asPlayer
+                ? yardViews(world, home)
+                : hand
+                  ? handViews(s.side === "right")
+                  : tunnel
+                    ? tunnelViews(s.side === "right")
+                    : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

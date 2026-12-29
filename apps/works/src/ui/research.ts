@@ -58,11 +58,9 @@ import { type TracksPrint, tracksPrint, tracksSection } from "./tracks.ts";
 /** What the screen asks of the rest of the page: everything over the yard brought up to date. */
 export const researchHooks: {
   changed: () => void;
-  orbit: () => void;
   show?: (goal: Goal | undefined, from?: DOMRect) => void;
 } = {
   changed: () => {},
-  orbit: () => {},
 };
 
 const WORKING = STATES.indexOf("working");
@@ -377,7 +375,6 @@ export function researchScreen(body: HTMLElement, life: Scope, initial?: Goal): 
           {
             study: setStudied,
             pace: () => studying().says,
-            orbit: researchHooks.orbit,
           },
           goal,
         )

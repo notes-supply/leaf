@@ -1,5 +1,5 @@
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import { deckAt, isItem, itemName, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
+import { isItem, itemName, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -172,7 +172,7 @@ export const firstHome = { on: false };
 export const homeless = { on: false, alone: false };
 
 export function mapShown(): boolean {
-  if (on.world === null || homeless.alone || S.world.inside || deckAt(S.site)) return false;
+  if (on.world === null || homeless.alone || S.world.inside) return false;
   return firstHome.on || homeless.on || TILE * S.view.z < YARD_TOOLS_FROM;
 }
 
@@ -330,7 +330,6 @@ async function change(init: RequestInit): Promise<Refusal | null> {
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
 
-
 /**
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
  * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
@@ -351,7 +350,7 @@ const mapButton: { now: HTMLButtonElement | null; words: HTMLElement | null } = 
 export function toMap(): void {
   const w = on.world;
   if (w === null || firstHome.on || homeless.on) return;
-  if (S.world.inside || deckAt(S.site)) {
+  if (S.world.inside) {
     void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
@@ -411,14 +410,13 @@ export function countryHome(): boolean {
   return true;
 }
 
-
 /**
  * A press picks the site or town under it, or nothing: out past the yard's own steps anywhere, and nearer off your
  * own land. False where it is the yard's (`input.ts`).
  */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
-  if (w === null || S.world.inside || deckAt(S.site)) return false;
+  if (w === null || S.world.inside) return false;
   const sign = signUnder(pageX, pageY);
   if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
@@ -604,8 +602,7 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   on.alone = alone;
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
-  joined.behind = () =>
-    !homeless.alone && !S.world.inside && !deckAt(S.site) && (mapShown() || runningHome(w) !== undefined);
+  joined.behind = () => !homeless.alone && !S.world.inside && (mapShown() || runningHome(w) !== undefined);
   joined.over = over;
   joined.traffic = (win) => {
     const running = runningHome(w)?.id;

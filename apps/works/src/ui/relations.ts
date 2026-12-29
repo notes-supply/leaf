@@ -13,7 +13,6 @@ import {
   BURNS,
   carries,
   CHARGED,
-  deckAt,
   DEPOT,
   direction,
   DOES,
@@ -43,7 +42,6 @@ import {
   KIT,
   type Land,
   loadHolds,
-  LOADING,
   locked,
   MINUTE,
   MIX_OF,
@@ -279,20 +277,19 @@ export function plotPurpose({ land, open, site }: Yard, ground: readonly (readon
 }
 
 /** A placed gatherer is about this tile. The catalogue still shows every deposit. */
-export function gatheringAt({ land, open, site }: Yard, i: number): (Purpose & { readonly item: Item }) | null {
+export function gatheringAt({ land, open }: Yard, i: number): (Purpose & { readonly item: Item }) | null {
   const item = gatheredAt(land, i);
   if (!isItem(item)) return null;
   const good = { ref: itemRef(item), name: ITEM_INFO[item]?.many ?? "" };
   const mentions: Mention[] = [good];
   const plot = land.plots[land.plot[i] ?? NONE];
-  const deck = deckAt(site);
-  const source = plot && (deck ? { ref: plotRef(plot.plot), name: deck.source.toLowerCase() } : plotMention(plot));
+  const source = plot && plotMention(plot);
   if (source) mentions.push(source);
   const what = `${DOES[GATHERING]?.[0]} ${good.name}${source ? " from " + source.name : ""}.`;
-  if (deck || loadHolds(item)) {
-    const piece = machineMention(deck ? LOADING : UNPACKER);
+  if (loadHolds(item)) {
+    const piece = machineMention(UNPACKER);
     mentions.push(piece);
-    const next = deck ? `Send home by ${piece.name}.` : `Open the loads with an ${piece.name}.`;
+    const next = `Open the loads with an ${piece.name}.`;
     return { item, what, next, mentions };
   }
   return { item, what, next: takeTo(land, open, item, mentions), mentions };
@@ -347,8 +344,6 @@ export function studyAt(w: Yard, i: number, g: Goal | null, goods: boolean, supp
   return { what: `${DOES[STUDY]?.[0]} ${subject} with ${input}${from}.`, next: "", mentions };
 }
 
-/** The house accepts only what the current clearing still wants. The goods and
- * the power figure already have their own rows. An orbital deck has an airlock. */
 export function houseAt(w: Yard, i: number, status: string) {
   const purpose = piecePurpose(HOUSE);
   const c = w.clearing;
@@ -574,8 +569,7 @@ function useWords(n: Item, text: string): Purpose {
   return { what, next: text.slice(what.length).trim(), mentions };
 }
 
-export interface ItemPurpose extends Purpose {
-}
+export interface ItemPurpose extends Purpose {}
 
 /** The same next use leads the goods card and the closest study view.
  * A launch and a machine that takes a good without a recipe do not appear in forAt. */

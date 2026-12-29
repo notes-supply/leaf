@@ -31,12 +31,10 @@ import { here } from "./clock.ts";
 import { chargeOf, keptCharge } from "./clocks.ts";
 import { DESIGNS_MOST } from "./content/machines.ts";
 import { NODES } from "./content/nodes.ts";
-import { PROJECTS_OPEN } from "./content/projects.ts";
 import { tally, untally } from "./counted.ts";
 import { designsRead, isSpanned, keptDesign, keptLanding, landingRead, packedLayout, readLayout } from "./designs.ts";
 import { floorSize } from "./floors.ts";
 import { historyOf, keptEntry } from "./history.ts";
-import { readSky } from "./islands.ts";
 import { boardBackOf, keptBoardBack, keptOrder, standing } from "./keptboard.ts";
 import {
   FIRST_LAND,
@@ -89,7 +87,6 @@ import { arrivalOf, fillBoard, goalsOnto } from "./orders.ts";
 import { boxOf, type Interior, keptOf, type Piece, placed, printOf, unpackWays } from "./pieces.ts";
 import { cleanName, keptNames as keptPrintNames, namesOnto } from "./printname.ts";
 import { type KeptBlueprint, keptBlueprint, keptPrint } from "./prints.ts";
-import { newBook, readProjects } from "./projects.ts";
 import { retiredOf, toldKept } from "./retired.ts";
 import { keptRoutes, routesOnto } from "./routes.ts";
 import { stampsOf } from "./stamps.ts";
@@ -304,13 +301,13 @@ export const GOODS_STUDIED = 37;
 /** Version 38 keeps a Leapfrog. Older readers must leave even a design with one alone. */
 export const HOPPING = 38;
 /** Version 39 keeps Sky Islands. A yard only needs it from its first paid flight. */
-export const SKY_ISLANDS = 39;
+const SKY_ISLANDS = 39;
 /** Earlier readers would lose large launch and depot counts or reject the yard on its total sales. */
 export const LARGE_TOTALS = 40;
 /** Older readers must not drop a spring's extra reach, chosen item or longer flight. */
 export const HOP_CHOICES = 41;
 /** Funded stages, including any special load in a pad and the places they open. */
-export const PROJECT_BOOK = 42;
+const PROJECT_BOOK = 42;
 /** Only a yard with something to redo needs a reader that keeps the second stack. */
 export const REDO = 43;
 /** Older readers would drop a longer pickup or shorten an item already in flight. */
@@ -440,15 +437,7 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     ? SORT_PASS
     : (y.minimumVersion ?? (y.routes.some((r) => r.queued) ? DOCK_QUEUES : null));
   const clocked =
-    version !== null ||
-    y.factorySerial > 0 ||
-    y.redo.length > 0 ||
-    y.projects !== null ||
-    large ||
-    !!y.sky.flights ||
-    frontInputs ||
-    shared ||
-    needsClocks(y);
+    version !== null || y.factorySerial > 0 || y.redo.length > 0 || large || frontInputs || shared || needsClocks(y);
   const rec = yield* record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -499,9 +488,8 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
   if (y.redo.length) return JSON.stringify({ v: REDO, ...rec });
-  if (y.projects !== null) return JSON.stringify({ v: PROJECT_BOOK, ...rec });
   if (hopping === "set") return JSON.stringify({ v: HOP_CHOICES, ...rec });
-  return JSON.stringify({ v: large ? LARGE_TOTALS : y.sky.flights ? SKY_ISLANDS : v, ...rec });
+  return JSON.stringify({ v: large ? LARGE_TOTALS : v, ...rec });
 }
 
 /**
@@ -597,8 +585,6 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     ...(y.felled.includes(1) ? { felled: felledTiles(y) } : {}),
     ...keptClearing(y),
     ...keptLaunches(y.launches),
-    ...(y.projects === null ? {} : { projects: y.projects }),
-    ...(y.sky.flights ? { sky: y.sky } : {}),
     done: [...y.done.map(goalId), ...y.retired.done],
     hand: y.hand === -1 ? null : goalId(y.hand),
     ...(y.queue.length > 0 ? { queue: y.queue.map(goalId) } : {}),
@@ -1044,15 +1030,6 @@ function* vouchSteps(
     if (g !== null && !y.done.includes(g)) y.done.push(g);
   }
   launchesOnto(y.launches, raw.launches);
-  if (raw.v === PROJECT_BOOK || raw.projects !== undefined) {
-    y.projects = readProjects(raw.projects);
-    if (!y.projects) return null;
-  } else if (PROJECTS_OPEN) y.projects = newBook(raw);
-  if (raw.v === SKY_ISLANDS || raw.sky !== undefined) {
-    const sky = readSky(raw.sky);
-    if (!sky) return null;
-    y.sky = sky;
-  }
   // The docks of cart routes are open to a player with outposts before the home's pieces stand.
   reopen(y, keptCount(raw.outposts));
   y.retired = retiredOf(raw, (name) => arrivalOf(itemNamed(name) ?? NONE, y.open.tier));

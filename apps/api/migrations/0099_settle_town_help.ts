@@ -14,19 +14,29 @@ const Order = Schema.Struct({
   limit: Schema.optionalKey(Schema.Natural),
   last: Schema.Array(Schema.String),
 });
-const legacy = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Struct({
-  townHelp: Schema.optionalKey(Schema.Struct({ earned: Schema.Natural, used: Schema.Natural })),
-  towns: Schema.optionalKey(Schema.Struct({
-    orders: Schema.optionalKey(Schema.Array(Schema.NullOr(Order))),
-    builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
-  })),
-  gifts: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.Natural, n: Schema.Natural, gave: Counts }))),
-  routes: Schema.optionalKey(Schema.Array(Schema.Struct({
-    town: Schema.optionalKey(Schema.Natural),
-    carts: Schema.Natural,
-    queues: Schema.Record(Schema.String, Schema.String),
-  }))),
-})));
+const legacy = Schema.decodeUnknownSync(
+  Schema.fromJsonString(
+    Schema.Struct({
+      townHelp: Schema.optionalKey(Schema.Struct({ earned: Schema.Natural, used: Schema.Natural })),
+      towns: Schema.optionalKey(
+        Schema.Struct({
+          orders: Schema.optionalKey(Schema.Array(Schema.NullOr(Order))),
+          builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
+        }),
+      ),
+      gifts: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.Natural, n: Schema.Natural, gave: Counts }))),
+      routes: Schema.optionalKey(
+        Schema.Array(
+          Schema.Struct({
+            town: Schema.optionalKey(Schema.Natural),
+            carts: Schema.Natural,
+            queues: Schema.Record(Schema.String, Schema.String),
+          }),
+        ),
+      ),
+    }),
+  ),
+);
 
 export function townRefund(text: string, bodies: ReadonlyMap<string, string>) {
   const { townHelp, towns, gifts, routes } = legacy(text);
@@ -54,24 +64,28 @@ export function townRefund(text: string, bodies: ReadonlyMap<string, string>) {
       const loads = new Set([...queue(F.CARTS_MOST + 2)].map((c) => c + 1));
       for (let i = 1; i <= count; i++) loads.add(i);
       loads.add(F.WAITING);
-      for (const i of loads) for (const item of queue(i)) {
-        if (!F.isItem(item)) throw Error("Unknown cargo");
-        goods++;
-        const name = F.itemName(item);
-        const wanted = !!order?.want[name];
-        const left = order?.limit === undefined ? (order?.cap[name] ?? 0) - (gave[name] ?? 0) : order.limit - total;
-        if (wanted && left > 0) {
-          gave[name] = (gave[name] ?? 0) + 1;
-          total++;
-          freight += F.MILLI;
-          continue;
+      for (const i of loads)
+        for (const item of queue(i)) {
+          if (!F.isItem(item)) throw Error("Unknown cargo");
+          goods++;
+          const name = F.itemName(item);
+          const wanted = !!order?.want[name];
+          const left = order?.limit === undefined ? (order?.cap[name] ?? 0) - (gave[name] ?? 0) : order.limit - total;
+          if (wanted && left > 0) {
+            gave[name] = (gave[name] ?? 0) + 1;
+            total++;
+            freight += F.MILLI;
+            continue;
+          }
+          const load = F.loadHolds(item);
+          const each = F.arrivalOf(load?.thing ?? item, tier);
+          const rate = towns?.builds?.[town]?.includes(name)
+            ? 2 * each
+            : !order || wanted || order.last.includes(name)
+              ? each
+              : Math.floor(each / 2);
+          freight += (load?.n ?? 1) * rate;
         }
-        const load = F.loadHolds(item);
-        const each = F.arrivalOf(load?.thing ?? item, tier);
-        const rate = towns?.builds?.[town]?.includes(name) ? 2 * each :
-          !order || wanted || order.last.includes(name) ? each : Math.floor(each / 2);
-        freight += (load?.n ?? 1) * rate;
-      }
     }
   }
   return { help, carts, goods, cargo: Math.ceil(freight / F.MILLI) };
@@ -99,11 +113,29 @@ export default Effect.gen(function* () {
       if (land) bodies.set(id, land.body);
     }
     const { help, carts, cargo } = townRefund(state, bodies);
-    if (help) yield* coins.post(player, {
-      amount: help, reason: "Unused town help in the Works", game: "works", key: `works:town-help:${player}`, free: true,
-    }, now);
-    if (carts + cargo) yield* coins.post(player, {
-      amount: carts + cargo, reason: "Town carts and cargo in the Works", game: "works", key: `works:town-carts:${player}`, free: true,
-    }, now);
+    if (help)
+      yield* coins.post(
+        player,
+        {
+          amount: help,
+          reason: "Unused town help in the Works",
+          game: "works",
+          key: `works:town-help:${player}`,
+          free: true,
+        },
+        now,
+      );
+    if (carts + cargo)
+      yield* coins.post(
+        player,
+        {
+          amount: carts + cargo,
+          reason: "Town carts and cargo in the Works",
+          game: "works",
+          key: `works:town-carts:${player}`,
+          free: true,
+        },
+        now,
+      );
   }
 }).pipe(Effect.provide(Coins.layer));

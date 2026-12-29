@@ -6,26 +6,27 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  addOutpost, at, joinDocks,
+  addOutpost,
+  at,
   cartEvery,
   cartsMost,
   create,
+  joinDocks,
   LAND,
   nextCart,
   OUTPOST_FLAT,
   outpostPrice,
 } from "@sequoia-leaf/factory";
-import { LAND as postLand, SITE } from "@sequoia-leaf/factory/test/routed.ts";
-import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { tileNear } from "@sequoia-leaf/factory/test/near.ts";
+import { LAND as postLand, SITE } from "@sequoia-leaf/factory/test/routed.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { heardWorld } from "../outposts/calls.ts";
 import { WAY } from "../outposts/clearing-way.ts";
 import { S } from "../state.ts";
 import { asked, ASKS, SHOWN } from "./asks.ts";
-
 
 function routed(): number {
   const y = create({ seed: 3, tier: 3 });
@@ -34,7 +35,7 @@ function routed(): number {
   const x = dx + 4;
   must(y, { do: "build", kind: "loading", x, y: dz, dir: 0 });
   must(y, { do: "build", kind: "cartdock", x: 20, y: 18, dir: 0, site: SITE });
-  const ends = {from: null, load: at(y, x, dz), to: SITE, drop: at(post, 20, 18)};
+  const ends = { from: null, load: at(y, x, dz), to: SITE, drop: at(post, 20, 18) };
   expect(joinDocks(y, ends, 1600)).toBeNull();
   S.world = y;
   return ends.load;
@@ -185,5 +186,4 @@ describe("the answers", () => {
     if (!shown || !("card" in shown)) throw new Error("no card shown");
     expect(y.land.plots[y.land.plot[shown.card] ?? -1]?.id).toBe("workings");
   });
-
 });

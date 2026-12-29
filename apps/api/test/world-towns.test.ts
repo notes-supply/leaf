@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+
 import { siteCarts } from "../src/world/claims.ts";
 describe("a home's routes on everyone's map", () => {
   it("name a site at each end: the home's where the postcard names none, and no routes to retired towns", () => {

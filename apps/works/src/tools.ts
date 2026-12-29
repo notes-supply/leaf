@@ -295,7 +295,6 @@ export function keepAim(again = false): void {
   }
 }
 
-
 /** Uses the tool in hand on a tile. Says whether anything was done. */
 export function place(x: number, y: number): boolean {
   const h = S.hand;

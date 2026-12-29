@@ -10,14 +10,11 @@
  * back beats as the yard it was kept from. A yard that does not know the research is never passed over:
  * it does what it did before tier 8, tick for tick. The pass makes nothing.
  */
-import { RELAY_KEY } from "./content/projects.ts";
 import { CHARGED } from "./launch.ts";
-import { hasProjectKey } from "./projects.ts";
 import { addStock, held } from "./stock.ts";
-import { goal, kind } from "./tables.ts";
+import { goal } from "./tables.ts";
 import type { Wire, Yard } from "./yard.ts";
 
-const PAD = kind("launchpad");
 /** The research a yard knows before its charged cells lose bars. */
 const CHARGING = goal(CHARGED.known);
 const { down: DOWN, plain: PLAIN, beat: BEAT } = CHARGED;
@@ -59,10 +56,8 @@ export function beat(y: Yard, wire: Wire, supplyRows?: ReadonlySet<number>): voi
   for (let i = 0; i < item.length; i++) item[i] = DOWN[item[i] ?? 0] ?? 0;
   const { under } = y.tunnels;
   for (let k = 0; k < under.length; k++) under[k] = DOWN[under[k] ?? 0] ?? 0;
-  const relay = hasProjectKey(y, RELAY_KEY);
   for (let r = 0; r < y.holders.size; r++) {
     if (supplyRows?.has(r)) continue;
-    if (relay && y.kind[y.holders.tile[r] ?? -1] === PAD) continue;
     rowBeats(y, r);
   }
   wire.waiting.fill(0);

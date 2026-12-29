@@ -10,20 +10,32 @@ import { townRefund } from "../migrations/0099_settle_town_help.ts";
 const path = process.argv[2];
 if (!path) throw new Error("Missing snapshot");
 const db = new Database(path, { readonly: true });
-const counts = db.query<Record<string, number>, []>(`
+const counts = db
+  .query<Record<string, number>, []>(
+    `
   SELECT count(*) AS yards, count(json_type(state, '$.towns.orders')) AS orders,
          count(json_type(state, '$.gifts')) AS gifts, count(json_type(state, '$.built')) AS built,
          count(json_type(state, '$.townPickup')) AS pickups, count(json_type(state, '$.townHelp')) AS records,
          count(*) FILTER (WHERE json_extract(state,'$.townHelp.earned') = json_extract(state,'$.townHelp.used')) AS spent
   FROM play_state WHERE game = 'works'
-`).get();
-const paid = db.query<Record<string, number>, []>("SELECT count(*) AS receipts, coalesce(sum(amount),0) AS paid FROM coin_entries WHERE key LIKE 'works:town-help:%' OR key LIKE 'works:town-carts:%'").get();
+`,
+  )
+  .get();
+const paid = db
+  .query<Record<string, number>, []>(
+    "SELECT count(*) AS receipts, coalesce(sum(amount),0) AS paid FROM coin_entries WHERE key LIKE 'works:town-help:%' OR key LIKE 'works:town-carts:%'",
+  )
+  .get();
 const land = db.query<{ body: string }, [string]>("SELECT body FROM works_lands WHERE id = ?");
 const sums = { helpYards: 0, help: 0, routes: 0, carts: 0, goods: 0, cargo: 0 };
-for (const {state, routes} of db.query<{state: string; routes: number}, []>(`
+for (const { state, routes } of db
+  .query<{ state: string; routes: number }, []>(
+    `
   SELECT state, (SELECT count(*) FROM json_each(state,'$.routes') r WHERE json_type(r.value,'$.town') IS NOT NULL) AS routes
   FROM play_state WHERE game = 'works' AND (routes > 0 OR json_type(state,'$.townHelp') IS NOT NULL)
-`).iterate()) {
+`,
+  )
+  .iterate()) {
   const bodies = new Map(F.landsNamed(state).map((id) => [id, land.get(id)?.body ?? ""]));
   const refund = townRefund(state, bodies);
   sums.routes += routes;

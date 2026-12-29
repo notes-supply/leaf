@@ -22,7 +22,6 @@ import {
   clockedOn,
   costOf,
   CRATE,
-  deckAt,
   DEPOT_SHARES,
   DESIGNS_MOST,
   direction,
@@ -377,7 +376,7 @@ const madeNow = (r: MachineRate): Pick<StandingPrint, "perMinute" | "rate"> =>
 function loadingAt(i: number) {
   const purpose = piecePurpose(LOADING);
   const route = routeAt(S.world, i, true);
-  return route && !S.visiting && !deckAt(route.from) && !deckAt(route.to)
+  return route && !S.visiting
     ? { ...purpose, mentions: [...purpose.mentions, { name: "route", ref: cartRef(route.id) }] }
     : purpose;
 }
@@ -427,9 +426,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
   const own = k === BOX || k === LOADING || k === CARTDOCK || k === UNPACKER;
   const stop = !own && st ? stoppage(w, i, st) : null;
   const launch = launchPrint(w, i, stop?.side === "in" ? stop.pieces : undefined);
-  const deck = k === HOUSE ? (deckAt(w.site)?.name ?? null) : null;
-  const receiver =
-    st && k === STOP ? cartStopAt(w, i, st.line) : st && k === HOUSE && !deck ? houseAt(w, i, st.line) : null;
+  const receiver = st && k === STOP ? cartStopAt(w, i, st.line) : st && k === HOUSE ? houseAt(w, i, st.line) : null;
   const study = STUDIES[k] ? studyAt(w, i, studying, goods, stop?.pieces) : null;
   const growing = GROW_OF[k] ? throughAt(w, i, k, stop?.side === "out") : null;
   const gathering = k === GATHERING ? gatheringAt(w, i) : null;
@@ -522,9 +519,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     purpose,
     cause,
     seam: k === GATHERING ? seamAt(w.land, i) : null,
-    ...(k === UNPACKER && !S.visiting && !S.alone && !S.inInterior && !deckAt(w.site)
-      ? { loadSources: sourcesFor(S.home, w, i) }
-      : {}),
+    ...(k === UNPACKER && !S.visiting && !S.alone && !S.inInterior ? { loadSources: sourcesFor(S.home, w, i) } : {}),
     ...madeNow(rate),
     numbers: saysNumbers(w) ? numbersOf(w, i) : [],
     set,
@@ -563,7 +558,7 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     clocked: clockedPrint(i, k),
     ...sharesOn(i, k),
     // An outpost's house: what its clearing still asks for, and what the carts bring it.
-    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site), deck } } : {}),
+    ...(k === HOUSE ? { house: { asks: stillAsked(w), road: onRoadTo(S.home, w.site) } } : {}),
     visiting: S.visiting !== null,
   };
 }

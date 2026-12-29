@@ -333,12 +333,7 @@ async function stage(scale: number, n: number) {
 
 if (import.meta.main) {
   const [path, s = "1", r = "12"] = process.argv.slice(2);
-  if (
-    !path ||
-    existsSync(path) ||
-    !["1", "3"].includes(s) ||
-    !["0", "12", "15", "24"].includes(r)
-  )
+  if (!path || existsSync(path) || !["1", "3"].includes(s) || !["0", "12", "15", "24"].includes(r))
     throw Error("Expected unused file name, scale (1 or 3) and routes (0, 12, 15 or 24)");
   const yard = await stage(Number(s), Number(r));
   await Bun.write(path, JSON.stringify([yard, ...(await neighbours())]));

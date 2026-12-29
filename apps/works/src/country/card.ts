@@ -1,14 +1,7 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import {
-  FELL_FLAT,
-  FELLING,
-  GOALS,
-  HOME_ROOM,
-  item,
-  RISE_TOP,
-} from "@sequoia-leaf/factory";
+import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP } from "@sequoia-leaf/factory";
 import { type Site, type Town, type World } from "@sequoia-leaf/world";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
@@ -130,7 +123,6 @@ export type Does =
   | { readonly giveUp: number }
   | { readonly cancel: true }
   | { readonly later: true }
-  /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
   /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
   | { readonly take: number }

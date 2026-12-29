@@ -14,4 +14,3 @@ export function cartSchedule(r: { length: number; carts: number }) {
     { label: "With full carts", value: perSecond(fullRate(r)) },
   ];
 }
-

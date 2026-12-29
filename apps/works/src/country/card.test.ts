@@ -171,7 +171,6 @@ describe("what the card offers", () => {
     expect(said(429, { code: "slow_down" })).toBe("Homes are being taken fast right now. Try again in a few seconds.");
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
-
 });
 
 describe("the status line", () => {
@@ -361,8 +360,7 @@ describe("the Map's labels, best first", () => {
   const homeLabel = `${homeSite.name}: your home`;
 
   test("your home first: where no site is named, in two words", () => {
-    for (const scale of [PLATES_FROM, 4, 7.9])
-      expect(texts(scale).slice(0, 1)).toEqual([homeLabel]);
+    for (const scale of [PLATES_FROM, 4, 7.9]) expect(texts(scale).slice(0, 1)).toEqual([homeLabel]);
     expect(texts(0.25)).toEqual(["Your home"]);
   });
 

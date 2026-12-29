@@ -101,7 +101,6 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
   );
 }
 
-
 /** A box across and down, in tiles. */
 export interface Box {
   readonly w: number;
@@ -229,7 +228,13 @@ function laidOn(
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error("A land made for a yard does not read back");
   pace();
-  const placed = F.placeOn(y, land, holdsOn(rule.home?.built ?? null, parts), y.routes.map((r) => r.length), seen);
+  const placed = F.placeOn(
+    y,
+    land,
+    holdsOn(rule.home?.built ?? null, parts),
+    y.routes.map((r) => r.length),
+    seen,
+  );
   pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };

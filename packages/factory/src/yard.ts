@@ -10,18 +10,18 @@ import type { Design, Measured } from "./designs.ts";
  */
 import { withDocks } from "./docks.ts";
 import type { Heat } from "./heat.ts";
-import type { Sky } from "./islands.ts";
 import { pickupTo, reachForHop, retarget } from "./kinds/hop.ts";
 import type { Land } from "./land.ts";
 import type { Launches } from "./launches.ts";
 import type { Interior } from "./pieces.ts";
-import { type ProjectBook, withProjects } from "./projects.ts";
 import type { Retired } from "./retired.ts";
 import type { Route } from "./routes.ts";
 import type { Shares } from "./shares.ts";
 import { FACING, layOver, pieceOf } from "./sizes.ts";
 import { addStock, held, INLINE, mixedStock } from "./stock.ts";
 export { held } from "./stock.ts";
+import type { WorldGiven } from "@sequoia-leaf/core";
+
 import {
   CRATE,
   CRATE_MOST,
@@ -41,7 +41,6 @@ import {
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
-import type { WorldGiven } from "@sequoia-leaf/core";
 import { raisedBy } from "./tracks.ts";
 import type { WallMeter } from "./traffic.ts";
 
@@ -513,9 +512,6 @@ export interface Yard {
   readonly spare: Uint8Array;
   /** Its launches by kind, ever and spent, and its levels of endless research (`launches.ts`): fifteen numbers. */
   readonly launches: Launches;
-  projects: ProjectBook | null;
-  /** Flights and the former visitor pin kept by a yard from Sky Islands. */
-  sky: Sky;
   blueprints: (Print | null)[];
   /** The player's designs, in the order they were kept (`designs.ts`); and how many they have ever kept: the next one's number. */
   designs: Design[];
@@ -622,7 +618,7 @@ export function reserve(y: Yard, holderRows: number, tunnelRows: number): void {
  * number (`tracks.ts`). The one way it is worked out, for `reopen` and as an outpost is taken or given up.
  */
 export const openFor = (y: Yard, outposts: number): Open =>
-  withProjects(raisedBy(withDocks(openOf(y.done), outposts), y.launches.levels), y.projects);
+  raisedBy(withDocks(openOf(y.done), outposts), y.launches.levels);
 
 /**
  * Works out again what is open, from the goals done. The depot's power, how far power reaches, how

@@ -7,8 +7,6 @@
  *   begin (`CARTS_WAIT` after the join), how long until the first leaves; what is on the road now, and
  *   what waits at the far end. Pick more carts up to the road's limit, with the total price and new
  *   departure interval together at the foot of the card.
- * - A loading dock not joined: "Send to…" (`offering.ts`: a town picked on the map), and that the first cart leaves
- *   `CARTS_WAIT` after it is sent.
  * - A cart dock not joined: "No route yet", and which of your other yards have a loading
  *   dock free to send here.
  * - A cart dock, joined or not: which way it hands its load (out of its front, the way its pointer
@@ -60,7 +58,6 @@ export interface RouteView {
   readonly ends?: Ends;
   readonly landing?: string;
   readonly far: string;
-  readonly hoist?: boolean;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -106,16 +103,15 @@ export type DockView = (
       readonly loading: readonly DockEnd[];
       /** Whether you hold another yard a loading dock here could send to. */
       readonly yards: boolean;
-      readonly decks?: readonly { site: number; name: string }[];
     }
-) & { readonly outpost: boolean; readonly onDeck?: boolean };
+) & { readonly outpost: boolean };
 
 /** What a dock's card reads and does through its hands. */
 export interface RouteHands {
   /** The dock on tile (`x`, `y`) of the yard you build in, a loading dock (`load`) or a cart dock. */
   dockAt(x: number, y: number, load: boolean): DockView;
   /** Opens "Send to…" for the loading dock there. */
-  send(x: number, y: number, to?: number | null): void;
+  send(x: number, y: number): void;
   chooseCarts(route: number, count: number | "max"): void;
   cart(route: number, count: number, price: number): void;
   changeDock(route: number): void;
@@ -157,13 +153,13 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
     ...outlet(r),
     { label: "Waiting to unload", value: r.queued === null ? "Queue off" : whole(r.queued) },
     ...(r.begins > 0 ? [{ label: "First cart leaves in", value: timeText(r.begins) }] : []),
-    { label: r.hoist ? "In transit" : "On the road", value: whole(r.onRoad) },
-      ...(load
-        ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
-        : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }]),
+    { label: "On the road", value: whole(r.onRoad) },
+    ...(load
+      ? [{ label: "At the cart dock there", value: whole(r.arrived) }]
+      : [{ label: "Waiting there", value: `${whole(r.waiting)} of ${whole(CART_HOLDS)}` }]),
     { label: "Carts", value: whole(r.carts) },
     { label: "Cart capacity", value: whole(CART_HOLDS) },
-    { label: r.hoist ? "Hoist" : "Road", value: tilesText(r.length) },
+    { label: "Road", value: tilesText(r.length) },
     { label: "There and back", value: timeText(r.round) },
     { label: "Stands at each end", value: STAND },
   ];
@@ -248,7 +244,7 @@ function cartDockBlocks(d: DockView): Block[] {
     }
   }
   blocks.push(instructions("Use Rotate to face a belt or machine."));
-  if (d.outpost && !d.onDeck) blocks.push(instructions(FEEDING_THE_HOUSE));
+  if (d.outpost) blocks.push(instructions(FEEDING_THE_HOUSE));
   return blocks;
 }
 
@@ -259,9 +255,9 @@ export function routeBlocks(x: number, y: number, load: boolean, hands: RouteHan
   if (!load) return cartDockBlocks(d);
   return [
     instructions(
-      d.onDeck
-        ? "Build a cart dock at home, then press Send home to lower freight by hoist."
-        : d.yards ? "Build a cart dock in another yard and pick that yard on the map." : "Take an outpost to send goods between your yards.",
+      d.yards
+        ? "Build a cart dock in another yard and pick that yard on the map."
+        : "Take an outpost to send goods between your yards.",
     ),
     { body: `The first cart leaves ${CARTS_WAIT_WORDS} after you send it.` },
   ];
@@ -331,15 +327,7 @@ export function routeActions(x: number, y: number, load: boolean, hands: RouteHa
   const d = hands.dockAt(x, y, load);
   if (d.joined === null) {
     if (!load) return [];
-    if (d.onDeck) return [{ label: "Send home", look: "sm wide", on: () => hands.send(x, y, null) }];
-    return [
-      ...(d.yards ? [{ label: "Send to…", look: "sm wide" as const, hint: "Send to…", on: () => hands.send(x, y) }] : []),
-      ...(d.decks ?? []).map((deck) => ({
-        label: "Send to " + deck.name,
-        look: "wood sm wide",
-        on: () => hands.send(x, y, deck.site),
-      })),
-    ];
+    return [{ label: "Send to…", look: "sm wide", hint: "Send to…", on: () => hands.send(x, y) }];
   }
   const r = d.joined;
   const change: Action[] = [{ label: "Change cart dock", look: "sm wide", on: () => hands.changeDock(r.route) }];

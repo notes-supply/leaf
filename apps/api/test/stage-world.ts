@@ -1,19 +1,22 @@
 import { readFileSync } from "node:fs";
 
 import { parsePlayerId, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { encode, OUTPOST_FIRST } from "@sequoia-leaf/factory";
+import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
-import { staged } from "@sequoia-leaf/factory/test/yards.ts";
+import { must, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { readWorld } from "@sequoia-leaf/world";
-import { Clock, Effect } from "effect";
+import { Clock, Effect, Option } from "effect";
 import { SqlClient } from "effect/sql";
 
 import { PlayerNames } from "../src/game/names.ts";
+import { PlayStore } from "../src/play/store.ts";
 import { landWorkers } from "../src/workers/land.ts";
 import { WorldClaims, WorldFile } from "../src/world/claims.ts";
+import { landsOf } from "../src/world/land.ts";
 import { outposts } from "../src/world/outposts.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { homes } from "../src/world/take.ts";
+import { keepStaged } from "./stage-kept.ts";
 import { stageWorks } from "./stage-works.ts";
 
 /** The staged yards neighbours are given in turn, small to large. */
@@ -62,11 +65,39 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
       // A gate taken as Leaf takes one (`world/outposts.ts`), at the price given, by the asker or another member (`by`).
       if (typeof op.outpost === "number") {
         const by = typeof op.by === "string" ? parsePlayerId(op.by) : undefined;
-        const price = typeof op.price === "number" ? op.price : OUTPOST_FIRST;
+        const price = typeof op.price === "number" ? op.price : F.OUTPOST_FIRST;
         said = yield* outpost.take({ playerId: by ?? player, guest: false }, op.outpost, price, now);
         // Staging can buy nine gates back to back. Finish each worker's
         // cleanup before starting the next take's two-second queue wait.
         yield* landWorkers.drained;
+        continue;
+      }
+      if (op.olderRoute === true) {
+        const store = yield* PlayStore;
+        const { state } = Option.getOrThrow(yield* store.read(player, "works"));
+        const y = F.decode(state, landsOf(state, yield* store.lands(F.landsNamed(state))));
+        const post = y?.outposts[0];
+        const way = (yield* claims.towns(player))?.between?.[0];
+        if (!y || !post || !way) throw Error("No road home");
+        const load = post.kind.findIndex(
+          (k, i) =>
+            k === F.NONE && F.refusal(post, F.LOADING, i % post.land.w, Math.floor(i / post.land.w), Infinity) === null,
+        );
+        const [x, z] = y.land.depot;
+        must(y, {
+          do: "build",
+          kind: "loading",
+          site: post.site,
+          x: load % post.land.w,
+          y: Math.floor(load / post.land.w),
+          dir: 0,
+        });
+        must(y, { do: "build", kind: "cartdock", x: x - 2, y: z, dir: 0 });
+        const why = F.joinDocks(y, { from: post.site, load, to: null, drop: F.at(y, x - 2, z) }, way.length);
+        const route = y.routes[0];
+        if (why || !route) throw Error(why ?? "No route home");
+        delete route.queued;
+        yield* keepStaged(player, "works", F.encode(y), F.postcard(y), now);
         continue;
       }
       if (!("home" in op)) continue;
@@ -123,7 +154,7 @@ const populate = (player: PlayerId, count: number, total: number) =>
     const { take } = yield* homes;
     const names = yield* PlayerNames;
     const now = yield* Clock.currentTimeMillis;
-    const sizes = [encode(staged("small")), encode(staged("short"))];
+    const sizes = [F.encode(staged("small")), F.encode(staged("short"))];
     const start = (i: number) => Math.floor((i * sites.length) / (total - 1));
     for (let n = held; n < held + count; n++) {
       const id = playerId(`50000000-0000-4000-8000-${String(n).padStart(12, "0")}`);

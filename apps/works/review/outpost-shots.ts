@@ -431,7 +431,6 @@ const signedPlan =
     shot("near"),
   ];
 
-
 /**
  * Tester building at their outpost: the map from there, Map pressed with the mouse; then the mouse moved onto Build at
  * home in the map's line and pressed (none on a page from before it, `BEFORE=1`), and the home built on again.
@@ -538,7 +537,6 @@ const cornerPlan: Plan = (_w, shot) => [
   wait(4_000),
   shot("map"),
 ];
-
 
 /**
  * Tester at home with Coins: the finder, the mouse from the nearest gate's sign to its Take and pressed; and a moment

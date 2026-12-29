@@ -464,19 +464,24 @@ describe("the outpost refund", () => {
 });
 
 describe("the Sky Islands refund", () => {
-  it("returns paid flights at upgrade, leaving Crates, specialist launches and the saved islands alone", async () => {
+  it("returns paid flights at upgrade, leaving Crates and specialist launches alone", async () => {
     const { leaf, seen, told, yardOf, keep, owning, bought } = await open();
     await bought(alice, (await owning(alice)) + 20_000);
     const yard = await yardOf(alice);
-    yard.sky = { flights: "orhbp", show: 1 };
     yard.launches.ever.set([27, 0, 0, 0, 9]);
     yard.launches.spent.set([27, 0, 0, 0, 1]);
     yard.launches.levels[F.TRACK_IDS.indexOf("crates")] = 2;
     yard.launches.levels[F.TRACK_IDS.indexOf("mainspring")] = 1;
     await keep(alice, yard);
+    await leaf.query(
+      (sql) => sql`
+      UPDATE play_state SET state = json_set(state, '$.sky', json('{"flights":"orhbp","show":1}'))
+      WHERE player_id = ${alice} AND game = 'works'
+    `,
+    );
     await leaf.query((sql) => sql`DROP TABLE works_sky_refunds`);
     await leaf.run(refundIslands);
-    yard.launches.spent[F.ANY_ROCKET] = 3;
+    yard.launches.spent[F.LAUNCH_KINDS.indexOf("any")] = 3;
     expect(F.encode(await yardOf(alice))).toBe(F.encode(yard));
     const entries = () =>
       leaf.query(

@@ -2,8 +2,8 @@ import { WORKS_STATS } from "@sequoia-leaf/factory/stats.ts";
 import { close, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon as glyph } from "@sequoia-leaf/kit/dom.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
-import { known, people } from "@sequoia-leaf/kit/person.ts";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import { known, people } from "@sequoia-leaf/kit/person.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
@@ -131,18 +131,23 @@ export function openAbout(): void {
     art: glyph("visit"),
     build(body) {
       const list = el("div", "about");
-      body.append(el("button", "k-btn wood wide", {
-        type: "button", text: "Thank-you board", onclick: () => {
-          closePanel();
-          void openThanks(scope(), async (site) => {
-            const { body } = await ask("/v1/game/world");
-            if (!isRecord(body) || !Array.isArray(body.claims)) return;
-            const claim: unknown = body.claims.find((row: unknown) => isRecord(row) && row.site === site);
-            if (isRecord(claim) && typeof claim.player === "string")
-              hooks.go({ to: "game", game: "works", toward: { of: claim.player } });
-          });
-        },
-      }), list);
+      body.append(
+        el("button", "k-btn wood wide", {
+          type: "button",
+          text: "Thank-you board",
+          onclick: () => {
+            closePanel();
+            void openThanks(scope(), async (site) => {
+              const { body } = await ask("/v1/game/world");
+              if (!isRecord(body) || !Array.isArray(body.claims)) return;
+              const claim: unknown = body.claims.find((row: unknown) => isRecord(row) && row.site === site);
+              if (isRecord(claim) && typeof claim.player === "string")
+                hooks.go({ to: "game", game: "works", toward: { of: claim.player } });
+            });
+          },
+        }),
+        list,
+      );
       let shown = aboutNow();
       return when(
         () => {

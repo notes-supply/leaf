@@ -182,8 +182,7 @@ function back(h: Hand, finger: boolean): Hand {
 
 /** The hand aimed at a tile (or at nothing): a finger's Build or Remove just done is said no more. */
 function aimedAt(h: Hand, aim: Aim | null, faced: number | undefined): Hand {
-  if (h.is === "build")
-    return { is: "build", kind: h.kind, aim, faced: faced ?? h.faced };
+  if (h.is === "build") return { is: "build", kind: h.kind, aim, faced: faced ?? h.faced };
   if (h.is === "tunnel") return { ...h, aim, faced: faced ?? h.faced };
   if (h.is === "remove") return { is: "remove", aim };
   if (h.is === "paint" || h.is === "beltTaps") return { ...h, aim };

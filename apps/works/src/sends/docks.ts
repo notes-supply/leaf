@@ -1,12 +1,3 @@
-/**
- * A dock's route as its card says it (`route-card.ts`), read from the yard you build in: the far yard's
- * or town's name, the road, the carts and what is where, and the next cart's price against your Coins; for a cart
- * dock with none, your other yards with a loading dock free to send here; for a cart dock, what stops it
- * handing on (`stopOf`); and whether the dock stands at an outpost. Carts are bought together at
- * the total its card showed, by the rules' command (a changed price is refused). And the towns a loading
- * dock can send to, nearest first, with what each wants (`sendsOf`: what the map marks while one is picked), and your
- * other yards it can be joined to, each at the cart dock a route would join there or why not (`joinsOf`).
- */
 import {
   ahead,
   ARRIVED,
@@ -18,7 +9,6 @@ import {
   cartPrice,
   cartsMost,
   cartTotal,
-  deckAt,
   holderOf,
   LOADING,
   NONE,
@@ -95,7 +85,7 @@ function freeSenders(y: Yard) {
   const was = available.get(y);
   if (was && was.rev === home.rev && was.world === worldKnown.now) return was.ends;
   const ends = yardsOf(home).flatMap((o) => {
-    if (o.site === y.site || ((deckAt(y.site) || deckAt(o.site)) && o.site !== null && y.site !== null)) return [];
+    if (o.site === y.site) return [];
     for (let i = o.kind.indexOf(LOADING); i >= 0; i = o.kind.indexOf(LOADING, i + 1))
       if (!o.part[i] && !routeAt(o, i, true)) return [endOf(o, i, null, true)];
     return [];
@@ -144,23 +134,13 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const i = at(w, x, y);
   const r = routeAt(w, i, load);
   const outpost = w.site !== null;
-  const onDeck = !!deckAt(w.site);
   if (r === null) {
     const loading = load || S.visiting ? [] : freeSenders(w);
-    const decks =
-      !outpost && load
-        ? S.home.outposts.flatMap((o) => {
-            const d = deckAt(o.site);
-            return d ? [{ site: d.site, name: d.name }] : [];
-          })
-        : [];
     return {
       ...(!load ? { landing: dockPlace(w, i) } : {}),
       joined: null,
       loading,
-      yards: S.home.outposts.length > decks.length,
-      ...(decks.length ? { decks } : {}),
-      ...(onDeck ? { onDeck } : {}),
+      yards: S.home.outposts.length > 0,
       outpost,
     };
   }
@@ -172,16 +152,11 @@ export function dockView(x: number, y: number, load: boolean): DockView {
   const funds = coins();
   return {
     outpost,
-    ...(onDeck ? { onDeck } : {}),
     joined: {
-      ...(deckAt(r.from) || deckAt(r.to) ? { hoist: true } : {}),
       route: r.id,
       ...(ends ? { ends } : {}),
       ...(to && !ends ? { landing: dockPlace(to, r.drop) } : {}),
-      far:
-          ends
-            ? (load ? ends.to : ends.from).yard
-            : nameWords(load ? r.to : r.from),
+      far: ends ? (load ? ends.to : ends.from).yard : nameWords(load ? r.to : r.from),
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),

@@ -65,16 +65,7 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 };
 /** A question asked or a refusal said is for the thing picked when it was: picking another forgets it. */
 const keyOf = (p: Picked): string =>
-  p === null
-    ? ""
-    : "site" in p
-      ? `s${p.site}`
-        : "gift" in p
-          ? "gift"
-          : "refund" in p
-            ? "refund"
-            : "nowhere";
-
+  p === null ? "" : "site" in p ? `s${p.site}` : "gift" in p ? "gift" : "refund" in p ? "refund" : "nowhere";
 
 export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut) {
   const line = el("div", "c-status k-plaque", { role: "status" });
@@ -204,14 +195,7 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
           "k-col",
           {},
           el("h2", "k-title", {}, card.title),
-          card.under
-            ? el(
-                "div",
-                "c-sub k-dim",
-                {},
-                card.under,
-              )
-            : null,
+          card.under ? el("div", "c-sub k-dim", {}, card.under) : null,
         ),
         el(
           "button",

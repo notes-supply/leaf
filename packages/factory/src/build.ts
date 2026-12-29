@@ -222,8 +222,7 @@ function standsOver(y: Yard, k: Kind, i: number, d: number, g: number, lay: Lay)
   // One of more than one tile is laid again only from its own tile, and turned only where it fits.
   if (there === k && pieceOf(y, i) === i) return r.over(KIT, y, i, d, g, lay) ?? covers(y, k, i, d, i);
   if (isBig(k)) return covers(y, k, i, d) ?? r.refusal(KIT, y, i, d, lay);
-  if (there !== NONE && !replaces(k, there))
-    return "Something is here already";
+  if (there !== NONE && !replaces(k, there)) return "Something is here already";
   return r.refusal(KIT, y, i, d, lay);
 }
 

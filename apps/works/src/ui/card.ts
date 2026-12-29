@@ -209,8 +209,8 @@ const HANDS: Hands = {
   giveUp: () => void giveUpHere(said),
   how: () => catHooks.answer("feed"),
   dockAt: dockView,
-  send: (x, y, to) => {
-    const why = sendFrom(x, y, to);
+  send: (x, y) => {
+    const why = sendFrom(x, y);
     if (why === null) close();
     else said(why);
   },

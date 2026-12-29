@@ -10,17 +10,7 @@ import type { Ctx } from "@sequoia-leaf/core";
 import * as F from "../src/index.ts";
 import { answerAsks, designYard, factoryLine } from "./designed.ts";
 import { near } from "./near.ts";
-import {
-  boardFilled,
-  clearingFilled,
-  clerkFilled,
-  clocksOpen,
-  outpostless,
-  Player,
-  projectAct,
-  projectStart,
-  withLaunches,
-} from "./player.ts";
+import { boardFilled, clearingFilled, clerkFilled, clocksOpen, outpostless, Player, withLaunches } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
@@ -369,21 +359,6 @@ describe("what a visitor is told", () => {
     const [mine, leafs, heard] = follow(copy, batch);
     const i = F.at(copy, tile.x, tile.y);
     expect([heard, mine, F.hopReach(copy, i), copy.set[i]]).toEqual([true, leafs, 3, F.item("gear")]);
-  });
-
-  test("a visitor follows the funding of a stage and the first opening of a deck", () => {
-    for (const built of [false, true]) {
-      const y = projectStart(built);
-      y.at = at0;
-      const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
-      const copy = shown && F.decode(shown.yard, y.land);
-      if (!copy) throw Error("the visit does not read");
-      const batch = leafBatch(y, [{ ...projectAct(y), tick: 0 }], at0);
-      expect(batch.did).toHaveLength(1);
-      for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
-      const [mine, leafs, heard] = follow(copy, batch);
-      expect([heard, mine, copy.outposts.length]).toEqual([true, leafs, built ? 1 : 0]);
-    }
   });
 
   test("was told every kind of command", () => {

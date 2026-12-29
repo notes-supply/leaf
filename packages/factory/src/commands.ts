@@ -104,14 +104,12 @@ import {
 import { yardAt } from "./outposts.ts";
 import { clear, copyOf, move, type Piece, placed, priceOf, stand } from "./pieces.ts";
 import { PRINT_COMMANDS, type PrintCarries } from "./printcommands.ts";
-import { FUND_STAGE, OPEN_DECK, type ProjectCarries } from "./projectcommands.ts";
 import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
 import { buyCart, CARTS_MOST, changeDrop, joinYards, queueAtDock, routeNamed } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
-import type { SkyCarries } from "./skycommands.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import { STUDY_COMMANDS, type StudyCarries } from "./studies.ts";
 import {
@@ -136,16 +134,7 @@ import type { Yard } from "./yard.ts";
 
 /** What each command carries, by its name; the sorter's are in `sorters.ts`, the crate's in `crates.ts`, those that keep blueprints in `printcommands.ts`, those that keep designs in `designcommands.ts`, and raising a track of endless research in `raisetrack.ts`. */
 interface Carries
-  extends
-    SorterCarries,
-    CrateCarries,
-    StudyCarries,
-    PrintCarries,
-    FactoryCarries,
-    DesignCarries,
-    ProjectCarries,
-    TrackCarries,
-    SkyCarries {
+  extends SorterCarries, CrateCarries, StudyCarries, PrintCarries, FactoryCarries, DesignCarries, TrackCarries {
   /** `clock`: what the piece runs at, as far as the yard allows it (`placeClocks`): Another's, of the piece it was picked from. */
   build: At &
     Hop & {
@@ -226,7 +215,6 @@ interface Carries
   handOver: { readonly order: number; readonly auto?: true };
   /** How many tiers back the board draws new orders as: 0, the yard's own tier, up to `BOARD_BACK_MOST`. */
   boardBack: { readonly back: number };
-  /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
   /**
    * Joins the loading dock on the tile to a cart dock in another of the player's yards by cart (`routes.ts`,
    * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
@@ -245,11 +233,10 @@ interface Carries
   undo: { readonly entry: string };
   redo: { readonly entry: string };
 }
-// The retired island rules still describe their acts, but neither is a command the game can send or play.
-type Name = Exclude<keyof Carries, keyof SkyCarries>;
+type Name = keyof Carries;
 
 /** One command, with things, kinds, plots and goals as numbers. */
-export type ActOf<D extends keyof Carries> = { readonly do: D } & Carries[D];
+export type ActOf<D extends Name> = { readonly do: D } & Carries[D];
 /** Everything a player does to the yard. */
 export type Act = { [D in Name]: ActOf<D> }[Name];
 
@@ -262,7 +249,7 @@ export const LOCKED = "locked";
 const goalId = (g: Goal): string => GOALS[g]?.id ?? "";
 
 /** One command's entry in the table. */
-export interface Spec<D extends keyof Carries> {
+export interface Spec<D extends Name> {
   /** The code it is refused with, but for wanting an unlock (`LOCKED`); none for one never refused. */
   readonly refused: string | null;
   /** What it needs unlocked (asked of `locked`): its tool, or putting a way first. */
@@ -773,8 +760,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     },
   },
   raiseTrack: RAISE_TRACK,
-  fundStage: FUND_STAGE,
-  openDeck: OPEN_DECK,
   boardBack: {
     refused: "cannot_set_board",
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),

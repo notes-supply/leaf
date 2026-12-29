@@ -32,5 +32,4 @@ describe("saving a held yard", () => {
     check();
     expect(calls).toBe(5);
   });
-
 });
