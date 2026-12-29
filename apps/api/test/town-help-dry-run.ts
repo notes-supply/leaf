@@ -1,5 +1,5 @@
 /* https://github.com/notes-supply/leaf/blob/main/docs/yard-gate.md
-// leaf-dry: play_state works_lands coin_entries -> yards orders gifts built pickups records spent helpYards help routes carts goods cargo receipts paid
+// leaf-dry: play_state works_lands coin_entries town_gifts -> pending yards orders gifts built pickups records spent helpYards help routes carts goods cargo receipts paid
 */
 import { Database } from "bun:sqlite";
 
@@ -13,7 +13,10 @@ const db = new Database(path, { readonly: true });
 const counts = db
   .query<Record<string, number>, []>(
     `
-  SELECT count(*) AS yards, count(json_type(state, '$.towns.orders')) AS orders,
+  SELECT (SELECT count(*) FROM (SELECT player_id,sum(help) AS awarded FROM town_gifts WHERE help>0 GROUP BY player_id) g
+           LEFT JOIN play_state p ON p.player_id=g.player_id AND p.game='works'
+           WHERE awarded > coalesce(json_extract(p.state,'$.townHelp.earned'),0)) AS pending,
+         count(*) AS yards, count(json_type(state, '$.towns.orders')) AS orders,
          count(json_type(state, '$.gifts')) AS gifts, count(json_type(state, '$.built')) AS built,
          count(json_type(state, '$.townPickup')) AS pickups, count(json_type(state, '$.townHelp')) AS records,
          count(*) FILTER (WHERE json_extract(state,'$.townHelp.earned') = json_extract(state,'$.townHelp.used')) AS spent
