@@ -1,12 +1,12 @@
-yard new | tier 0, 0 pieces, 0 goals done, 0 delivered, 0 Coins earned, 0 in the till | start 8ad45fa8c7e9 end f59bff6b7feb
-yard small | tier 0, 23 pieces, 2 goals done, 1218 delivered, 243 Coins earned, 243 in the till | start 99837d185316 end 0c836381e01d
-yard short | tier 0, 43 pieces, 3 goals done, 1303 delivered, 505 Coins earned, 265 in the till | start 83b5d7058523 end 774de9bd618a
-yard mid | tier 2, 44 pieces, 10 goals done, 2076 delivered, 2510 Coins earned, 6 in the till | start d88cb8cbea47 end a82a61c31275
-yard hall | tier 3, 44 pieces, 18 goals done, 4250 delivered, 5525 Coins earned, 3021 in the till | start 24a0b99b942f end b8522aa19d81
-yard study | tier 3, 64 pieces, 19 goals done, 6022 delivered, 5533 Coins earned, 13 in the till | start 80d791e4d526 end 43a165e93f78
-yard gate | tier 4, 67 pieces, 29 goals done, 68415 delivered, 10822 Coins earned, 15 in the till | start 6f017fb3eed3 end 4436aca68c85
-yard large | tier 3, 494 pieces, 18 goals done, 2965 delivered, 5519 Coins earned, 0 in the till | start b8d735107720 end 9f35926bb3a6
-yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start d687eb1d090d end bf34e4bfc6c9
+yard new | tier 0, 0 pieces, 0 goals done, 0 delivered, 0 Coins earned, 0 in the till | start 1a6507ff955b end 6ddea37a3e4b
+yard small | tier 0, 23 pieces, 2 goals done, 1218 delivered, 243 Coins earned, 243 in the till | start 887a4dc50f2f end 9b13f509ef57
+yard short | tier 0, 43 pieces, 3 goals done, 1554 delivered, 506 Coins earned, 266 in the till | start 047957256163 end 708d7ca66e50
+yard mid | tier 2, 44 pieces, 10 goals done, 2352 delivered, 2511 Coins earned, 7 in the till | start a110208ecdbb end 3a6f89f0bdef
+yard hall | tier 3, 44 pieces, 18 goals done, 4526 delivered, 5526 Coins earned, 3022 in the till | start a13bfbc5cd9a end 5d78fc88d99a
+yard study | tier 3, 64 pieces, 19 goals done, 6049 delivered, 5533 Coins earned, 13 in the till | start 18b62db5ea1d end 5a5c929b2e94
+yard gate | tier 4, 67 pieces, 29 goals done, 68442 delivered, 10822 Coins earned, 15 in the till | start e4eba97a913e end 11fae0a00b4e
+yard large | tier 3, 494 pieces, 18 goals done, 2965 delivered, 5519 Coins earned, 0 in the till | start 90b21e6a5de2 end fa0e9bc3f17c
+yard tier 1 | tier 1, 12 pieces, 4 goals done, 876 delivered, 1 Coins earned, 1 in the till | start 2caddc4a39a5 end cd728442f52f
 yard junctions | tier 5, 51 pieces, 56 goals done, 2384 delivered, 11 Coins earned, 11 in the till | start 4fe154c58bc2 end e0aafbf086c5
 yard townlight | tier 5, 791 pieces, 64 goals done, 3603 delivered, 3865 Coins earned, 3865 in the till | start 0d937ad6b58c end 3637f3afe30d
 yard townlight without slag | tier 5, 577 pieces, 64 goals done, 35 delivered, 333 Coins earned, 333 in the till | start ceb99bbb1615 end 2195691791bc

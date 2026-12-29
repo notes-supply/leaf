@@ -25,10 +25,6 @@ const land = (): F.Land => {
   return bareLand(11, 11, deposits, [5, 5]);
 };
 
-/**
- * A yard at tier 2 drawing `gatherers` power from the depot's 20: one gatherer hands straight into the depot
- * and always has work; the rest gather one thing each, with nowhere to put it, and go on drawing.
- */
 function short(gatherers: number): { y: F.Yard; r: number } {
   const y = F.create({ land: land(), tier: 2 });
   const spots: [number, number][] = [];

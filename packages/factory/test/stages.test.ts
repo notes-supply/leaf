@@ -6,6 +6,7 @@
 import { describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
+import { fill, put } from "./launch.ts";
 import { xy } from "./near.ts";
 import { fillHand, give, staged, STAGES } from "./yards.ts";
 
@@ -26,6 +27,21 @@ describe("a staged yard", () => {
       const back = F.decode(F.encode(y), y.land);
       expect(back && [F.check(back), F.encode(back)]).toEqual([F.check(y), F.encode(y)]);
     });
+
+  test("the depot runs all four lessons at full speed before the boiler project", () => {
+    const y = staged("small");
+    for (const [x, z, dir, a, b] of [
+      [-2, 0, 0, "plank", "ingot"],
+      [2, 0, 2, "brick", "ingot"],
+      [0, 2, 3, "plank", "brick"],
+    ] as const) {
+      const bench = put(y, "bench", xy(x, z), dir);
+      for (const part of [a, b]) fill(y, bench, F.item(part), 4);
+      F.stepTo(y, y.tick + 120);
+    }
+    expect(y.open.tier).toBe(1);
+    expect(F.power(y)).toMatchObject({ demand: 24, speed: 100 });
+  });
 
   test("mid has every node of tiers 0 and 1 done, and tier 2 open; large every node of tiers 0 to 2", () => {
     const mid = staged("mid");

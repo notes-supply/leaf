@@ -239,8 +239,7 @@ describe("teaching", () => {
     expect(nudge(w, none, false)?.id).toBe("board");
     const taught = new Set(["board", "tier"]);
     expect(nudge(w, taught, false)).toBeNull();
-    // Six benches beside the depot draw more than it gives.
-    for (let k = 0; k < 6; k++) build(w, BENCH, ...xy(-3, -4 + k), 0, 999);
+    for (let k = 0; k < 8; k++) build(w, BENCH, ...xy(-3, -4 + k), 0, 999);
     expect(nudge(w, taught, false)?.id).toBe("short");
     taught.add("short");
     // Planks sawn straight into the second bench, and nothing else: it fills with planks.
