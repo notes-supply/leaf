@@ -451,12 +451,7 @@ async function armSettings(j: Journey): Promise<void> {
   await j.picture("arm-selected");
   await j.press("Back", button("Back", ".k-info.pinned button"));
   await j.until("back to the same Arm", `${chosenPickup(4)} && ${chosenDrop(4)} && ${gear}`);
-  await j.input("key", "Escape");
-  await j.until("card closed", '!document.querySelector(".k-info.pinned")');
-  const again = await at(3);
-  await j.input("tap", again.x, again.y);
   const rotate = centre(button("Rotate", ".k-info.pinned button"));
-  await j.until("the Arm can turn", rotate);
   const atTurn = await j.point(rotate);
   for (const dir of ["north", "east", "south", "west"]) {
     await j.input("tap", atTurn.x, atTurn.y);
@@ -533,13 +528,12 @@ async function readBoard(j: Journey): Promise<void> {
 }
 
 async function sendBack(j: Journey): Promise<void> {
-  // Build on the belt's now empty tile. Come back by pressing the map's Back with the mouse.
-  const x = Math.round(960 - Number(await j.read(scale)) * 3);
+  await j.press("Close", button("Close", ".c-dock button"));
   await j.press("Loading dock");
-  await j.input("tap", x, 520);
+  await j.tap("Place a dock", await nearDepot(j, -3, 0));
   await j.until("loading dock placed", button("Undo: Loading dock"));
   await j.input("key", "Escape");
-  await j.input("tap", x, 520);
+  await j.tap("Open the dock", await nearDepot(j, -3, 0));
   await j.press("Send to…", button("Send to…", ".k-info.pinned button"));
   await j.until("destination map", "win.worksPicking().open");
   await j.press("Back", button("Back", ".c-status button"));
@@ -1709,7 +1703,6 @@ const visits = {
       // The crossing has delivered its gear. This tile puts Remove directly above Cart stop.
       ["Remove a Splitter over the tools after four turns", () => turnPiece(j, "Splitter", 3)],
       ["Ask Fika about taking goods at a distance", () => askAboutArm(j)],
-      ["Loading dock, Send to and Back", () => sendBack(j)],
     ]),
   map: (j: Journey) =>
     j.rows([
@@ -1801,6 +1794,7 @@ const visits = {
       ["Drag to four corners from the outpost", () => corners(j)],
       ["Open a free site, a neighbour’s yard and your outpost on the first press", () => mapPlaces(j)],
       ["Build at home", () => switchYard(j, "Build at home")],
+      ["Loading dock, Send to and Back", () => sendBack(j)],
     ]),
   // Place the generator before the Factories pick the nearest empty 3 by 3 blocks.
   reactor: (j: Journey) => j.rows([["Lay a generator by a burning reactor and read its power", () => reactor(j)]]),
@@ -2101,11 +2095,6 @@ if (import.meta.main) {
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: 1_000_000 }]);
-    if (part === "yard" || !part) {
-      const destination = world.sites.find((s) => s.kind === "outpost");
-      if (!destination) throw Error("No outpost");
-      await stage(base, "world", [{ outpost: destination.id }]);
-    }
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
     }
