@@ -1,5 +1,4 @@
 import { catchingSaid, type PlayerId, type WorldGiven } from "@sequoia-leaf/core";
-import { deckAt } from "@sequoia-leaf/factory/content/projects.ts";
 import { Context, Deferred, Effect, Exit, Metric, Option, Schema } from "effect";
 
 import { playSliceSeconds } from "../metrics.ts";
@@ -204,23 +203,11 @@ const sliceTimed = (job: Job, phase: "queue" | "simulation", ns: bigint) =>
 export const dueAway = (job: Job, seen: Option.Option<StoredAt>): boolean =>
   Option.exists(seen, (at) => at.dueAt !== null && at.dueAt <= job.at && at.rev !== job.lane.copy?.rev);
 
-// A ground outpost names its own land. A deck uses the project's fixed layout on the
-// worker, so it needs no land record. Town routes also need orders and building goods.
 const own = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
       land: Schema.String,
-      outposts: Schema.optionalKey(
-        Schema.Array(
-          Schema.Union([
-            Schema.Struct({ land: Schema.String }),
-            Schema.Struct({
-              site: Schema.Int,
-              land: Schema.Struct({ w: Schema.Int, h: Schema.Int, x: Schema.Int, y: Schema.Int }),
-            }),
-          ]),
-        ),
-      ),
+      outposts: Schema.optionalKey(Schema.Array(Schema.Struct({ land: Schema.String }))),
       // A member can take up the last dock or stop collecting while their gift still awaits a fill.
       gifts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
       townPickup: Schema.optionalKey(Schema.Struct({ town: Schema.Int, n: Schema.Int })),
@@ -235,11 +222,7 @@ export function yardScope(state: string, ids: readonly string[]) {
   const { land, outposts = [], routes = [] } = shape;
   if (ids[0] !== land) return;
   let next = 1;
-  for (const o of outposts) {
-    if ("site" in o) {
-      if (!deckAt(o.site)) return;
-    } else if (ids[next++] !== o.land) return;
-  }
+  for (const o of outposts) if (ids[next++] !== o.land) return;
   if (next !== ids.length) return;
   if (shape.townPickup || routes.some((r) => r.town !== undefined)) return "town";
   return shape.gifts?.length ? "gift" : "own";

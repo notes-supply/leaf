@@ -284,7 +284,7 @@ export interface StandingPrint extends SorterPrint, CratePrint {
   readonly factory: FactoryPrint | null;
   readonly mill?: MillPrint | undefined;
   /** For an outpost's house: what its clearing still asks for (none while no plot there is being cleared), and what the carts bring it. */
-  readonly house?: { readonly asks: Goods | null; readonly road: Goods; readonly deck: string | null };
+  readonly house?: { readonly asks: Goods | null; readonly road: Goods };
   /** What taking it away gives back, and whether it was one of the pieces to hand. */
   readonly refund: number;
   readonly free: boolean;
@@ -430,7 +430,7 @@ export interface Hands extends LandHands {
   take(g: Goal): void;
   /** Puts a piece of research in the line, or takes it out. */
   study(g: Goal, into: boolean): void;
-  panel(id: "orders" | "tier" | "research" | "depot" | "orbit", goal?: Goal, from?: HTMLElement): void;
+  panel(id: "orders" | "tier" | "research" | "depot", goal?: Goal, from?: HTMLElement): void;
   /** Shows another card in place of the one that is up, with a way back to it. */
   follow(ref: string, from: HTMLButtonElement): void;
   /**

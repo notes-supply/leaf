@@ -22,12 +22,11 @@ import { growerLine } from "./grower.ts";
 import { heatYard } from "./heat.ts";
 import { linkFit } from "./link-fit.ts";
 import { makingThings } from "./makers.ts";
-import { olderHoist, orbitalYard } from "./orbit.ts";
 import { powerYard } from "./power.ts";
 import { backedUpCrate, cartStopLine, joinerYard, routesYard } from "./routing.ts";
 import { shootFirefox } from "./shot-firefox.ts";
 import { servePage, type Step } from "./shots.ts";
-import { beforeTenth, freePort, placeHome, serve, stage, stageThanks } from "./stage.ts";
+import { beforeTenth, freePort, placeHome, serve, stage, stageDockQueue, stageThanks } from "./stage.ts";
 import { banks } from "./stalls.ts";
 import { cardRoom, textFit } from "./text-fit.ts";
 import { layTunnel } from "./tunnel.ts";
@@ -211,20 +210,6 @@ const pieceScene = (kind: NonNullable<Scene["piece"]>): Scene => ({
   visible: canvas,
 });
 
-const project: Scene = {
-  page: "tour",
-  open: () => `works.close();works.open("${hasOrbit ? "orbit" : "tier"}");`,
-  visible: "#panel:not([hidden])",
-};
-const platform: Scene = {
-  page: "tour",
-  open: () =>
-    hasOrbit
-      ? 'works.close();works.open("orbit"); [...document.querySelectorAll(".orbit-plan button")].find(b=>b.innerText.includes("Build on")).click();'
-      : openDepot(),
-  visible: canvas,
-};
-
 const research: Scene = {
   page: "works",
   stage: "study",
@@ -392,10 +377,6 @@ const scenes: Record<string, Scene> = {
   "smelter-feed": { ...lesson(2, 0), stage: "banks" },
   "slag-belt": { ...lesson(-2, 0), stage: "banks" },
   "assembler-outlet": { ...lesson(-1, -5), stage: "banks" },
-  keel: project,
-  relay: project,
-  berth: project,
-  deck: platform,
   landing,
   "top-yards": {
     page: "tour",
@@ -677,7 +658,6 @@ const scenes: Record<string, Scene> = {
   "research-end": { ...research, visible: ".study-chart, [data-research=wirepad], .study-ready" },
   "research-clock": { ...research, visible: ".study-chart, .study-ready" },
   "research-glass": { ...research, visible: ".study-chart, .study-ready" },
-  "research-keel": { ...research, visible: "#panel:not([hidden])" },
 };
 
 const repo = resolve(import.meta.dir, "../../..");
@@ -841,59 +821,57 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
         ? 8
         : null;
   const yard =
-    scene === project || scene === platform || name === "research-keel"
-      ? orbitalYard(name === "research-keel" ? "keel" : name, hasOrbit)
-      : studyTier !== null ||
-          name === "room" ||
-          name === "fika-idle" ||
-          name === "sale-sign" ||
-          name === "save-place" ||
-          name === "mill-aim" ||
-          name === "land" ||
-          name === "clearing" ||
-          name === "next-study" ||
-          scene?.piece ||
-          scene === landing
-        ? F.create({
-            tier:
-              scene?.piece === "launchpad"
-                ? 9
-                : scene?.piece === "splitter" || name === "save-place"
-                  ? 7
-                  : (studyTier ?? 5),
-            seed: 3,
-          })
-        : fixture === "depot"
-          ? depotYard()
-          : fixture === "banks" || scene === phonePlot
-            ? name === "yard-zoom"
-              ? banks(true)
-              : smelterBanks()
-            : fixture === "routing"
-              ? name === "dock-queue"
-                ? olderHoist()
-                : routesYard()
-              : fixture === "charge"
-                ? chargeYard()
-                : fixture === "heat"
-                  ? heatYard()
-                  : fixture === "power"
-                    ? powerYard()
-                    : fixture === "goods"
-                      ? goodsYard()
-                      : fixture === "makers"
-                        ? makingThings()
-                        : fixture === "joiner"
-                          ? joinerYard()
-                          : fixture === "bench"
-                            ? blockedBench()
-                            : fixture === "input"
-                              ? sideFeed()
-                              : gates
-                                ? F.create({ tier: gateTier, seed: 3 })
-                                : name === "side-orders"
-                                  ? sideOrders()
-                                  : staged(fixture === "orders" ? "study" : fixture);
+    studyTier !== null ||
+    name === "room" ||
+    name === "fika-idle" ||
+    name === "sale-sign" ||
+    name === "save-place" ||
+    name === "mill-aim" ||
+    name === "land" ||
+    name === "clearing" ||
+    name === "next-study" ||
+    scene?.piece ||
+    scene === landing
+      ? F.create({
+          tier:
+            scene?.piece === "launchpad"
+              ? 9
+              : scene?.piece === "splitter" || name === "save-place"
+                ? 7
+                : (studyTier ?? 5),
+          seed: 3,
+        })
+      : fixture === "depot"
+        ? depotYard()
+        : fixture === "banks" || scene === phonePlot
+          ? name === "yard-zoom"
+            ? banks(true)
+            : smelterBanks()
+          : fixture === "routing"
+            ? name === "dock-queue"
+              ? F.create({ tier: 11, seed: 3 })
+              : routesYard()
+            : fixture === "charge"
+              ? chargeYard()
+              : fixture === "heat"
+                ? heatYard()
+                : fixture === "power"
+                  ? powerYard()
+                  : fixture === "goods"
+                    ? goodsYard()
+                    : fixture === "makers"
+                      ? makingThings()
+                      : fixture === "joiner"
+                        ? joinerYard()
+                        : fixture === "bench"
+                          ? blockedBench()
+                          : fixture === "input"
+                            ? sideFeed()
+                            : gates
+                              ? F.create({ tier: gateTier, seed: 3 })
+                              : name === "side-orders"
+                                ? sideOrders()
+                                : staged(fixture === "orders" ? "study" : fixture);
   if (name === "callers") {
     if (process.env.LEAF_CARD_FRAMES) while (yard.board.length < 20) yard.board.push(F.fresh(yard, 3));
     F.stepTo(yard, 90);
@@ -1041,11 +1019,8 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.reopen(yard);
   }
   if (name === "top-yards") {
-    // Include a former pin so the same board shows both old rows on the earlier release.
     const leader = F.create({ tier: 9, seed: 2 });
     leader.sold = 1_123_456_789 * F.MILLI;
-    leader.sky = { flights: "ogh", show: 1 };
-    leader.launches.ever[F.ANY_ROCKET] = leader.launches.spent[F.ANY_ROCKET] = 18;
     await stage(base, "works", [{ others: [312_050, 431_000, 73_254, 21_045, 7_303] }]);
     await stage(base, "works", [{ text: F.encode(leader) }], crowdName(0));
     yard.sold = 150_000 * F.MILLI;
@@ -1068,10 +1043,10 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await placeHome(base, { ...world, sites: world.sites.filter((s) => s.id !== home.id) }, yard, crowdName(0));
     await stageThanks(base);
   }
-  if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
+  if (name === "dock-queue") await stageDockQueue(base, world);
+  if (scene === phonePlot) await stage(base, "orders", []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
-  if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
-  if (name === "carts" || name === "dock-queue") await stage(base, "town", [{ coins: 1_000_000 }]);
+  if (name === "carts") await stage(base, "town", [{ coins: 1_000_000 }]);
   if (fixture === "input" || name === "send-to" || name === "sale-sign") await stage(base, "town", [{ coins: 10_000 }]);
   if (gates) {
     if (name === "tenth-gate") return { at: (await beforeTenth(base, world)).id };
@@ -1442,9 +1417,6 @@ const pickupDistance = armRules.includes("ARM_DISTANCES") ? 4 : 3;
 const hasLand =
   (scene === landBook || name === "clearing" || name === "room") &&
   (await Bun.file(join(tree, "apps/works/src/ui/ground.ts")).exists());
-const hasOrbit =
-  (scene === project || scene === platform || name === "research-keel") &&
-  (await Bun.file(join(tree, "apps/works/src/ui/orbit.ts")).exists());
 const hasRefund =
   name === "outpost-refund" &&
   (await Bun.file(join(tree, "apps/api/migrations/0089_works_outpost_refunds.ts")).exists());
@@ -1814,7 +1786,6 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       name === "research-line" ||
       name === "research-glass" ||
       name === "research-clock" ||
-      name === "research-keel" ||
       name === "clerk" ||
       route ||
       (view.piece && view.piece !== "boiler")) &&
@@ -1858,7 +1829,6 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
       `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
-    ...(view === platform && hasOrbit ? [until('works.where("house").length > 0', "Deck did not open")] : []),
     ["eval", "document.fonts.ready.then(()=>true)"],
     ...(hasRefund ? [until(button("Thanks"), "No outpost refund on arrival")] : []),
     ["wait", entry === "factory" ? 1600 : standalone ? 300 : 1500],
@@ -2017,16 +1987,6 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
             return true;
           })()`,
           ],
-          ["wait", 300],
-        ]
-      : []),
-    ...(name === "research-keel"
-      ? [
-          ["eval", `(document.querySelector("[data-step=foundry]")?.click(), true)`],
-          until(
-            `!document.querySelector(".study-page") || document.querySelector("[data-research=foundry] .study-reading .k-chip")`,
-            "Missing stage on the foundry",
-          ),
           ["wait", 300],
         ]
       : []),

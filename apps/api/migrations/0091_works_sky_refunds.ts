@@ -1,4 +1,3 @@
-import { skyRefund } from "@sequoia-leaf/factory/islands.ts";
 import { Clock, Effect, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
 
@@ -30,7 +29,13 @@ export default Effect.gen(function* () {
     `,
   })();
   for (const { player, flights } of yards) {
-    const { coins: amount, launches } = skyRefund(flights);
+    let amount = 0;
+    let launches = 0;
+    for (let i = 0; i < flights; i++) {
+      const lot = i % 3;
+      amount += (lot === 0 ? 1_000_000 : lot === 1 ? 4_000_000 : 15_000_000) * Math.min(1 + Math.floor(i / 3), 10);
+      launches += lot === 0 ? 1 : lot === 1 ? 5 : 12;
+    }
     const key = `works:sky-refund:${player}`;
     yield* coins.post(player, { amount, reason: "Sky Islands refund", game: "works", key, free: true }, now);
     yield* sql`INSERT INTO works_sky_refunds (entry, player_id, launches) VALUES (${key}, ${player}, ${launches})`;

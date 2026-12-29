@@ -50,41 +50,24 @@ const sales =
 export const house: KindPage = {
   picture: () => houseSprite().c,
   standing: {
-    said: (p) =>
-      p.house?.deck ? `Airlock at ${p.house.deck}. Sells nothing.` : (p.line ?? KIND_INFO[HOUSE]?.what ?? ""),
+    said: (p) => p.line ?? KIND_INFO[HOUSE]?.what ?? "",
     // What it still asks for and what is on the road first, then the way: a long card scrolls, and these are why it is opened.
-    sections: (p) =>
-      p.house?.deck
-        ? []
-        : [
-            ...goodsSection("Still asks for", p.house?.asks ?? null),
-            ...goodsSection("On the road", p.house?.road ?? null),
-            way(p.inlets),
-          ],
-    blocks: (p) =>
-      p.house?.deck
-        ? [
-            {
-              body: "The airlock powers the deck. To send goods home, join a loading dock here to a cart dock at home.",
-            },
-          ]
-        : [{ body: sales }, { body: GIVING_UP }],
-    actions: (_art, p, hands) =>
-      p.house?.deck
-        ? [{ label: p.house.deck, look: "blue sm", on: () => hands.panel("orbit") }]
-        : [{ label: "Show me how", look: "wood sm wide", on: () => hands.how() }],
-    more: (_art, p, hands) =>
-      p.house?.deck
-        ? []
-        : [
-            {
-              label: "Give up outpost",
-              look: "coral sm",
-              hint: "Give up",
-              about: GIVING_UP,
-              ask: { again: "No refund. Give up?", price: 0 },
-              on: () => hands.giveUp(),
-            },
-          ],
+    sections: (p) => [
+      ...goodsSection("Still asks for", p.house?.asks ?? null),
+      ...goodsSection("On the road", p.house?.road ?? null),
+      way(p.inlets),
+    ],
+    blocks: () => [{ body: sales }, { body: GIVING_UP }],
+    actions: (_art, _p, hands) => [{ label: "Show me how", look: "wood sm wide", on: () => hands.how() }],
+    more: (_art, _p, hands) => [
+      {
+        label: "Give up outpost",
+        look: "coral sm",
+        hint: "Give up",
+        about: GIVING_UP,
+        ask: { again: "No refund. Give up?", price: 0 },
+        on: () => hands.giveUp(),
+      },
+    ],
   },
 };

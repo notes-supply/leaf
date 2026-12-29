@@ -128,8 +128,6 @@ const FORGETS: ReadonlySet<string> = new Set([
   "sort",
   "crate",
   "buyPlot",
-  "fundStage",
-  "openDeck",
   "fell",
   "shares",
   "studyGoods",

@@ -18,7 +18,6 @@ import {
   ACROSS,
   BACK,
   condition,
-  deckAt,
   type Dir,
   DRAW,
   DX,
@@ -54,7 +53,6 @@ import { CORAL, CREAM, GOLD, INK, LEAF, SKY } from "@sequoia-leaf/kit/palette.ts
 import { clamp, type Pt } from "@sequoia-leaf/kit/util.ts";
 
 import { ALONG, beltTile, gradedTop, hoodOf, marchAt, PAINTS, ride, TILE, woodOf } from "./art/belts.ts";
-import { deckFloor, horizon, SPAR } from "./art/deck.ts";
 import { BEYOND, glintsIn, type Ground } from "./art/ground.ts";
 import { drawHops, hop, SILL } from "./art/hops.ts";
 import type { Art } from "./art/index.ts";
@@ -647,8 +645,7 @@ export function drawYard(art: Art, now: Moment): boolean {
   const view = { x: cx, y: cy, w: W, h: H };
   const t = performance.now();
   if (drawnOn.asked < 0) drawnOn.asked = t;
-  const deck = deckAt(w.site);
-  const waits = !w.inside && !deck && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
+  const waits = !w.inside && near && !drawnOn.once && t - drawnOn.asked < FIRST_WAIT_MS;
   if (waits && !madeFor(ground, g).ahead(view, hands, aheadUntil(t))) {
     lap("ahead");
     return false;
@@ -722,7 +719,7 @@ export function drawYard(art: Art, now: Moment): boolean {
     marksLayer(f);
     lap("marks");
     lap("map top");
-    if (!w.inside && !deck && !g.behind) {
+    if (!w.inside && !g.behind) {
       preparePlan(g, w, L, aheadUntil(spent.window?.start ?? t), stills);
       lap("plan ahead");
     }
@@ -822,7 +819,6 @@ function floorLayer(
 ): void {
   const { g, W, H, cx, cy, tx0, ty0, tx1, ty1, view } = f;
   const { land } = f.w;
-  const deck = deckAt(f.w.site);
   // The first framebuffer check waits for every draw ahead of it. Bake onto the layer before
   // the country's first draw, then lay the finished floor over the country as usual.
   lap("floor");
@@ -830,15 +826,9 @@ function floorLayer(
     paintMill(g, f.w, cx, cy, S.t);
     return;
   }
-  if (!deck) f.floor.prepare?.(view, hands);
+  f.floor.prepare?.(view, hands);
   drawCountry(g, view);
   lap("map draw");
-  if (deck) {
-    const y = Math.floor(H * 0.54);
-    g.stretch(horizon(), 0, y, W, H - y);
-    g.pic(deckFloor(deck), -SPAR - cx, -SPAR - cy);
-    return;
-  }
   f.floor.lay(view, hands);
   // The neighbours' yards on their sites, made once into kept pictures (`kept-yards.ts`): those alive, their floors
   // alone, what stands and moves on them drawn over them live, as yours is (`stillFrames`); the rest all of them.
@@ -1017,7 +1007,6 @@ function listYard(f: Frame, trunks: () => void): void {
     // What it wears as it is now: its flywheel while it gives more than at first, its mast light on the beat.
     for (const [pic, x, z] of depotWears(era, w, S.t)) put(pic, dl + x, dt + z, dz + 0.1);
   }
-  if (deckAt(w.site)) return;
   trunks();
   // A neighbour's still is drawn only on its site.
   const fences = stillNow.of === null && !yardOnCountry(S.world.land) ? L.fences.length : 0;

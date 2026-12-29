@@ -14,7 +14,7 @@
  * on it); nothing here reaches `review/`.
  */
 
-import { ALL_ITEMS, deckAt, ITEM_INFO, power } from "@sequoia-leaf/factory";
+import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
 import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
@@ -32,7 +32,6 @@ import { must } from "@sequoia-leaf/kit/util.ts";
 import { stepFlights, stepWalkers } from "./actors.ts";
 import { noteArrivals } from "./arrivals.ts";
 import { TILE } from "./art/belts.ts";
-import { deckBounds } from "./art/deck.ts";
 import { type Art, openArt } from "./art/index.ts";
 import { millBounds } from "./art/mill.ts";
 import { isBare } from "./bare.ts";
@@ -269,8 +268,7 @@ function sheetsRead(): {
   const floor = sheetFloor(hand, dock);
   const walk = $("walk").getBoundingClientRect();
   const narrow = shown(trackStrip()) && track.width > window.innerWidth * 0.6;
-  // Beside a small deck the power plaque may hang below the purse, clear of the grid.
-  const stacked = (S.world.inside || deckAt(S.site)) && !narrow && track.right < window.innerWidth / 4;
+  const stacked = S.world.inside && !narrow && track.right < window.innerWidth / 4;
   const roof = stacked ? Math.min(top.bottom, $("purse").getBoundingClientRect().bottom) : top.bottom;
   const bottom = shown(handEl) ? hand.top : S.world.inside && dock.height ? dock.top : window.innerHeight;
   const besideFloor = (S.world.inside || offSite()) && column.bottom > roof && column.left > window.innerWidth * 0.6;
@@ -383,7 +381,7 @@ const keepSettings = (): void => {
   // Choosing a home, the page stands on the country's map, not the yard: the yard taken there opens at the screen's own
   // size, close in, never at the map's far zoom (the plan, where nothing moves).
   const choosing = firstHome.on || (homeless.on && !homeless.alone);
-  if (!deckAt(S.site) && !S.world.inside) screen.zoom = choosing ? 0 : yardZoomSteps();
+  if (!S.world.inside) screen.zoom = choosing ? 0 : yardZoomSteps();
   keepScreen();
 };
 
@@ -597,16 +595,12 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
     if (!art) return;
-    const deck = deckAt(S.site);
     if (S.world.inside) return setCamera(c, millBounds(S.world.land));
-    if (deck) return setCamera(c, deckBounds(deck));
     setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
   };
   if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
-  // Check the opening layer before sending the yard and country shaders. A choice of site
-  // or a deck opens without a yard floor.
-  const yard = !S.world.inside && !deckAt(S.site) && !firstHome.on && !homeless.on;
+  const yard = !S.world.inside && !firstHome.on && !homeless.on;
   floorOn(stage.on.p, yard ? S.world.land : undefined);
   let links: MapLinks | undefined;
   // A hidden page looks at nothing. Neither link time should include a spell in the background.
@@ -627,7 +621,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
 
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on) {
-    const atCity = stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
+    const atCity = stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !S.world.inside;
     links = askCountry(
       stage.on.p,
       held,
@@ -746,7 +740,7 @@ async function boot(): Promise<Page | null> {
     wordPx = Math.max(1, Math.round(unit() * dpr * (dpr >= 2 ? 0.75 : 1)));
   }
 
-  bindYardView(me, art, () => (S.world.inside || deckAt(S.site) ? 0 : screen.zoom), fit, measure);
+  bindYardView(me, art, () => (S.world.inside ? 0 : screen.zoom), fit, measure);
   held.on(window, "resize", fit);
   await aTurn(held);
   // Unlocking a tool widens the dock. Writing --dockw also resizes the hand, watched here too.

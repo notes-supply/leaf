@@ -22,7 +22,6 @@ import { perMinute, whole } from "@sequoia-leaf/core";
 
 import type { Lay } from "../build.ts";
 import type { KeptPiece } from "../cells.ts";
-import { RELAY_KEY } from "../content/projects.ts";
 import { CLOGGED, LETS_OUT_EVERY } from "../content/rockets.ts";
 import type { Rocket } from "../launch.ts";
 import type { Kept, Piece } from "../pieces.ts";
@@ -80,7 +79,7 @@ function wants(k: Kit, y: Yard, i: number, n: number): boolean {
  */
 function room(k: Kit, y: Yard, i: number, n: number): boolean {
   const rocket = rocketOf(k, y, i);
-  if (!rocket || (!rocket.withPad && k.forNothing(y.open, rocket))) return false;
+  if (!rocket) return false;
   const h = y.holders;
   const r = k.holderOf(y, i);
   const need = partNeed(rocket, n);
@@ -114,7 +113,6 @@ function work(k: Kit, y: Yard, i: number, r: number, _speed: number, wire: Wire)
   }
   const { ever } = y.launches;
   for (let n = 0; n < rocket.kinds.length; n++) ever[rocket.kinds[n] ?? 0] = (ever[rocket.kinds[n] ?? 0] ?? 0) + 1;
-  if (y.projects) k.flew(y, rocket);
   k.deliver(y, rocket.counts, 1);
   k.roomBeside(y, i, wire.waiting);
   return true;
@@ -138,7 +136,6 @@ const ready = (k: Kit, y: Yard, i: number, to: number): boolean =>
 export interface PadReading {
   readonly rocket: Rocket;
   readonly done: boolean;
-  readonly sustained: boolean;
   readonly parts: readonly { readonly item: Item; readonly held: number; readonly need: number }[];
   readonly ready: boolean;
   readonly bars: readonly number[];
@@ -157,7 +154,6 @@ export function padReading(k: Kit, y: Yard, i: number): PadReading | null {
   return {
     rocket,
     done: k.forNothing(y.open, rocket),
-    sustained: k.hasProjectKey(y, RELAY_KEY),
     parts: rocket.parts.map((p) => ({ item: p.item, held: k.held(h, r, p.item), need: p.need })),
     ready: isReady(k, h, r, rocket),
     bars: k.CHARGED.bars.map((b) => k.held(h, r, b)),
@@ -198,7 +194,6 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
       stuck: k.CHARGED.plain,
     };
   // The test is done: the pad says what is next, the rocket, whose every launch counts.
-  if (p.done && !p.rocket.withPad) return { line: "Cargo delivered. Choose another rocket to fly again." };
   if (p.done)
     return {
       line: `Tested. No project asks for a ${p.rocket.name.toLowerCase()} now: set it to Rocket, whose every launch counts.`,
@@ -213,7 +208,7 @@ function words(k: Kit, y: Yard, i: number, state: string): Words {
     };
   }
   const one = p.bars[0] ?? 0;
-  const fading = !p.sustained && one > 0 ? ` ${whole(one)} lose their last bar in ${secondsTo(p.toBeat)}.` : "";
+  const fading = one > 0 ? ` ${whole(one)} lose their last bar in ${secondsTo(p.toBeat)}.` : "";
   return { line: `Ready. Holds ${whole(p.charged)} of ${whole(p.rocket.cells)} charged cells.${fading}` };
 }
 
@@ -223,9 +218,7 @@ const most = (k: Kit, _y: Yard, _i: number, n: number): number => k.PAD_HOLDS[n]
 /** Puts back what a kept one was set to and held: its rocket, if the yard may set a pad to it, then each thing up to what it may hold. */
 function onto(k: Kit, y: Yard, i: number, r: number, o: KeptPiece): void {
   const kept = o.recipe === undefined ? null : k.rocketSet(o.recipe);
-  // A pad parked after its last cargo flight stays parked on a reload.
-  if (kept && (k.locked(y.open, { rocket: kept.n }) === null || (y.projects && k.forNothing(y.open, kept))))
-    y.set[i] = kept.sets;
+  if (kept && k.locked(y.open, { rocket: kept.n }) === null) y.set[i] = kept.sets;
   stockOnto(k, y, i, r, o, Number.MAX_SAFE_INTEGER);
 }
 
@@ -270,7 +263,6 @@ function notNow(k: Kit, y: Yard, i: number, n: number): string | null {
   if (!rocket || !isBar(k, n)) return null;
   const r = k.holderOf(y, i);
   if (k.held(y.holders, r, k.CHARGED.plain) >= CLOGGED) return "The launch pad is full of plain cells: take them out.";
-  if (k.forNothing(y.open, rocket) && !rocket.withPad) return "Cargo delivered. Choose another rocket.";
   if (k.forNothing(y.open, rocket)) return "The launch pad's test is done: set it to Rocket.";
   return isReady(k, y.holders, r, rocket)
     ? null

@@ -18,8 +18,6 @@ import {
   outpostless,
   pickupOrders,
   Player,
-  projectAct,
-  projectStart,
   withLaunches,
 } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
@@ -418,21 +416,6 @@ describe("what a visitor is told", () => {
     for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
     const [mine, leafs, heard] = follow(copy, batch);
     expect([heard, mine, copy.routes[0]?.town]).toEqual([true, leafs, 0]);
-  });
-
-  test("a visitor follows the funding of a stage and the first opening of a deck", () => {
-    for (const built of [false, true]) {
-      const y = projectStart(built);
-      y.at = at0;
-      const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
-      const copy = shown && F.decode(shown.yard, y.land);
-      if (!copy) throw Error("the visit does not read");
-      const batch = leafBatch(y, [{ ...projectAct(y), tick: 0 }], at0);
-      expect(batch.did).toHaveLength(1);
-      for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
-      const [mine, leafs, heard] = follow(copy, batch);
-      expect([heard, mine, copy.outposts.length]).toEqual([true, leafs, built ? 1 : 0]);
-    }
   });
 
   test("was told every kind of command", () => {

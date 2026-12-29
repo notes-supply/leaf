@@ -41,7 +41,6 @@ import {
   wantsIn,
 } from "./goal.ts";
 import { feed } from "./notes.ts";
-import { projectLabel, projectLine } from "./orbit.ts";
 import { button, shows } from "./parts.ts";
 import { type Studied, studiedNow, studiedWants, studiedWorth } from "./research.ts";
 import { firstToStudy, given, gives, lockOf, needsOf, nextWords, nodesOpen, researchOf } from "./standing.ts";
@@ -52,10 +51,9 @@ export const tierHooks: {
   changed: () => void;
   /** The research screen is asked for. */
   research: () => void;
-  orbit: () => void;
   /** The screen is put away, for the yard to be built on. */
   close: () => void;
-} = { changed: () => {}, research: () => {}, orbit: () => {}, close: () => {} };
+} = { changed: () => {}, research: () => {}, close: () => {} };
 
 /** Takes a node in hand from a button, and says so. */
 function take(g: Goal, b: HTMLElement): void {
@@ -124,7 +122,6 @@ interface TierResearch {
 export function tierPrint(): {
   readonly tier: number;
   readonly outposts: string | null;
-  readonly orbit: string | null;
   readonly wait: string | null;
   readonly hand: Goal | -1;
   readonly queue: readonly Goal[];
@@ -150,7 +147,6 @@ export function tierPrint(): {
   return {
     tier,
     outposts: outpostsOffered() ? outpostOffer() : null,
-    orbit: projectLine(),
     wait: outpostWait(),
     hand: w.hand,
     queue: [...w.queue],
@@ -257,19 +253,11 @@ export function tierScreen(body: HTMLElement): () => void {
         taking,
       );
     };
-    if (p.orbit)
-      kids.push(
-        button(
-          "blue orbit-link",
-          [el("span", "k-col", {}, projectLabel(S.home), el("span", "orbit-sub", { text: p.orbit })), icon("play")],
-          tierHooks.orbit,
-        ),
-      );
     if (p.outposts) kids.push(outpostsCard(p.outposts));
     const c = p.commission;
     if (c) kids.push(goalCard(c.goal, side(c, "Take in hand"), lists(c), p.hand === c.goal, p.wait));
     // Every project of the tiers open is done, and there is no next tier yet: it says so, first.
-    else if (!p.orbit && p.projects.length === 0) {
+    else if (p.projects.length === 0) {
       const end = nextWords({ is: "done" });
       kids.push(
         el("div", "k-card goal", {}, el("div", "k-title", { text: end.title }), el("div", "k-d", { text: end.line })),

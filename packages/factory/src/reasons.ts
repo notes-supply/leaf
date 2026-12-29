@@ -13,10 +13,8 @@ export const REASON = {
   undo: "Undone in the Works",
   redo: "Redone in the Works",
   outpost: "An outpost for the Works",
-  project: "Funded a stage in orbit",
   cart: "A cart for the Works",
   carts: "Carts for the Works",
-  sky: "A flight to the Sky Islands",
 } as const;
 
 export const PAID_IN: ReadonlySet<string> = new Set([REASON.till, REASON.back, REASON.equipment]);
