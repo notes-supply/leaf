@@ -2095,6 +2095,11 @@ if (import.meta.main) {
     }
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: 1_000_000 }]);
+    if (part === "yard" || !part) {
+      const gate = world.sites.find((s) => s.kind === "outpost");
+      if (!gate) throw Error("No outpost");
+      await stage(base, "world", [{ outpost: gate.id }]);
+    }
     if (visiting) {
       await stage(base, "works", [{ text: F.encode({ ...yard, sold: 1_123_456_789 * F.MILLI }) }], crowdName(0));
     }

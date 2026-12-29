@@ -51,7 +51,6 @@ const CartsOf = Schema.fromJsonString(
     ),
   }),
 );
-/** A route's carts from a held site, to a town or (`to`) another site of its holder's, as the map draws them. */
 export type SiteCarts = {
   readonly site: number;
   readonly length: number;
@@ -91,11 +90,8 @@ export class WorldClaims extends Context.Service<
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
     readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
-    /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
-    readonly waysFrom: (site: number) => readonly (number | null)[] | null;
     /** A home move needs fresh lengths for the routes to and from that home. */
     readonly roadBetween: (a: number, b: number) => number | null;
-    /** Every held home's routes, to towns and between its holder's yards, as its postcard last said them: a read, never a write. */
     readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
      * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
@@ -152,15 +148,6 @@ export class WorldClaims extends Context.Service<
         const made = roadLengths(country.world, origin.site.node);
         roads.set(site, made);
         return made;
-      };
-      const waysFrom = (site: number): readonly (number | null)[] | null => {
-        const country = regions.now();
-        const length = roadsFrom(site);
-        if (!country || !length) return null;
-        return country.world.towns.map((t) => {
-          const tiles = length(t.node);
-          return tiles === null ? null : Math.round(tiles);
-        });
       };
       // Smaller site first, so the length is the same either way.
       const roadBetween = (a: number, b: number): number | null => {
@@ -303,7 +290,6 @@ export class WorldClaims extends Context.Service<
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
         hold: write,
         stoodOf: (player) => Effect.orDie(stoodOf(player)),
-        waysFrom,
         roadBetween,
         carts,
         // Told as the yard opens, so a home moved or an outpost taken or given up is told anew at its next open.

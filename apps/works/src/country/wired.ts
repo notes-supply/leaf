@@ -114,7 +114,6 @@ import {
   unpick,
 } from "./pick.ts";
 import { siteLands } from "./site-lands.ts";
-/** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
 const NONE: Claims = {
   claims: [],
@@ -622,7 +621,6 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
       () => {
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) return all;
-        // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
         const marks = pickLabels();
         const marked = new Set(marks.map((m) => m.text));
         // On the ordinary map your own sites always get a sign. Here they mustn't cover a choice.
@@ -772,9 +770,8 @@ export async function openWorldUi(w: World, alone: () => void): Promise<void> {
     pickCard(null);
     draw();
   };
-  on.ui = countryUi(root, life, {
+  on.ui = countryUi(root, {
     select: (p) => {
-      // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
       if (p && "site" in p) return seeYard(p.site);
       sited.drop();

@@ -1750,7 +1750,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
         ]
       : []),
     until(
-      `[...document.querySelectorAll("${view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
+      `[...document.querySelectorAll("${name === "thanks-board" ? ".c-dock" : view.visible}")].some(e=>e.getBoundingClientRect().width>0)`,
       "Card did not open",
     ),
     ["eval", "document.fonts.ready.then(()=>true)"],

@@ -2,7 +2,7 @@
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP } from "@sequoia-leaf/factory";
-import { type Site, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, type World } from "@sequoia-leaf/world";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import type { Freight } from "../outposts/freight.ts";
@@ -156,7 +156,6 @@ export interface Card {
   readonly gift?: { readonly banner: string; readonly coins: string };
   /** Coins the card gives, shown under the coin picture as `coinsGiven` says them. */
   readonly given?: number;
-  /** Facts of one value each, a row each under the lines: a town's road from the dock that picks it. */
   readonly facts?: readonly (readonly [label: string, value: string])[];
 }
 export interface Status {
@@ -192,18 +191,16 @@ const REFUSED: Readonly<Record<Refusal, string>> = {
 };
 
 const siteOf = (w: World, id: number): Site | undefined => w.sites.find((s) => s.id === id);
-const townOf = (w: World, id: number): Town | undefined => w.towns.find((t) => t.id === id);
 
 export function statusOf(c: Country): Status {
   if (c.homeless) return { text: NO_HOME_YET, outposts: [] };
   const home = c.claims.mine === null ? undefined : siteOf(c.world, c.claims.mine);
   if (!home) return { text: "Press a free site to make it your home.", outposts: [] };
-  const town = townOf(c.world, home.town)?.name ?? "";
   const outposts = (c.outposts?.mine ?? []).flatMap((site) => {
     const held = siteOf(c.world, site);
     return held ? [{ site, name: held.name }] : [];
   });
-  return { text: home.name + " · " + town, outposts };
+  return { text: home.name, outposts };
 }
 
 /** What the map marks for this member: their home, or every free home site while they have none, those too small for their yard (`need`) apart. */
@@ -238,7 +235,6 @@ export interface Label {
   readonly room?: { readonly tiles: number; readonly among: "held" | "free" };
   /** Where it stands instead, best first, where it would cover a label placed before it (your home's). */
   readonly otherwise?: readonly Spot[];
-  /** Its own board instead of a sign's with its words (`gateSign`): a town's mark while a dock picks a town (`pick.ts`). */
   readonly sign?: HTMLCanvasElement;
   /** Its own board's pixels to a sign's, where not the Map's (`names`): a mark drawn smaller on a cramped screen. */
   readonly scale?: number | "compact";
@@ -247,7 +243,6 @@ export interface Label {
   /** Placed though every spot is taken (its smaller board, where it has one): a mark the player must see. */
   readonly keep?: boolean;
 }
-/** Screen pixels a tile from which sites' labels are drawn; further out, only your home's and the towns'. */
 export const PLATES_FROM = 1;
 /** Pixels of margin each side of a site's name, inside its box on screen. */
 export const ROOM_MARGIN = 12;
@@ -315,7 +310,6 @@ function yoursLabel(s: Site, scale: number, what: "home" | "outpost"): Label {
       { x: mx, y: s.y + s.h, way: "down" },
       { x: s.x, y: my, way: "left" },
       { x: s.x + s.w, y: my, way: "right" },
-      // With the town card open, there may only be room just under the flag.
       ...(what === "home" ? [{ x: mx, y: my, way: "down" as const }] : []),
     ],
     small: what === "home" ? "Home" : s.name,
@@ -527,7 +521,7 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
           : null;
   const card = {
     title: site.name,
-    under: townOf(c.world, site.town)?.name ?? "",
+    under: "",
     lines: [who],
     said,
   };

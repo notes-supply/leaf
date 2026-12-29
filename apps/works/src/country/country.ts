@@ -1,7 +1,5 @@
-import { markScroll, scrollCue } from "@sequoia-leaf/kit/card.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
-import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { freightRows } from "../outposts/freight-card.ts";
 import {
@@ -67,17 +65,12 @@ const TONE: Readonly<Record<Button["tone"], string>> = {
 const keyOf = (p: Picked): string =>
   p === null ? "" : "site" in p ? `s${p.site}` : "gift" in p ? "gift" : "refund" in p ? "refund" : "nowhere";
 
-export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut) {
+export function countryUi(root: HTMLElement, out: CountryOut) {
   const line = el("div", "c-status k-plaque", { role: "status" });
   const body = el("div", "c-body k-scroll k-col");
   const details = el("div", "c-details k-scroll k-col");
   const buttons = el("div", "k-wrap c-buttons");
-  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body, scrollCue(), buttons);
-  function edges(): void {
-    if (body.classList.contains("k-info-mid")) markScroll(body);
-  }
-  life?.observe(body, "size", edges);
-  life?.on(body, "scroll", edges);
+  const dock = el("section", "c-dock k-panel", { "aria-label": "Picked on the map" }, body, buttons);
   const key = el(
     "aside",
     "c-key k-panel k-col k-tight",
@@ -242,7 +235,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     ].filter((n): n is HTMLElement => n !== null);
 
   function draw(s: Shown): void {
-    if (state.shown?.picked !== s.picked) dock.style.setProperty("--sign-limit", "");
     if (state.shown !== null && keyOf(state.shown.picked) !== keyOf(s.picked)) state.asked = NOTHING_ASKED;
     const picking = state.shown?.pick != null;
     state.shown = s;
@@ -316,7 +308,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       buttons.replaceChildren(...options.map(button));
       state.actions = actions;
     }
-    if (drawn !== state.drawn) edges();
     state.drawn = drawn;
   }
   const pickLine = (): HTMLElement[] => [

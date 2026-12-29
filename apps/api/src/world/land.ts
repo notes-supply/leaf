@@ -120,7 +120,6 @@ export function placing(
   place: number,
   text: string,
   bodies: Bodies,
-  ways: readonly (number | null)[] = [],
   stood: Box | null = null,
   pace: () => void = still,
   between: readonly YardWay[] = [],
@@ -140,7 +139,7 @@ export function placing(
     y.towns = { ...y.towns, between };
     F.relengthRoutes(y);
   }
-  return laidOn(y, ground, rule, "now", ways, pace);
+  return laidOn(y, ground, rule, "now", pace);
 }
 
 /**
@@ -164,7 +163,7 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
       ? offWorldGround(ruleNeeds(rule).room, y.seed ?? 0x0ff, tiles)
       : worldSiteGround(home.ground, home.site, home.place);
   // Laid again for its owner, not by them: their time away is what it was.
-  return laidOn(y, ground, rule, "kept", [], pace);
+  return laidOn(y, ground, rule, "kept", pace);
 }
 
 /**
@@ -216,7 +215,6 @@ function laidOn(
   ground: Parameters<typeof landOr>[0],
   rule: Parameters<typeof landOr>[1],
   seen: F.Seen,
-  _ways: readonly (number | null)[],
   pace: () => void,
 ): Placing {
   pace();

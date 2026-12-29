@@ -332,10 +332,10 @@ describe("a new member's first home, with no yard yet", () => {
     expect(far(next)).toBeGreaterThanOrEqual(far(first));
   });
 
-  test("its card: its name, its town, its land, and one button that makes the yard there", () => {
+  test("its card: its name, its land, and one button that makes the yard there", () => {
     const site = suggestHome(world, NONE, NEW_YARD) ?? expect.unreachable("a free home");
     const card = cardOf({ ...at(NONE, { site: site.id }), first: true }) ?? expect.unreachable("a card");
-    expect([card.title, card.under]).toEqual([site.name, world.towns.find((t) => t.id === site.town)?.name ?? ""]);
+    expect(card.title).toBe(site.name);
     expect(card.lines[0]).toBe(FIRST_HOME);
     expect(card.land).toBe(site.id);
     expect(card.buttons.map((b) => [b.label, b.does])).toEqual([["Make my home here", { claim: site.id }]]);
@@ -436,7 +436,7 @@ describe("placing the Map's labels", () => {
     expect(place({ text: "Saltby", x: 200, y: 300 })).toEqual([]);
   });
 
-  test("a town's name is never dropped for a site's", () => {
+  test("a higher priority label is kept", () => {
     expect(place(saltby, { text: "Old Green: Bob", x: 210, y: 100 }).map((l) => l.text)).toEqual(["Saltby"]);
   });
 
@@ -461,7 +461,7 @@ describe("placing the Map's labels", () => {
     expect(place(saltby, under, ...sides, home).map((l) => l.text)).toEqual(["Saltby", "Wheatley", "Westby", "Eastby"]);
   });
 
-  test("a home directly below a town shortens its board and post only when needed", () => {
+  test("a home directly below another sign shortens its board and post only when needed", () => {
     const home = { text: "Your home", small: "Home", x: 200, y: 120, keep: true };
     expect(place(home)[0]?.text).toBe(home.text);
     expect(place(saltby, home)).toEqual([
@@ -498,7 +498,7 @@ describe("placing the Map's labels", () => {
     expect(place({ text: "Saltby", x: -1, y: 100, keep: true })).toEqual([]);
   });
 
-  test("a town's mark a dock may send to stands on a taller post before it covers another", () => {
+  test("a dock destination stands on a taller post before it covers another", () => {
     const marks: Label[] = [
       { text: "Saltby", x: 200, y: 100, keep: true },
       { text: "Windhill", x: 260, y: 100, keep: true },
