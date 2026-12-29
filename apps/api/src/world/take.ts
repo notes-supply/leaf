@@ -72,17 +72,7 @@ export const homes = Effect.gen(function* () {
           if (y !== null && y.plots.length <= 1)
             return Effect.sync(() => {
               const { ground, site: local } = regions.ground(sited);
-              const made = placing(
-                ground,
-                local,
-                sited.place,
-                text,
-                bodies,
-                claims.waysFrom(site) ?? [],
-                stood,
-                undefined,
-                between,
-              );
+              const made = placing(ground, local, sited.place, text, bodies, stood, undefined, between);
               if ("refused" in made) return made;
               const held = lostOf(text, bodies, made, false, gatesAt({ ground, site: local, place: sited.place }));
               return held.length > 0 ? { refused: "not_placed" as const, why: takeRefusal(text, bodies, held) } : made;
@@ -93,7 +83,6 @@ export const homes = Effect.gen(function* () {
               text,
               bodies: [...bodies],
               ...homesSent(regions.now()?.regions ?? [], [sited]),
-              ways: claims.waysFrom(site) ?? [],
               between,
               stood,
             }),

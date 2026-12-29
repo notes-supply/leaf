@@ -290,7 +290,7 @@ describe("a yard that has bought land moves to grow (13-12: a site half as large
     const text = F.encode(at.y);
     const to = (id: number, from = text, bodies = at.bodies, stood: ReturnType<typeof keptBox> = null) => {
       const h = home(id);
-      return placing(ground, h.site, h.place, from, bodies, [], stood);
+      return placing(ground, h.site, h.place, from, bodies, stood);
     };
     // Site 78 (7,299 tiles inside) is under half as large again as its land; site 43 (10,540) is not.
     expect(to(78)).toMatchObject({ refused: "settled" });

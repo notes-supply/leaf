@@ -19,13 +19,7 @@ import playTables from "../migrations/0017_play.ts";
 import earned from "../migrations/0018_earned.ts";
 import standings from "../migrations/0019_standings.ts";
 import homes from "../migrations/0059_world_homes.ts";
-import orders from "../migrations/0065_town_orders.ts";
-import townBuilt from "../migrations/0072_town_built.ts";
 import worldOutposts from "../migrations/0073_world_outposts.ts";
-import ordersSized from "../migrations/0074_town_orders_sized.ts";
-import cartPay from "../migrations/0082_town_cart_pay.ts";
-import townHelp from "../migrations/0093_town_help.ts";
-import streetStart from "../migrations/0094_town_street.ts";
 import { Events } from "../src/events/store.ts";
 import { CATCHUP_PACE, yardScope } from "../src/play/catching.ts";
 import { Coins } from "../src/play/coins.ts";
@@ -36,11 +30,7 @@ import { type Left, left, rests, type SliceAsked, type Sliced, slicer, within } 
 import { PlayerUuid } from "../src/wire.ts";
 import { WorldClaims } from "../src/world/claims.ts";
 import { landsOf } from "../src/world/land.ts";
-import { TownOrders } from "../src/world/orders.ts";
 import { WorldRegions } from "../src/world/regions.ts";
-
-// Keep the metadata used by WorldClaims and TownOrders separate from the saves. The shared
-// play_state rows have no save text and also give the complete roster expected on replay.
 const Works = Schema.Literal("works");
 const Header = Schema.Struct({
   format: Schema.Literal("worker-tend-v1"),
@@ -67,55 +57,6 @@ const Header = Schema.Struct({
         also: Schema.String,
         guest: Schema.Int,
         updated_at: Schema.Int,
-      }),
-    ),
-    town_orders: Schema.Array(
-      Schema.Struct({
-        town: Schema.Int,
-        n: Schema.Int,
-        want: Schema.String,
-        carried: Schema.optionalKey(Schema.Int),
-        pay: Schema.Int,
-        givers: Schema.Int,
-        posted_at: Schema.Int,
-        filled_at: Schema.NullOr(Schema.Int),
-      }),
-    ),
-    town_built: Schema.optionalKey(
-      Schema.Array(
-        Schema.Struct({
-          town: Schema.Int,
-          thing: Schema.String,
-          player_id: PlayerUuid,
-          sold: Schema.Int,
-          at: Schema.Int,
-        }),
-      ),
-    ),
-    town_gifts: Schema.Array(
-      Schema.Struct({
-        town: Schema.Int,
-        n: Schema.Int,
-        player_id: PlayerUuid,
-        given: Schema.String,
-        counted: Schema.Int,
-        cart_pay: Schema.optional(Schema.Int),
-        help: Schema.optional(Schema.Int),
-        paid: Schema.NullOr(Schema.Int),
-        late: Schema.Int,
-        at: Schema.Int,
-      }),
-    ),
-    coins: Schema.Array(Schema.Struct({ player_id: PlayerUuid, balance: Schema.Int })),
-    coin_entries: Schema.Array(
-      Schema.Struct({
-        player_id: PlayerUuid,
-        amount: Schema.Int,
-        reason: Schema.String,
-        game: Works,
-        key: Schema.String,
-        at: Schema.Int,
-        earned: Schema.Int,
       }),
     ),
   }),
@@ -165,13 +106,6 @@ const snapshot = Effect.gen(function* () {
           yield* sql`SELECT player_id, game, rev, '' AS state, updated_at FROM play_state WHERE game = 'works' ORDER BY player_id`,
         standings:
           yield* sql`SELECT player_id, game, score, also, guest, updated_at FROM standings WHERE game = 'works'`,
-        town_orders: yield* sql`SELECT * FROM town_orders`,
-        town_built: yield* sql`SELECT town, thing, player_id, sold, at FROM town_built`,
-        town_gifts: yield* sql`SELECT * FROM town_gifts`,
-        coins:
-          yield* sql`SELECT player_id, 0 AS balance FROM coins WHERE player_id IN (SELECT player_id FROM play_state WHERE game = 'works')`,
-        coin_entries:
-          yield* sql`SELECT player_id, amount, '' AS reason, game, key, at, earned FROM coin_entries WHERE game = 'works' AND key LIKE 'works:town%'`,
       };
       const header = Schema.decodeUnknownSync(Header)({ format: "worker-tend-v1", regions, tables });
       const yards = yield* Effect.forEach(header.tables.play_state, ({ player_id: player }) =>
@@ -229,7 +163,7 @@ const counts = () => ({
   slices: 0,
   unreadable: 0,
   errors: 0,
-  differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
+  differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, coins: 0 },
   diagnostics: new Array<ReturnType<typeof diagnostic>>(),
 });
 type Totals = ReturnType<typeof counts>;
@@ -240,30 +174,27 @@ interface Outcome {
   standing: Left["standing"];
   postcard: string | null;
   awards: Set<string>;
-  cards: { postcard: string; at: number }[];
 }
 
-function kept(out: Outcome, value: Left, at: number) {
+function kept(out: Outcome, value: Left) {
   out.text = value.text;
   out.dueAt = value.dueAt;
   out.standing = value.standing ?? out.standing;
   for (const id of value.won) out.awards.add(id);
   if (value.postcard !== null) {
     out.postcard = value.postcard;
-    if (value.postcard.includes('"gifts":') || value.postcard.includes('"built":'))
-      out.cards.push({ postcard: value.postcard, at });
   }
 }
 
 function result(ask: SliceAsked): Outcome {
-  return { text: ask.text, dueAt: null, standing: null, awards: new Set(), postcard: ask.postcard, cards: [] };
+  return { text: ask.text, dueAt: null, standing: null, awards: new Set(), postcard: ask.postcard };
 }
 
 // A fresh worker may take any slice. Only the save, land records and explicit world context travel with it.
 const cold = (ask: SliceAsked) => slicer(() => played({ ...F.FACTORY, encode: yardEncoder(F.encode) }))(ask);
 type Turn = (ask: SliceAsked) => Sliced;
 
-function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, trading: boolean) {
+function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn) {
   const { text, postcard, player, guest, room, ms } = ask;
   const worker = result(ask);
   const local = result(ask);
@@ -290,10 +221,7 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, t
     const step = turn({ ...ask, text: worker.text, postcard: worker.postcard });
     if (step.status === "unreadable") throw new Error();
     if (step.status === "rests") worker.dueAt = null;
-    if (step.status === "kept") {
-      if (step.further && trading) worker.text = step.text;
-      else kept(worker, step, step.at);
-    }
+    if (step.status === "kept") kept(worker, step);
     const further = step.status === "kept" && step.further;
     const at = further ? step.at : ask.at;
     const ctx = ctxOf(who, at, 0, 0, given);
@@ -308,46 +236,30 @@ function sideBySide(ask: SliceAsked, bodies: Bodies, given: Given, turn: Turn, t
     // Settle both sides at the same moment, including when a partial save already differs.
     if (ran || held.unposted() !== null) {
       const game = held.open(ctxOf(who, at, 0, room, given));
-      kept(local, left(works, held, game, game.text(), { text }, given, player, guest, at), at);
+      kept(local, left(works, held, game, game.text(), { text }, given, player, guest, at));
     }
     return { worker, local, slices, previous };
   }
 }
 
-const finish = (player: PlayerId, lands: F.Lands, out: Outcome) =>
-  Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
-    const towns = yield* TownOrders;
-    // Compare the saved yards. A live local copy also knows unsaved town orders until it goes cold.
-    const y = F.decode(out.text, lands);
-    if (!y) throw new Error();
-    const awards = [...out.awards].toSorted();
-    const { text, dueAt, standing, postcard } = out;
-    const [{ before } = { before: 0 }] = yield* sql<{
-      before: number;
-    }>`SELECT coalesce(max(id), 0) AS before FROM coin_entries`;
-    for (const card of out.cards) yield* towns.keep(player, card.postcard, card.at);
-    const built = yield* sql`SELECT town, thing, sold FROM town_built WHERE player_id=${player} ORDER BY town, thing`;
-    const gifts = yield* sql`SELECT town, n, player_id, given, counted, paid, late, cart_pay, help FROM town_gifts
-      WHERE (town, n) IN (SELECT town, n FROM town_gifts WHERE player_id = ${player})
-      ORDER BY town, n, player_id`;
-    const entries = yield* sql`SELECT player_id, key, amount FROM coin_entries WHERE id > ${before} ORDER BY key`;
-    return {
-      yard: y,
-      saved: {
-        text,
-        check: F.check(y),
-        dueAt,
-        standing,
-        awards,
-        postcard,
-        gifts,
-        built,
-        coins: { till: y.till, entries },
-      },
-    };
-  });
-
+const finish = (lands: F.Lands, out: Outcome) => {
+  const y = F.decode(out.text, lands);
+  if (!y) throw new Error();
+  const awards = [...out.awards].toSorted();
+  const { text, dueAt, standing, postcard } = out;
+  return {
+    yard: y,
+    saved: {
+      text,
+      check: F.check(y),
+      dueAt,
+      standing,
+      awards,
+      postcard,
+      coins: y.till,
+    },
+  };
+};
 // Never derive a label from the input. In particular, never enumerate player-provided JSON keys.
 const fields = [
   "v",
@@ -389,8 +301,6 @@ const fields = [
   "routesMade",
   "routes",
   "towns",
-  "gifts",
-  "built",
 ];
 const arrays = [
   "tile",
@@ -424,7 +334,7 @@ function transport(a: F.Yard, b: F.Yard) {
 }
 
 const record = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)));
-type Finished = Effect.Success<ReturnType<typeof finish>>;
+type Finished = ReturnType<typeof finish>;
 function diagnostic(
   lands: F.Lands,
   start: string,
@@ -501,32 +411,8 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       return { id, body };
     });
     const world = yield* (yield* WorldClaims).towns(player);
-    // Telling a yard about towns can post missing orders. Start both paths
-    // from the same orders when the worker is told about them as well.
-    const sql = yield* SqlClient.SqlClient;
-    yield* sql`SAVEPOINT home`;
-    const towns = yield* TownOrders;
-    const trading = accepted === "town";
-    const market =
-      world === null
-        ? null
-        : {
-            ...world,
-            orders: yield* towns.told(at, player),
-            townHelp: yield* towns.earned(player),
-            builds: towns.builds(),
-          };
-    const told = market === null ? given : { ...given, world: market };
-    const sent = trading
-      ? market
-      : (ids.length > 1 && world?.between) || (accepted === "gift" && market?.townHelp)
-        ? {
-            names: [],
-            ways: [],
-            ...(world?.between ? { between: world.between } : {}),
-            townHelp: market?.townHelp ?? 0,
-          }
-        : undefined;
+    const told = world === null ? given : { ...given, world };
+    const sent = ids.length > 1 ? world : undefined;
     totals.accepted++;
     if (clocked) totals.clockedAccepted++;
 
@@ -545,20 +431,15 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       awards: given.awards,
       room,
     };
-    if (trading) yield* sql`SAVEPOINT market`;
-    const { worker, local, slices, previous } = sideBySide(ask, bodies, told, turn, trading);
+    const { worker, local, slices, previous } = sideBySide(ask, bodies, told, turn);
     totals.slices += slices;
-    const b = yield* finish(player, lands, local);
-    yield* trading ? sql`ROLLBACK TO market` : sql`ROLLBACK TO home`;
-    const a = yield* finish(player, lands, worker);
-    yield* sql`ROLLBACK TO home`;
-    yield* sql`RELEASE home`;
+    const b = finish(lands, local);
+    const a = finish(lands, worker);
     if (compare(totals.differences, a.saved, b.saved))
       totals.diagnostics.push(diagnostic(lands, text, clocked, a, b, previous));
     totals.compared++;
   });
 
-// No connection to the source remains here. Even asking for open orders can post missing ones.
 function replay(
   { regions, tables }: typeof Header.Type,
   next: Effect.Effect<Home>,
@@ -586,26 +467,14 @@ function replay(
       yield* earned;
       yield* standings;
       yield* homes;
-      yield* orders;
-      yield* townBuilt;
-      yield* ordersSized;
-      yield* cartPay;
-      // An older snapshot still needs the starting count taken from its gifts.
-      const shared = tables.town_orders.every((o) => o.carried !== undefined);
-      if (shared) yield* townHelp;
       // Outposts held, read as each yard is told its roads between gates (`WorldClaims.towns`): none on a lone home.
       yield* worldOutposts;
       for (const [table, rows] of Object.entries(tables)) {
         for (const row of rows) yield* sql`INSERT INTO ${sql(table)} ${sql.insert(row)}`;
       }
-      if (!shared) yield* townHelp;
-      yield* streetStart;
     }),
   ).pipe(Layer.provideMerge(memory));
-  const services = Layer.merge(WorldClaims.layer, TownOrders.layer).pipe(
-    Layer.provide(Layer.merge(country, Coins.layer)),
-    Layer.provideMerge(setup),
-  );
+  const services = WorldClaims.layer.pipe(Layer.provide(country), Layer.provideMerge(setup));
   return Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const inspectNext = Effect.flatMap(next, (home) =>

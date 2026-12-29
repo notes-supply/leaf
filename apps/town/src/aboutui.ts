@@ -2,7 +2,9 @@ import { WORKS_STATS } from "@sequoia-leaf/factory/stats.ts";
 import { close, link } from "@sequoia-leaf/kit/card.ts";
 import { el, icon as glyph } from "@sequoia-leaf/kit/dom.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
+import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
 import { known, people } from "@sequoia-leaf/kit/person.ts";
+import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import { RAID_STATS } from "@sequoia-leaf/raid/stats.ts";
 import { TOWN_STATS } from "@sequoia-leaf/town/stats.ts";
@@ -14,6 +16,7 @@ import { type Actor, G, hooks } from "./game.ts";
 import { guild } from "./guild.ts";
 import { $, closePanel, openPanel, pic, when } from "./hud.ts";
 import { leafNow } from "./players.ts";
+import { openThanks } from "./thanks.ts";
 import { drawnAs, visitorOf } from "./visitors.ts";
 
 export const ABOUT = "about";
@@ -121,6 +124,14 @@ function initPeople(locate: (a: Actor) => void): void {
   });
 }
 
+async function visitYard(site: number) {
+  const { body } = await ask("/v1/game/world");
+  if (!isRecord(body) || !Array.isArray(body.claims)) return;
+  const claim: unknown = body.claims.find((row: unknown) => isRecord(row) && row.site === site);
+  if (isRecord(claim) && typeof claim.player === "string")
+    hooks.go({ to: "game", game: "works", toward: { of: claim.player } });
+}
+
 export function openAbout(): void {
   openPanel({
     id: ABOUT,
@@ -128,7 +139,17 @@ export function openAbout(): void {
     art: glyph("visit"),
     build(body) {
       const list = el("div", "about");
-      body.append(list);
+      body.append(
+        el("button", "k-btn wood wide", {
+          type: "button",
+          text: "Thank-you board",
+          onclick: (event) => {
+            closePanel();
+            void openThanks(scope(), (site) => void visitYard(site), event);
+          },
+        }),
+        list,
+      );
       let shown = aboutNow();
       return when(
         () => {

@@ -316,12 +316,9 @@ describe("a held site's yard", () => {
     const still: unknown = JSON.parse(JSON.stringify(FACTORY.still?.(FACTORY.decode(text) ?? staged("new"))));
     expect(await answer(yardOf(send, one))).toEqual([200, { site: one, player: bob, rev: 3, still }]);
     expect((await seen()).claims).toEqual([expect.objectContaining({ site: one, player: bob, rev: 3 })]);
-    // What a visitor is shown of it at the moment it was kept, which a visit then writes back (a still does not), with
-    // the holder's roads to the towns, which Leaf tells a yard as it opens it.
     const [status, visit] = await answer(send("GET", `/v1/game/play/works/of/${bob}`));
-    const { towns, ...kept } = yardIn(field(visit, "state"));
+    const kept = yardIn(field(visit, "state"));
     expect([status, kept]).toEqual([200, yardIn(still)]);
-    expect(towns).toMatchObject({ names: world.towns.map((t) => t.name) });
   });
 
   it("read, writes nothing: every table as it was, Bob's rev where it was", async () => {

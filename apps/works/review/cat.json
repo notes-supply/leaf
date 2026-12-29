@@ -1,21 +1,6 @@
 [
   ["size", 1920, 1080],
   ["wait", 2500],
-  [
-    "eval",
-    "fetch('/test/play/works', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"yard\": \"hall\"}] }) }).then(() => fetch('/test/play/world', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"home\": {\"town\": 0}}] }) })).then(() => fetch('/test/play/town', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ stage: [{\"coins\": 60000}] }) })).then(() => 'staged')"
-  ],
-  ["eval", "(localStorage.clear(), setTimeout(() => location.reload(), 30), 'reload')"],
-  ["wait", 4000],
-  [
-    "eval",
-    "new Promise((ok) => { const t = setInterval(() => { if (window.works && document.getElementById('cat') && !document.getElementById('cat').hidden) { clearInterval(t); ok('ready'); } }, 200); })"
-  ],
-  [
-    "eval",
-    "(() => { const d = works.where('depot')[0]; for (let r = 3; r < 14; r++) for (let dx = -r; dx <= r; dx++) for (const dy of [r, -r]) { if (works.build('loading', d.x + dx, d.y + dy, 0)) { const why = works.act({ do: 'send', town: 0, x: d.x + dx, y: d.y + dy }); window.__dock = { x: d.x + dx, y: d.y + dy }; localStorage.setItem('cat-tour-dock', JSON.stringify(window.__dock)); return { dock: window.__dock, sent: why ?? 'sent' }; } } return 'no room for a loading dock'; })()"
-  ],
-  ["wait", 1000],
   ["size", 1920, 1080, 1],
   ["eval", "(localStorage.removeItem('works.cat.v2'), setTimeout(() => location.reload(), 30), 'fresh cat')"],
   ["wait", 4000],
@@ -86,10 +71,7 @@
   ["shot", "w510-5-map"],
   ["key", " "],
   ["wait", 2500],
-  [
-    "eval",
-    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); works.look(d.x, d.y); return works.card(d.x, d.y); })()"
-  ],
+  ["eval", "(() => { const d = works.where('cartdock')[0]; works.look(d.x, d.y); return works.card(d.x, d.y); })()"],
   ["wait", 700],
   [
     "eval",
@@ -132,21 +114,10 @@
   ["shot", "p390-5-map"],
   ["key", " "],
   ["wait", 2500],
-  [
-    "eval",
-    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); works.look(d.x, d.y); return 'looked'; })()"
-  ],
+  ["eval", "(() => { const d = works.where('cartdock')[0]; works.look(d.x, d.y); return 'looked'; })()"],
   ["wait", 300],
-  [
-    "finger",
-    "down",
-    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); return works.page(d.x, d.y); })()"
-  ],
-  [
-    "finger",
-    "up",
-    "(() => { const d = JSON.parse(localStorage.getItem('cat-tour-dock')); return works.page(d.x, d.y); })()"
-  ],
+  ["finger", "down", "(() => { const d = works.where('cartdock')[0]; return works.page(d.x, d.y); })()"],
+  ["finger", "up", "(() => { const d = works.where('cartdock')[0]; return works.page(d.x, d.y); })()"],
   ["wait", 700],
   [
     "eval",

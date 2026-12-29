@@ -217,10 +217,6 @@ describe("allocation", () => {
       "finishFreight",
       "filledOrder",
       "filledClearing",
-      // The first thing a player gives a town's order: their gift to it begun, once an order.
-      "begunGift",
-      // The first thing a player sells to a town's building: its count begun, once a town.
-      "begunBuilt",
       // A queued clearing given all it wants, handed over, and the next lined up begun (`clearing.ts`): once a clearing.
       "queueHandsOver",
       // A design's measure landing (`designs.ts`): once a measure, at the tick it lands.

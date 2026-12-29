@@ -36,7 +36,6 @@ import { RETIRED_RESEARCH } from "./retired.ts";
 import { mixRoutes } from "./routes.ts";
 import { stackAt } from "./stock.ts";
 import { BLUEPRINTS_BEFORE, HALF_POWER, ITEM_COUNT, NODE_COUNT, NONE, SPAN_MOST, STUDY } from "./tables.ts";
-import { sendingTo } from "./towns.ts";
 import { type Counts, holderOf, type Holders, PIECE_PARTS, tunnelOf, type Tunnels, type Yard } from "./yard.ts";
 
 /** The kinds a kind's first four bits name: what every yard's check was taken over before kinds went past them. */
@@ -408,45 +407,6 @@ export function check(y: Yard): number {
     }
   }
   mixRoutes(y, mix);
-  if (y.townHelp.earned || y.townHelp.used) {
-    mix(-15);
-    mixNum(mix, y.townHelp.earned);
-    mixNum(mix, y.townHelp.used);
-  }
-  if (y.townPickup) {
-    mix(-16);
-    mix(y.townPickup.town);
-    mix(y.townPickup.n);
-  }
-  // What the player has given the towns' orders.
-  for (let i = 0; i < y.gifts.length; i++) {
-    const g = y.gifts[i];
-    if (!g) continue;
-    mix(-8);
-    mix(g.town);
-    mix(g.n);
-    const { gave } = g;
-    for (let k = 0; k < gave.length; k++) if ((gave[k] ?? 0) > 0) mix(k * 65_536 + (gave[k] ?? 0));
-  }
-  // What the player has sold to the towns' building.
-  for (let i = 0; i < y.built.length; i++) {
-    const b = y.built[i];
-    if (!b) continue;
-    mix(-12);
-    mix(b.town);
-    mixTally(mix, b.sold);
-  }
-  // An idle destination is a quote on the map. Only an order the yard can supply affects a tick.
-  const { orders } = y.towns;
-  for (let i = 0; i < orders.length; i++) {
-    const o = orders[i];
-    if (o === null || o === undefined) continue;
-    if (o.limit !== undefined && !sendingTo(y, i)) continue;
-    mix(-9);
-    mix(i);
-    mix(o.n);
-    if (o.limit !== undefined) mix(o.limit);
-  }
   return h >>> 0;
 }
 

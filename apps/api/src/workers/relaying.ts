@@ -33,7 +33,6 @@ export const Laying = Schema.Struct({
   bodies: Schema.Array(Schema.Tuple([Schema.String, Schema.String])),
   regions: Schema.Array(RegionSent),
   homes: Schema.Array(HomeSent),
-  ways: Schema.Array(Schema.NullOr(Schema.Number)),
   between: Schema.optionalKey(Schema.Array(Schema.Struct({ a: Schema.Null, b: Schema.Int, length: Schema.Int }))),
   stood: Schema.optional(Schema.NullOr(Schema.Struct({ w: Schema.Int, h: Schema.Int }))),
 });

@@ -1,5 +1,6 @@
-// ./leaf gate HEAD --dry worker-hour compares one hour in the isolated gate, with only totals leaving the Job.
-// leaf-dry: play_state play_postcards works_lands awards world_regions world_homes world_outposts standings town_orders town_built town_gifts coins coin_entries -> yards accepted compared slices unreadable errors text check dueAt awards standing postcard gifts built coins
+/* https://github.com/notes-supply/leaf/blob/main/docs/yard-gate.md
+// leaf-dry: play_state play_postcards works_lands awards world_regions world_homes world_outposts standings coins coin_entries -> yards accepted compared slices unreadable errors text check dueAt awards standing postcard coins
+*/
 import { Schema } from "effect";
 
 import { workerHour } from "./worker-tend-dry-run.ts";

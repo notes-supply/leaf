@@ -15,7 +15,7 @@ export const loading = kind({
     cost: 500,
     draw: 0,
     gives: 0,
-    what: "Takes items in from any side for the carts of its route. Send it to a town, and carts take what it holds along the road.",
+    what: "Takes items in from any side for the carts of its route. Connect it to a cart dock in another yard.",
   },
   rules: {
     sides: everySide,

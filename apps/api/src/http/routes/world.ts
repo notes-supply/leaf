@@ -23,7 +23,6 @@ import { WorldClaims } from "../../world/claims.ts";
 import { founderGift, founderTold } from "../../world/founders.ts";
 import { WorldGrowth } from "../../world/growth.ts";
 import { landRefund, landRefundTold } from "../../world/land-refund.ts";
-import { TownOrders } from "../../world/orders.ts";
 import { type OutpostDone, outposts } from "../../world/outposts.ts";
 import { WorldRegions } from "../../world/regions.ts";
 import { Relays } from "../../world/relay.ts";
@@ -55,7 +54,6 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
     const open = worldOpen ? Effect.void : Effect.fail(shut);
     const offered = worldSwitch(yield* SqlClient.SqlClient, "WORLD_OUTPOSTS", worldOutposts);
     const claims = yield* WorldClaims;
-    const orders = yield* TownOrders;
     const names = yield* PlayerNames;
     const store = yield* PlayStore;
     const play = yield* Play;
@@ -293,20 +291,10 @@ export const GameWorldHandlers = HttpApiBuilder.group(LeafApi, "gameWorld", (han
             return HttpApiSchema.withHeaders({ body: picture, headers: { etag: region.etag, "cache-control": KEPT } });
           }),
         )
-        // Every member's carts on the roads to the towns, as their yards last said them.
         .handle("carts", () =>
           Effect.gen(function* () {
             yield* open;
             return { carts: yield* claims.carts };
-          }),
-        )
-        // Each town's order, as its board card shows it to the caller.
-        .handle("towns", () =>
-          Effect.gen(function* () {
-            yield* open;
-            const { playerId } = yield* CurrentIdentity;
-            const now = yield* Clock.currentTimeMillis;
-            return yield* orders.shown(playerId, now);
           }),
         )
         .handle("thanks", () =>

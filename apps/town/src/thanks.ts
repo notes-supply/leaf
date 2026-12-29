@@ -1,6 +1,7 @@
 import { dialog } from "@sequoia-leaf/kit/dialog.ts";
 import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { ask, isRecord } from "@sequoia-leaf/kit/net.ts";
+import { quietLeft } from "@sequoia-leaf/kit/repeat.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 export interface Plaque {
@@ -34,7 +35,7 @@ export function readThanks(v: unknown): Thanks | null {
   return { title: v.title, from: v.from, plaques };
 }
 
-export async function openThanks(life: Scope, seeYard: (site: number) => void): Promise<void> {
+export async function openThanks(life: Scope, seeYard: (site: number) => void, press?: Event): Promise<void> {
   const close = () => life.close();
   const controller = new AbortController();
   life.hold(() => controller.abort());
@@ -88,4 +89,14 @@ export async function openThanks(life: Scope, seeYard: (site: number) => void): 
     );
   }
   letters.append(el("p", "t-from", { text: board.from }));
+  if (press && press instanceof MouseEvent && press.detail) {
+    const under = document.elementFromPoint(press.clientX, press.clientY)?.closest("button");
+    const left = quietLeft(press.timeStamp);
+    if (under && page.contains(under) && left > 0) {
+      under.disabled = true;
+      life.after(left, () => {
+        under.disabled = false;
+      });
+    }
+  }
 }

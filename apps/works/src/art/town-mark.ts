@@ -1,9 +1,3 @@
-/**
- * A town's mark on the map while a loading dock picks where to send (`country/pick.ts`): the map's own sign (`gateSign`,
- * a paper board edged in bark, the small roof and the name in the yard's letters) with what the dock needs at a glance
- * under the name: a cart and its time there and back, and the goods the town's order wants, each as its picture. Lit
- * (pointed at, or picked), its edge is gold and its paper paler. One picture a town and look, made once.
- */
 import type { Item } from "@sequoia-leaf/factory";
 import { BARK, GOLD, INK, PAPER } from "@sequoia-leaf/kit/palette.ts";
 import { bitmap, R } from "@sequoia-leaf/kit/pix.ts";
@@ -24,7 +18,6 @@ const made = new Map<string, HTMLCanvasElement>();
 /** Pixels from one good's picture to the next: its own nine and two between. */
 const GOOD = 11;
 
-/** What a mark shows: the town's name, a cart's time there and back as words, and the goods its order wants. */
 export interface MarkSays {
   readonly name: string;
   readonly time: string;

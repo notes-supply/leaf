@@ -1,17 +1,5 @@
-import { whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import {
-  hearTownOrder,
-  isItem,
-  ITEM_INFO,
-  itemName,
-  itemNamed,
-  KIND_INFO,
-  LOADING,
-  NONE as NOTHING,
-  pieceOf,
-  yardAt,
-} from "@sequoia-leaf/factory";
+import { isItem, itemName, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -25,7 +13,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "../art/belts.ts";
@@ -67,7 +55,6 @@ import { freightAt } from "../outposts/freight.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
 import { seamAt } from "../seams.ts";
-import { townOrderHooks } from "../sends/docks.ts";
 import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { spent } from "../spent.ts";
@@ -76,18 +63,24 @@ import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coverBoxes } from "../ui/covers.ts";
-import { feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
-import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
-import { framing, inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
+import {
+  framing,
+  inWorld,
+  madeBox,
+  OFF_WORLD,
+  place,
+  signsAt,
+  worldBox,
+  YARD_ART_FROM,
+  YARDS_FROM,
+} from "../view/camera.ts";
 import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
-import { doNow, yardReadCost, yardReads } from "../yard.ts";
-import { townBuyers } from "./buyers.ts";
+import { yardReadCost, yardReads } from "../yard.ts";
 import {
-  type Board,
   type Claim,
   type Claims,
   homeFor,
@@ -104,7 +97,6 @@ import {
   refusalOf,
   type Room,
   saidOf,
-  shareOf,
   signOf,
   suggestHome,
   type View,
@@ -132,8 +124,6 @@ import {
   unpick,
 } from "./pick.ts";
 import { siteLands } from "./site-lands.ts";
-import { openThanks } from "./thanks.ts";
-/** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
 const NONE: Claims = {
   claims: [],
@@ -150,10 +140,6 @@ const NONE: Claims = {
 const on: {
   world: World | null;
   claims: Claims;
-  /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
-  boards: readonly Board[];
-  helpEarned: number;
-  kites: boolean;
   picked: Picked;
   view: View;
   ui: ReturnType<typeof countryUi> | null;
@@ -169,9 +155,6 @@ const on: {
 } = {
   world: null,
   claims: NONE,
-  boards: [],
-  helpEarned: 0,
-  kites: false,
   picked: null,
   view: "yard",
   ui: null,
@@ -184,17 +167,7 @@ const on: {
 
 /** Screen pixels a tile from which your yard's building is to hand, while your land is in view. */
 export const YARD_TOOLS_FROM = 8;
-/**
- * A new member with no yard yet (Leaf's `no_yard`, `main.ts`): the page opens on the country, the card suggesting the free
- * home nearest the capital, and their yard is made where they take one. The page's own yard meanwhile is a stand-in, kept
- * off the world and never sent.
- */
 export const firstHome = { on: false };
-/**
- * A built yard that stands on no site, with the world open (`main.ts`: it names no land of its own). The page opens on the
- * country too, the home that fits it nearest the capital suggested; the yard is kept off the world, so it never seems to
- * stand on a site it does not hold. Put off (`later`), it is played there alone; each open suggests a home again.
- */
 export const homeless = { on: false, alone: false };
 
 export function mapShown(): boolean {
@@ -249,7 +222,6 @@ function readClaims(v: unknown): Claims | null {
   };
 }
 
-const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 /** The site the running yard stands on, by Leaf's claims: the member's home, or in a visit its owner's. */
 function runningHome(w: World, claims = on.claims): Site | undefined {
   const who = S.visiting?.id;
@@ -289,19 +261,6 @@ function draw(): void {
     need,
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
-    boards: on.boards,
-    kites: on.kites,
-    tier: S.home.open.tier,
-    help: helpBalance(S.home, on.helpEarned),
-    ...(!S.home.open.kinds[LOADING] &&
-    !S.visiting &&
-    S.site === null &&
-    on.claims.mine !== null &&
-    !firstHome.on &&
-    !homeless.on
-      ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
-      : {}),
-    many: manyOf,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -341,34 +300,6 @@ function seeYard(id: number): void {
   frameAt(n, yardPx(entranceView(s, HOMESTEAD, sign, room, restAt(n).scale, S.view.dpr)));
 }
 
-/** A good's name as many of it, as the rules name it ("pipes"). */
-const manyOf = (name: string): string => {
-  const k = itemNamed(name);
-  return k === null ? name : (ITEM_INFO[k]?.many ?? name);
-};
-
-/** Leaf's boards read: each town's, as far as it reads; none for anything else. */
-function boardsOf(body: unknown): Board[] {
-  const list: unknown = isRecord(body) ? body.towns : null;
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (b): b is Board => isRecord(b) && typeof b.town === "number" && typeof b.filled === "number" && "order" in b,
-  );
-}
-
-/** Says in the feed, once a page, each town order you gave to that has filled and paid you since this browser last said it. */
-function sayPaid(w: World, boards: readonly Board[]): void {
-  for (const b of boards) {
-    if (b.paid === null) continue;
-    const key = `works.town-paid.${b.town}`;
-    if (Number(keptText(key) ?? "0") >= b.paid.n) continue;
-    keepText(key, String(b.paid.n));
-    const name = w.towns[b.town]?.name ?? "A town";
-    const help = b.paid.help ? ` and ${helpWorth(b.paid.help)} in town help` : "";
-    feed(`${name} filled order ${whole(b.paid.n)}. You earned ${whole(b.paid.coins)} Coins${help}.`, "gold", helpNames);
-  }
-}
-
 /** Your outposts' sites, in the order taken: none in a visit, where the state is its owner's. */
 const yourOutposts = (): number[] =>
   S.visiting === null ? S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site])) : [];
@@ -398,23 +329,6 @@ async function change(init: RequestInit): Promise<Refusal | null> {
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
 
-function seeTown(town: Town, press?: Pt): void {
-  pickCard({ town: town.id });
-  draw();
-  if (press) on.ui?.clearSign(press.x, press.y);
-  cameraHooks.remeasure();
-  const q = town.square;
-  const room = Math.min((innerWidth - inset.left - inset.right) / q.w, (innerHeight - inset.top - inset.bottom) / q.h);
-  const index = restsShown().findLastIndex((scale) => scale <= room && scale * S.view.dpr < YARD_TOOLS_FROM);
-  frameAt(furthestStep() + Math.max(0, index), yardPx({ x: q.x + q.w / 2, y: q.y + q.h / 2 }));
-}
-
-function leaveKites(): void {
-  if (!on.kites) return;
-  pickCard(null);
-  draw();
-}
-
 /**
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
  * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
@@ -439,7 +353,6 @@ export function toMap(): void {
     void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
-  leaveKites();
   releaseSteering();
   closePanel();
   setTool(null);
@@ -478,7 +391,6 @@ function toYard(): void {
     return;
   }
   if (firstHome.on) return;
-  leaveKites();
   const [dx, dy] = S.world.land.depot;
   const there = youAt(false) ?? { x: dx * TILE + 8, y: dy * TILE + 8 };
   takeTo(
@@ -497,39 +409,18 @@ export function countryHome(): boolean {
   return true;
 }
 
-/** A town pressed on its square (its sign is the sign's: `signUnder`). */
-function townAt(w: World, at: Pt): number | null {
-  return (
-    w.towns.find((t) => {
-      const q = t.square;
-      return at.x >= q.x && at.y >= q.y && at.x < q.x + q.w && at.y < q.y + q.h;
-    })?.id ?? null
-  );
-}
-
-/**
- * A press picks the site or town under it, or nothing: out past the yard's own steps anywhere, and nearer off your
- * own land. False where it is the yard's (`input.ts`).
- */
 export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside) return false;
   const sign = signUnder(pageX, pageY);
-  // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
-  const site = sign ? ("site" in sign ? sign.site : undefined) : siteUnder(w, at)?.id;
+  const site = sign?.site ?? siteUnder(w, at)?.id;
   if (site !== undefined) {
     seeYard(site);
-    return true;
-  }
-  const town = sign && "town" in sign ? sign.town : townAt(w, at);
-  const square = w.towns.find((t) => t.id === town);
-  if (square) {
-    seeTown(square, { x: pageX, y: pageY });
     return true;
   }
   pickCard(null);
@@ -700,11 +591,10 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
-export async function openWorldUi(w: World, alone: () => void, atCity: boolean): Promise<void> {
+export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
   on.alone = alone;
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
   joined.behind = () => !homeless.alone && !S.world.inside && (mapShown() || runningHome(w) !== undefined);
@@ -715,8 +605,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       running === undefined ? [] : [running, ...S.home.outposts.flatMap((o) => (o.site === null ? [] : [o.site]))];
     return passingCarts(win, Date.now(), running === undefined ? [] : ownCarts(S.home, running), sites);
   };
-  // The labels made once for what they say (the world, the claims, what is picked, the zoom's plates and signs, a dock
-  // picking a town) and the same list handed out till that changes: a still or panning frame makes none.
   joined.labels = (world) => {
     const scale = TILE * S.view.z;
     const signs = signsAt(S.view.z);
@@ -727,7 +615,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       () => {
         const all = labelsOf(world, on.claims, on.picked, scale, signs, outposts);
         if (!picking()) return all;
-        // While a place is picked (a town for a dock, an outpost gate), each place offered is named by its mark, first (`pick.ts`).
         const marks = pickLabels();
         const marked = new Set(marks.map((m) => m.text));
         // On the ordinary map your own sites always get a sign. Here they mustn't cover a choice.
@@ -758,39 +645,13 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     countryMarksMoved(marksMoved(bakedTold.marks, baked));
     bakedTold.marks = baked;
   };
-  sendHooks.pick = (offer) => openPick(sendAsk(w, offer));
+  sendHooks.pick = (offer) => openPick(sendAsk(offer));
   Object.assign(pickHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     root: () => root,
     redraw: draw,
-    built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
-    pays: (town: number) => {
-      const order = on.boards.find((b) => b.town === town)?.order;
-      const count = (goods: Readonly<Record<string, number>>): number =>
-        Object.values(goods).reduce((a, b) => a + b, 0);
-      return order
-        ? {
-            all: order.pay,
-            cartPay: order.cartPay,
-            ...shareOf(order),
-            gave: count(order.yours),
-            may: order.target === undefined ? count(order.cap) : order.target - count(order.given) + count(order.yours),
-          }
-        : null;
-    },
   });
-  // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
-  townOrderHooks.yours = (town) => pickHooks.pays(town);
-  townBuyers.open = (place, item) => {
-    const town = on.world?.towns[place];
-    if (!town || activeYard.leaving) return;
-    closeCards();
-    closePanel();
-    closePick("stay");
-    seeTown(town);
-    on.ui?.showBuyer(item);
-  };
   // A route points to the exact building. Wait for the new yard's art before opening its card.
   dockLinks.open = async (end) => {
     if (S.visiting || S.alone || S.inInterior || activeYard.leaving || !stillThere(S.home, end)) return;
@@ -903,25 +764,12 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     pickCard(null);
     draw();
   };
-  on.ui = countryUi(root, life, {
-    pickup: (town, n, send) => {
-      const did = doNow({ do: "townPickup", town, n, send });
-      if ("refused" in did) {
-        feed(`${did.why}.`);
-        void refresh();
-      }
-      draw();
-    },
+  on.ui = countryUi(root, {
     select: (p) => {
-      // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
       if (p && "site" in p) return seeYard(p.site);
       sited.drop();
       pickCard(p);
-      draw();
-    },
-    kites: (show) => {
-      on.kites = show;
       draw();
     },
     claim,
@@ -936,11 +784,11 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       if (target === "home") {
         const site = runningHome(w);
         if (site) seeYard(site.id);
-      } else if (capital) seeTown(capital);
+        else zoomTo(madeBox, true);
+      }
     },
     map: () => {
-      const home = w.sites.find((s) => s.id === on.claims.mine);
-      if (home !== undefined) overHome(w, home);
+      overHome(runningHome(w));
       draw();
     },
     told,
@@ -953,7 +801,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       toYard();
     },
     land: (site) => sited.land(site),
-    thanks: () => void openThanks(life.child(), seeYard),
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),
@@ -974,7 +821,11 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   // card up (the house's card: `guide/cat.ts`).
   Reflect.set(globalThis, "worksFindOutpost", () => findOutpost());
   Reflect.set(globalThis, "worksPickGate", (site: number) => pickKey(site));
-  Reflect.set(globalThis, "worksSeeSite", (site: number) => seeYard(site));
+  Reflect.set(globalThis, "worksSeeSite", (site: number) => {
+    if (site >= 0) return seeYard(site);
+    pickCard(null);
+    draw();
+  });
   // For a review page: where a world point is on the page now, the view left where it is (a drag's aim, `drive.ts` `panTo`).
   Reflect.set(globalThis, "worksScreenAt", (x: number, y: number): { x: number; y: number } => {
     const cam = worldCamera();
@@ -1019,7 +870,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       draw();
     }
   });
-  // Everyone's carts on the roads to the towns, asked for every half minute while the page is in view.
   const carting = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
     const answer = await ask("/v1/game/world/carts");
@@ -1027,30 +877,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   };
   void carting();
   life.every(CARTS_EVERY, () => void carting(), "carts");
-  // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
-  async function boarding(): Promise<void> {
-    if (document.visibilityState !== "visible") return;
-    const answer = await ask("/v1/game/world/towns");
-    if (answer.status !== 200) return;
-    on.boards = boardsOf(answer.body);
-    if (isRecord(answer.body) && num(answer.body.helpEarned))
-      on.helpEarned = Math.max(on.helpEarned, answer.body.helpEarned);
-    if (!S.visiting)
-      for (const { town, order } of on.boards)
-        if (order?.last) hearTownOrder(S.home, town, { ...order, last: order.last });
-    sayPaid(w, on.boards);
-    draw();
-  }
-  void boarding();
-  life.every(CARTS_EVERY, () => void boarding(), "boards");
   Reflect.set(globalThis, "worksCarts", cartsShown);
-  // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
-  Reflect.set(globalThis, "worksTownCard", (town: number): string => {
-    const t = w.towns[town];
-    pickCard(t === undefined ? null : { town: t.id });
-    draw();
-    return t?.name ?? "no such town";
-  });
   Reflect.set(globalThis, "worksYardTileAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     const at = { x: place.x + x + 0.5, y: place.y + y + 0.5 };
     lookAt(at.x, at.y, true);
@@ -1201,8 +1028,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     (on.claims.housed || on.claims.returned.length > 0) && mine !== null && keptText(HOUSED_KEY) !== String(mine)
       ? mine
       : null;
-  if (atCity && capital) seeTown(capital);
-  else if (firstHome.on || homeless.on) suggestFirst(w);
+  if (firstHome.on || homeless.on) suggestFirst(w);
   else if (housed !== null) on.picked = { site: housed };
   // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a Works
   // refund; a card due this open waits behind them.
@@ -1242,7 +1068,6 @@ export function showEquipmentRefund(coins: number): void {
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
-  on.kites = false;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {
@@ -1267,24 +1092,15 @@ const nowhere = (): { nowhere: true } => {
   return { nowhere: true };
 };
 
-/**
- * The first open of a member with no yard, or a built yard on no site: the free home nearest the capital that fits it
- * picked (a site already held, where a merge left the yard unplaced), the view over it and the square.
- */
 function suggestFirst(w: World): void {
   const room = on.room ?? undefined;
   const site = homeless.on ? homeFor(w, on.claims, need(), room) : suggestHome(w, on.claims, need(), new Set(), room);
   // A built yard no free home holds is told so, on a card whose one button plays it alone for now.
   on.picked = site !== undefined ? { site: site.id } : homeless.on ? nowhere() : null;
-  if (site !== undefined) overHome(w, site);
+  overHome(site);
 }
 
-/** The view out over a site and the capital's square, both in it. */
-function overHome(w: World, site: Site): void {
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
-  if (capital === undefined) return;
-  const q = capital.square;
-  const [x0, y0] = [Math.min(q.x, site.x), Math.min(q.y, site.y)];
-  const [x1, y1] = [Math.max(q.x + q.w, site.x + site.w), Math.max(q.y + q.h, site.y + site.h)];
-  zoomTo({ x: x0 - 40, y: y0 - 40, w: x1 - x0 + 80, h: y1 - y0 + 80 }, true);
+function overHome(site: Site | undefined): void {
+  if (!site) return zoomTo(madeBox, true);
+  zoomTo({ x: site.x - 40, y: site.y - 40, w: site.w + 80, h: site.h + 80 }, true);
 }

@@ -56,8 +56,7 @@ export function askBeforeRemoving(
   refund?: number,
 ): boolean {
   const n = w.routes.filter(
-    (r) =>
-      (r.from === w.site && tiles.includes(r.load)) || (r.town === null && r.to === w.site && tiles.includes(r.drop)),
+    (r) => (r.from === w.site && tiles.includes(r.load)) || (r.to === w.site && tiles.includes(r.drop)),
   ).length;
   const ids = refund === undefined ? [] : dismantleIds(w, tiles);
   if (!n && !ids.length) return false;

@@ -51,13 +51,13 @@ const CartsOf = Schema.fromJsonString(
     ),
   }),
 );
-/** A route's carts from a held site, to a town or (`to`) another site of its holder's, as the map draws them. */
 export type SiteCarts = {
   readonly site: number;
   readonly length: number;
   readonly carts: number;
   readonly since: number;
-} & ({ readonly town: number } | { readonly to: number });
+  readonly to: number;
+};
 
 /**
  * A home's routes as the map draws them, from its postcard's (`RouteCarts`): each end a site of the world, the home's
@@ -67,7 +67,7 @@ export function siteCarts(home: number, carts: readonly (typeof CartsOf.Type)["c
   return carts.flatMap((c): SiteCarts[] => {
     const site = c.from ?? home;
     const run = { length: c.length, carts: c.carts, since: c.since };
-    if (c.town !== undefined) return [{ site, town: c.town, ...run }];
+    if (c.town !== undefined) return [];
     const to = c.to ?? home;
     return to === site ? [] : [{ site, to, ...run }];
   });
@@ -89,13 +89,9 @@ export class WorldClaims extends Context.Service<
     readonly giveUp: (player: PlayerId) => Effect.Effect<"given_up" | "settled">;
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
-    /** The towns as a yard on the site the player holds is told them: names, and roads from its gate (`townWays`); none for a player who holds none, or while shut. */
     readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
-    /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
-    readonly waysFrom: (site: number) => readonly (number | null)[] | null;
     /** A home move needs fresh lengths for the routes to and from that home. */
     readonly roadBetween: (a: number, b: number) => number | null;
-    /** Every held home's routes, to towns and between its holder's yards, as its postcard last said them: a read, never a write. */
     readonly carts: Effect.Effect<readonly SiteCarts[]>;
     /**
      * Takes `site` for a player who holds none or moves theirs to it, for a placing's transaction (`homes`, `take.ts`): `taken` where another
@@ -152,15 +148,6 @@ export class WorldClaims extends Context.Service<
         const made = roadLengths(country.world, origin.site.node);
         roads.set(site, made);
         return made;
-      };
-      const waysFrom = (site: number): readonly (number | null)[] | null => {
-        const country = regions.now();
-        const length = roadsFrom(site);
-        if (!country || !length) return null;
-        return country.world.towns.map((t) => {
-          const tiles = length(t.node);
-          return tiles === null ? null : Math.round(tiles);
-        });
       };
       // Smaller site first, so the length is the same either way.
       const roadBetween = (a: number, b: number): number | null => {
@@ -303,7 +290,6 @@ export class WorldClaims extends Context.Service<
           heldBy(player).pipe(Effect.map(Option.match({ onNone: () => null, onSome: (h) => h.site })), Effect.orDie),
         hold: write,
         stoodOf: (player) => Effect.orDie(stoodOf(player)),
-        waysFrom,
         roadBetween,
         carts,
         // Told as the yard opens, so a home moved or an outpost taken or given up is told anew at its next open.
@@ -311,9 +297,6 @@ export class WorldClaims extends Context.Service<
           Effect.gen(function* () {
             const home = yield* heldBy(player);
             if (Option.isNone(home)) return null;
-            const ways = waysFrom(home.value.site);
-            if (ways === null) return null;
-            const names = regions.now()?.world.towns.map((t) => t.name) ?? [];
             const posts = yield* outpostsOf(player);
             const between =
               posts.length === 0
@@ -322,7 +305,7 @@ export class WorldClaims extends Context.Service<
                     home.value.site,
                     posts.map((o) => o.site),
                   );
-            return between.length === 0 ? { names, ways } : ({ names, ways, between } satisfies WorldGiven);
+            return between.length ? { between } : {};
           }).pipe(Effect.orDie),
         yard: (site) =>
           regions.site(site) !== undefined

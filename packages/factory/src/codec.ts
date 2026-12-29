@@ -112,7 +112,7 @@ import {
   ready,
   REGRADED,
 } from "./tables.ts";
-import { builtKept, builtRead, giftsKept, giftsRead, townsKept, townsRead } from "./towns.ts";
+import { townsRead } from "./towns.ts";
 import { type Away, earn, hold, type Print, reopen, TILL_MOST, type Yard } from "./yard.ts";
 
 /**
@@ -426,7 +426,6 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
   const hopping = hopsIn(y);
   const studied = hopping !== null || needsGoods(y);
   const shared = studied || queued || needsShares(y);
-  const built = y.built.length > 0;
   const frontInputs = needsFrontInputs(y);
   const large =
     y.sold > 1e15 ||
@@ -434,21 +433,11 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     needsLargeLaunches(y.launches) ||
     y.depot.some((v) => v > 1e12) ||
     y.seen.depot.some((v) => v > 1e12);
-  const townHelp =
-    y.townHelp.earned > 0 || y.townPickup !== null || (toTown(y) && y.towns.orders.some((o) => o?.limit !== undefined));
   const version = needsSortPass(y)
     ? SORT_PASS
     : (y.minimumVersion ?? (y.routes.some((r) => r.queued) ? DOCK_QUEUES : null));
   const clocked =
-    version !== null ||
-    y.factorySerial > 0 ||
-    townHelp ||
-    y.redo.length > 0 ||
-    large ||
-    frontInputs ||
-    shared ||
-    built ||
-    needsClocks(y);
+    version !== null || y.factorySerial > 0 || y.redo.length > 0 || large || frontInputs || shared || needsClocks(y);
   const rec = yield* record(y, keep, pieces, clocked);
   const v = hopping
     ? HOPPING
@@ -470,11 +459,9 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
                     ? QUEUED
                     : shared
                       ? SHARES_KEPT
-                      : built
-                        ? TOWN_BUILT
-                        : clocked
-                          ? CLOCKED
-                          : versionFor(y, rec, pieces ?? []);
+                      : clocked
+                        ? CLOCKED
+                        : versionFor(y, rec, pieces ?? []);
   if (y.factorySerial > 0) {
     const floors = yield* keptFloors(y);
     const purchased =
@@ -498,7 +485,6 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
     });
   }
   if (version !== null) return JSON.stringify({ v: version, ...rec });
-  if (townHelp) return JSON.stringify({ v: TOWN_HELP, ...rec });
   if (hopping === "ends") return JSON.stringify({ v: ARM_ENDS, ...rec });
   if (hopping === "pickup") return JSON.stringify({ v: ARM_PICKUP, ...rec });
   if (y.redo.length) return JSON.stringify({ v: REDO, ...rec });
@@ -513,8 +499,6 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
-  if (y.gifts.length > 0 || (toTown(y) && y.towns.orders.length > 0)) return TOWN_GIFTS;
-  if (toTown(y)) return TO_TOWNS;
   if (needsCrateSizes(y, rec)) return CRATE_SIZE;
   const several = severalVersion(y);
   if (several !== null) return several;
@@ -545,9 +529,6 @@ const keptCount = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
 /** The version of a player with outposts: 23 once they have joined a cart route, else 21 (`ofOutposts`); none for a player without. */
 const severalVersion = (y: Yard): number | null =>
   y.routes.length > 0 || y.routesMade > 0 ? NAMED_ROUTES : ofOutposts(y) ? OUTPOSTS : null;
-
-/** Whether a player has a route to a town. */
-const toTown = (y: Yard): boolean => y.routes.some((r) => r.town !== null);
 
 /** A kept record's blueprints, each as kept (`keptBlueprint`). */
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
@@ -631,14 +612,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     ...(y.history.length || y.redo.length ? { stamp: yield* stampsOf(y) } : {}),
     ...(yield* keptOutposts(y, clocked)),
     ...keptRoutes(y),
-    ...((y.towns.ways.length > 0 || y.towns.between !== undefined) &&
-    (keep.towns === true || toTown(y) || y.townPickup !== null)
-      ? { towns: townsKept(y.towns) }
-      : {}),
-    ...(y.townHelp.earned ? { townHelp: y.townHelp } : {}),
-    ...(y.townPickup ? { townPickup: y.townPickup } : {}),
-    ...(y.gifts.length > 0 ? { gifts: giftsKept(y.gifts) } : {}),
-    ...(y.built.length > 0 ? { built: builtKept(y.built) } : {}),
+    ...(keep.towns && y.towns.between ? { towns: { between: y.towns.between } } : {}),
   };
 }
 
@@ -1151,19 +1125,6 @@ function* finished(y: Yard, raw: Rec, tick: number): Steps<Yard | null> {
   // The player's routes between their yards, once every yard stands (`routes.ts`).
   routesOnto(y, raw.routes, raw.routesMade);
   y.towns = townsRead(raw.towns);
-  y.gifts = giftsRead(raw.gifts);
-  if (isRec(raw.townHelp)) {
-    const earned = whole(raw.townHelp.earned, Number.MAX_SAFE_INTEGER);
-    const used = whole(raw.townHelp.used, earned ?? 0);
-    if (earned === null || used === null) return null;
-    y.townHelp = { earned, used };
-  }
-  if (isRec(raw.townPickup)) {
-    const town = whole(raw.townPickup.town, y.towns.orders.length - 1);
-    const n = whole(raw.townPickup.n, 1e9);
-    if (town !== null && n !== null && y.towns.orders[town]?.n === n) y.townPickup = { town, n };
-  }
-  y.built = builtRead(raw.built);
   // The measures on their way to the player's designs (`designs.ts`).
   y.landing = landingRead(raw.landing, y.designs);
   // What Undo would undo, as kept: none for a yard kept before it had any, or under other rules or other lands.

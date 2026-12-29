@@ -35,7 +35,6 @@ import { yardAt } from "./outposts.ts";
 import { keptPrint } from "./prints.ts";
 import { OWN } from "./sizes.ts";
 import { FIXED, NONE } from "./tables.ts";
-import { sendingTo } from "./towns.ts";
 import type { Yard } from "./yard.ts";
 
 /** One yard of a player's state (the home, or an outpost) as its owner has set it. */
@@ -66,7 +65,7 @@ const routeOf = (r: Route): unknown[] => [
   r.load,
   r.to,
   r.drop,
-  r.town,
+  null,
   r.length,
   r.carts,
   r.since,
@@ -91,10 +90,6 @@ export function handOf(y: Yard): string {
     y.boardBack,
     [...y.launches.levels],
     y.routes.map(routeOf),
-    // The towns' orders as Leaf told them, which change what a town's route does.
-    y.towns.orders.map((o, town) => (o?.limit === undefined ? (o?.n ?? 0) : sendingTo(y, town) ? [o.n, o.limit] : 0)),
-    ...(y.townPickup ? [y.townPickup] : []),
-    ...(y.townHelp.earned ? [y.townHelp.earned] : []),
   ]);
 }
 
@@ -119,16 +114,7 @@ export function yardHandOf(home: Yard, site: number | null): string | null {
   const y = yardAt(home, site);
   // The routes with an end in it, as Leaf joins them and buys their carts: its docks give or take by them.
   const routes = home.routes.filter((r) => r.from === site || r.to === site).map(routeOf);
-  return y === null
-    ? null
-    : JSON.stringify([
-        home.seen.tick,
-        ...(home.townHelp.earned ? [home.townHelp.earned] : []),
-        ...(home.townPickup ? [home.townPickup] : []),
-        [...home.launches.levels],
-        setOf(y),
-        routes,
-      ]);
+  return y === null ? null : JSON.stringify([home.seen.tick, [...home.launches.levels], setOf(y), routes]);
 }
 
 /** Whether a yard of two states of a player is the same in its owner's hand: the later's that yard is the earlier's run on, and nothing more. */

@@ -432,10 +432,8 @@ export function installHandles(p: Page): void {
         const why = act({ do: "build", kind: "loading", x, y, dir: 0 });
         if (why !== null) throw new Error(why);
       }
-      // Why the map did not open (a dock on its route already), or the towns told; a page from before the map picked
-      // towns opens its list and says nothing.
       const why: unknown = sendFrom(x, y);
-      return typeof why === "string" ? why : S.home.towns.ways.filter((n) => n !== null).length;
+      return typeof why === "string" ? why : S.home.outposts.length;
     },
     look(x, y) {
       look(x * TILE + 8, y * TILE + 8, true);

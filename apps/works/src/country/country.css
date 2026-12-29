@@ -45,7 +45,6 @@ body.off-site :is(#dock, #hand, #code, #coach, #walk, #cat, #catsay, #yard-histo
 .c-root > * {
   pointer-events: auto;
 }
-/* On the country (anywhere but over your own land close in) the yard's interface is put away, as `body.bare` puts it (`index.html`), all but the country and the item cards opened from its orders. */
 body.on-map > :not(canvas, .k-scrim, .c-root, .k-info) {
   visibility: hidden !important;
   pointer-events: none !important;
@@ -157,8 +156,6 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
     width: 22em;
   }
 }
-/* Keep Send here on the same spot when a new order or a belt adds another good.
-   A full town offer used this much room. On a phone the sheet's own limit wins. */
 .c-dock:has(.c-sale) {
   height: 28.5em;
 }
@@ -195,7 +192,7 @@ body.c-picking #corner > :is(.map-out, .way-home) * {
 .c-root:focus {
   outline: none;
 }
-.c-towns {
+.c-destinations {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -374,226 +371,16 @@ body.on-map.c-picking #power * {
   display: grid;
   gap: var(--k-row-gap);
 }
-.cart-sale .k-thing {
-  box-sizing: border-box;
-  width: 100%;
-}
-.cart-sale .k-thing-count {
-  margin-left: auto;
-  color: var(--k-gold);
-}
-.c-goods > .c-pair,
-.c-next {
+.c-goods > .c-pair {
   display: flex;
   align-items: center;
 }
-.c-buyers {
-  border-block: var(--u) solid var(--k-edge);
-  padding-block: var(--k-label-gap);
-  gap: var(--k-row-gap);
-}
-.c-builds,
-.c-orders .c-goods {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--k-label-gap);
-}
-.c-builds > .c-pair {
-  padding-block: var(--k-label-gap);
-}
-.c-offer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
-  gap: var(--k-inline-gap);
-  align-items: center;
-}
-.c-offer .k-thing {
-  justify-self: start;
-  flex-wrap: nowrap;
-  gap: var(--k-inline-gap);
-}
-.c-mix {
-  display: flex;
-  gap: var(--k-label-gap) var(--k-inline-gap);
-  align-items: center;
-}
-.c-mix .k-thing {
-  min-width: min-content;
-  flex: 1 1 min-content;
-  font: var(--f-ui);
-  flex-wrap: nowrap;
-  gap: var(--k-label-gap);
-}
-.c-split {
-  flex-wrap: wrap;
-  row-gap: 0;
-  font: var(--f-ui);
-  font-variant-numeric: tabular-nums;
-}
-.c-split b {
-  margin-left: auto;
-  text-align: right;
-}
-.c-collect {
-  width: 100%;
-}
-.c-ledger {
-  border-block: var(--u) solid var(--k-edge);
-  padding-block: var(--k-label-gap);
-}
-.c-ledger .c-pair {
-  align-items: center;
-  flex-wrap: wrap;
-}
-.c-summary {
-  padding-block: var(--k-label-gap);
-}
-.c-offer b {
-  font: var(--f-ui);
-}
-.c-order-head {
-  margin-bottom: var(--k-label-gap);
-}
-/* Closing the dock card lands on the count. Keep the count still and only the label pressable. */
-.c-order-toggle {
-  border: 0;
-  background: none;
-  padding: var(--k-label-gap) 0;
-  color: var(--k-gold);
-  font: inherit;
-  cursor: pointer;
-}
-.c-order-toggle::before {
-  content: "";
-  border: calc(var(--u) * 2) solid transparent;
-  border-left: calc(var(--u) * 3) solid currentColor;
-  border-right: 0;
-}
-.c-order-toggle[aria-expanded="true"]::before {
-  transform: rotate(90deg);
-}
-.c-orders:has(.c-order-toggle[aria-expanded="false"]) .c-receipt {
-  display: none;
-}
-.c-receipt {
-  margin-block: var(--k-label-gap);
-}
-@media (max-width: 760px) {
-  /* Leave the gap between each 44px link clear for a second press on the sign. */
-  .c-purpose .k-col,
-  .c-buyers,
-  .c-orders .c-goods {
-    gap: 0;
-  }
-  .c-summary,
-  .c-buyers,
-  .c-builds > .c-pair {
-    padding-block: 0;
-  }
-  .c-body.k-info-mid {
-    --k-info-gap: var(--k-label-gap);
-  }
-  /* Give the whole reward the same body face as the building prices. At 360 px both buyers stay in reach. */
-  .c-split b:has(.k-named) {
-    font: var(--f-ui);
-  }
-  /* Keep the last price as bright as the first, just above the scroll cue. */
-  .c-body.k-info-mid::after {
-    background: linear-gradient(transparent 60%, var(--k-plum));
-  }
-  .c-buyers .k-thing,
-  .c-order-toggle {
-    min-height: 44px;
-  }
-}
-.c-next {
-  gap: var(--k-row-gap) var(--k-gutter);
-}
-
-/* A town's order bar: a dark track, gold as far as the members have given, the count beside it. */
 .c-sub {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--k-label-gap) var(--k-inline-gap);
 }
-.c-bar {
-  flex: 1 1 max-content;
-  display: flex;
-  align-items: center;
-  gap: var(--k-inline-gap);
-}
-.c-bar-track {
-  flex: 1;
-  min-width: 2em;
-  height: calc(var(--u) * 3);
-  background: var(--k-plum);
-  border: var(--u) solid var(--k-bark);
-}
-.c-bar-fill {
-  display: block;
-  height: 100%;
-  background: var(--k-gold);
-  box-shadow: inset 0 calc(var(--u) * -1) 0 var(--k-gold-dk);
-}
-.c-bar-n {
-  white-space: nowrap;
-}
-
-.t-scrim {
-  z-index: 94;
-  padding-block: calc(var(--top) + var(--k-gutter)) calc(var(--bottom) + var(--k-gutter));
-}
-.t-board {
-  width: min(100%, calc(var(--u) * 298));
-  min-width: 0;
-  max-height: calc(100dvh - var(--top) - var(--bottom) - var(--k-gutter) * 2);
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding: var(--k-group-gap) var(--k-gutter);
-  overflow-wrap: anywhere;
-}
-.t-board header,
-.t-author {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--k-row-gap);
-}
-.t-board header {
-  padding-bottom: var(--k-row-gap);
-  border-bottom: var(--u) solid #c9aa72;
-}
-.t-wall {
-  min-height: 0;
-  overscroll-behavior: contain;
-  padding-right: var(--k-row-gap);
-}
-.t-wall article {
-  padding-block: var(--k-group-gap);
-  border-bottom: var(--u) solid #c9aa72;
-}
-.t-wall h3 {
-  margin: 0;
-  color: #69355b;
-  font: var(--f-name);
-}
-.t-author button {
-  flex: none;
-  min-height: 44px;
-}
-.t-wall p {
-  margin: var(--k-row-gap) 0 0;
-  max-inline-size: none;
-  white-space: pre-wrap;
-}
-.t-from {
-  text-align: right;
-  font: var(--f-name);
-  padding-block: var(--k-row-gap);
-}
-
 .dock-shade {
   z-index: 94;
 }
@@ -615,106 +402,6 @@ body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk),
 body.at-gate :is(#dock, #hand, #coach, #track, #study, #walk) * {
   visibility: hidden !important;
   pointer-events: none !important;
-}
-@media (max-width: 760px) {
-  body.on-map .c-dock:has(.c-buyers, .c-flight) {
-    max-height: min(65%, 100% - var(--sideb, 0px) - var(--k-row-gap), var(--sign-limit, 100%));
-    .c-head {
-      max-width: none;
-    }
-  }
-}
-.c-flight {
-  display: grid;
-  gap: var(--k-row-gap);
-  text-align: center;
-  justify-items: center;
-}
-.c-kite-number {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  width: 100%;
-  gap: var(--k-label-gap);
-}
-.c-kite-number button:last-child .k-i {
-  transform: scaleX(-1);
-}
-.c-kite-number input {
-  width: 100%;
-  margin: 0;
-  accent-color: var(--k-gold);
-}
-.c-sky {
-  position: relative;
-  width: 100%;
-  outline: var(--u) solid var(--k-edge);
-}
-.c-sky canvas {
-  display: block;
-  width: 100%;
-}
-.c-sky .c-star {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  margin: 0;
-  width: min(17%, max(44px, var(--u) * 22));
-  aspect-ratio: 1;
-  padding: 0;
-  border: none;
-  background: transparent;
-  touch-action: manipulation;
-}
-.c-sky .c-star:enabled {
-  cursor: pointer;
-}
-.c-sky.c-hint .c-reach,
-.c-sky .c-reach:is(:hover, :focus-visible) {
-  box-shadow: inset 0 0 0 calc(var(--u) * 2) var(--k-edge);
-  outline: var(--u) dashed var(--k-gold);
-  outline-offset: calc(var(--u) * -2);
-}
-@media (max-width: 760px) {
-  .c-dock:has(.c-buyers) {
-    max-height: 65%;
-  }
-  .c-dock:has(#k-town-square-kites) {
-    max-height: min(max(50%, 100% - var(--sideb, 0px) - var(--k-row-gap)), var(--sign-limit, 100%));
-    height: 65%;
-  }
-  .c-dock .k-tabs > .k-btn {
-    padding-inline: var(--k-label-gap);
-    min-height: 44px;
-  }
-  .c-flight [role="status"] {
-    line-height: 1.1;
-  }
-}
-@media (max-width: 760px) and (max-height: 850px) {
-  .c-dock:has(#k-town-square-kites) {
-    height: 68%;
-    padding-block: var(--k-label-gap);
-  }
-  .c-dock:has(#k-town-square-kites) :is(.c-body, .c-flight) {
-    row-gap: var(--k-label-gap);
-  }
-  .c-dock:has(#k-town-square-kites) .c-buttons {
-    margin-top: var(--k-row-gap);
-  }
-}
-.c-tools {
-  display: flex;
-  grid-column: 1 / -1;
-  width: 100%;
-  gap: var(--k-row-gap);
-}
-.c-tools .k-btn.sm {
-  flex: 1 1 auto;
-  min-width: 44px;
-  min-height: 44px;
-  padding-inline: 0;
-  white-space: normal;
-  line-height: 1.1;
 }
 .c-buttons.c-building {
   display: grid;

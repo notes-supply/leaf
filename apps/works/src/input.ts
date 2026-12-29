@@ -255,11 +255,6 @@ function ask(tx: number, ty: number, pageX: number, pageY: number): void {
 /** A finger's tap with a tool in hand: aim first, build on the second tap of the same tile. Paint goes on at the first. */
 export function fingerTap(tx: number, ty: number): void {
   const h = S.hand;
-  if (h.is === "build" && h.buyer) {
-    aimAt(tx, ty);
-    confirm();
-    return;
-  }
   if ((h.is === "build" && h.kind === BELT) || h.is === "beltTaps") {
     tapBelt(tx, ty);
     return;
@@ -646,7 +641,6 @@ const pointed = { on: false };
 
 /** Hit-test once, after the camera has moved and before any layer of the frame is drawn. */
 export function pointInFrame(): void {
-  // A loading dock picking a town on the map: the town under the mouse shows its way (`country/pick.ts`).
   tickPick(mouse);
   // With the interface put away, nothing is pointed at: nothing is marked on the yard, and no card glances.
   if (!mouse || isBare()) {

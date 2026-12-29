@@ -23,11 +23,9 @@ interface CartSprite extends Pt {
 
 export type Traffic = (win: Window) => readonly CartSprite[];
 
-/** A route's carts as the map draws them: from a held site to a town or another site (`to`), its road's length, carts, and when they began on Leaf's clock (ms). */
 export interface CartRoute {
   readonly site: number;
-  readonly town: number | null;
-  readonly to: number | null;
+  readonly to: number;
   readonly length: number;
   readonly carts: number;
   readonly since: number;
@@ -48,7 +46,6 @@ const TURNS = Math.min((CART_PACE * TILE) / ROLL, TURNS_A_SECOND);
 const whole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
 
-/** Leaf's list (`{ carts: [...] }`) as routes; one that does not read, or names no site, town or far site of the world, left out. */
 export function heardCarts(w: World, body: unknown): CartRoute[] {
   const list = isRecord(body) && Array.isArray(body.carts) ? body.carts : [];
   const isSite = (v: unknown): v is number => whole(v) && w.sites.some((s) => s.id === v);
@@ -57,20 +54,16 @@ export function heardCarts(w: World, body: unknown): CartRoute[] {
     if (out.length >= KEPT) break;
     if (!isRecord(r) || !isSite(r.site) || !whole(r.length) || !whole(r.carts)) continue;
     if (typeof r.since !== "number" || !Number.isFinite(r.since)) continue;
-    const town = whole(r.town) && w.towns[r.town] !== undefined ? r.town : null;
-    const to = town === null && isSite(r.to) ? r.to : null;
-    if (town === null && to === null) continue;
-    out.push({ site: r.site, town, to, length: r.length, carts: r.carts, since: r.since });
+    if (!isSite(r.to)) continue;
+    out.push({ site: r.site, to: r.to, length: r.length, carts: r.carts, since: r.since });
   }
   return out;
 }
 
-/** Your own routes, from your state as it runs: each from its loading dock's site (`home` for the home's) to a town or its cart dock's site. */
 export const ownCarts = (y: Yard, home: number): CartRoute[] =>
   y.routes.map((r: Route) => ({
     site: r.from ?? home,
-    town: r.town,
-    to: r.town === null ? (r.to ?? home) : null,
+    to: r.to ?? home,
     length: r.length,
     carts: r.carts,
     since: routeSince(y, r.since),
@@ -91,8 +84,8 @@ interface Roads {
   readonly ways: Map<string, Way | null>;
 }
 const roads = new WeakMap<World, Roads>();
-export function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way | null {
-  const key = r.town === null ? `${r.site}>${r.to}` : `${r.site}:${r.town}`;
+export function wayOf(w: World, site: number, to?: number): Way | null {
+  const key = `${site}>${to ?? "gate"}`;
   let known = roads.get(w);
   if (!known) {
     known = { path: cartRoads(w), ways: new Map() };
@@ -100,8 +93,8 @@ export function wayOf(w: World, r: Pick<CartRoute, "site" | "town" | "to">): Way
   }
   const kept = known.ways.get(key);
   if (kept !== undefined) return kept;
-  const s = w.sites.find((x) => x.id === r.site);
-  const t = r.town === null ? w.sites.find((x) => x.id === r.to) : w.towns[r.town];
+  const s = w.sites.find((x) => x.id === site);
+  const t = to !== undefined ? w.sites.find((x) => x.id === to) : s && w.towns[s.town];
   const path = s === undefined || t === undefined ? null : known.path(s.node, t.node);
   let made: Way | null = null;
   if (path !== null && s !== undefined) {
@@ -177,7 +170,6 @@ function cartOn(way: Way, r: CartRoute, c: number, nowMs: number): Omit<Placed, 
 
 const held: { routes: readonly CartRoute[]; world: World | null } = { routes: [], world: null };
 
-/** Leaf's list of everyone's routes to towns, kept for the frames to draw. */
 export function heardAll(w: World, body: unknown): void {
   held.routes = heardCarts(w, body);
   held.world = w;
@@ -197,7 +189,7 @@ function place(w: World, routes: readonly CartRoute[], cam: Pt, nowMs: number) {
   let far = -1;
   for (const r of routes) {
     if (!r.carts) continue;
-    const way = wayOf(w, r);
+    const way = wayOf(w, r.site, r.to);
     if (!way) continue;
     for (let c = 0; c < r.carts; c++) {
       const at = cartOn(way, r, c, nowMs);

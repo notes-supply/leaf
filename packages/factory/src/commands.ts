@@ -108,7 +108,7 @@ import { type Raise, raiseWire, upgradeAs } from "./raised.ts";
 import { RAISE_TRACK, type TrackCarries } from "./raisetrack.ts";
 import { REASON } from "./reasons.ts";
 import { type Leg, legPiece } from "./route.ts";
-import { buyCart, CARTS_MOST, changeDrop, joinYards, queueAtDock, routeNamed, sendToTown } from "./routes.ts";
+import { buyCart, CARTS_MOST, changeDrop, joinYards, queueAtDock, routeNamed } from "./routes.ts";
 import { packShares, SHARE_MOST } from "./shares.ts";
 import { SORTER_COMMANDS, type SorterCarries } from "./sorters.ts";
 import { STUDY_COMMANDS, type StudyCarries } from "./studies.ts";
@@ -129,8 +129,6 @@ import {
   type Plot,
   TINTS,
 } from "./tables.ts";
-import { townPickup } from "./towns.ts";
-import { type Buyer, dispatch } from "./trade.ts";
 import { placeYard, yardPlan } from "./whole.ts";
 import type { Yard } from "./yard.ts";
 
@@ -217,10 +215,6 @@ interface Carries
   handOver: { readonly order: number; readonly auto?: true };
   /** How many tiers back the board draws new orders as: 0, the yard's own tier, up to `BOARD_BACK_MOST`. */
   boardBack: { readonly back: number };
-  /** Sends the loading dock on the tile to a town by cart (`routes.ts`, `sendToTown`): the town by its place in the world's towns. */
-  send: At & { readonly town: number };
-  townPickup: { readonly town: number; readonly n: number; readonly send: boolean };
-  dispatch: At & Buyer & { readonly price: number };
   /**
    * Joins the loading dock on the tile to a cart dock in another of the player's yards by cart (`routes.ts`,
    * `joinYards`): that yard by its site (`to`, null the home) and the cart dock by its tile there (`drop`).
@@ -771,37 +765,6 @@ export const COMMANDS: { readonly [D in Name]: Spec<D> } = {
     read: (v) => (whole(v.back, BOARD_BACK_MOST) ? { do: "boardBack", back: v.back } : null),
     write: (a) => ({ back: a.back }),
     act: (y, a, _coins, no) => doneUnless(boardBackRefusal(y, a.back), no, () => setBoardBack(y, a.back)),
-  },
-  send: {
-    refused: "cannot_send",
-    read: (v, f) => (f.spot && whole(v.town, SITE_MOST) ? { do: "send", town: v.town, ...f.spot } : null),
-    write: (a) => ({ town: a.town, ...spot(a) }),
-    act: (y, a, _coins, no) => doneUnless(sendToTown(y.home ?? y, y.site, at(y, a.x, a.y), a.town), no),
-  },
-  townPickup: {
-    refused: "cannot_send",
-    read: (v) =>
-      whole(v.town, SITE_MOST) && whole(v.n, 1e9) && typeof v.send === "boolean"
-        ? { do: "townPickup", town: v.town, n: v.n, send: v.send }
-        : null,
-    write: (a) => ({ town: a.town, n: a.n, send: a.send }),
-    act: (y, a, _coins, no) => doneUnless(townPickup(y, a.town, a.n, a.send), no),
-  },
-  dispatch: {
-    refused: "cannot_send",
-    read: (v, f) =>
-      f.spot &&
-      f.item != null &&
-      f.price !== null &&
-      whole(v.town, SITE_MOST) &&
-      (v.order === null || whole(v.order, 1e9))
-        ? { do: "dispatch", ...f.spot, town: v.town, order: v.order, item: f.item, price: f.price }
-        : null,
-    write: (a) => ({ ...spot(a), town: a.town, order: a.order, item: itemName(a.item), price: a.price }),
-    act: (y, a, coins, no) => {
-      const did = dispatch(y, a, coins);
-      return did.ok ? done(priced(y, did.cost, REASON.build, REASON.remove)) : no(did.why);
-    },
   },
   join: {
     refused: "cannot_join",

@@ -101,13 +101,6 @@ export function landsOf(text: string, bodies: Bodies): F.Lands {
   );
 }
 
-/**
- * Each cart route's length after a move to a site with roads `ways` to the towns (`townWays`): a route to a town as long
- * as the new site's road to it. Routes to outposts have already taken their new length in `placing`.
- */
-export const keptLengths = (y: F.Yard, ways: readonly (number | null)[] = []): number[] =>
-  y.routes.map((r) => (r.town === null ? r.length : (ways[r.town] ?? r.length)));
-
 /** A box across and down, in tiles. */
 export interface Box {
   readonly w: number;
@@ -127,7 +120,6 @@ export function placing(
   place: number,
   text: string,
   bodies: Bodies,
-  ways: readonly (number | null)[] = [],
   stood: Box | null = null,
   pace: () => void = still,
   between: readonly YardWay[] = [],
@@ -147,7 +139,7 @@ export function placing(
     y.towns = { ...y.towns, between };
     F.relengthRoutes(y);
   }
-  return laidOn(y, ground, rule, "now", ways, pace);
+  return laidOn(y, ground, rule, "now", pace);
 }
 
 /**
@@ -171,7 +163,7 @@ export function relaid(home: Home | null, text: string, bodies: Bodies, pace: ()
       ? offWorldGround(ruleNeeds(rule).room, y.seed ?? 0x0ff, tiles)
       : worldSiteGround(home.ground, home.site, home.place);
   // Laid again for its owner, not by them: their time away is what it was.
-  return laidOn(y, ground, rule, "kept", [], pace);
+  return laidOn(y, ground, rule, "kept", pace);
 }
 
 /**
@@ -223,7 +215,6 @@ function laidOn(
   ground: Parameters<typeof landOr>[0],
   rule: Parameters<typeof landOr>[1],
   seen: F.Seen,
-  ways: readonly (number | null)[],
   pace: () => void,
 ): Placing {
   pace();
@@ -235,7 +226,13 @@ function laidOn(
   const land = F.landFromRecord(body, id);
   if (land === null) throw new Error("A land made for a yard does not read back");
   pace();
-  const placed = F.placeOn(y, land, holdsOn(rule.home?.built ?? null, parts), keptLengths(y, ways), seen);
+  const placed = F.placeOn(
+    y,
+    land,
+    holdsOn(rule.home?.built ?? null, parts),
+    y.routes.map((r) => r.length),
+    seen,
+  );
   pace();
   if ("refused" in placed) return { refused: "not_placed", why: placed.refused };
   return { text: F.encode(placed.yard), record: { id, body }, returned: placed.returned ?? [] };

@@ -49,11 +49,6 @@ export async function goods(j: Journey, near: Near) {
     })()`))
     )
       throw Error(`Expected just the name above ${name} and its worth ${worth} with the figures`);
-    if (name === "hull" || name === "gear") {
-      const sell = `document.querySelector('${card} .trade-quote .wide')`;
-      const buyer = `document.querySelector('${card} .trade-town')`;
-      await j.until("the offer and Send together", `${centre(buyer)} && ${centre(sell)}`);
-    }
     await j.picture("goods-" + name);
   }
 
@@ -109,7 +104,7 @@ export async function goods(j: Journey, near: Near) {
       },
     ],
     [
-      "See who wants hull sections, what a dock costs and how to send a cart",
+      "Follow hull sections to the launchpad and depot",
       async () => {
         const pad = machineRef(F.kind("launchpad"));
         await read("hull", pad);

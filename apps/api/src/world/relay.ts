@@ -150,7 +150,6 @@ export class Relays extends Context.Service<
                   text: standing,
                   bodies: [...records],
                   ...homesSent(country.regions, [sited]),
-                  ways: [],
                 }),
                 ({ laid, held }) => {
                   Object.assign(made, { was: standing, held });
@@ -224,7 +223,6 @@ export class Relays extends Context.Service<
                   text: standing,
                   bodies: [...records],
                   ...homesSent(country.regions, sites),
-                  ways: [],
                 }),
                 ({ laid, home, held }) => {
                   const site = home === null ? undefined : sites[home];

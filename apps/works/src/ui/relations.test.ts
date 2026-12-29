@@ -117,9 +117,6 @@ test("products link from use to use without revealing a later recipe", () => {
   expect(forGood(item("gear"))).toContain(itemRef(item("engine")));
   expect(forGood(item("glass"))).not.toContain(itemRef(item("bulb")));
   expect(forGood(item("brass"))).toContain(machineRef(STUDY));
-  // A town can already be buying a later good. Its card leads with the offer
-  // until there is a use the member can see, without giving away the launch.
-  expect(itemPurpose(LAND, open, item("hull")).sale).toBe(true);
   expect(forGood(item("hull"))).not.toContain(machineRef(kind("launchpad")));
   const later = create({ tier: 10, seed: 3 });
   const use = (n: Item) => links(itemPurpose(later.land, later.open, n));

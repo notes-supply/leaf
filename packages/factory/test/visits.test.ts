@@ -10,16 +10,7 @@ import type { Ctx } from "@sequoia-leaf/core";
 import * as F from "../src/index.ts";
 import { answerAsks, designYard, factoryLine } from "./designed.ts";
 import { near } from "./near.ts";
-import {
-  boardFilled,
-  clearingFilled,
-  clerkFilled,
-  clocksOpen,
-  outpostless,
-  pickupOrders,
-  Player,
-  withLaunches,
-} from "./player.ts";
+import { boardFilled, clearingFilled, clerkFilled, clocksOpen, outpostless, Player, withLaunches } from "./player.ts";
 import { delivering, generated } from "./yards.ts";
 
 type Rec = Record<string, unknown>;
@@ -99,13 +90,6 @@ describe("what a visitor is told", () => {
       const y = start();
       y.at = at0;
       y.seen = F.here(y);
-      // Told the roads to the towns, as Leaf tells a yard on a site: one far enough that its carts come
-      // back from it only while the owner is away, so the batches hang their orders as before.
-      y.towns = {
-        names: ["Guild Town", "Saltby"],
-        ways: [null, 9_000],
-        orders: y.open.kinds[F.LOADING] ? [] : pickupOrders,
-      };
       const player = new Player(y, name.length * 104_729, new Map());
       let now = at0;
       // The visitor's copy is the yard as Leaf gives a visitor it.
@@ -226,21 +210,6 @@ describe("what a visitor is told", () => {
           batch % 20 === 14
             ? F.ALL_TRACKS.find((t) => F.raiseRefusal(y, t, y.launches.levels[t] ?? 0) === null)
             : undefined;
-        // Once, a loading dock built on the first tile it may stand on and sent to a town (drawing nothing, so play
-        // goes as before); and another cart bought for its route every twenty batches after.
-        const free = (i: number): boolean =>
-          F.refusal(y, F.LOADING, i % y.land.w, Math.floor(i / y.land.w), Infinity, 0) === null;
-        const dockAt = batch === 18 && (y.open.kinds[F.LOADING] ?? 0) > 0 ? y.kind.findIndex((_k, i) => free(i)) : -1;
-        const [dx, dz] = [dockAt % y.land.w, Math.floor(dockAt / y.land.w)];
-        const sent =
-          dockAt >= 0
-            ? [
-                { do: "build", kind: "loading", x: dx, y: dz, dir: 0 },
-                { do: "send", town: 1, x: dx, y: dz },
-              ]
-            : [];
-        const carted = batch % 20 === 8 ? y.routes.find((r) => r.town !== null) : undefined;
-        const bought = carted ? [{ do: "cart", route: carted.id, price: F.nextCart(carted) ?? 0 }] : [];
         const raised =
           track === undefined || !y.open.tracks
             ? []
@@ -326,12 +295,7 @@ describe("what a visitor is told", () => {
             ...linedUp,
             ...clocked,
             ...raised,
-            ...sent,
-            ...bought,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
-          ...(y.towns.orders[1] && batch < 2
-            ? [{ do: "townPickup", town: 1, n: 1, send: batch === 0, tick: clock }]
-            : []),
           ...(inputs ? [{ ...inputs, tick: clock }] : []),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
@@ -395,27 +359,6 @@ describe("what a visitor is told", () => {
     const [mine, leafs, heard] = follow(copy, batch);
     const i = F.at(copy, tile.x, tile.y);
     expect([heard, mine, F.hopReach(copy, i), copy.set[i]]).toEqual([true, leafs, 3, F.item("gear")]);
-  });
-
-  test("a visitor sees a belt send its line to a standing buyer", () => {
-    const y = F.create({ seed: 3, tier: 7 });
-    y.at = at0;
-    y.towns = { names: ["Guild Town"], ways: [900], orders: [], builds: [[F.item("varnish")]] };
-    const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
-    const copy = shown && F.decode(shown.yard, y.land);
-    if (!copy) throw Error("the visit does not read");
-    const tile = near(-3, -3);
-    const batch = leafBatch(
-      y,
-      [
-        { do: "build", kind: "belt", ...tile, dir: 0, tick: 0 },
-        { do: "dispatch", town: 0, item: "varnish", order: null, price: F.costOf(y, F.LOADING), ...tile, tick: 0 },
-      ],
-      at0,
-    );
-    for (const echo of batch.did) told.add(F.readCommand(echo)?.do ?? "");
-    const [mine, leafs, heard] = follow(copy, batch);
-    expect([heard, mine, copy.routes[0]?.town]).toEqual([true, leafs, 0]);
   });
 
   test("was told every kind of command", () => {

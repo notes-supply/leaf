@@ -65,7 +65,7 @@ export function gateWalk(): Walk | null {
   const last = lane.at(-1) ?? gate;
   const sill = Math.hypot(last.x - gate.x, last.y - gate.y) < 2 * TILE ? last : gate;
   const world = worldKnown.now;
-  const way = world && site && wayOf(world, { site: site.id, town: site.town, to: null });
+  const way = world && site && wayOf(world, site.id);
   const road =
     way && site
       ? (n: number) => {

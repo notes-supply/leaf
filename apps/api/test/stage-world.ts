@@ -62,17 +62,6 @@ export const stageWorld = (who: { readonly id: PlayerId; readonly name: string }
           INSERT INTO works_outpost_refunds (player_id, coins, at) VALUES (${player}, ${op.outpostRefund}, ${now})
           ON CONFLICT (player_id) DO UPDATE SET coins = excluded.coins, told_at = NULL
         `;
-      // Sold to a town's building, as a keep counts it (`world/orders.ts`).
-      const built = op.built;
-      if (isRecord(built) && typeof built.town === "number" && isRecord(built.sold)) {
-        const by = (typeof built.by === "string" ? parsePlayerId(built.by) : undefined) ?? player;
-        for (const [thing, sold] of Object.entries(built.sold))
-          if (typeof sold === "number")
-            yield* sql`
-              INSERT INTO town_built (town, thing, player_id, sold, at) VALUES (${built.town}, ${thing}, ${by}, ${sold}, ${now})
-              ON CONFLICT (town, thing, player_id) DO UPDATE SET sold = excluded.sold
-            `;
-      }
       // A gate taken as Leaf takes one (`world/outposts.ts`), at the price given, by the asker or another member (`by`).
       if (typeof op.outpost === "number") {
         const by = typeof op.by === "string" ? parsePlayerId(op.by) : undefined;

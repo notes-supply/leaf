@@ -2,7 +2,7 @@
  * A tier-2 pair of the Works: the same views at two commits, side by side at native size.
  *
  *     bun apps/works/review/pair.ts <left-ref> <right-ref> [out-dir] [--size WxH] [--yard <stage>|docks] [--serve <side>=<flags>]...
- *         [--titles] [--offers] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
+ *         [--titles] [--cat] [--type | --spacing] [--as-player] [--time [--swiftshader]] [--only <pattern>] [--borders] [--plot <id>] [--home <site>] [--sign]
  *
  * Each ref is checked out in a worktree of its own (`git worktree add --detach`), installed, its pages
  * built with its own world data, and played on a play server of its own (`apps/api/test/play.ts --world
@@ -30,9 +30,6 @@
  * `--looks`, `--time` times each look instead, on the desktop and on a phone, standing and dragged the same way.
  * `--cat` plays each ref's `cat.json` (it stages its own yard and resets that cat's greeting) and pairs the cat at
  * rest, the questions and the answer about carts. The tour's remaining pictures stay in each side's folder.
- * `--offers` uses the tour on a hall yard for the loading dock's Send to and a short home-site offer, then the dock
- * sending to a town and its card (`offerViews`), Tester and another member having sold hull sections and steel hulls
- * to Saltby's building. Give each server `--regions <dir>:<n>` for a grown world's towns.
  * `dock-end` scrolls the right side to the end.
  * `--titles` opens the founder's gift and Account settings, then a neighbour's home with and without a title,
  * pressing the title where there is one, on a desktop and a phone.
@@ -48,9 +45,6 @@
  * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
  * visible items, clipped labels and rendered picture sizes for each strip. The run writes strips.tsv
  * and fails if a strip or grid wraps differently, including the trays in Storage and each offer's signs.
- * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
- * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
- * on a phone: what the order wants, has, and pays. With `--anyone`, the order opened seven hours ago, open to all.
  * `--homes <n>` holds n homes in all: Tester's, the 14 neighbours' and one each for n - 15 of the crowd (the server's
  * `--crowd`, staged as themselves), the capital's free sites first in their order, then each town's (at most 215).
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
@@ -68,8 +62,9 @@ import { fits, yardNeeds } from "@sequoia-leaf/country";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { docked, isStage, must, type Stage, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
+import { readWorld } from "@sequoia-leaf/world";
 
-import { stage as stageGame } from "./stage.ts";
+import { placeHome, stage as stageGame, stageDockQueue } from "./stage.ts";
 
 const args = process.argv.slice(2);
 /** A bare flag: whether it was given, taken out of the arguments. */
@@ -78,7 +73,6 @@ const given = (name: string): boolean => {
   if (at >= 0) args.splice(at, 1);
   return at >= 0;
 };
-const offers = given("--offers");
 /** `--machines`: the breaker's and the charger's cards from the dock, on the hall yard with tier 9 done, at 412 and the desktop. */
 const machines = given("--machines");
 const spacing = given("--spacing");
@@ -93,7 +87,7 @@ const hand = given("--hand");
 const tunnel = given("--tunnel");
 const sizeAt = args.indexOf("--size");
 const yardAt = args.indexOf("--yard");
-const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : offers || typeGiven ? "hall" : "mid";
+const yardGiven = yardAt >= 0 ? (args.splice(yardAt, 2)[1] ?? "") : typeGiven ? "hall" : "mid";
 /**
  * Yards staged by their text besides the stages: `docks` (`docked`: the large one with three docks at its south end);
  * and of before the world, one that built nothing but its depot, on two plots, and one owning every guild plot.
@@ -314,11 +308,8 @@ const only = onlyAt >= 0 ? new RegExp(args.splice(onlyAt, 2)[1] ?? "") : null;
 const timing = given("--time");
 const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
-const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel || machines;
+const touring = cat || typeGiven || plotShown !== null || hand || tunnel || machines;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
-const ordersGiven = given("--orders");
-/** `--anyone` (with `--orders`): Saltby's order opened seven hours ago, so it is open to all. */
-const anyoneGiven = given("--anyone");
 const titles = given("--titles");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
@@ -426,184 +417,6 @@ function plotViews(id: string, check: boolean): View[] {
 const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 const PHONE = { w: 412, h: 915, ratio: 2.625 } as const;
 const FOLD = { w: 904, h: 1000, ratio: 2 } as const;
-
-/**
- * A loading dock's Send to on a desktop, a phone and a phone on its side, and the home offer's card on a short window;
- * on the PR's side alone, a town pointed at (its way and card), the keys' town (Tab, then an arrow), Escape (the yard
- * as before Send to), and a town tapped on the phone (its sheet). The towns' place on the map is this checkout's
- * world's. Then the dock on its route (the nearest town sent to), its card pinned by a mouse at 510x780 and at
- * `--size`, by a finger on a phone (390x844), and on the PR's side at 510x780 the cat's Show me for more carts, and a
- * wheel over the card's head to the end of its words: a card's buttons stay in the window, and a wheel on the card
- * moves nothing under it.
- */
-function offerViews(home: number): View[] {
-  const narrow = { w: 510, h: 780, ratio: 1 };
-  const desk = { w: W, h: H, ratio: 1 };
-  const SIDE = { w: PHONE.h, h: PHONE.w, ratio: PHONE.ratio };
-  // The fonts may first be needed on a card: wait for them. The map's picker eases out to the towns first.
-  const fonts = ["eval", "document.fonts.ready.then(() => true)"];
-  const send = [["eval", "works.sendTo()"], ["wait", 4000], fonts];
-  // Back pressed on whichever is up, the picker's line or the list card (the map's line has Yard, which moves the
-  // view): Escape with neither up opens the settings.
-  const back = [
-    [
-      "eval",
-      "(window.worksPicking?.().open ? document.querySelector('.c-status .k-btn.wood') : document.querySelector('.c-dock [aria-label=Close]'))?.click() ?? true",
-    ],
-    ["wait", 1500],
-  ];
-  const saltby = "worksScreenAt(2011, 3235)";
-  const dock = "(() => { const d = works.where('loading')[0]; return works.page(d.x, d.y); })()";
-  const troubled =
-    "(() => { const d = works.trouble()[0] ?? works.where('gatherer')[0]; return works.page(d.x, d.y); })()";
-  // A machine waiting on its output: the first gatherer, the tiles round it taken up, left to fill; then its card.
-  const toTrouble = [
-    [
-      "eval",
-      "(() => { works.close(); const g = works.where('gatherer')[0]; if (!g) return 'no gatherer'; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) works.remove(g.x + dx, g.y + dy); works.look(g.x, g.y); return 'cut off'; })()",
-    ],
-    ["wait", 20000],
-    [
-      "eval",
-      "(() => { const g = works.trouble()[0] ?? works.where('gatherer')[0]; works.look(g.x, g.y); return works.trouble().length + ' in trouble'; })()",
-    ],
-    ["wait", 1500],
-  ];
-  // Each view puts away the last one's card first: a press on the dock while its card is pinned would put it away.
-  // Sent once (the nearest town: the list's first "Send here", or the map's first town), Send to is refused after.
-  const routed = [
-    ...back,
-    ["eval", "(works.close(), 'closed')"],
-    ...send,
-    [
-      "eval",
-      "(() => { document.querySelector('.send-card .send-here:not([disabled])')?.click(); document.querySelector('.send-card .choose-acts .k-btn')?.click(); document.querySelector('.c-town')?.click(); const d = works.where('loading')[0]; works.look(d.x, d.y); return document.querySelector('.send-card, .c-towns') ? 'still listing' : 'on its route'; })()",
-    ],
-    ["wait", 1500],
-  ];
-  const cardUp = [
-    ["wait", 600],
-    ["eval", "document.querySelector('body > .k-info.pinned').offsetHeight, document.fonts.ready.then(() => true)"],
-  ];
-  const byMouse = [...routed, ["downAt", dock], ["upAt", dock], ...cardUp];
-  const byFinger = [...routed, ["finger", "down", dock], ["wait", 60], ["finger", "up", dock], ...cardUp];
-  const catPress = (words: string): string =>
-    `(() => { const b = [...document.querySelectorAll('#catsay button')].find((b) => b.textContent.trim() === ${JSON.stringify(words)}); b?.click(); return b ? 'pressed' : 'no such button'; })()`;
-  const head =
-    "(() => { const r = document.querySelector('body > .k-info.pinned .k-info-head').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()";
-  return [
-    { name: "desk-before", what: "The yard, before Send to", ...desk, acts: [fonts] },
-    { name: "desk-send", what: "Send to a town", ...desk, acts: send },
-    {
-      name: "desk-town",
-      what: "Saltby pointed at",
-      ...desk,
-      mine: true,
-      acts: [
-        ["moveAt", saltby],
-        ["wait", 800],
-      ],
-    },
-    {
-      name: "desk-key",
-      what: "Tab, then an arrow",
-      ...desk,
-      mine: true,
-      acts: [
-        ["key", "Tab"],
-        ["key", "ArrowDown"],
-        ["wait", 800],
-      ],
-    },
-    {
-      name: "desk-after",
-      what: "Escape: the yard as before",
-      ...desk,
-      mine: true,
-      acts: [
-        ["key", "Escape"],
-        ["wait", 1500],
-      ],
-    },
-    { name: "phone-send", what: "Send to a town", ...PHONE, acts: [...back, ...send] },
-    {
-      name: "phone-town",
-      what: "Saltby tapped",
-      ...PHONE,
-      mine: true,
-      acts: [
-        ["finger", "down", saltby],
-        ["wait", 60],
-        ["finger", "up", saltby],
-        ["wait", 1500],
-      ],
-    },
-    {
-      name: "p360-town",
-      what: "Saltby tapped, a small phone",
-      w: 360,
-      h: 800,
-      ratio: 3,
-      acts: [...back, ...send, ["finger", "down", saltby], ["wait", 60], ["finger", "up", saltby], ["wait", 1500]],
-    },
-    { name: "side-send", what: "Send to a town", ...SIDE, acts: [...back, ...send] },
-    {
-      name: "home",
-      what: "Home site",
-      ...narrow,
-      acts: [
-        ...back,
-        ["eval", `worksSeeSite(${home})`],
-        ["wait", 1500],
-        ["eval", "document.querySelector('.c-dock').offsetHeight"],
-        fonts,
-      ],
-    },
-    {
-      name: "p412-trouble",
-      what: "The first piece in trouble, by a finger",
-      ...PHONE,
-      acts: [...back, ...toTrouble, ["finger", "down", troubled], ["wait", 60], ["finger", "up", troubled], ...cardUp],
-    },
-    {
-      name: "desk-trouble",
-      what: "The first piece in trouble, by a mouse",
-      ...desk,
-      acts: [...back, ...toTrouble, ["downAt", troubled], ["upAt", troubled], ...cardUp],
-    },
-    { name: "dock", what: "A loading dock's card, by a mouse", ...narrow, acts: byMouse },
-    { name: "phone-dock", what: "A loading dock's card, by a finger", w: 390, h: 844, ratio: 3, acts: byFinger },
-    { name: "desk-dock", what: "A loading dock's card, by a mouse", w: W, h: H, ratio: 1, acts: byMouse },
-    { name: "p360-dock", what: "A loading dock's card, a small phone", w: 360, h: 800, ratio: 3, acts: byFinger },
-    { name: "p412-dock", what: "A loading dock's card, a phone", ...PHONE, acts: byFinger },
-    {
-      name: "dock-cat",
-      what: 'The cat asked "get more carts?", and Show me pressed',
-      ...narrow,
-      mine: true,
-      acts: [
-        ...routed,
-        ["click", "#cat"],
-        ["wait", 400],
-        ["eval", catPress("get more carts?")],
-        ["wait", 400],
-        ["eval", catPress("Show me")],
-        ...cardUp,
-        [
-          "eval",
-          "(() => { const b = document.querySelector('.k-info .cat-lit'); if (!b) return 'nothing lit'; const r = b.getBoundingClientRect(); return `lit ${b.textContent.trim()}: ${Math.round(r.top)} to ${Math.round(r.bottom)} of ${innerHeight}`; })()",
-        ],
-      ],
-    },
-    {
-      name: "dock-end",
-      what: "Its words scrolled to the end by a wheel over its head",
-      ...narrow,
-      mine: true,
-      acts: [...byMouse, ["wheelAt", head, 5000], ["wait", 500]],
-    },
-  ];
-}
 
 /** The phone's yard opened afresh three times, the last timed standing: `--time`. */
 const timedViews = (): View[] =>
@@ -886,26 +699,6 @@ function titleViews(world: WorldData, founder: number, plain: number, after: boo
   return shots;
 }
 
-/** `--orders`: Saltby's card, its order staged, on the desktop and on a phone. */
-function orderViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
-  const saltby = world.towns.find((t) => t.name === "Saltby");
-  if (saltby === undefined) throw new Error("no Saltby");
-  const sq = middle(saltby.square);
-  const card = [
-    // Tester's carts nearest Saltby reach it and give, and the yard's postcard says so.
-    ["wait", 20_000],
-    ["eval", `(worksCountryAt(${sq.x}, ${sq.y}), 'looked')`],
-    ["wait", 2500],
-    ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
-    ["wait", 1500],
-    ["eval", "document.fonts.ready.then(() => true)"],
-  ];
-  return [
-    { name: "desk-order", what: `${saltby.name}'s card: its order`, ...desk, acts: card },
-    { name: "phone-order", what: `${saltby.name}'s card: its order`, ...PHONE, acts: card },
-  ];
-}
-
 const act = (code: string) => ["eval", code];
 
 /** Outline the actual inset of each frame and its sections, clipped to their scroll windows.
@@ -1144,7 +937,7 @@ function saleViews(check: boolean): View[] {
 }
 
 /** The same live cards across sizes, including actions in reach and words in narrow columns. */
-function typeViews(world: WorldData, home: number, after: boolean): View[] {
+function typeViews(world: WorldData, home: number): View[] {
   const shots: View[] = [];
   const screens = [
     { name: "desk", w: W, h: H },
@@ -1204,41 +997,17 @@ function typeViews(world: WorldData, home: number, after: boolean): View[] {
   scene("cat", [["move", 1, 1], click("#cat")]);
   scene("piece", [["key", "Escape"]], openTile("works.where('mill')[0]"));
   scene("plot", [], openTile("works.forSale()"));
-  const saltby = world.towns.find((t) => t.name === "Saltby");
-  if (!saltby) throw new Error("no Saltby");
-  const { x, y } = middle(saltby.square);
-  panel("order", [
-    act(`(works.close(), worksCountryAt(${x},${y}), true)`),
-    ["wait", 2500],
-    ["tapAt", `worksScreenAt(${x},${y})`],
-  ]);
   const site = world.sites.find((s) => s.id === home);
   if (!site) throw new Error("no home");
   const yard = middle(site.yard);
   panel("home", [
-    click(".c-dock .c-head button"),
+    act("(works.close(),true)"),
     act(MAP),
     ["wait", 2500],
     ["look", `worksCountryAt(${yard.x}, ${yard.y})`, 4],
     ["wait", 1500],
     ["tapAt", `worksScreenAt(${yard.x}, ${yard.y})`],
   ]);
-  // The next order's second good, on the full map where the yard's controls are put away.
-  scene("next", [act(`worksTownCard(${world.towns.indexOf(saltby)})`)], (phone) => {
-    if (!after && !spacing) return [];
-    const point = `(() => { const r = document.querySelectorAll('.c-next .k-link')[1].getBoundingClientRect();
-      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`;
-    return [
-      act("(document.querySelector('.k-info.pinned .k-info-x')?.click(), true)"),
-      ...(phone
-        ? [
-            ["finger", "down", point],
-            ["wait", 60],
-            ["finger", "up", point],
-          ]
-        : [["moveAt", point]]),
-    ];
-  });
   // Use the town tour's real opponents and parties, up to its first reload.
   const battles: unknown[][] = JSON.parse(readFileSync(join(repo, "apps/town/review/critters-battles.json"), "utf8"));
   const reload = battles.findIndex(([op, code]) => op === "eval" && String(code).includes("location.reload"));
@@ -1797,6 +1566,11 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       await Bun.sleep(300);
     }
     if (cat) {
+      const country = readWorld(readFileSync(join(tree, "packages/world/data/world.json"), "utf8"));
+      const yard = staged("hall");
+      await stageGame(base, "works", [{ text: F.encode(yard) }]);
+      await placeHome(base, country, yard);
+      await stageDockQueue(base, country);
       const tour: unknown[][] = JSON.parse(readFileSync(join(tree, "apps/works/review/cat.json"), "utf8"));
       const vs: View[] = [];
       let w = 0,
@@ -1823,22 +1597,10 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       if (home !== null) break;
     }
     if (home === null) throw new Error(`no home taken: ${JSON.stringify(made)}`);
-    // Saltby's building, sold to by Tester and by another member, for the town's card in Send to (a side without it skips it).
-    if (offers) {
-      const saltby = world.towns.findIndex((t) => t.name === "Saltby");
-      const other = "30000000-0000-0000-0000-000000000001";
-      await stage("world", [
-        { built: { town: saltby, sold: { hull: 640, steelhull: 12 } } },
-        { built: { town: saltby, sold: { hull: 2_760, steelhull: 108 }, by: other } },
-      ]);
-    }
     if (plotShown === "sale") await stage("town", [{ coins: 1500 }]);
     if (typeGiven) {
       await stage("world", [{ founder: true }]);
       await stage("town", [{ fresh: true }, { coins: 3000 }]);
-    }
-    if (ordersGiven || typeGiven) {
-      console.log(`orders staged: ${JSON.stringify(await stage("orders", anyoneGiven ? [{ anyone: true }] : []))}`);
     }
     // The crowd's homes, a town's free sites at a time until it is full; past the last town, none.
     for (let n = 0, town = 0; n < homes && town < 64;) {
@@ -1865,26 +1627,22 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
     const all = titles
       ? await titleHomes()
       : typeGiven
-        ? typeViews(world, home, s.side === "right")
+        ? typeViews(world, home)
         : plotShown !== null
           ? plotViews(plotShown, s.side === "right")
-          : ordersGiven
-            ? orderViews(world, { w: W, h: H, ratio: 1 })
-            : offers
-              ? offerViews(home)
-              : machines
-                ? machineViews()
-                : timing
-                  ? looks.length > 0
-                    ? timedLooks()
-                    : timedViews()
-                  : asPlayer
-                    ? yardViews(world, home)
-                    : hand
-                      ? handViews(s.side === "right")
-                      : tunnel
-                        ? tunnelViews(s.side === "right")
-                        : views(world, home);
+          : machines
+            ? machineViews()
+            : timing
+              ? looks.length > 0
+                ? timedLooks()
+                : timedViews()
+              : asPlayer
+                ? yardViews(world, home)
+                : hand
+                  ? handViews(s.side === "right")
+                  : tunnel
+                    ? tunnelViews(s.side === "right")
+                    : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

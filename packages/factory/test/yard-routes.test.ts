@@ -298,13 +298,13 @@ describe("a route between two of the player's yards", () => {
     const { y } = joined(SITE, null, 150);
     const before = y.routes[0];
     const ctx = { now: y.at, player: { id: "p", guest: false }, seed: 1, room: 0, awards: [], postcards: {} };
-    F.FACTORY.advance(y, { ...ctx, world: { names: [], ways: [], between: [{ a: SITE, b: null, length: 900 }] } });
+    F.FACTORY.advance(y, { ...ctx, world: { between: [{ a: SITE, b: null, length: 900 }] } });
     expect(y.routes[0]).toBe(before);
     expect(F.wayBetween(y, SITE, null)).toBe(900);
     F.relengthRoutes(y);
     expect([y.routes[0]?.length, y.routes[0]?.since]).toEqual([900, before?.since]);
     // Told nothing of the road, it keeps the length it has.
-    F.FACTORY.advance(y, { ...ctx, world: { names: [], ways: [] } });
+    F.FACTORY.advance(y, { ...ctx, world: {} });
     expect(y.routes[0]?.length).toBe(900);
   });
 });

@@ -43,7 +43,6 @@ import {
   hasClock,
   HATCH,
   held,
-  helpLeft,
   highest,
   holderOf,
   hopPickup,
@@ -149,7 +148,6 @@ import { draws, pickupInHand, reachInHand, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
-import { afterGoal, quote } from "./buyers.ts";
 import type {
   ClockPrint,
   GiftPrint,
@@ -257,7 +255,6 @@ function itemPrint(k: Item): ItemPrint {
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
   return {
     card: "item",
-    buyer: S.visiting === null ? quote(w, [k]) : null,
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
@@ -536,7 +533,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ...(pylon ? { pylon } : {}),
     ...(connection !== undefined ? { connection } : {}),
     studying,
-    ...(study && !S.visiting && helpLeft(w) ? { help: helpLeft(w) } : {}),
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
     open: r < 0 || h.open[r] === 1,
@@ -719,7 +715,6 @@ function clearingPrint(id: Plot): ClearingPrint | null {
   return {
     state,
     words: goodsText(want),
-    ...(state !== "cleared" && !S.visiting && helpLeft(w) ? { help: helpLeft(w) } : {}),
     given: ALL_ITEMS.flatMap((k) => ((want[k] ?? 0) > 0 ? [[k, filled?.[k] ?? 0, want[k] ?? 0] as const] : [])),
     other: other?.name ?? null,
     cart: w.site !== null,
@@ -741,7 +736,6 @@ function nodePrint(g: Goal): NodePrint | null {
   const far = studied ? given(studied.goal) : { have: 0, of: 0 };
   return {
     card: "node",
-    buyer: done && S.visiting === null ? afterGoal(w, g) : null,
     goal: g,
     gives: gives(g),
     done,

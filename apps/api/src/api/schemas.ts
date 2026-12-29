@@ -252,46 +252,6 @@ export const ClaimBody = Schema.Struct({ site: Schema.Int });
 /** The caller's site once a claim is done or given up (null for none). */
 export const MySite = Schema.Struct({ site: Schema.NullOr(Schema.Int) });
 
-const Goods = Schema.Record(Schema.String, Schema.Number);
-/**
- * Each town's open order, as its board card shows it: what it wants, what all members have given toward it (each good no
- * more than it wants), how many gave, what you gave and the most you may, the Coins it pays; its next order; how many of
- * its orders have filled; what you were paid when its last order you gave to filled; and how many of each good it
- * builds with all members, and you, have sold to its building for ever. No names.
- */
-export const TownsShown = Schema.Struct({
-  helpEarned: Schema.Int,
-  towns: Schema.Array(
-    Schema.Struct({
-      town: Schema.Int,
-      order: Schema.NullOr(
-        Schema.Struct({
-          n: Schema.Int,
-          want: Goods,
-          given: Goods,
-          members: Schema.Int,
-          yours: Goods,
-          cap: Goods,
-          limit: Schema.Int,
-          last: Schema.Array(Schema.String),
-          pay: Schema.Int,
-          cartPay: Schema.Int,
-          target: Schema.Int,
-          help: Schema.Int,
-          helpGiven: Schema.Int,
-          anyone: Schema.Boolean,
-        }),
-      ),
-      next: Schema.NullOr(Goods),
-      filled: Schema.Int,
-      orderGoods: Schema.Int,
-      streetCredit: Schema.Int,
-      paid: Schema.NullOr(Schema.Struct({ n: Schema.Int, coins: Schema.Int, help: Schema.Int })),
-      built: Schema.Struct({ all: Goods, yours: Goods }),
-    }),
-  ),
-});
-
 /** Every member's cart routes, for the map: each from a held site to a town or another of its holder's sites (`to`), its road, carts and when they began (ms). */
 export const CartsShown = Schema.Struct({
   carts: Schema.Array(

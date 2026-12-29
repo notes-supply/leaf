@@ -26,7 +26,6 @@ import {
   carrying,
   clockAt,
   type Dir,
-  dispatchRefusal,
   DX,
   DY,
   FIXED,
@@ -47,10 +46,8 @@ import {
   type Leg,
   legPiece,
   lineOf,
-  LOADING,
   locked,
   NONE,
-  type Offer,
   otherMouth,
   pickupForHop,
   type Piece,
@@ -149,7 +146,7 @@ export function usable(tool: Tool): boolean {
   return true;
 }
 
-export function setTool(tool: Tool, buyer?: Offer): void {
+export function setTool(tool: Tool): void {
   if (!usable(tool)) return;
   S.clock = null;
   S.hop = null;
@@ -157,7 +154,7 @@ export function setTool(tool: Tool, buyer?: Offer): void {
   if (tool === BOX && S.design === null) return toolHooks.designs();
   if (tool !== BOX) S.design = null;
   if (tool !== S.factoryPlan?.kind) S.factoryPlan = null;
-  go({ do: "pick", tool, ...(buyer ? { buyer } : {}) });
+  go({ do: "pick", tool });
   // Taking up a tool closes the card pinned open.
   if (tool !== null) closeCards();
   if (S.hover && tool !== null) aimAt(S.hover.x, S.hover.y);
@@ -255,10 +252,6 @@ const endsLine = (there: number): boolean => there !== NONE && there !== BELT &&
 function buildAim(kind: Kind, x: number, y: number): Aim {
   const w = S.world;
   const i = at(w, x, y);
-  if (S.hand.is === "build" && S.hand.buyer) {
-    const act = dispatchAct(S.hand.buyer, x, y);
-    return aimed(x, y, reachOf(act) ?? dispatchRefusal(w, act, coins()), act.price);
-  }
   // Over a tunnel it is raised where it stands, by the mouths that stand; else it comes up where the rules dig it.
   const exit = kind === TUNNEL && w.kind[i] !== TUNNEL ? tunnelExit(w, x, y, S.dir) : null;
   const far = exit ? at(w, exit.x, exit.y) : kind === TUNNEL ? otherMouth(w, i) : -1;
@@ -302,11 +295,6 @@ export function keepAim(again = false): void {
   }
 }
 
-/** A dock from an offer has one destination. Choosing the tile sends it there and puts the tool down. */
-function dispatchAct({ town, order, item }: Offer, x: number, y: number) {
-  return { do: "dispatch", x, y, town, order, item, price: priceAt(S.world, LOADING, x, y) } as const;
-}
-
 /** Uses the tool in hand on a tile. Says whether anything was done. */
 export function place(x: number, y: number): boolean {
   const h = S.hand;
@@ -326,22 +314,12 @@ export function place(x: number, y: number): boolean {
   // Over a piece of its kind of a lower grade: that piece is raised.
   const raised = raisedOn(tool, i) !== undefined;
   const cost = priceAt(w, tool, x, y, grade);
-  const buyer = h.is === "build" ? h.buyer : null;
-  const did = doNow(buyer ? dispatchAct(buyer, x, y) : buildAct(tool, x, y));
+  const did = doNow(buildAct(tool, x, y));
   if ("refused" in did) {
     go({ do: "aim", aim: aimed(x, y, did.why, 0) });
     yardSfx.no();
     toolHooks.changed();
     return false;
-  }
-  if (buyer) {
-    if (there !== LOADING) {
-      landed(x, y, false);
-      paid(x, y, cost);
-    }
-    setTool(null);
-    toolHooks.said(`Sending to ${buyer.name}. Everything this dock takes goes there.`, false);
-    return true;
   }
   if (raised) lifted(x, y, cost);
   else if (there !== NONE && !under) {

@@ -12,10 +12,8 @@
 import {
   ALL_KINDS,
   BOILER,
-  CART_HOLDS,
   CARTDOCK,
   cartEvery,
-  CARTS_FIRST,
   cartsMost,
   clearingState,
   CLOCK_LEAST,
@@ -59,7 +57,6 @@ import {
   TICKS,
   UNDO_MOST,
   UNPACKER,
-  wayTo,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { GRADES } from "@sequoia-leaf/factory/content/machines.ts";
@@ -70,12 +67,10 @@ import { folk } from "@sequoia-leaf/town/folk.ts";
 import { forSale } from "../borders.ts";
 import { CLOCK_BUTTON, PERCENT_ID } from "../clock/names.ts";
 import { ROOM_TO_MOVE } from "../home/moving.ts";
-import { CARTS_WAIT_WORDS } from "../kinds/route-card.ts";
 import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.ts";
 import { MORE_GATES, outpostOffer, outpostsOffered, outpostWait } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { clerkGoal, mayQueue } from "../queue.ts";
-import { buildsOf, wantsOf } from "../sends/docks.ts";
 import { SHARES_BUTTON, SHARES_ID } from "../shares/names.ts";
 import { hasShares, sharesOpenedBy } from "../shares/shares.ts";
 import { S } from "../state.ts";
@@ -84,7 +79,6 @@ import { troubled } from "../trouble.ts";
 import { landForSale } from "../ui/land-list.ts";
 import type { PanelId } from "../ui/panels.ts";
 import { tileRef } from "../ui/refs.ts";
-import { helpLine } from "../ui/town-pay.ts";
 import type { View } from "../ui/views.ts";
 
 /** The Works' cat, as the town knows it. */
@@ -170,7 +164,7 @@ function routeOpen(open: Open): Route | null {
 /** A dock of a route standing in the yard you build in: its loading dock, else its cart dock; -1 for none. */
 function dockHere(r: Route): number {
   if (r.from === S.world.site) return r.load;
-  return r.to === S.world.site && r.town === null ? r.drop : -1;
+  return r.to === S.world.site ? r.drop : -1;
 }
 
 /** The route an answer is about: the open card's, else the first with a dock here, else the first. */
@@ -193,22 +187,6 @@ function tileOf(k: Kind, w: Yard = S.world): number {
   for (let i = 0; i < w.kind.length; i++) if (w.kind[i] === k && (w.part[i] ?? 0) === 0) return i;
   return -1;
 }
-
-/** The town an answer about towns names: the open dock's route's, any route's to a town, else the nearest by road. */
-function townOf(open: Open): number | null {
-  const r = routeOpen(open) ?? S.home.routes.find((x) => x.town !== null) ?? null;
-  if (r !== null && r.town !== null) return r.town;
-  const near = S.home.towns.names
-    .map((_, t) => ({ t, way: wayTo(S.home, t) }))
-    .filter((x) => x.way !== null)
-    .toSorted((a, b) => (a.way ?? 0) - (b.way ?? 0))[0];
-  return near?.t ?? null;
-}
-
-const townName = (t: number): string => S.home.towns.names[t] ?? "The town";
-
-/** Whether the yard may send to towns: the loading dock open, and a home in the country that knows of a town. */
-const sends = (): boolean => S.world.site === null && usable(LOADING) && S.home.towns.names.length > 0;
 
 /** The highest grade any kind may be built at here. */
 const topGrade = (): number => Math.max(0, ...ALL_KINDS.map((k) => (isGraded(k) ? highest(S.world.open, k) : 0)));
@@ -258,108 +236,6 @@ const carts: Ask = {
         `Max picks as many as you can afford, up to the road's limit of ${whole(cartsMost(r.length))} carts.`,
       ],
       show,
-    };
-  },
-};
-
-const send: Ask = {
-  id: "send",
-  ask: "send things to a town?",
-  has: sends,
-  about: (o) => kindOpen(o) === LOADING && routeOpen(o) === null,
-  opens: () => tierOfKind(LOADING),
-  answer: () => {
-    const at = loadingDock();
-    return {
-      lines: [
-        "Build a loading dock and belt things into it, then press Send to… on its card and pick a town on the map.",
-        `A route is free and comes with ${whole(CARTS_FIRST)} carts of ${whole(CART_HOLDS)} things; the first leaves ${CARTS_WAIT_WORDS} after you send.`,
-      ],
-      show: at >= 0 && routeAt(S.world, at, true) === null ? { send: at } : { part: `#dock [data-tool="${LOADING}"]` },
-    };
-  },
-};
-
-const wants: Ask = {
-  id: "wants",
-  ask: "see what a town wants?",
-  has: () => sends() && S.home.towns.orders.some((o) => o !== null),
-  about: (o) => kindOpen(o) === LOADING || kindOpen(o) === CARTDOCK,
-  opens: () => tierOfKind(LOADING),
-  answer: (o) => {
-    const t = townOf(o);
-    const what = t === null ? null : wantsOf(t);
-    const at = loadingDock();
-    return {
-      lines: [
-        "Press Send to… on a loading dock's card: the map marks each town with what its order wants.",
-        t !== null && what !== null
-          ? `${townName(t)} wants ${what} now.`
-          : "A town with no order wants nothing just now.",
-      ],
-      show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
-    };
-  },
-};
-
-const fillTown: Ask = {
-  id: "fill-town",
-  ask: "fill a town order on my own?",
-  has: () => S.world.site === null && S.home.towns.orders.some((o) => o !== null),
-  about: (o) => kindOpen(o) === LOADING || (routeOpen(o)?.town ?? null) !== null,
-  opens: () => 0,
-  answer: () => ({
-    lines: [
-      sends()
-        ? "Pick a town on the map. Send any mix of the listed goods from a loading dock."
-        : "Pick a town on the map. Send spare goods from your depot for this order.",
-      "When the order fills, you earn Coins and town help for your share.",
-      helpLine,
-    ],
-    show: { part: "body:not(.on-map) #corner .map-out, .on-map .c-order-toggle" },
-  }),
-};
-
-const full: Ask = {
-  id: "full",
-  ask: "sell for full price?",
-  has: () => S.home.routes.some((r) => r.town !== null),
-  about: (o) => (routeOpen(o)?.town ?? null) !== null,
-  opens: () => tierOfKind(LOADING),
-  answer: (o) => {
-    const t = townOf(o);
-    const what = t === null ? null : wantsOf(t);
-    const r = routeOpen(o) ?? S.home.routes.find((x) => x.town !== null && x.town === t) ?? null;
-    const at = r === null ? -1 : dockHere(r);
-    return {
-      lines: [
-        "Send a town what its order wants or what it builds with: anything else sells for half.",
-        t !== null && what !== null
-          ? `${townName(t)}'s order wants ${what}.`
-          : "A town with no order buys everything at full price.",
-        `${FIKA.name} only eats what ${FIKA.name} asks for, too.`,
-      ],
-      show: at < 0 ? null : { card: at, button: null },
-    };
-  },
-};
-
-const builds: Ask = {
-  id: "builds",
-  ask: "sell for twice the depot's price?",
-  has: () => sends() && (S.home.towns.builds?.some((b) => b.length > 0) ?? false),
-  about: (o) => kindOpen(o) === LOADING || (routeOpen(o)?.town ?? null) !== null,
-  opens: () => tierOfKind(LOADING),
-  answer: (o) => {
-    const t = townOf(o);
-    const what = t === null ? null : buildsOf(t);
-    const at = loadingDock();
-    return {
-      lines: [
-        "Send a town what it builds with: it buys as many as you send at twice the depot's price.",
-        ...(t !== null && what !== null ? [`${townName(t)} builds with ${what}.`] : []),
-      ],
-      show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
     };
   },
 };
@@ -442,11 +318,11 @@ const coal: Ask = {
     const held = S.home.outposts.length > 0;
     return {
       lines: [
-        "Burn coal. A boiler takes it from any side, as it takes deadfall.",
+        "Feed coal into any side of a boiler.",
         `A coal lasts ${whole((COAL_BURN * TICK_MS) / 1000)} seconds, as long as ${whole(COAL_BURN / TICKS.burn)} pieces of deadfall, so one slow belt keeps a row of boilers going.`,
         held
           ? "Bring your outpost's loads home and belt the coal from the unpacker into your boilers."
-          : "Coal comes from an outpost by a town with coal. Its gate's card says so.",
+          : "Look for coal on an outpost gate's card.",
       ],
       show: held ? pieceOr(UNPACKER, tileOf(UNPACKER)) : { outposts: true },
     };
@@ -911,11 +787,6 @@ const tell: Ask = {
 /** Every question, in the order they are listed when nothing else orders them. */
 export const ASKS: readonly Ask[] = [
   carts,
-  send,
-  wants,
-  fillTown,
-  full,
-  builds,
   outpost,
   loads,
   coal,

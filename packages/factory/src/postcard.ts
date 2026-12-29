@@ -9,7 +9,6 @@
 import type { Postcard, RouteCarts } from "@sequoia-leaf/core";
 
 import { NODES } from "./content/nodes.ts";
-import { tally } from "./counted.ts";
 import { isFilled } from "./orders.ts";
 import { routeSince } from "./routes.ts";
 import { GOALS, isNode, item, MILLI } from "./tables.ts";
@@ -34,29 +33,24 @@ export function postcard(y: Yard): Postcard {
           : "The yard is quiet.";
   const sky = skyWon(y);
   const carts = routeCarts(y);
-  const gifts = y.gifts.map((g) => ({ town: g.town, n: g.n, gave: tally(g.gave) }));
-  const built = y.built.map((b) => ({ town: b.town, sold: tally(b.sold) }));
   return {
     waiting,
     till: Math.max(0, Math.floor(y.till / MILLI)),
     ...(sky.length > 0 ? { sky } : {}),
     ...(y.land.id !== undefined ? { home: true } : {}),
     ...(carts.length > 0 ? { carts } : {}),
-    ...(gifts.length > 0 ? { gifts, tier: y.open.tier } : {}),
-    ...(built.length > 0 ? { built } : {}),
   };
 }
 
 /**
  * The player's routes as the world's map draws them, from Leaf's list of everyone's: each its loading dock's yard (none
  * for the home), its town or its cart dock's yard, its road, carts and when they began on Leaf's clock (`routeSince`).
- * A route from the home to a town says what it always said.
  */
 export function routeCarts(y: Yard): RouteCarts[] {
   const out: RouteCarts[] = [];
   for (const r of y.routes) {
     const from = r.from === null ? {} : { from: r.from };
-    const end = r.town !== null ? { town: r.town } : r.to === null ? {} : { to: r.to };
+    const end = r.to === null ? {} : { to: r.to };
     out.push(Object.assign({}, from, end, { length: r.length, carts: r.carts, since: routeSince(y, r.since) }));
   }
   return out;

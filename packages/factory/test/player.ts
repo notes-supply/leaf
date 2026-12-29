@@ -47,21 +47,6 @@ const PRINT_NAMES_GIVEN = [
   `x${"\u0301".repeat(9)}`,
 ];
 
-/** The towns a player told to name everything is told of: one no road reaches, two that roads do. */
-const TOWNS: F.Towns = {
-  names: ["Guild Town", "Saltby", "Windhill"],
-  ways: [null, 900, 2_400],
-  orders: [],
-  builds: [[], [], [F.item("varnish")]],
-};
-
-/** A depot can send to Saltby before the yard has a loading dock. */
-const planks = F.untally({ plank: F.CART_HOLDS }, F.CART_HOLDS);
-export const pickupOrders: F.Towns["orders"] = [
-  null,
-  { n: 1, want: planks, cap: planks, limit: F.CART_HOLDS, last: [] },
-];
-
 /**
  * A seeded player who gives a yard commands off the wire, valid and not, with ticks between: every
  * kind of command, on pieces of every kind, now and then a tick ahead or in the past.
@@ -81,8 +66,6 @@ export class Player {
     this.r = rng(seed);
     this.took = took;
     this.every = every;
-    // Told the roads to the towns, as Leaf tells a yard on a site: so that its loading docks may send.
-    if (every) (y.home ?? y).towns = y.open.kinds[F.LOADING] ? TOWNS : { ...TOWNS, orders: pickupOrders };
     this.names = every ? { items: F.ITEMS.length, nodes: F.NODES.length, research: F.RESEARCH.length } : BEFORE_6;
   }
   int(n: number): number {
@@ -260,8 +243,6 @@ export class Player {
   }
   command(): Rec {
     const y = this.y;
-    if (this.every && y.towns.orders[1] && !y.townPickup && !y.open.kinds[F.LOADING])
-      return { do: "townPickup", town: 1, n: y.towns.orders[1].n, send: true };
     const redo = y.redo.at(-1);
     if (this.every && redo && !this.took.has("hand redo")) return { do: "redo", entry: redo.id };
     if (this.every && !this.took.has("hand hop")) {
@@ -443,19 +424,8 @@ export class Player {
         return { do: "handOver", order: this.pick(filled.length > 0 ? filled : orders) ?? 0 };
       }
       case 22:
-        // For a player told to name everything, now and then a loading dock sent to a town, mostly one
-        // that stands, or another cart bought for a route at its price; nothing drawn otherwise.
         if (this.every && this.r() < 0.2) {
           const home = y.home ?? y;
-          if (this.r() < 0.5) {
-            const docks = Array.from(y.kind.keys()).filter((i) => y.kind[i] === F.LOADING && (y.part[i] ?? 0) === 0);
-            const i = this.r() < 0.85 ? this.pick(docks) : undefined;
-            const dock = i === undefined ? at : { x: i % y.land.w, y: Math.floor(i / y.land.w) };
-            const town = this.int(TOWNS.names.length + 1);
-            return town === 2
-              ? { do: "dispatch", town, item: "varnish", order: null, price: 0, ...dock }
-              : { do: "send", town, ...dock };
-          }
           const r = this.pick(home.routes);
           return {
             do: "cart",
@@ -630,4 +600,5 @@ export function clocksOpen(y: F.Yard): F.Yard {
 }
 
 /** Random play builds in one yard. Yard-to-yard routes need two (routes.test.ts). */
-export const outpostless = (k: string): boolean => k !== "join" && k !== "changeDock" && k !== "queueAtDock";
+export const outpostless = (k: string): boolean =>
+  k !== "cart" && k !== "join" && k !== "changeDock" && k !== "queueAtDock";
