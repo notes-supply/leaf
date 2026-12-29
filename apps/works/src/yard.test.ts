@@ -1079,9 +1079,9 @@ describe("a copy far behind Leaf's clock", () => {
 
 describe("what a catch-up finished by a command made known", () => {
   test("is told once, by the next frame, before anything after it, and not as the command's own", async () => {
-    // An order of the staged yard is filled 2,088 ticks on: here, 88 ticks after the page opens.
     const yard = staged("mid");
-    stepTo(yard, yard.tick + 2000);
+    const filledAt = yard.tick + 1640;
+    stepTo(yard, filledAt - 100);
     drain(yard);
     yard.at = ctx().now;
     const fake = await opened(yard);
@@ -1092,7 +1092,7 @@ describe("what a catch-up finished by a command made known", () => {
     performance.now = () => clock.ms++;
     // The first frame back runs a tick or two, well short of the order.
     expect(runYard(back)).toEqual([]);
-    expect(S.world.tick - from).toBeLessThan(88);
+    expect(S.world.tick).toBeLessThan(filledAt);
     // A command mid-catch-up runs the rest, the order filled on the way.
     const done = doNow(act({ do: "collect" }));
     expect(S.world.tick - from).toBe(500);
