@@ -44,7 +44,6 @@ import {
   recipeSays,
   refusal,
   RULES,
-  SPLITTER,
   STATES,
   STUDY,
   STUDYING,
@@ -323,8 +322,7 @@ export function nudge(
   if (w.hand === BANNERS && at.bench) {
     const b = at.bench;
     const kind = w.kind[b.y * w.land.w + b.x];
-    const target = b.tool === SPLITTER ? BELT : b.tool === BENCH ? NONE : BENCH;
-    if (kind === target) return b;
+    if (kind === (b.tool === BENCH ? NONE : BENCH)) return b;
     if (kind === BENCH && at.hand === BENCH) return null;
   }
 

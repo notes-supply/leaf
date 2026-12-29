@@ -250,7 +250,7 @@ function tracker(): () => void {
     else
       plan.replaceChildren(
         step === "place"
-          ? "Put a Splitter on a straight gear belt."
+          ? "Turn the last belts toward the Bench."
           : `Feed ${next.parts} to a Bench. Belt its output to the depot.`,
         el("b", "", { text: next.powerLine }),
       );

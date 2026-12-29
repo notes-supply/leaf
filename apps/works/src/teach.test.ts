@@ -200,24 +200,38 @@ describe("teaching", () => {
     expect(nudge(w, told, false)).toBeNull();
   });
 
-  test("a crowded depot points to the gear belt and leaves the line running", () => {
+  test("the pole hint joins the last 2 belts without disturbing the lessons", () => {
     const w = create({ tier: 1 });
     const plan = firstLine(w)?.plan;
     if (!plan) throw Error("No pole plan");
-    for (let spot = besideDepot(w); spot; spot = besideDepot(w)) {
-      expect(build(w, BELT, spot.x, spot.y, spot.dir, 999).ok).toBe(true);
+    for (const [side, dir, good] of [
+      [-1, 0, "plank"],
+      [1, 2, "ingot"],
+    ] as const) {
+      expect(build(w, BENCH, ...xy(3 * side, 2), dir, 999).ok).toBe(true);
+      expect(build(w, BELT, ...xy(2 * side, 2), dir, 999).ok).toBe(true);
+      expect(build(w, BELT, ...xy(side, 2), 3, 999).ok).toBe(true);
+      const r = holderOf(w, at(w, ...xy(3 * side, 2)));
+      put(w.holders, r, item(good));
+      put(w.holders, r, item("brick"));
     }
-    const i = at(w, ...xy(-5, 0));
-    expect(build(w, BENCH, ...xy(-5, 0), 0, 999).ok).toBe(true);
-    expect(build(w, BELT, ...xy(-4, 0), 0, 999).ok).toBe(true);
-    put(w.holders, holderOf(w, i), item("ingot"));
-    put(w.holders, holderOf(w, i), item("brick"));
-    run(w, 25);
-    const hint = showLine(w, plan);
-    expect(hint).toMatchObject({ tool: SPLITTER, ...near(-4, 0) });
-    expect(benchStep(w, hint)).toBe("split");
-    expect(w.kind[at(w, ...xy(-4, 0))]).toBe(BELT);
-    expect(w.kind[i]).toBe(BENCH);
+    run(w, 60);
+    expect(showLine(w, plan)).toMatchObject({ tool: BENCH, ...near(0, 2), dir: 3 });
+    expect(build(w, BENCH, ...xy(0, 2), 3, 999).ok).toBe(true);
+    turn(w, ...xy(-1, 2), 0);
+    turn(w, ...xy(1, 2), 2);
+    for (let k = 0; k < 2; k++) {
+      for (const [side, good] of [
+        [-1, "plank"],
+        [1, "ingot"],
+      ] as const) {
+        const r = holderOf(w, at(w, ...xy(3 * side, 2)));
+        put(w.holders, r, item(good));
+        put(w.holders, r, item("brick"));
+      }
+      run(w, 90);
+    }
+    expect(w.got[w.hand]?.[item("pole")]).toBe(2);
   });
 
   test("later it speaks up once for the board, for a shortage of power, and for a machine that has jammed", () => {

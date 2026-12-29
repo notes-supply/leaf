@@ -2,7 +2,6 @@
  * to join them must never move a piece or take the player's tools away. */
 import {
   at,
-  behind,
   BELT,
   BENCH,
   countedFor,
@@ -15,18 +14,16 @@ import {
   goal,
   type Item,
   item,
-  type Kind,
   kindAt,
   lastRecipe,
-  leftOf,
+  lineOf,
   litOf,
   nextOf,
   NONE,
   power,
   refusal,
-  rightOf,
-  SPLITTER,
   TICK_MS,
+  toward,
   type Yard,
 } from "@sequoia-leaf/factory";
 
@@ -70,7 +67,9 @@ export function firstLine(w: Yard): { tip: string; plan: BenchPlan | null } | nu
   const speed = Math.min(100, Math.floor((100 * supply) / (demand + draw)));
   const parts = pole ? "1 frame and 1 gear" : "1 tool and 1 gear";
   return {
-    tip: pole ? "Split the gear belt. Send gears and frames to a new Bench." : "Send tools and gears to another Bench.",
+    tip: pole
+      ? "Turn the gear and frame belts toward a new Bench."
+      : "Share the gears with another Bench. Add tools for engines.",
     plan: {
       out: pole ? POLE : ENGINE,
       label: pole ? "Show me poles" : "Show me engines",
@@ -87,7 +86,18 @@ interface BenchSpot {
 }
 
 /** Leave room for both input belts. Try the sides before the tiles hidden by the depot roof. */
-export function besideDepot(w: Yard): BenchSpot | null {
+export function besideDepot(w: Yard, out = POLE): BenchSpot | null {
+  const ends = new Map<number, Item>();
+  const part = out === POLE ? item("frame") : item("tool");
+  for (const [tile, kind] of w.kind.entries()) {
+    if (kind !== BENCH) continue;
+    const made = lastRecipe(w, tile)?.out;
+    if (made !== GEAR && made !== part) continue;
+    for (const belt of lineOf(w, nextOf(w, tile)))
+      if (w.kind[belt] === BELT && w.kind[nextOf(w, belt)] === DEPOT) ends.set(belt, made);
+  }
+  let best: BenchSpot | null = null;
+  let score = -1;
   const [cx, cy] = w.land.depot;
   const lit = litOf(w);
   const clear = (x: number, y: number) => kindAt(w, x, y) === NONE && refusal(w, BELT, x, y, Infinity) === null;
@@ -98,17 +108,27 @@ export function besideDepot(w: Yard): BenchSpot | null {
       const i = at(w, x, y);
       if (w.kind[i] !== NONE || !lit[i] || w.land.deposit[i] !== NONE) continue;
       if (kindAt(w, x + DX[dir], y + DY[dir]) !== DEPOT || refusal(w, BENCH, x, y, Infinity, dir)) continue;
-      if (DX.filter((dx, d) => clear(x + dx, y + (DY[d] ?? 0))).length >= 2) return { x, y, dir };
+      const inputs = new Set<number>();
+      let room = 0;
+      for (let d = 0; d < 4; d++) {
+        const side = toward(w.land, i, d);
+        const good = ends.get(side);
+        if (good !== undefined) inputs.add(good);
+        else if (clear(side % w.land.w, Math.floor(side / w.land.w))) room++;
+      }
+      if (inputs.size + room < 2 || inputs.size <= score) continue;
+      best = { x, y, dir };
+      score = inputs.size;
+      if (score === 2) return best;
     }
   }
-  return null;
+  return best;
 }
 
 /** Once the marked Bench stands, follow it as the player turns it to face the depot. */
-export function benchStep(w: Yard, spot: { x: number; y: number; tool?: Kind | "select" | null } | null) {
+export function benchStep(w: Yard, spot: { x: number; y: number } | null) {
   if (!spot) return null;
   const i = at(w, spot.x, spot.y);
-  if (spot.tool === SPLITTER) return w.kind[i] === BELT ? "split" : "blocked";
   if (w.kind[i] === NONE) return "place";
   if (w.kind[i] !== BENCH) return "blocked";
   return w.kind[nextOf(w, i)] === DEPOT ? "feed" : "connect";
@@ -131,31 +151,8 @@ export function showLine(w: Yard, plan: BenchPlan) {
       tool: null,
       text: `Feed this Bench ${plan.parts}.`,
     };
-  const spot = besideDepot(w);
-  if (!spot) {
-    const lit = litOf(w);
-    for (const [tile, kind] of w.kind.entries()) {
-      if (kind !== BENCH || lastRecipe(w, tile)?.out !== GEAR) continue;
-      const belt = nextOf(w, tile);
-      if (w.kind[belt] !== BELT || behind(w, belt) !== tile) continue;
-      if (
-        ![leftOf(w, belt), rightOf(w, belt)].some(
-          (side) =>
-            w.kind[side] === NONE &&
-            lit[side] === 1 &&
-            refusal(w, BELT, side % w.land.w, Math.floor(side / w.land.w), Infinity) === null,
-        )
-      )
-        continue;
-      return {
-        x: belt % w.land.w,
-        y: Math.floor(belt / w.land.w),
-        tool: SPLITTER,
-        text: "Place a Splitter here to share the gears.",
-      };
-    }
-    return null;
-  }
+  const spot = besideDepot(w, plan.out);
+  if (!spot) return null;
   return {
     ...spot,
     tool: BENCH,
