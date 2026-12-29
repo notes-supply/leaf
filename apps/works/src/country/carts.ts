@@ -57,10 +57,8 @@ export function heardCarts(w: World, body: unknown): CartRoute[] {
     if (out.length >= KEPT) break;
     if (!isRecord(r) || !isSite(r.site) || !whole(r.length) || !whole(r.carts)) continue;
     if (typeof r.since !== "number" || !Number.isFinite(r.since)) continue;
-    const town = whole(r.town) && w.towns[r.town] !== undefined ? r.town : null;
-    const to = town === null && isSite(r.to) ? r.to : null;
-    if (town === null && to === null) continue;
-    out.push({ site: r.site, town, to, length: r.length, carts: r.carts, since: r.since });
+    if (!isSite(r.to)) continue;
+    out.push({ site: r.site, town: null, to: r.to, length: r.length, carts: r.carts, since: r.since });
   }
   return out;
 }
@@ -69,8 +67,8 @@ export function heardCarts(w: World, body: unknown): CartRoute[] {
 export const ownCarts = (y: Yard, home: number): CartRoute[] =>
   y.routes.map((r: Route) => ({
     site: r.from ?? home,
-    town: r.town,
-    to: r.town === null ? (r.to ?? home) : null,
+    town: null,
+    to: r.to ?? home,
     length: r.length,
     carts: r.carts,
     since: routeSince(y, r.since),

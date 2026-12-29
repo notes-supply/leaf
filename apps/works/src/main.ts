@@ -627,12 +627,11 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
 
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on) {
-    const atCity = stage.on.p.webgl && params.get("at") === "city" && !S.visiting && !deckAt(S.site) && !S.world.inside;
     links = askCountry(
       stage.on.p,
       held,
       async (world) => {
-        if (!atCity) country.waiting = false;
+        country.waiting = false;
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
         await openWorldUi(
@@ -641,7 +640,6 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
             country.on = false;
             camera(picture.canvas);
           },
-          atCity && country.waiting,
         );
         country.waiting = false;
       },
@@ -654,7 +652,7 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       waitingForLeaf,
     );
     // The mill opens without asking for the country. Elsewhere, let a slow card finish behind the door.
-    country.waiting = atCity || (links?.slow === true && !S.world.inside);
+    country.waiting = links?.slow === true && !S.world.inside;
   }
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).

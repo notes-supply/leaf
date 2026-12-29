@@ -15,7 +15,6 @@ export interface Postcard {
 // road's length in tiles, how many carts, and when they began on Leaf's clock (ms).
 export interface RouteCarts {
   readonly from?: number;
-  readonly town?: number;
   readonly to?: number;
   readonly length: number;
   readonly carts: number;

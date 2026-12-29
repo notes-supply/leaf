@@ -166,24 +166,12 @@ export {
   ringSize,
   type Send,
   sendsFrom,
-  sendToTown,
   shift,
-  townRefusal,
   WAITING,
 } from "./routes.ts";
 export {
-  atTown,
-  buildsOfKind,
-  townBuilds,
-  NO_TOWNS,
-  TOWN_ROUTES,
-  type Towns,
-  townsFrom,
-  townSells,
   wayBetween,
-  wayTo,
 } from "./towns.ts";
-export { TOWN_BUILDS } from "./content/towns.ts";
 export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";
@@ -214,7 +202,6 @@ export {
 export * from "./game.ts";
 export { handOf, sameHand, sameYardHand, yardHandOf } from "./hand.ts";
 export { type HistoryDirection, removedByUndo, UNDO_BYTES, UNDO_ENTRY, UNDO_MOST, undoneOf } from "./history.ts";
-export { buyerFor, type Buyer, type Offer, dispatchRefusal } from "./trade.ts";
 export * from "./land.ts";
 export { landFromRecord, landPartsOf, landText } from "./landrecord.ts";
 export { type Holds, placeOn, type Placing, reachedPlots, type Returned, type Seen } from "./place.ts";

@@ -6,22 +6,19 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  addOutpost,
-  at,
+  addOutpost, at, joinDocks,
   cartEvery,
   cartsMost,
   create,
-  item,
   LAND,
   nextCart,
   OUTPOST_FLAT,
   outpostPrice,
-  type Towns,
-  type Yard,
 } from "@sequoia-leaf/factory";
+import { LAND as postLand, SITE } from "@sequoia-leaf/factory/test/routed.ts";
+import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { tileNear } from "@sequoia-leaf/factory/test/near.ts";
 import { smelterBanks } from "@sequoia-leaf/factory/test/smelteryard.ts";
-import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { coinsText, timeText, whole } from "@sequoia-leaf/kit/say.ts";
 
 import { heardWorld } from "../outposts/calls.ts";
@@ -29,18 +26,18 @@ import { WAY } from "../outposts/clearing-way.ts";
 import { S } from "../state.ts";
 import { asked, ASKS, SHOWN } from "./asks.ts";
 
-/** The towns Leaf tells: town 0 not joined by road, town 1 at 1,600 tiles, town 2 at 3,200. */
-const TOWNS: Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 1_600, 3_200] };
 
-/** A home past tier 2's commission, told the roads, with a loading dock east of the depot sending to Saltby. Gives the dock's tile. */
 function routed(): number {
-  const y: Yard = create({ seed: 3, tier: 3 });
-  y.towns = TOWNS;
+  const y = create({ seed: 3, tier: 3 });
+  const post = addOutpost(y, postLand, SITE);
   const [dx, dz] = y.land.depot;
-  must(y, { do: "build", kind: "loading", x: dx + 4, y: dz, dir: 0 });
-  must(y, { do: "send", town: 1, x: dx + 4, y: dz });
+  const x = dx + 4;
+  must(y, { do: "build", kind: "loading", x, y: dz, dir: 0 });
+  must(y, { do: "build", kind: "cartdock", x: 20, y: 18, dir: 0, site: SITE });
+  const ends = {from: null, load: at(y, x, dz), to: SITE, drop: at(post, 20, 18)};
+  expect(joinDocks(y, ends, 1600)).toBeNull();
   S.world = y;
-  return at(y, dx + 4, dz);
+  return ends.load;
 }
 
 const NOTHING_OPEN = { picked: -1, panel: null, lists: true } as const;
@@ -74,7 +71,7 @@ describe("the questions", () => {
   test("a new yard is asked nothing about carts, towns or outposts it does not have", () => {
     S.world = create({ seed: 3 });
     const listed = ids(NOTHING_OPEN);
-    for (const none of ["carts", "send", "builds", "outpost", "feed"]) expect(listed).not.toContain(none);
+    for (const none of ["carts", "outpost", "feed"]) expect(listed).not.toContain(none);
     for (const some of ["coins", "power", "undo", "town"]) expect(listed).toContain(some);
   });
 
@@ -122,7 +119,7 @@ describe("the questions", () => {
 
   test("a dock's card open puts the cart questions on top; the power panel open, power's", () => {
     const dock = routed();
-    expect(ids({ picked: dock, panel: null, lists: true })[0]).toBe("carts");
+    expect(ids({ picked: dock, panel: null, lists: true }).slice(0, 2)).toContain("carts");
     expect(ids({ picked: -1, panel: "power", lists: true })[0]).toBe("power");
     // Nothing open: what the yard got most recently first, the loading dock's tier before what a new yard has.
     expect(ids(NOTHING_OPEN).indexOf("carts")).toBeLessThan(ids(NOTHING_OPEN).indexOf("coins"));
@@ -189,30 +186,4 @@ describe("the answers", () => {
     expect(y.land.plots[y.land.plot[shown.card] ?? -1]?.id).toBe("workings");
   });
 
-  test("sending to a town is shown on the map, from a loading dock with no route", () => {
-    const dock = routed();
-    const free = at(S.world, S.world.land.depot[0] + 4, S.world.land.depot[1] + 2);
-    must(S.world, {
-      do: "build",
-      kind: "loading",
-      x: free % S.world.land.w,
-      y: Math.floor(free / S.world.land.w),
-      dir: 0,
-    });
-    expect(ASKS.find((a) => a.id === "send")?.answer({ picked: dock, panel: null, lists: true }).show).toEqual({
-      send: free,
-    });
-  });
-
-  test("selling for twice the depot's price is asked only once Leaf has told what a town builds with, and names the route's town's goods", () => {
-    const dock = routed();
-    expect(ids({ picked: dock, panel: null, lists: true })).not.toContain("builds");
-    S.world.towns = { ...TOWNS, builds: [[], [item("hull"), item("steelhull")], [item("girder")]] };
-    expect(ids({ picked: dock, panel: null, lists: true })).toContain("builds");
-    const said = ASKS.find((a) => a.id === "builds")?.answer({ picked: dock, panel: null, lists: true });
-    expect(said?.lines).toEqual([
-      "Towns pay twice the depot's price for the goods on their card and half for anything else.",
-      "Saltby buys hull sections and steel hulls.",
-    ]);
-  });
 });

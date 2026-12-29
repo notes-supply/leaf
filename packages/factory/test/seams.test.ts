@@ -373,16 +373,6 @@ describe("kept and read back with a load half open, it runs on as the yard kept"
 });
 
 describe("a load sold", () => {
-  test("at a town, unasked, it pays what all it holds would there, half the depot's for each", () => {
-    for (const size of SIZES) {
-      const load = F.seamLoad(TAR, size) ?? F.NONE;
-      for (const tier of [1, 6]) {
-        const one = Math.floor(F.arrivalOf(TAR, tier) / 2);
-        expect(F.townSells(load, tier)).toBe(size * one);
-      }
-    }
-  });
-
   test("the depot takes one as all it holds: its Coins, its books, and toward the goal in hand that wants it", () => {
     const y = yardOn(land(20, null));
     const coal = F.item("coal");

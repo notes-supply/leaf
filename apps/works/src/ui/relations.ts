@@ -574,9 +574,7 @@ function useWords(n: Item, text: string): Purpose {
   return { what, next: text.slice(what.length).trim(), mentions };
 }
 
-/** A good with no other use yet can lead with the actual buyer where there is one. */
 export interface ItemPurpose extends Purpose {
-  readonly sale?: true;
 }
 
 /** The same next use leads the goods card and the closest study view.
@@ -608,7 +606,7 @@ function productUse(land: Land, open: Open, n: Item): ItemPurpose {
   }
   const tier = itemTier(n);
   if (ITEM_INFO[n]?.unsold && tier > open.tier && tier < TIERS.length) return useWords(n, `Save it for tier ${tier}.`);
-  return { what: `Sell ${many} at the ${depot.name}.`, next: "", mentions: [depot], sale: true };
+  return { what: `Sell ${many} at the ${depot.name}.`, next: "", mentions: [depot] };
 }
 
 export function itemPurpose(land: Land, open: Open, n: Item): ItemPurpose {

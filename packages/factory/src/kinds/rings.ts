@@ -22,7 +22,7 @@ export const RINGS = CARTS_MOST + 3;
 
 /**
  * A route: its loading dock by yard (a site, or null for the home) and tile; its far end, a cart dock
- * in another of the player's yards (`to`, `drop`) or a town's square (`town`); its length in road
+ * in another of the player's yards (`to`, `drop`); its length in road
  * tiles, when its carts began, how many, and its rings.
  */
 export interface Route {
@@ -36,8 +36,6 @@ export interface Route {
   readonly load: number;
   readonly to: number | null;
   readonly drop: number;
-  /** The town whose square the route ends at, by its place in the world's towns; null for one ending at a cart dock. A town's route has no `to` (null) and no `drop` (-1). */
-  readonly town: number | null;
   readonly length: number;
   /** The tick its carts begin, or the tick its timetable was last set again on a new length (`relengthRoutes`). */
   readonly since: number;

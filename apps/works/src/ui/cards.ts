@@ -104,7 +104,6 @@ import type { LoadSource } from "../sends/sources.ts";
 import { SHARES_BUTTON } from "../shares/names.ts";
 import { yardSfx } from "../sound.ts";
 import { armEnds, armPace } from "./arm.ts";
-import { offerRows, type Quote, wants } from "./buyers.ts";
 import { clearLineAction } from "./clear-line.ts";
 import type { CratePrint } from "./crate.ts";
 import { type DesignHands, designsCard, type DesignsPrint } from "./designs.ts";
@@ -149,7 +148,6 @@ export interface Named {
 
 export interface ItemPrint {
   readonly card: "item";
-  readonly buyer?: Quote | null;
   readonly item: Item;
   /** Coins paid on arrival at the current tier, or null when the depot refuses the item. */
   readonly depotPay: number | null;
@@ -332,7 +330,6 @@ export interface SharesPrint {
 /** A goal: a lesson, a project, a commission or a piece of research. */
 export interface NodePrint {
   readonly card: "node";
-  readonly buyer?: Quote | null;
   readonly gives: readonly Unlock[];
   readonly goal: Goal;
   readonly done: boolean;
@@ -406,7 +403,6 @@ export type Print =
 
 /** What a card's buttons do: the page's own tools, handed in, so that drawing a card reaches no yard. */
 export interface Hands extends LandHands {
-  readonly buyer: (q: Quote) => void;
   /** Does a command (a recipe, a crate shut or opened, emptying), and says whether it was done. */
   act(a: Act): boolean;
   setArm(choice: Hop): boolean;
@@ -493,26 +489,23 @@ const machineFace = (art: Art, p: MachinePrint): Face =>
     ? { name: nameOf(p.kind), icon: machinePic(art, p.kind) }
     : { name: gradedName(p), icon: machinePic(art, p.kind, p.grade, p.facing ?? p.arm?.dir) };
 
-function itemCard(art: Art, p: ItemPrint, links: readonly Row[], hands: Hands): Description {
+function itemCard(art: Art, p: ItemPrint, links: readonly Row[]): Description {
   const k = p.item;
   const info = ITEM_INFO[k];
   const sources = madeRows(p);
   if (k === SPENT) sources.push({ label: "From", things: [{ ref: machineRef(REACTOR) }] });
   const uses = [{ label: "Asked for by", things: entries(p.asked) }, ...links, ...depositRows(p)];
   const { what, next, mentions } = p.purpose;
-  const sale = p.buyer && p.purpose.sale ? p.buyer : null;
-  // Keep the offer, cost and Send together ahead of a long ingredient list.
-  const offer = offerRows(p.buyer, hands.buyer, k).map((body) => ({ body }));
   return {
     ...itemFace(art, k),
-    ...(sale ? {} : { glance: what }),
-    brief: sale ? wants(sale) : what,
+    glance: what,
+    brief: what,
     ...(p.depotPay === null
       ? {
           mentions: [...mentions, machineMention(DEPOT), { name: "cart stops", ref: machineRef(STOP) }],
-          trouble: [...offer, { body: "The depot and cart stops won't take this." }],
+          trouble: [{ body: "The depot and cart stops won't take this." }],
         }
-      : { mentions, trouble: offer }),
+      : { mentions }),
     stats: [
       { label: "Step", value: String(info?.step ?? 0), ref: stepRef(info?.step ?? 0) },
       ...(RECIPE[k] ? [{ label: "Recipe", value: "Show", ref: recipeRef(k) }] : []),
@@ -978,7 +971,6 @@ function nodeCard(p: NodePrint, hands: Hands): Description | null {
     brief: p.gives.length ? `Unlocks ${p.gives.map((u) => u.name).join(", ")}.` : says,
     ...(info.pay > 0 ? { aside: amount("coin", info.pay) } : {}),
     blocks: [
-      ...offerRows(p.buyer, hands.buyer).map((body) => ({ body })),
       ...(ask || !says ? [] : [{ body: says }]),
       ...status,
       ...listBlocks(
@@ -1089,7 +1081,7 @@ export function cardOf(art: Art, p: Print, hands: Hands, links: readonly Row[] =
 function describePrint(art: Art, p: Print, hands: Hands, links: readonly Row[]): Description | null {
   switch (p.card) {
     case "item":
-      return itemCard(art, p, links, hands);
+      return itemCard(art, p, links);
     case "step":
       return stepCard(p.step, p.tier);
     case "recipe":

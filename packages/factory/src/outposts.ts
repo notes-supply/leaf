@@ -174,8 +174,7 @@ export function giveUpRefusal(home: Yard, site: number): string | null {
  */
 export const ROUTES_EACH = 8;
 
-/** How many of the player's routes join two of their yards: a route to a town is not one. */
-export const betweenYards = (home: Yard): number => home.routes.filter((r) => r.town === null).length;
+export const betweenYards = (home: Yard): number => home.routes.length;
 
 /** Gives up an outpost, for no Coins back, letting go of what Undo would undo: refused, saying why (`giveUpRefusal`), or done. */
 export function giveUpOutpost(home: Yard, site: number): string | null {

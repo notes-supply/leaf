@@ -1,14 +1,9 @@
-import { type Item, ITEM_INFO } from "@sequoia-leaf/factory";
-import { markScroll, scrollCue, thing } from "@sequoia-leaf/kit/card.ts";
-import { el, icon, unit } from "@sequoia-leaf/kit/dom.ts";
+import { markScroll, scrollCue } from "@sequoia-leaf/kit/card.ts";
+import { el, icon } from "@sequoia-leaf/kit/dom.ts";
 import { playerName } from "@sequoia-leaf/kit/name.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { freightRows } from "../outposts/freight-card.ts";
-import { paid } from "../sends/prices.ts";
-import { townLink } from "../sends/road.ts";
-import { sellTo } from "../sends/sale.ts";
-import { itemRef } from "../ui/refs.ts";
 import {
   type Asked,
   type Button,
@@ -38,15 +33,13 @@ export interface CountryOut {
   later(): void;
   /** The map out over the member's home and the capital, to choose another home. */
   map(): void;
-  frame(at: "city" | "home" | "near" | "far"): void;
+  frame(at: "home" | "near" | "far"): void;
   /** A card said once (a founder's gift, a land refund) said: Leaf is told, and its card goes. */
   told(): void;
   gift(): HTMLCanvasElement;
   /** A site's land as a yard made there would stand on it, once made (a moment after it is first asked for); till then, or where it has none, what to say instead. */
   land(site: number): HTMLCanvasElement | string;
-  thanks(): void;
-  /** While a loading dock picks a town (`pick.ts`): its carts sent to the town on the card; Back. */
-  send(town: number): void;
+  send(key: number): void;
   back(): void;
   /** An outpost gate taken, the next free gate of its kind shown; your outpost built on, your home built on again (`outposts/`). */
   take(site: number): void;
@@ -56,7 +49,6 @@ export interface CountryOut {
 }
 export interface Shown extends Country {
   readonly view: View;
-  /** A loading dock picking a town: the line says so with Back, and the card is the town's shown (`pick.ts`). */
   readonly pick: PickShown | null;
 }
 
@@ -77,19 +69,12 @@ const keyOf = (p: Picked): string =>
     ? ""
     : "site" in p
       ? `s${p.site}`
-      : "town" in p
-        ? `t${p.town}`
         : "gift" in p
           ? "gift"
           : "refund" in p
             ? "refund"
             : "nowhere";
 
-/** Only the name and picture take a press. The price stays in its own column. */
-function priced(item: Item, price: string): HTMLElement {
-  const name = ITEM_INFO[item]?.name ?? "";
-  return el("div", "c-offer", {}, thing(itemRef(item), { name }), el("b", "k-gold", {}, price));
-}
 
 export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut) {
   const line = el("div", "c-status k-plaque", { role: "status" });
@@ -131,7 +116,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
   compass.append(
     focus("−", "far", "Zoom out"),
     focus("+", "near", "Zoom in"),
-    focus("Guild City", "city"),
     focus("Home", "home", "Find my yard"),
     keyButton,
   );
@@ -141,7 +125,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     asked: NOTHING_ASKED,
     busy: false,
     keyed: false,
-    // Keep unchanged picks, titles and town goods on the page under the player's finger or keyboard focus.
     drawn: "",
     actions: "",
   };
@@ -166,7 +149,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     else if ("giveUp" in d) void settle(d.giveUp, out.giveUp());
     else if ("askMove" in d) ask({ asking: { move: d.askMove }, refused: null });
     else if ("askGiveUp" in d) ask({ asking: { giveUp: d.askGiveUp }, refused: null });
-    else if ("thanks" in d) out.thanks();
     else if ("send" in d) out.send(d.send);
     else if ("take" in d) out.take(d.take);
     else if ("nextGate" in d) out.nextGate(d.nextGate);
@@ -221,13 +203,13 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
           "div",
           "k-col",
           {},
-          el("h2", "k-title", {}, card.sale ? townLink(card.title, card.sale.town) : card.title),
+          el("h2", "k-title", {}, card.title),
           card.under
             ? el(
                 "div",
                 "c-sub k-dim",
                 {},
-                card.outpost && card.outpost.town >= 0 ? townLink(card.under, card.outpost.town) : card.under,
+                card.under,
               )
             : null,
         ),
@@ -238,7 +220,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
           icon("close"),
         ),
       ),
-      card.sale ? sellTo(card.sale.length, card.sale.goods) : null,
       card.outpost ? freightRows(card.outpost.freight) : null,
       ...card.lines.map((l) =>
         typeof l === "string"
@@ -255,15 +236,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
               el("div", "c-pair", {}, el("span", "k-label", {}, label), el("b", "", {}, value)),
             ),
           ),
-      card.buys
-        ? el(
-            "section",
-            "c-buyers c-builds k-look-lines",
-            {},
-            el("div", "c-pair", {}, el("span", "k-label", {}, "Buys"), el("span", "k-label", {}, "Pays each")),
-            ...card.buys.map(({ item, each }) => priced(item, paid(each))),
-          )
-        : null,
       card.gift === undefined ? null : giftRow(card.gift),
       // Coins a card gives (a land refund): the coin picture over its value, as the gift's Coins are drawn.
       card.given === undefined
@@ -341,7 +313,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
     root.classList.toggle("keyed", state.keyed);
     const drawn = card?.land !== undefined ? "" : JSON.stringify([state.busy, card]);
     if (drawn === "" || drawn !== state.drawn) {
-      const same = body.querySelector("h2")?.textContent === card?.title;
       const rows = card === null ? [] : cardBody(card);
       const byPlace = card?.buttons.some(({ does }) => "buildHere" in does || "send" in does || "home" in does);
       const heading = rows[0];
@@ -349,8 +320,6 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
         details.replaceChildren(...rows.slice(1));
         body.replaceChildren(heading, details);
       } else body.replaceChildren(...rows);
-      if (!same && card?.buys) body.scrollTop = 0;
-      body.classList.toggle("k-info-mid", !!body.querySelector(".c-buyers"));
     }
     // Replace actions only when their labels, destinations or enabled state actually change.
     const options = card?.buttons ?? [];
@@ -376,18 +345,5 @@ export function countryUi(root: HTMLElement, life: Scope | null, out: CountryOut
       .filter((e) => !e.hidden && e.isConnected)
       .map((e) => e.getBoundingClientRect())
       .filter((r) => r.width > 0);
-  function showBuyer(item?: Item): void {
-    const group = body.querySelector(".c-buyers");
-    if (!group) return;
-    const target = item === undefined ? null : group.querySelector(`.c-offer [data-ref="${itemRef(item)}"]`);
-    (target ?? group).scrollIntoView({ block: "nearest" });
-  }
-  function clearSign(x: number, y: number): void {
-    if (innerWidth > 760 || !body.querySelector(".c-buyers")) return;
-    const hit = document.elementFromPoint(x, y)?.closest("button, .k-link");
-    if (!hit || !body.contains(hit)) return;
-    const room = y - hit.getBoundingClientRect().top + unit();
-    dock.style.setProperty("--sign-limit", `${Math.floor(dock.getBoundingClientRect().height - room)}px`);
-  }
-  return { draw, clear, showBuyer, clearSign };
+  return { draw, clear };
 }

@@ -68,13 +68,13 @@ const Opened = Schema.Struct({
   state: Schema.Struct({
     yard: Schema.fromJsonString(
       Schema.Struct({
-        towns: Schema.Struct({
+        towns: Schema.optionalKey(Schema.Struct({
           between: Schema.optionalKey(
             Schema.Array(
               Schema.Struct({ a: Schema.NullOr(Schema.Int), b: Schema.NullOr(Schema.Int), length: Schema.Int }),
             ),
           ),
-        }),
+        })),
       }),
     ),
   }),
@@ -535,7 +535,7 @@ describe("an outpost", () => {
     await coinsTo(leaf, alice, 10_000_000);
     const toldNow = async () =>
       Schema.decodeUnknownSync(Opened)(await (await o.send("GET", "/v1/game/play/works", alice)).json()).state.yard
-        .towns.between;
+        .towns?.between;
     // None told with no outpost.
     expect(await toldNow()).toBeUndefined();
     expect((await take(alice, gate)).status).toBe(200);

@@ -13,7 +13,7 @@ import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { onTitlesChanged } from "@sequoia-leaf/kit/settings.ts";
 import { tip } from "@sequoia-leaf/kit/tip.ts";
 import type { Pt } from "@sequoia-leaf/kit/util.ts";
-import { type Site, siteAt, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, siteAt, type World } from "@sequoia-leaf/world";
 import { regionOfSite } from "@sequoia-leaf/world/regions";
 
 import { TILE } from "../art/belts.ts";
@@ -70,7 +70,6 @@ import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
 import { yardReadCost, yardReads } from "../yard.ts";
-import { townBuyers } from "./buyers.ts";
 import {
   type Claim,
   type Claims,
@@ -115,7 +114,6 @@ import {
   unpick,
 } from "./pick.ts";
 import { siteLands } from "./site-lands.ts";
-import { openThanks } from "./thanks.ts";
 /** How often the page asks Leaf for everyone's carts on the roads to the towns (ms): their timetables run on without asking. */
 const CARTS_EVERY = 30_000;
 const NONE: Claims = {
@@ -264,7 +262,6 @@ function draw(): void {
     need,
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
-    tier: S.home.open.tier,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -333,16 +330,6 @@ async function change(init: RequestInit): Promise<Refusal | null> {
 /** A world point as the yard's pixels, for the camera. */
 const yardPx = (p: Pt): Pt => ({ x: (p.x - place.x) * TILE, y: (p.y - place.y) * TILE });
 
-function seeTown(town: Town, press?: Pt): void {
-  pickCard({ town: town.id });
-  draw();
-  if (press) on.ui?.clearSign(press.x, press.y);
-  cameraHooks.remeasure();
-  const q = town.square;
-  const room = Math.min((innerWidth - inset.left - inset.right) / q.w, (innerHeight - inset.top - inset.bottom) / q.h);
-  const index = restsShown().findLastIndex((scale) => scale <= room && scale * S.view.dpr < YARD_TOOLS_FROM);
-  frameAt(furthestStep() + Math.max(0, index), yardPx({ x: q.x + q.w / 2, y: q.y + q.h / 2 }));
-}
 
 /**
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
@@ -424,15 +411,6 @@ export function countryHome(): boolean {
   return true;
 }
 
-/** A town pressed on its square (its sign is the sign's: `signUnder`). */
-function townAt(w: World, at: Pt): number | null {
-  return (
-    w.towns.find((t) => {
-      const q = t.square;
-      return at.x >= q.x && at.y >= q.y && at.x < q.x + q.w && at.y < q.y + q.h;
-    })?.id ?? null
-  );
-}
 
 /**
  * A press picks the site or town under it, or nothing: out past the yard's own steps anywhere, and nearer off your
@@ -442,21 +420,14 @@ export function countryPress(pageX: number, pageY: number): boolean {
   const w = on.world;
   if (w === null || S.world.inside || deckAt(S.site)) return false;
   const sign = signUnder(pageX, pageY);
-  // A loading dock picking a town (`pick.ts`): every press on the map is the picker's.
   if (picking()) return pickPress(pageX, pageY);
   const at = worldAt(pageX, pageY);
   const { land } = S.world;
   const onLand = at.x >= place.x && at.y >= place.y && at.x < place.x + land.w && at.y < place.y + land.h;
   if (!mapShown() && (onLand || on.claims.mine === null)) return false;
-  const site = sign ? ("site" in sign ? sign.site : undefined) : siteUnder(w, at)?.id;
+  const site = sign?.site ?? siteUnder(w, at)?.id;
   if (site !== undefined) {
     seeYard(site);
-    return true;
-  }
-  const town = sign && "town" in sign ? sign.town : townAt(w, at);
-  const square = w.towns.find((t) => t.id === town);
-  if (square) {
-    seeTown(square, { x: pageX, y: pageY });
     return true;
   }
   pickCard(null);
@@ -627,11 +598,10 @@ function marksFor(w: World, grown: ReturnType<typeof countryWorld>, yards: boole
 }
 
 /** Joins the interface to the page once the country's world is open, if Leaf has it open. */
-export async function openWorldUi(w: World, alone: () => void, atCity: boolean): Promise<void> {
+export async function openWorldUi(w: World, alone: () => void): Promise<void> {
   if (!worldOpen()) return;
   on.world = w;
   on.alone = alone;
-  const capital = w.towns.find((t) => t.kind === "capital") ?? w.towns[0];
   // A yard played alone (`Later`) stands on no site: nothing of the country behind it, though a merge left it a site held.
   joined.home = () => runningHome(w);
   joined.behind = () =>
@@ -686,22 +656,13 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     countryMarksMoved(marksMoved(bakedTold.marks, baked));
     bakedTold.marks = baked;
   };
-  sendHooks.pick = (offer) => openPick(sendAsk(w, offer));
+  sendHooks.pick = (offer) => openPick(sendAsk(offer));
   Object.assign(pickHooks, {
     world: () => on.world,
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     root: () => root,
     redraw: draw,
   });
-  townBuyers.open = (place, item) => {
-    const town = on.world?.towns[place];
-    if (!town || activeYard.leaving) return;
-    closeCards();
-    closePanel();
-    closePick("stay");
-    seeTown(town);
-    on.ui?.showBuyer(item);
-  };
   // A route points to the exact building. Wait for the new yard's art before opening its card.
   dockLinks.open = async (end) => {
     if (S.visiting || S.alone || S.inInterior || activeYard.leaving || !stillThere(S.home, end)) return;
@@ -835,7 +796,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       if (target === "home") {
         const site = runningHome(w);
         if (site) seeYard(site.id);
-      } else if (capital) seeTown(capital);
+      }
     },
     map: () => {
       const home = w.sites.find((s) => s.id === on.claims.mine);
@@ -852,7 +813,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       toYard();
     },
     land: (site) => sited.land(site),
-    thanks: () => void openThanks(life.child(), seeYard),
     send: pickSend,
     back: closePick,
     take: (site) => pickAct(site),
@@ -873,7 +833,11 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   // card up (the house's card: `guide/cat.ts`).
   Reflect.set(globalThis, "worksFindOutpost", () => findOutpost());
   Reflect.set(globalThis, "worksPickGate", (site: number) => pickKey(site));
-  Reflect.set(globalThis, "worksSeeSite", (site: number) => seeYard(site));
+  Reflect.set(globalThis, "worksSeeSite", (site: number) => {
+    if (site >= 0) return seeYard(site);
+    pickCard(null);
+    draw();
+  });
   // For a review page: where a world point is on the page now, the view left where it is (a drag's aim, `drive.ts` `panTo`).
   Reflect.set(globalThis, "worksScreenAt", (x: number, y: number): { x: number; y: number } => {
     const cam = worldCamera();
@@ -918,7 +882,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
       draw();
     }
   });
-  // Everyone's carts on the roads to the towns, asked for every half minute while the page is in view.
   const carting = async (): Promise<void> => {
     if (document.visibilityState !== "visible") return;
     const answer = await ask("/v1/game/world/carts");
@@ -927,13 +890,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   void carting();
   life.every(CARTS_EVERY, () => void carting(), "carts");
   Reflect.set(globalThis, "worksCarts", cartsShown);
-  // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
-  Reflect.set(globalThis, "worksTownCard", (town: number): string => {
-    const t = w.towns[town];
-    pickCard(t === undefined ? null : { town: t.id });
-    draw();
-    return t?.name ?? "no such town";
-  });
   Reflect.set(globalThis, "worksYardTileAt", (x: number, y: number): { x: number; y: number; scale: number } => {
     const at = { x: place.x + x + 0.5, y: place.y + y + 0.5 };
     lookAt(at.x, at.y, true);
@@ -1084,8 +1040,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     (on.claims.housed || on.claims.returned.length > 0) && mine !== null && keptText(HOUSED_KEY) !== String(mine)
       ? mine
       : null;
-  if (atCity && capital) seeTown(capital);
-  else if (firstHome.on || homeless.on) suggestFirst(w);
+  if (firstHome.on || homeless.on) suggestFirst(w);
   else if (housed !== null) on.picked = { site: housed };
   // Cards said once, once Leaf has paid what they say, each till it is left (`pickCard`): a founder's gift, then a Works
   // refund; a card due this open waits behind them.

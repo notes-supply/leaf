@@ -149,7 +149,6 @@ import { draws, pickupInHand, reachInHand, S } from "../state.ts";
 import { dirAt } from "../tiles.ts";
 import { usable } from "../tools.ts";
 import { coins } from "../yard.ts";
-import { afterGoal, quote } from "./buyers.ts";
 import type {
   ClockPrint,
   GiftPrint,
@@ -257,7 +256,6 @@ function itemPrint(k: Item): ItemPrint {
   const makers = kindsMaking(k).filter((m) => own.has(m) || locked(w.open, { build: m }) === null);
   return {
     card: "item",
-    buyer: S.visiting === null ? quote(w, [k]) : null,
     item: k,
     depotPay: ITEM_INFO[k]?.unsold ? null : arrivalOf(k, w.open.tier) / MILLI,
     lock: RECIPE[k] ? locked(w.open, { make: k }) : null,
@@ -743,7 +741,6 @@ function nodePrint(g: Goal): NodePrint | null {
   const far = studied ? given(studied.goal) : { have: 0, of: 0 };
   return {
     card: "node",
-    buyer: done && S.visiting === null ? afterGoal(w, g) : null,
     goal: g,
     gives: gives(g),
     done,

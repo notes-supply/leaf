@@ -33,17 +33,4 @@ describe("saving a held yard", () => {
     expect(calls).toBe(5);
   });
 
-  test("a route keeps the latest town prices even when no tick or command ran", () => {
-    const save = yardEncoder((yard) => F.FACTORY.encode(yard));
-    const y = F.create({ seed: 3, tier: 3 });
-    y.towns = { names: ["Harbour"], ways: [1600] };
-    const x = y.land.depot[0] + 4;
-    const z = y.land.depot[1];
-    must(y, { do: "build", kind: "loading", x, y: z, dir: 0 });
-    must(y, { do: "send", town: 0, x, y: z });
-    const before = save(y);
-    y.towns = { ...y.towns, builds: [[F.item("hull")]] };
-    expect(save(y)).not.toBe(before);
-    expect(save(y)).toBe(F.FACTORY.encode(y));
-  });
 });

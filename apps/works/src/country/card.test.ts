@@ -1,8 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { fits, yardNeeds } from "@sequoia-leaf/country";
-import * as F from "@sequoia-leaf/factory";
-import { readWorld, type Site, STAND } from "@sequoia-leaf/world";
+import { readWorld, type Site } from "@sequoia-leaf/world";
 
 import {
   type Asked,
@@ -36,13 +35,11 @@ import {
   statusOf,
   suggestHome,
   tooSmall,
-  townLabel,
 } from "./card.ts";
 
 const world = readWorld(await Bun.file(new URL("../../../../packages/world/data/world.json", import.meta.url)).text());
 // Sites picked by kind and town, never by name, so the test stands on any seed's file; names come from what was picked.
 const capital = world.towns.find((t) => t.kind === "capital") ?? expect.unreachable("a capital");
-const town = world.towns.find((t) => t.kind !== "capital") ?? expect.unreachable("a town");
 const capitalHomes = world.sites.filter((s) => s.kind === "home" && s.town === capital.id);
 const nth = (k: number): Site => capitalHomes[k] ?? expect.unreachable("three home sites in the capital");
 const [homeSite, freeSite, takenSite] = [nth(0), nth(1), nth(2)];
@@ -175,25 +172,6 @@ describe("what the card offers", () => {
     expect(said(502, null)).toBe("Leaf did not answer. Try again.");
   });
 
-  test("before and after the depot price changes, every town quotes what a cart of that good earns there", () => {
-    for (const tier of [3, 4]) {
-      const yard = F.create({ tier, seed: 3 });
-      for (const t of world.towns) {
-        const goods = F.buildsOfKind(t.kind).map((name) => F.itemNamed(name) ?? expect.unreachable(name));
-        yard.towns = { names: [t.name], ways: [1_600], builds: [goods] };
-        const offers = goods.map((item) => {
-          const quote = F.buyerFor(yard, [item]) ?? expect.unreachable("no buyer");
-          return { item, each: Math.round(quote.each * F.MILLI) };
-        });
-        expect(cardOf({ ...at(HOME, { town: t.id }), tier })?.buys).toEqual(offers);
-      }
-    }
-  });
-
-  test("only the capital opens the thank-you board", () => {
-    expect(labels(at(NONE, { town: capital.id }))).toEqual(["Thank-you board"]);
-    expect(labels(at(NONE, { town: town.id }))).toEqual([]);
-  });
 });
 
 describe("the status line", () => {
@@ -380,25 +358,24 @@ describe("a new member's first home, with no yard yet", () => {
 describe("the Map's labels, best first", () => {
   const texts = (scale: number, picked: Country["picked"] = null, signs = false): string[] =>
     labelsOf(world, HOME, picked, scale, signs).map((l) => l.text);
-  const towns = world.towns.map((t) => t.name);
   const homeLabel = `${homeSite.name}: your home`;
 
-  test("the towns first, then your home: where no site is named, in two words", () => {
+  test("your home first: where no site is named, in two words", () => {
     for (const scale of [PLATES_FROM, 4, 7.9])
-      expect(texts(scale).slice(0, towns.length + 1)).toEqual([...towns, homeLabel]);
-    expect(texts(0.25)).toEqual([...towns, "Your home"]);
+      expect(texts(scale).slice(0, 1)).toEqual([homeLabel]);
+    expect(texts(0.25)).toEqual(["Your home"]);
   });
 
   test("your outposts are signed as your home is, in your words, at every step", () => {
     const at = (scale: number): string[] => labelsOf(world, HOME, null, scale, false, [outpost.id]).map((l) => l.text);
-    expect(at(0.25)).toEqual([...towns, "Your home", "Your outpost"]);
-    expect(at(4).slice(0, towns.length + 2)).toEqual([...towns, homeLabel, `${outpost.name}: your outpost`]);
+    expect(at(0.25)).toEqual(["Your home", "Your outpost"]);
+    expect(at(4).slice(0, 2)).toEqual([homeLabel, `${outpost.name}: your outpost`]);
     expect(at(4).filter((t) => t === outpost.name)).toEqual([]);
     expect(signOf(outpost, HOME, [outpost.id])).toBe(outpost.name);
   });
 
   test("where the gate signs are drawn, they are the sites' names: no site has a label, your home included", () => {
-    expect(texts(8, { site: freeSite.id }, true)).toEqual(towns);
+    expect(texts(8, { site: freeSite.id }, true)).toEqual([]);
     expect(texts(16, null, true)).not.toContain(homeLabel);
   });
 
@@ -410,7 +387,7 @@ describe("the Map's labels, best first", () => {
     const all = labelsOf(world, HOME, null, 4, false);
     const held = all.findIndex((l) => l.text === `${takenSite.name} · Yard`);
     const free = all.findIndex((l) => l.text === freeSite.name);
-    expect(held).toBeGreaterThan(towns.length);
+    expect(held).toBeGreaterThan(0);
     expect(free).toBeGreaterThan(held);
     expect(all[held]?.room).toEqual({ tiles: takenSite.w, among: "held" });
     expect(all[free]?.room).toEqual({ tiles: freeSite.w, among: "free" });
@@ -534,21 +511,6 @@ describe("placing the Map's labels", () => {
   test("labels keep a gap between them, and the lower-ranked of two that come too near is dropped", () => {
     expect(place({ text: "Aa", x: 100, y: 100 }, { text: "Bb", x: 100, y: 124 }).length).toBe(1);
     expect(place({ text: "Aa", x: 100, y: 100 }, { text: "Bb", x: 100, y: 126 }).length).toBe(2);
-  });
-});
-
-describe("a town's name", () => {
-  test("stands above the row fronting its square's north side, clear of every roof there: the capital's hall's", () => {
-    const hall = world.stands.find((s) => s.kind === "hall") ?? expect.unreachable("the capital's hall");
-    const name = townLabel(world, capital);
-    expect(name.x).toBeWithin(hall.x, hall.x + hall.w);
-    expect(name.y).toBeLessThanOrEqual(hall.y - STAND.hall.reach);
-    for (const t of world.towns) {
-      const q = t.square;
-      const row = world.stands.filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h === q.y - 1);
-      expect(row.length).toBeGreaterThan(0);
-      for (const s of row) expect(townLabel(world, t).y).toBeLessThanOrEqual(s.y - STAND[s.kind].reach);
-    }
   });
 });
 

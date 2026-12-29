@@ -56,7 +56,6 @@ import { buyLand, clearLand, lineUpLand, takeInHand } from "../plots.ts";
 import { lineWith, lineWithout } from "../queue.ts";
 import { buyCartHere, changeDock, chooseCarts, dockSays, dockView, queueHere } from "../sends/docks.ts";
 import { sendFrom } from "../sends/offering.ts";
-import { roadCard } from "../sends/road.ts";
 import { cartCard, trip } from "../sends/trip.ts";
 import { yardSfx } from "../sound.ts";
 import { gradeInHand, pickupInHand, reachInHand, S, toolHooks, toPage } from "../state.ts";
@@ -84,7 +83,7 @@ import { coverVersion, yardCardBoxes } from "./covers.ts";
 import { showFactoryRates } from "./factory-rates.ts";
 import { hudLayout } from "./measure.ts";
 import { enterMill, leaveMill, showLayouts } from "./mills.ts";
-import { closePanel, openPanel } from "./panels.ts";
+import { openPanel } from "./panels.ts";
 import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { PHONE, SMALL } from "./screens.ts";
@@ -168,11 +167,6 @@ export const panelFromCard: Hands["panel"] = (id, goal, from) => {
 };
 
 const HANDS: Hands = {
-  buyer: (q) => {
-    close();
-    closePanel();
-    setTool(LOADING, q);
-  },
   act: (a) => {
     if ("refused" in doNow(a)) return false;
     // The buttons select immediately. Keep the printed settings in step,
@@ -215,7 +209,6 @@ const HANDS: Hands = {
   giveUp: () => void giveUpHere(said),
   how: () => catHooks.answer("feed"),
   dockAt: dockView,
-  // "Send to…" takes the view to the map to pick a town on, the dock's card put away; or says why not over the dock.
   send: (x, y, to) => {
     const why = sendFrom(x, y, to);
     if (why === null) close();
@@ -307,7 +300,6 @@ export function initCard(art: Art): void {
   toolHooks.designs = () => void openDesigns();
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
-  register("road", roadCard);
   register("carts", (id) => cartCard(trip(S.home, Number(id))));
   for (const kind of [
     "item",

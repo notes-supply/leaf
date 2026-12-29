@@ -2,23 +2,17 @@
 import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
 import {
-  arrivalOf,
-  buildsOfKind,
   FELL_FLAT,
   FELLING,
   GOALS,
   HOME_ROOM,
-  type Item,
   item,
-  itemNamed,
   RISE_TOP,
-  TOWN_BUILDS,
 } from "@sequoia-leaf/factory";
-import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
+import { type Site, type Town, type World } from "@sequoia-leaf/world";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import type { Freight } from "../outposts/freight.ts";
-import type { Sale } from "../sends/prices.ts";
 
 export interface Claim extends PlayerName {
   readonly site: number;
@@ -51,7 +45,6 @@ export interface Claims {
  */
 export type Picked =
   | { readonly site: number }
-  | { readonly town: number }
   | { readonly nowhere: true }
   | { readonly gift: number }
   | ({ readonly refund: number } & RefundReasons)
@@ -112,8 +105,6 @@ export interface Country {
   readonly lays?: (site: number) => Lays;
   /** Whether a free home has room for the member's yard as the move lays it (`yardRoom`); undefined till known. */
   readonly room?: Room;
-  /** The home yard's tier sets what its building goods sell for. */
-  readonly tier?: number;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -139,7 +130,6 @@ export type Does =
   | { readonly giveUp: number }
   | { readonly cancel: true }
   | { readonly later: true }
-  | { readonly thanks: true }
   /** A loading dock's carts sent to the town (its place among the world's towns) while it picks one (`pick.ts`). */
   | { readonly send: number }
   /** An outpost gate taken at the price its card shows; the next free gate of its kind; built on; home built on again (`outposts/`). */
@@ -168,12 +158,9 @@ export interface Card {
   readonly said: string | null;
   readonly question: string | null;
   readonly buttons: readonly Button[];
-  readonly outpost?: { readonly town: number; readonly freight: Freight | null };
-  /** One full cart of each good, before the loading dock is sent. */
-  readonly sale?: { readonly town: number; readonly length: number; readonly goods: readonly Sale[] };
+  readonly outpost?: { readonly freight: Freight | null };
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
   readonly land?: number;
-  readonly buys?: readonly { item: Item; each: number }[];
   readonly gift?: { readonly banner: string; readonly coins: string };
   /** Coins the card gives, shown under the coin picture as `coinsGiven` says them. */
   readonly given?: number;
@@ -244,8 +231,7 @@ export interface Spot {
   readonly way: "down" | "left" | "right";
 }
 /** A label over the Map: its words, and the world point its sign stands on. */
-/** What a label or sign names, so that a press anywhere on it picks that: a site, or a town. */
-export type Named = { readonly site: number } | { readonly town: number };
+export type Named = { readonly site: number };
 
 export interface Label {
   readonly text: string;
@@ -278,36 +264,6 @@ export const ROOM_MARGIN = 12;
 export const hasRoom = (nameW: number, tiles: number, pxPerTile: number): boolean =>
   tiles * pxPerTile >= nameW + 2 * ROOM_MARGIN;
 
-/** Tiles north of a square in which what stands fronts it: its north row of houses, and the capital's hall. */
-const FRONTING = 2;
-
-/**
- * A town's name, standing over its square's middle, above the roofs of the row fronting its north side; where that is
- * covered (the map's line, a card), under its square, or beside it: a town is never left off the map for want of a spot.
- */
-export function townLabel(w: World, t: Town): Label {
-  const q = t.square;
-  const roofs = w.stands
-    .filter((s) => s.x + s.w > q.x && s.x < q.x + q.w && s.y + s.h <= q.y && s.y + s.h >= q.y - FRONTING)
-    .map((s) => s.y - STAND[s.kind].reach);
-  return {
-    text: t.name,
-    x: q.x + q.w / 2,
-    y: Math.min(q.y, ...roofs),
-    of: { town: t.id },
-    otherwise: [
-      { x: q.x + q.w / 2, y: q.y + q.h, way: "down" },
-      { x: q.x, y: q.y + q.h / 2, way: "left" },
-      { x: q.x + q.w, y: q.y + q.h / 2, way: "right" },
-    ],
-  };
-}
-
-/**
- * The Map's labels, best first: placed in this order (`placeLabels`). The towns; your home; the site picked; held
- * sites and free ones where their boxes have room for their kind's names. Where the gate signs are drawn (`signs`,
- * `signsAt`), they are the sites' names: no site's label.
- */
 export function labelsOf(
   w: World,
   claims: Claims,
@@ -315,7 +271,6 @@ export function labelsOf(
   scale: number,
   signs: boolean,
   outposts: readonly number[] = [],
-  signFor?: (town: Town) => Pick<Label, "sign" | "small"> | undefined,
 ): Label[] {
   const home = claims.mine === null ? undefined : siteOf(w, claims.mine);
   const named = (s: Site): Label => ({
@@ -324,7 +279,7 @@ export function labelsOf(
     y: s.y + s.h / 2,
     of: { site: s.id },
   });
-  const out = w.towns.map((t) => Object.assign(townLabel(w, t), signFor?.(t)));
+  const out: Label[] = [];
   if (signs) return out;
   if (home) out.push(yoursLabel(home, scale, "home"));
   // Your outposts, as your home is: signed at every step of the map, in your words.
@@ -597,10 +552,9 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
       },
       { label: "Build at home", does: { home: true }, tone: "go", ...(building === null ? { off: true } : {}) },
     ];
-    const town = c.world.towns.findIndex((t) => t.id === site.town);
     return {
       ...card,
-      outpost: { town, freight: c.outposts?.freight?.(site.id) ?? null },
+      outpost: { freight: c.outposts?.freight?.(site.id) ?? null },
       question: null,
       buttons: build,
     };
@@ -694,21 +648,6 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
     lines: [...card.lines, ...layLine],
     question: null,
     buttons: [...buildHome, ...offer],
-  };
-}
-
-function townCard(c: Country, town: Town): Card {
-  return {
-    title: town.name,
-    under: "",
-    lines: [],
-    buys: buildsOfKind(town.kind).flatMap((name) => {
-      const good = itemNamed(name);
-      return good === null ? [] : [{ item: good, each: arrivalOf(good, c.tier ?? 1) * TOWN_BUILDS.pays }];
-    }),
-    said: null,
-    question: null,
-    buttons: town.kind === "capital" ? [{ label: "Thank-you board", does: { thanks: true }, tone: "plain" }] : [],
   };
 }
 
@@ -865,10 +804,6 @@ export function cardOf(c: Country, asked: Asked = NOTHING_ASKED): Card | null {
       question: null,
       buttons: [{ label: "Later", does: { later: true }, tone: "no" }],
     };
-  if ("site" in c.picked) {
-    const site = siteOf(c.world, c.picked.site);
-    return site === undefined ? null : siteCard(c, site, asked);
-  }
-  const town = townOf(c.world, c.picked.town);
-  return town === undefined ? null : townCard(c, town);
+  const site = siteOf(c.world, c.picked.site);
+  return site === undefined ? null : siteCard(c, site, asked);
 }

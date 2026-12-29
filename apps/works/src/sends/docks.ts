@@ -20,10 +20,6 @@ import {
   cartTotal,
   deckAt,
   holderOf,
-  isItem,
-  type Item,
-  ITEM_INFO,
-  itemName,
   LOADING,
   NONE,
   pieceOf,
@@ -35,28 +31,22 @@ import {
   sendsFrom,
   takes,
   TICK_MS,
-  toward,
-  townRefusal,
   WAITING,
   wants,
   wayBetween,
-  wayTo,
   type Yard,
   yardAt,
   yardsOf,
 } from "@sequoia-leaf/factory";
 
-import type { PickTown, PickYard } from "../country/pick.ts";
-import { feeds } from "../kinds/carrier.ts";
+import type { PickYard } from "../country/pick.ts";
 import type { DockView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { worldKnown, yourSite } from "../world-known.ts";
 import { coins, doNow } from "../yard.ts";
 import { nameWords } from "../yours.ts";
-import { freight, selling } from "./cargo.ts";
 import { dockChoice, dockPlace } from "./choice.ts";
-import { cartSales } from "./prices.ts";
 import { endOf, endsOf } from "./trip.ts";
 
 /** A waiting load still takes up space in the fleet, but it is no longer on the road. */
@@ -76,50 +66,6 @@ function exitLimit(y: Yard, drop: number): number {
   const to = ahead(y, drop);
   if (!takes(y, to, drop)) return 0;
   return carries(y.kind[to] ?? NONE) ? carried(y.grade[to] ?? 0) / 60 : 1000 / TICK_MS;
-}
-
-/** A list as a sentence says it: "a, b and c"; none for none. */
-const listed = (names: readonly string[]): string | null =>
-  names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
-
-/** What town `town` builds with, as many of each ("hull sections and steel hulls"); none where Leaf told none. */
-export const buildsOf = (town: number): string | null =>
-  listed((S.home.towns.builds?.[town] ?? []).map((k) => ITEM_INFO[k]?.many ?? itemName(k)));
-
-/** Before joining, the dock holds nothing. Look only at the four outlets pointing into it.
- * The dock takes from every side, including the side it faces. */
-function atMouth(home: Yard, dock: number): Item[] {
-  const line: Item[] = [];
-  for (let side = 0; side < 4; side++) {
-    const from = toward(home.land, dock, side);
-    const item = home.item[from] ?? NONE;
-    if (isItem(item) && feeds(home, from, dock, true)) line.push(item);
-  }
-  return line;
-}
-
-/** The towns a cart from your home can reach, nearest first, and why the dock on tile (`x`, `y`) of the yard you build in may send to none (`sends/offering.ts`). */
-export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: string | null } {
-  const home = S.home;
-  const towns = home.towns.names.flatMap((name, town): PickTown[] => {
-    const length = wayTo(home, town);
-    if (length === null) return [];
-    return [
-      {
-        town,
-        name,
-        length,
-        wants: home.towns.builds?.[town] ?? [],
-        get sales() {
-          return cartSales(S.home, town, atMouth(S.home, at(S.home, x, y)));
-        },
-      },
-    ];
-  });
-  towns.sort((a, b) => a.length - b.length);
-  const first = towns[0];
-  const why = first === undefined ? null : townRefusal(home, S.world.site, at(S.world, x, y), first.town);
-  return { towns, refused: why === null ? null : `${why}.` };
 }
 
 /**
@@ -219,7 +165,7 @@ export function dockView(x: number, y: number, load: boolean): DockView {
     };
   }
   const ends = S.visiting ? null : endsOf(S.home, r);
-  const to = r.town === null ? yardAt(S.home, r.to) : null;
+  const to = yardAt(S.home, r.to);
   const choice = S.cartOrder?.route === r.id && S.cartOrder.carts === r.carts ? S.cartOrder : null;
   const count = Math.min(choice?.count ?? 1, cartsMost(r.length) - r.carts);
   const price = cartTotal(r, count);
@@ -233,18 +179,9 @@ export function dockView(x: number, y: number, load: boolean): DockView {
       ...(ends ? { ends } : {}),
       ...(to && !ends ? { landing: dockPlace(to, r.drop) } : {}),
       far:
-        r.town !== null
-          ? (S.home.towns.names[r.town] ?? "a town")
-          : ends
+          ends
             ? (load ? ends.to : ends.from).yard
             : nameWords(load ? r.to : r.from),
-      town:
-        r.town === null
-          ? null
-          : {
-              id: r.town,
-              selling: selling(S.home, r.town, freight(r, S.home.tick)),
-            },
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),
@@ -323,7 +260,7 @@ export function chooseDock(
 
 export function changeDock(route: number, say: (words: string) => void): void {
   const r = routeNamed(S.home, route);
-  if (!r || r.town !== null) return;
+  if (!r) return;
   const y = yardAt(S.home, r.to);
   if (!y) return;
   const docks = cartDocks(y);

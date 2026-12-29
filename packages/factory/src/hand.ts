@@ -65,7 +65,7 @@ const routeOf = (r: Route): unknown[] => [
   r.load,
   r.to,
   r.drop,
-  r.town,
+  null,
   r.length,
   r.carts,
   r.since,

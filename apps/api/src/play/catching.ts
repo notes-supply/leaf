@@ -207,7 +207,6 @@ const own = Schema.decodeUnknownOption(
           ]),
         ),
       ),
-      routes: Schema.optionalKey(Schema.Array(Schema.Struct({ town: Schema.optionalKey(Schema.Int) }))),
     }),
   ),
 );
@@ -215,7 +214,7 @@ const own = Schema.decodeUnknownOption(
 export function yardScope(state: string, ids: readonly string[]) {
   const shape = Option.getOrUndefined(own(state));
   if (!shape) return;
-  const { land, outposts = [], routes = [] } = shape;
+  const { land, outposts = [] } = shape;
   if (ids[0] !== land) return;
   let next = 1;
   for (const o of outposts) {
@@ -224,7 +223,6 @@ export function yardScope(state: string, ids: readonly string[]) {
     } else if (ids[next++] !== o.land) return;
   }
   if (next !== ids.length) return;
-  if (routes.some((r) => r.town !== undefined)) return "town";
   return "own";
 }
 
@@ -270,16 +268,13 @@ export const catchingUp = (m: Means) => {
           if (Option.isNone(found)) return false;
           const { state, dueAt } = found.value;
           const ids = early ? [] : played.needs(state);
-          let trading = false;
           if (ids.length > 0) {
             if (played.id !== "works" || job.kind !== "tend" || dueAt === null || dueAt > job.at) return false;
             const scope = yardScope(state, ids);
             if (scope === undefined) return false;
-            trading = scope === "town";
           }
           const { awards } = yield* m.store.given(player, false, job.at);
-          const roads = trading || ids.length > 1 ? yield* m.worldFor(player) : undefined;
-          const world = trading ? roads : roads?.between ? { names: [], ways: [], between: roads.between } : undefined;
+          const world = ids.length > 1 ? yield* m.worldFor(player) : undefined;
           const room = yield* m.coins.room(player, job.at);
           const { guest } = found.value;
           const asking = {

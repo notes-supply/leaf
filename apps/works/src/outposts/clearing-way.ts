@@ -42,7 +42,7 @@ export function stillAsked(y: Yard): Goods | null {
 export function onRoadTo(home: Yard, site: number | null): Goods {
   const n = new Map<Item, number>();
   for (const r of home.routes) {
-    if (r.town !== null || r.to !== site) continue;
+    if (r.to !== site) continue;
     for (let q = 1; q <= r.carts; q++)
       for (let k = 0; k < ringSize(r, q); k++) {
         const thing = r.rings[q * CART_HOLDS + (((r.heads[q] ?? 0) + k) % CART_HOLDS)] ?? 0;

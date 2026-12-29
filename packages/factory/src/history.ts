@@ -444,7 +444,6 @@ const REACH: { readonly [D in Name]?: (y: Yard, a: ActOf<D>) => readonly number[
   move: (y, a) => [...inArea(y, a), ...tilesOf(y, copyOf(y, a.tiles, a.turns, a.x, a.y) ?? [])],
   copy: (y, a) => tilesOf(y, copyOf(y, a.tiles, a.turns, a.x, a.y) ?? []),
   remove: one,
-  dispatch: one,
   clear: inArea,
   upgrade: inArea,
   turn: (y, a) => [tileOf(y, a), ...turnedTo(y, a)],

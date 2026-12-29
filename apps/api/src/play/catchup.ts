@@ -20,8 +20,6 @@ const Standing = Schema.Struct({
 const Running = Schema.Struct({ at: Schema.Number, until: Schema.Number });
 
 const World = Schema.Struct({
-  names: Schema.Array(Schema.String),
-  ways: Schema.Array(Schema.NullOr(Schema.Number)),
   between: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
@@ -31,7 +29,6 @@ const World = Schema.Struct({
       }),
     ),
   ),
-  builds: Schema.optionalKey(Schema.Array(Schema.Array(Schema.String))),
 });
 
 export class Catching extends RpcGroup.make(

@@ -411,17 +411,8 @@ const inspect = (home: Home, hour: boolean, totals: Totals, turn: Turn) =>
       return { id, body };
     });
     const world = yield* (yield* WorldClaims).towns(player);
-    const trading = accepted === "town";
     const told = world === null ? given : { ...given, world };
-    const sent = trading
-      ? world
-      : ids.length > 1 && world?.between
-        ? {
-            names: [],
-            ways: [],
-            between: world.between,
-          }
-        : undefined;
+    const sent = ids.length > 1 ? world : undefined;
     totals.accepted++;
     if (clocked) totals.clockedAccepted++;
 

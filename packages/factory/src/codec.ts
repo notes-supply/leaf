@@ -115,7 +115,7 @@ import {
   ready,
   REGRADED,
 } from "./tables.ts";
-import { townsKept, townsRead } from "./towns.ts";
+import { townsRead } from "./towns.ts";
 import { type Away, earn, hold, type Print, reopen, TILL_MOST, type Yard } from "./yard.ts";
 
 /**
@@ -511,7 +511,6 @@ export function* encodeSteps(y: Yard, keep: Keep = {}): Steps<string> {
  * the whole scan (`WIDER`); else 9.
  */
 function versionFor(y: Yard, rec: Rec, pieces: readonly KeptPiece[]): number {
-  if (toTown(y)) return TO_TOWNS;
   if (needsCrateSizes(y, rec)) return CRATE_SIZE;
   const several = severalVersion(y);
   if (several !== null) return several;
@@ -542,9 +541,6 @@ const keptCount = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
 /** The version of a player with outposts: 23 once they have joined a cart route, else 21 (`ofOutposts`); none for a player without. */
 const severalVersion = (y: Yard): number | null =>
   y.routes.length > 0 || y.routesMade > 0 ? NAMED_ROUTES : ofOutposts(y) ? OUTPOSTS : null;
-
-/** Whether a player has a route to a town. */
-const toTown = (y: Yard): boolean => y.routes.some((r) => r.town !== null);
 
 /** A kept record's blueprints, each as kept (`keptBlueprint`). */
 const keptPrints = (raw: Rec): KeptBlueprint[] =>
@@ -630,9 +626,7 @@ function* record(y: Yard, keep: Keep, pieces: readonly KeptPiece[] | undefined, 
     ...(y.history.length || y.redo.length ? { stamp: yield* stampsOf(y) } : {}),
     ...(yield* keptOutposts(y, clocked)),
     ...keptRoutes(y),
-    ...((y.towns.ways.length > 0 || y.towns.between !== undefined) && (keep.towns === true || toTown(y))
-      ? { towns: townsKept(y.towns) }
-      : {}),
+    ...(keep.towns && y.towns.between ? { towns: { between: y.towns.between } } : {}),
   };
 }
 

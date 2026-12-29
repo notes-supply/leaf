@@ -67,10 +67,6 @@ describe("the offline worker comparison", () => {
     );
     await save(2, F.encode(several));
     const routed = copy();
-    routed.towns = { names: ["Town"], ways: [10] };
-    const made = F.play(routed, { do: "build", kind: F.LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
-    if ("refused" in made) throw new Error(made.why);
-    expect(F.sendToTown(routed, null, routed.kind.indexOf(F.LOADING), 0)).toBeNull();
     await leaf.query((sql) => sql`INSERT INTO world_homes (site,player_id,moved_at) VALUES (19,${ownerId(3)},${now})`);
     await save(3, F.encode(routed));
     const guild = F.create();
@@ -351,10 +347,6 @@ it("resumes a mill mid-recipe after a move with carry, with the same save as an 
   const given = {
     awards: [],
     postcards: {},
-    world: {
-      names: ["Town"],
-      ways: [10],
-    },
   };
   const ctx = ctxOf({ playerId: player, guest: false }, at, 0, 100, given);
   F.FACTORY.advance(control, ctx);

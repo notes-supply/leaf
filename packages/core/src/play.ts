@@ -18,9 +18,6 @@ export interface Ctx {
 }
 
 export interface WorldGiven {
-  readonly names: readonly string[];
-  readonly ways: readonly (number | null)[];
-  readonly builds?: readonly (readonly string[])[];
   readonly between?: readonly YardWay[];
 }
 

@@ -92,7 +92,6 @@ export const joined: {
   behind: () => true,
   over: () => undefined,
   labels: (world) => [
-    ...world.towns.map((t) => ({ text: t.name, x: t.square.x + t.square.w / 2, y: t.square.y })),
     ...(TILE * framing.k >= 1 ? world.sites : [])
       .filter((s) => s.x !== place.x || s.y !== place.y)
       .map((s) => ({ text: s.name, x: s.x + s.w / 2, y: s.y + s.h / 2 })),

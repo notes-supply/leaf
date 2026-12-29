@@ -1,0 +1,54 @@
+.t-scrim {
+  z-index: 94;
+  padding-block: calc(var(--top) + var(--k-gutter)) calc(var(--bottom) + var(--k-gutter));
+}
+.t-board {
+  width: min(100%, calc(var(--u) * 298));
+  min-width: 0;
+  max-height: calc(100dvh - var(--top) - var(--bottom) - var(--k-gutter) * 2);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: var(--k-group-gap) var(--k-gutter);
+  overflow-wrap: anywhere;
+}
+.t-board header,
+.t-author {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--k-row-gap);
+}
+.t-board header {
+  padding-bottom: var(--k-row-gap);
+  border-bottom: var(--u) solid #c9aa72;
+}
+.t-wall {
+  min-height: 0;
+  overscroll-behavior: contain;
+  padding-right: var(--k-row-gap);
+}
+.t-wall article {
+  padding-block: var(--k-group-gap);
+  border-bottom: var(--u) solid #c9aa72;
+}
+.t-wall h3 {
+  margin: 0;
+  color: #69355b;
+  font: var(--f-name);
+}
+.t-author button {
+  flex: none;
+  min-height: 44px;
+}
+.t-wall p {
+  margin: var(--k-row-gap) 0 0;
+  max-inline-size: none;
+  white-space: pre-wrap;
+}
+.t-from {
+  text-align: right;
+  font: var(--f-name);
+  padding-block: var(--k-row-gap);
+}
+

@@ -27,7 +27,6 @@ import { endedRoutes } from "./routes.ts";
 import { type Steps, together } from "./steps.ts";
 import { GOALS, isNode, locked, MILLI } from "./tables.ts";
 import { step } from "./tick.ts";
-import { townsFrom } from "./towns.ts";
 import { drain, type Landing, type News, type Standing, type Yard } from "./yard.ts";
 
 /** How far behind Leaf's clock `advance` leaves a yard, in ticks; and how far ahead a command may be done. */
@@ -119,7 +118,7 @@ function runOn(y: Yard, now: number, more: () => boolean, c?: Command): boolean 
 
 function advance(y: Yard, ctx: Ctx): Yard {
   // These roads are for new routes. A shortcut through a new region must not reset carts already on the road.
-  y.towns = townsFrom(y, ctx);
+  if (ctx.world) y.towns = ctx.world;
   runOn(y, ctx.now, () => true);
   if (y.tick >= stillAt(y)) y.at = ctx.now;
   return y;

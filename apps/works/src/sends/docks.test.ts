@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { addOutpost, at, CART_HOLDS, create, item, MILLI, push, townSells } from "@sequoia-leaf/factory";
+import { addOutpost, at, create, item, MILLI, push } from "@sequoia-leaf/factory";
 import { LAND, player, route as roadOf, SITE } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -13,7 +13,7 @@ import { activeYard } from "../outposts/active.ts";
 import { freightAt } from "../outposts/freight.ts";
 import { S } from "../state.ts";
 import { worldKnown } from "../world-known.ts";
-import { chooseCarts, dockView, joinsOf, sendsOf } from "./docks.ts";
+import { chooseCarts, dockView, joinsOf } from "./docks.ts";
 import { stillThere } from "./ends.ts";
 import { cartSchedule } from "./road.ts";
 import { trip } from "./trip.ts";
@@ -52,16 +52,10 @@ test("a free sender becomes a route to the chosen dock and follows a change of d
 });
 
 test("Max counts the till once and holds the quote until the member picks again", () => {
-  const home = create({ seed: 3, tier: 3 });
-  home.towns = { names: ["Guild Town", "Saltby"], ways: [null, 1600] };
+  const { y: home, ends } = player(1600);
   S.world = home;
-  const [dx, y] = home.land.depot;
-  const x = dx + 4;
-  must(home, { do: "build", kind: "loading", x, y, dir: 0 });
-  must(home, { do: "send", town: 1, x, y });
-  const route = home.routes[0];
-  if (!route) throw Error("No road to Saltby");
-  const quote = () => dockView(x, y, true).joined;
+  const route = roadOf(home);
+  const quote = () => dockView(ends.drop % home.land.w, Math.floor(ends.drop / home.land.w), false).joined;
   fromLeaf({ coins: 4099, leaf: 0, version: 1 });
   try {
     home.till = MILLI;
@@ -79,51 +73,6 @@ test("Max counts the till once and holds the quote until the member picks again"
     S.cartOrder = null;
     forgetLedger();
   }
-});
-
-test("the towns a cart can reach come nearest first, each with its own number, and a town without a road is left out", () => {
-  const home = create({ seed: 3, tier: 3 });
-  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600] };
-  S.world = home;
-  const [dx, y] = home.land.depot;
-  const x = dx + 4;
-  must(home, { do: "build", kind: "loading", x, y, dir: 0 });
-  const { towns, refused } = sendsOf(x, y);
-  expect(refused).toBeNull();
-  expect(towns.map((t) => [t.name, t.town, t.length])).toEqual([
-    ["Windhill", 2, 1600],
-    ["Saltby", 1, 3200],
-  ]);
-});
-
-test("the cart picker follows the latest building list and prices the belt pointing into the dock first", () => {
-  const home = create({ seed: 3, tier: 3 });
-  const builds = [[], [item("hull"), item("steelhull")], [item("girder"), item("turbine")]];
-  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], builds };
-  S.world = home;
-  const [dx, y] = home.land.depot;
-  must(home, { do: "build", kind: "loading", x: dx + 4, y, dir: 0 });
-  const { towns } = sendsOf(dx + 4, y);
-  expect(towns.map((t) => [t.name, t.sales.map((g) => g.item)])).toEqual([
-    ["Windhill", [item("girder"), item("turbine")]],
-    ["Saltby", [item("hull"), item("steelhull")]],
-  ]);
-  home.towns = { ...home.towns, builds: [[], [], [item("hull")]] };
-  expect(towns[0]?.sales.map((g) => g.item)).toEqual([item("hull")]);
-  const x = dx + 3;
-  must(home, { do: "build", kind: "belt", x, y, dir: 0 });
-  const from = at(home, x, y);
-  home.item[from] = item("stone");
-  expect(towns[0]?.sales[0]).toMatchObject({
-    item: item("stone"),
-    onLine: true,
-    total: CART_HOLDS * townSells(item("stone"), home.open.tier),
-  });
-  home.item[from] = item("hull");
-  expect(towns[0]?.sales).toHaveLength(1);
-  expect(towns[0]?.sales[0]).toMatchObject({ onLine: true, item: item("hull") });
-  home.dir[from] = 2;
-  expect(towns[0]?.sales[0]?.onLine).toBe(false);
 });
 
 test("a dock joins your other yards: each with its cart docks, by the road Leaf told, or why not", () => {

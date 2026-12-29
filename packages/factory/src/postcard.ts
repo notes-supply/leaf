@@ -46,14 +46,13 @@ export function postcard(y: Yard): Postcard {
 /**
  * The player's routes as the world's map draws them, from Leaf's list of everyone's: each its loading dock's yard (none
  * for the home), its town or its cart dock's yard, its road, carts and when they began on Leaf's clock (`routeSince`).
- * A route from the home to a town says what it always said.
  */
 export function routeCarts(y: Yard): RouteCarts[] {
   const out: RouteCarts[] = [];
   for (const r of y.routes) {
     if (deckAt(r.from) || deckAt(r.to)) continue;
     const from = r.from === null ? {} : { from: r.from };
-    const end = r.town !== null ? { town: r.town } : r.to === null ? {} : { to: r.to };
+    const end = r.to === null ? {} : { to: r.to };
     out.push(Object.assign({}, from, end, { length: r.length, carts: r.carts, since: routeSince(y, r.since) }));
   }
   return out;

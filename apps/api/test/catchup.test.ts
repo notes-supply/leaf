@@ -12,17 +12,13 @@ import {
   GATHERER,
   here,
   holderOf,
-  item,
   LEAD,
-  LOADING,
   MILLI,
   play as playYard,
-  sendToTown,
   stepTo,
   TICK_MS,
   type Yard,
 } from "@sequoia-leaf/factory";
-import { push, WAITING } from "@sequoia-leaf/factory/kinds/rings.ts";
 import { running } from "@sequoia-leaf/factory/test/running.ts";
 import { saved, SAVES, staged, STAGES } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
@@ -634,54 +630,7 @@ describe("a cold Works home on its own land", () => {
     await leaf.dispose();
   });
 
-  it("sells the goods once before refreshing towns, even across cold cuts", async () => {
-    const { yard, body } = await running(39);
-    const made = playYard(yard, { do: "build", kind: LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: yard.tick });
-    if ("refused" in made) throw Error(made.why);
-    yard.towns = {
-      names: ["Town"],
-      ways: [10],
-      builds: [[item("tarmac")]],
-    };
-    expect(sendToTown(yard, null, yard.kind.indexOf(LOADING), 0)).toBeNull();
-    const route = yard.routes[0];
-    if (!route) throw Error("missing town route");
-    stepTo(yard, route.since - 1);
-    push(route, WAITING, item("pipe"));
-    push(route, WAITING, item("tarmac"));
-    const asks: SliceAsked[] = [];
-    const run = async (workers: number) => {
-      const { leaf, clock } = leafWith(
-        { pace: { sliceMs: 0 }, worldOpen: true },
-        workers,
-        (poolHere) =>
-          poolHere &&
-          slicesWatched(poolHere, (ask, slice) => {
-            asks.push(ask);
-            return slice;
-          }),
-      );
-      try {
-        await keepLand(leaf, yard, body);
-        await keep(leaf, alice, yard);
-        await leaf.query((sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (197,${alice},${T0})`);
-        clock.now += MINUTE;
-        await sweep(leaf);
-        return {
-          saved: asRules(await kept(leaf)),
-        };
-      } finally {
-        await leaf.dispose();
-      }
-    };
-    const worker = await run(1);
-    expect(asks.length).toBeGreaterThan(2);
-    expect(asks[0]?.world?.ways.length).toBeGreaterThan(0);
-    expect(asks[0]?.world?.builds?.length).toBeGreaterThan(0);
-    expect(worker).toEqual(await run(0));
-  });
-
-  it("sends cold outposts and town routes to the worker while player jobs and hot copies stay local", async () => {
+  it("sends cold outposts to the worker while player jobs and hot copies stay local", async () => {
     const { yard, body, copy } = await running(39);
     const { asked, catchup, release } = asking();
     release();
@@ -692,21 +641,15 @@ describe("a cold Works home on its own land", () => {
     const several = copy();
     for (let site = 2; site <= 11; site++) addOutpost(several, yard.land, site);
     await keep(leaf, owner(3), several);
-    const routed = copy();
-    routed.towns = { names: ["Town"], ways: [10] };
-    const made = playYard(routed, { do: "build", kind: LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
-    if ("refused" in made) throw new Error(made.why);
-    expect(sendToTown(routed, null, routed.kind.indexOf(LOADING), 0)).toBeNull();
-    await keep(leaf, owner(4), routed);
     clock.now += MINUTE;
     expect((await open(leaf, owner(1))).status).toBe("open");
     expect((await collect(leaf, owner(2), "collect")).status).toBe("done");
     clock.now += MINUTE;
     await sweep(leaf);
-    expect(new Set(asked.map((a) => a.player))).toEqual(new Set([owner(3), owner(4)]));
+    expect(new Set(asked.map((a) => a.player))).toEqual(new Set([owner(3)]));
     expect(asked.find((a) => a.player === owner(3))?.lands).toHaveLength(11);
     expect((await kept(leaf)).states).toMatchObject(
-      Array.from({ length: 4 }, () => ({ due_at: clock.now + TEND_AFTER })),
+      Array.from({ length: 3 }, () => ({ due_at: clock.now + TEND_AFTER })),
     );
     await leaf.dispose();
   });

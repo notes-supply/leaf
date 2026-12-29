@@ -21,7 +21,6 @@ import type { WorldClaims } from "../src/world/claims.ts";
 import { WorldRegions } from "../src/world/regions.ts";
 import { journeyLog } from "./journey-log.ts";
 import { LiveClient } from "./live-client.ts";
-import { stageCarts } from "./stage-carts.ts";
 import { stageCritters } from "./stage-critters.ts";
 import { stagePulls } from "./stage-pulls.ts";
 import { heldSlot, stageRaid, stageWoods } from "./stage-raid.ts";
@@ -864,7 +863,6 @@ const served = await leaf.serve(
     signingRoute("/sign-in"),
     signingRoute("/sign-out"),
     stagingRoute("raid", stageTheRaid),
-    stagingRoute("carts", (_ops, who) => stageCarts(who.id)),
     stagingRoute("town", stageTheTown),
     stagingRoute("works", (ops, who) =>
       stageWorks(

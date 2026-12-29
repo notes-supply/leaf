@@ -45,7 +45,6 @@ import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
-const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
 const sideOrdersVisit = process.env.LEAF_JOURNEY_PART === "side-orders";
@@ -90,8 +89,7 @@ const phone = phoneVisit
         powerLines ||
         goodsVisit ||
         makersVisit ||
-        phoneTree ||
-        buyersVisit
+        phoneTree
           ? 360
           : 0),
     );
@@ -512,30 +510,12 @@ async function askAboutArm(j: Journey): Promise<void> {
   await j.input("key", "Escape");
 }
 
-/** A press on the middle of a town's sign on the map opens that town's card: one over a home, where there is one. */
-async function townSign(j: Journey): Promise<void> {
-  // Every town is signed on the map's first view: none behind its line or a card, nor left off for want of room.
-  await j.until(
-    "every town's sign on the map",
-    `win.worksSigns().filter(s => "town" in s.of).length === ${testWorld.towns.length}`,
-  );
-  const pick = `(() => { const all = win.worksSigns().filter(s => "town" in s.of); return all.find(s => s.over) ?? all[0] ?? null; })()`;
-  const at = await j.point(pick);
-  const name = String(await j.read(`${pick}.text`));
-  await j.input("hoverAt", `({x:${at.x},y:${at.y}})`);
-  await j.input("tap", at.x, at.y);
-  await j.until(
-    `${name}'s card`,
-    `document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(name)})`,
-  );
-  await j.press("Close", button("Close", ".c-dock button"));
-}
-
 async function readBoard(j: Journey): Promise<void> {
-  const { title, plaques, from, secondSite } = await stageThanks(String(await j.read("win.location.origin")), true);
-  const site = testWorld.sites.find((s) => s.id === secondSite);
-  if (!site || plaques.length !== 9) throw Error("Missing staged neighbour");
-  await j.press("Thank-you board", button("Thank-you board", ".c-dock button"));
+  await enter(j);
+  startup?.stop();
+  const { title, plaques, from } = await stageThanks(String(await j.read("win.location.origin")), true);
+  await j.press("Who is about", 'document.querySelector("#about")');
+  await j.press("Thank-you board");
   await j.until("all letters", `document.querySelectorAll(".t-wall article").length === ${plaques.length}`);
   const expected = [title, ...plaques.map((p) => [p.name, p.text, !!p.player]), from];
   const shown = await j.read(`[document.querySelector(".t-board h2").textContent,
@@ -544,48 +524,7 @@ async function readBoard(j: Journey): Promise<void> {
     document.querySelector(".t-from").textContent]`);
   if (JSON.stringify(shown) !== JSON.stringify(expected)) throw Error("The board changed a letter or a yard link");
   await j.press("See their yard", 'document.querySelector(".t-wall article button")');
-  await j.until(
-    "the second neighbour's yard card",
-    `!document.querySelector(".t-board") && document.querySelector(".c-dock")?.innerText.trim().startsWith(${JSON.stringify(site.name)})`,
-  );
-}
-
-/** Start at a sign, without a route. Each name reaches its own ordinary card. */
-async function townBuyers(j: Journey): Promise<void> {
-  const zoom = Number(await j.read(scale));
-  await map(j);
-  const sign = 'win.worksSigns().find(s => s.text === "Saltby")';
-  await j.until("Saltby on the map", sign);
-  await j.tap("Saltby", await j.point(sign));
-  const builds = `document.querySelector('.c-builds [data-ref^="item:"]')`;
-  await j.until(
-    "the last building price in reach",
-    centre('document.querySelector(".c-builds .c-offer:last-of-type [data-ref]")'),
-  );
-  await j.picture("town-buyers", 450);
-
-  const visit = async (label: string, entry: string, ref: string, back = "Close") => {
-    await j.press(label, entry);
-    await j.until(label + " card", `document.querySelector('.k-info.pinned[data-kit-card="${ref}"]')`);
-    await j.picture("town-" + label, 450);
-    await j.press(back, button(back, ".k-info.pinned button"));
-    await j.until("back to the buyers", `!document.querySelector(".k-info.pinned") && ${centre(entry)}`);
-  };
-  await visit("hull", builds, itemRef(F.item("hull")), "Saltby");
-  await j.press("Close", button("Close", ".c-dock button"));
-  for (const t of testWorld.towns) {
-    if (t.name === "Saltby") continue;
-    const other = `win.worksSigns().find(s => s.of.town === ${t.id})`;
-    await map(j, true);
-    await j.until(t.name + " on the map", other);
-    await j.tap(t.name, await j.point(other));
-    await j.until(t.name + " open", `document.querySelector(".c-dock h2")?.textContent === ${JSON.stringify(t.name)}`);
-    await j.picture("town-" + t.name, 240);
-    await j.press("Close", button("Close", ".c-dock button"));
-  }
-  await j.press("Yard");
-  await j.until("back at your yard", `!${onMap} && ${scale} === ${zoom}`);
-  await steadyCamera(j, "the yard");
+  await j.until("the author's yard", `window.town.door()==="inside" && !${frame}.inert`, 20000);
 }
 
 async function sendBack(j: Journey): Promise<void> {
@@ -809,17 +748,6 @@ async function mapButton(j: Journey): Promise<void> {
   await j.picture("phone-before-map");
   await map(j);
   await j.picture("phone-map-" + process.env.LEAF_JOURNEY_ENGINE, 450);
-  const capital = testWorld.towns.find((t) => t.kind === "capital");
-  if (!capital) throw Error("No capital on the map");
-  const sign = `win.worksSigns().find(s => s.of.town === ${capital.id})`;
-  await j.until("the capital on the map", sign);
-  await j.tap(capital.name, await j.point(sign));
-  await j.until(
-    "the capital’s card",
-    `document.querySelector(".c-dock h2")?.textContent === ${JSON.stringify(capital.name)}`,
-  );
-  await j.picture("capital-" + process.env.LEAF_JOURNEY_ENGINE, 800);
-  await j.press("Close", button("Close", ".c-dock button"));
   const back = await j.point(centre(button("Yard")));
   if (back.x !== at.x || back.y !== at.y) throw Error("Yard moved away from Map");
   await j.tap("Yard", at);
@@ -1843,24 +1771,7 @@ async function buyCarts(j: Journey): Promise<void> {
 // visit here. Only put rows together when they need what the earlier presses did.
 const visits = {
   thanks: (j: Journey) =>
-    thanksVisit
-      ? j.rows([
-          [
-            "Open the old Guild City link on the map",
-            async () => {
-              await j.until(
-                "the capital card on the map",
-                `${onMap} && document.querySelector(".c-dock h2")?.textContent === "Guild City"`,
-                20000,
-              );
-              startup?.stop();
-              await steadyCamera(j, "the capital on the map");
-              if (await j.read('!!document.querySelector("#letter:not([hidden])")')) await j.press("Back to work");
-            },
-          ],
-          ["Open the thank-you board from the map and see a neighbour’s yard", () => readBoard(j)],
-        ])
-      : Promise.resolve(),
+    thanksVisit ? j.rows([["Read the thank-you board in Town and visit a yard", () => readBoard(j)]]) : Promise.resolve(),
   frames: (j: Journey) =>
     framesVisit
       ? frameVisit(
@@ -1913,8 +1824,6 @@ const visits = {
   goods: (j: Journey) => (goodsVisit ? goods(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
-  buyers: (j: Journey) =>
-    buyersVisit ? j.rows([["Follow a town’s prices to its goods", () => townBuyers(j)]]) : Promise.resolve(),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
   study: (j: Journey) =>
     studyVisit
@@ -1969,7 +1878,6 @@ const visits = {
       ["Drag to four corners from home", () => corners(j)],
       ["Yard", () => returnToYard(j)],
       ["The map again, as it first opens", () => map(j)],
-      ["Press the middle of a town's sign", () => townSign(j)],
       ["Back to the yard from the map", () => returnToYard(j)],
       ["Select shows the plan room's twelve places", () => blueprintPlaces(j)],
     ]),
@@ -1991,7 +1899,7 @@ const visits = {
   phone: async (j: Journey) => {
     if (phoneVisit)
       await j.rows([
-        ["Find the capital beside home and return to the yard in the same place", () => mapButton(j)],
+        ["Open the map and return to the yard in the same place", () => mapButton(j)],
         ["Open the other books and close them in place", () => phoneBooks(j)],
         ["Reach both ends of the build strip by key", () => phoneTools(j)],
         ["Undo five belts in six taps, stop for each warning and price, then Redo", () => phoneHistory(j)],
@@ -2354,7 +2262,6 @@ if (import.meta.main) {
         starting(`placed home ${n + 1} of ${neighbours}`);
       }
     }
-    await stage(base, "carts", []);
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
     if (visiting) {
@@ -2364,7 +2271,7 @@ if (import.meta.main) {
       relay.sold = 1_123_456_789 * F.MILLI;
       await stage(base, "works", [{ text: F.encode(relay) }], crowdName(0));
     }
-    const path = thanksVisit ? "/play/works/?at=city" : "/play/town/";
+    const path = "/play/town/";
     const url = base + "/sign-in?return_to=" + encodeURIComponent(base + path);
     await child.stdin.write(url);
     await child.stdin.end();

@@ -162,7 +162,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
     rev: 0,
     routes: [],
     routesMade: 0,
-    towns: { names: [], ways: [] },
+    towns: {},
   };
   const [cx, cy] = land.depot;
   if (depot) place(y, cy * land.w + cx, DEPOT, 0);

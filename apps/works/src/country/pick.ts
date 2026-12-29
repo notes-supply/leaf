@@ -1,14 +1,4 @@
-/**
- * A place picked on the map: a town or another yard of yours for a loading dock's carts (`sends/offering.ts`), or a free
- * outpost gate to take (`outposts/find.ts`). The view is taken out until your home and every place offered are in sight, and each is marked
- * with its name, a cart's time there and back and the goods it is about (`art/town-mark.ts`); other places are as on
- * the plain map. Pointing at a place, tapping it or giving it the keys' focus shows its way, the road from your gate to
- * it along the world's roads in your home's gold, and its card in the map's own dock (`country.ts`), as the use makes
- * it. The card stays up when the mouse leaves. A press picks a place at once; it never acts, for what a card commits has no Undo. Enter on a place
- * acts as its card's main button does. Back, Escape or an act done puts the view back exactly where it was, its zoom
- * kept as the yard's never the picker's (`keepView`). Shut, nothing here runs: no frame pays for it.
- */
-import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, type Item, ITEM_INFO, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
+import { CART_HOLDS, CARTS_FIRST, CARTS_WAIT, roundTrip, TICK_MS } from "@sequoia-leaf/factory";
 import { layer } from "@sequoia-leaf/kit/dialog.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
@@ -21,19 +11,10 @@ import { type MarkSays, townMark } from "../art/town-mark.ts";
 import { furthestStep, inset, inView, keepView, restAt, takeTo } from "../camera.ts";
 import { named, placedUnder } from "../country-behind.ts";
 import { WORKS_KEYS } from "../keymap.ts";
-import { paid, type Sale } from "../sends/prices.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
-import { type Card, type Fact, factWords, type Label, townLabel } from "./card.ts";
+import { type Card, type Fact, factWords, type Label } from "./card.ts";
 import { drawRoute } from "./lines.ts";
-
-export interface PickTown {
-  readonly town: number;
-  readonly name: string;
-  readonly length: number;
-  readonly wants: readonly Item[];
-  readonly sales: readonly Sale[];
-}
 
 /**
  * Another yard of yours a loading dock can be joined to: its site's number (none: your home) and site, its name ("Home",
@@ -98,8 +79,6 @@ export const pickHooks: {
 
 /** How long the pointer rests on another place before its card takes the place of the one picked (ms): crossing a place on the way to the card changes nothing. */
 const RESTS_MS = 250;
-/** The words over the map while picking a town for a dock's carts. */
-export const PICK_WORDS = "Pick a town for this dock's carts";
 
 const up: {
   ask: PickAsk | null;
@@ -137,7 +116,7 @@ const up: {
 export const picking = (): boolean => up.ask !== null;
 
 /** The line over the map while picking: the ask's. */
-export const pickWords = (): string => up.ask?.words ?? PICK_WORDS;
+export const pickWords = (): string => up.ask?.words ?? "";
 
 /** What every route is: what a cart carries, its price and the carts it comes with. */
 const CART_FACTS: readonly Fact[] = [
@@ -145,24 +124,6 @@ const CART_FACTS: readonly Fact[] = [
   ["A route costs", "nothing"],
   ["Carts to start", whole(CARTS_FIRST)],
 ];
-function cardFacts(t: PickTown): Fact[] {
-  return [
-    ["Road", tilesText(t.length)],
-    ["Carts to start", whole(CARTS_FIRST)],
-  ];
-}
-
-function saleWords(t: PickTown): string {
-  const goods = t.sales;
-  const prices = goods.map((g): Fact => [ITEM_INFO[g.item]?.name ?? "", paid(g.total)]);
-  return factWords([
-    ["Free route", `${timeText(roundTrip(t.length))} round trip`],
-    ["Full cart", whole(CART_HOLDS)],
-    ...prices,
-    ...cardFacts(t),
-  ]);
-}
-
 /** A route to another yard of yours, a row each: the time there and back, the road, when its first cart leaves, and the carts. */
 const yardFacts = (y: PickYard): readonly Fact[] =>
   y.length === null
@@ -177,41 +138,19 @@ const yardFacts = (y: PickYard): readonly Fact[] =>
 /** Why a route to a yard of yours cannot be joined, if it cannot: no road Leaf told of, or no cart dock free there. */
 const yardWhy = (y: PickYard): string | null => (y.length === null ? "No road joins those two yards" : y.why);
 
-/** A yard of yours as a place to pick: keyed apart from the towns (whose keys are their places, 0 up) by its site. */
 const yardKey = (y: PickYard): number => -1 - y.where.id;
 
 /** Whether the card is docked beside the map (a wide screen, `country.css`) rather than a sheet along the foot. */
 export const docked = (): boolean => innerWidth > 760;
 
-/** What a loading dock's picker offers: the yard it stands in, the towns a cart of yours can reach and your other yards, nearest first, and what a pick does (why not, or null once done). */
 export interface SendOffer {
   readonly from: Site | undefined;
-  readonly towns: readonly PickTown[];
   readonly yards: readonly PickYard[];
-  send(t: PickTown): string | null;
   join(y: PickYard): string | null;
 }
 
-export function sendAsk(w: World, o: SendOffer): PickAsk {
-  const towns = new Map(o.towns.map((t) => [t.town, t] as const));
+export function sendAsk(o: SendOffer): PickAsk {
   const yards = new Map(o.yards.map((y) => [yardKey(y), y] as const));
-  const townPlaces = o.towns.flatMap((t): PickPlace[] => {
-    const town = w.towns[t.town];
-    if (town === undefined) return [];
-    const q = town.square;
-    return [
-      {
-        key: t.town,
-        name: t.name,
-        box: q,
-        at: townLabel(w, town),
-        node: town.node,
-        end: { x: q.x + q.w / 2, y: q.y + q.h / 2 },
-        mark: { name: t.name, time: timeText(roundTrip(t.length)), wants: t.wants },
-        aria: `${t.name}. ${saleWords(t)} Enter sends here.`,
-      },
-    ];
-  });
   const yardPlaces = o.yards.map((y): PickPlace => {
     const s = y.where;
     const why = yardWhy(y);
@@ -227,23 +166,20 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
       keep: true,
     };
   });
-  const what = o.towns.length === 0 ? "a yard of yours" : o.yards.length === 0 ? "a town" : "a town or a yard of yours";
   return {
-    words: o.yards.length === 0 ? PICK_WORDS : "Pick where this dock's carts go",
+    words: "Pick where this dock's carts go",
     ...(o.from === undefined ? {} : { from: o.from }),
     idle: {
-      title: `Send to ${what}`,
+      title: "Send to a yard of yours",
       under: "",
-      lines: [`Point at ${what} to see its road${o.towns.length === 0 ? "" : " and what it buys"}.`],
+      lines: ["Point at a yard to see its road."],
       facts: CART_FACTS,
       said: null,
       question: null,
       buttons: [],
     },
-    places: [...townPlaces, ...yardPlaces],
+    places: yardPlaces,
     card: (p, said) => {
-      const t = towns.get(p.key);
-      const goods = t?.sales ?? [];
       const y = yards.get(p.key);
       const why = y === undefined ? null : yardWhy(y);
       return {
@@ -255,17 +191,14 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
             : y?.site === null
               ? ["At home, belt loads from the cart dock into an unpacker."]
               : [],
-        ...(t ? { sale: { town: t.town, length: t.length, goods } } : {}),
-        facts: t !== undefined ? cardFacts(t) : y !== undefined ? yardFacts(y) : [],
+        facts: y !== undefined ? yardFacts(y) : [],
         said,
         question: null,
         buttons: why === null ? [{ label: "Send here", does: { send: p.key }, tone: "send" }] : [],
       };
     },
     act: (p) => {
-      const t = towns.get(p.key);
       const y = yards.get(p.key);
-      if (t !== undefined) return o.send(t);
       if (y === undefined) return null;
       const why = yardWhy(y);
       return why === null ? o.join(y) : `${why}.`;
@@ -396,7 +329,6 @@ export function pickAct(key: number): void {
   if (i >= 0) act(i);
 }
 
-/** The card's Send here, for the town at its place among the world's. */
 export const pickSend = pickAct;
 
 /** The place of that key picked and its card shown, saying `said` (none): what an act answered later says. */

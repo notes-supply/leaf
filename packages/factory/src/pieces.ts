@@ -537,7 +537,7 @@ export function move(y: Yard, tiles: readonly number[], turns: number, x: number
     const moved = (i: number): number => destinations[left.indexOf(i)] ?? i;
     y.routes = y.routes.map((r) => {
       const load = r.from === y.site ? moved(r.load) : r.load;
-      const drop = r.town === null && r.to === y.site ? moved(r.drop) : r.drop;
+      const drop = r.to === y.site ? moved(r.drop) : r.drop;
       return load === r.load && drop === r.drop ? r : { ...r, load, drop };
     });
   }

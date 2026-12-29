@@ -302,7 +302,7 @@ const docking = (withCarts: (w: number) => boolean): Plan => {
     const first = run++ === 0;
     // On a phone the opening notice and the site sheet cover the places
     // we need to tap. Put them away before working in either yard.
-    const clearYard = [pressExactly("Back to work"), does("worksTownCard(-1)"), wait(300)];
+    const clearYard = [pressExactly("Back to work"), does("worksSeeSite(-1)"), wait(300)];
     const buildHere: Step[] = [press("Build here"), wait(7_000), ...clearYard];
     const onOutpost: Step[] = [OUTPOST_SITE, does("worksSeeSite(window.__op)"), wait(3_000), ...buildHere];
     if (!first)
@@ -431,31 +431,6 @@ const signedPlan =
     shot("near"),
   ];
 
-const payPlan =
-  (town: { x: number; y: number }): Plan =>
-  (_w, shot) => {
-    const at = `worksScreenAt(${town.x}, ${town.y})`;
-    return [
-      pressExactly("Back to work"),
-      does("worksTownCard(-1)"),
-      wait(300),
-      does(
-        "(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(1))), localStorage.getItem('proof-home'))",
-      ),
-      ...build("Loading dock", "proof-home", 0),
-      ["tapAt", kept("proof-home", 0)],
-      wait(2_000),
-      ["hoverAt", buttonAt("Send to")],
-      wait(300),
-      ["tapAt", buttonAt("Send to")],
-      wait(5_000),
-      ["hoverAt", at],
-      wait(1_200),
-      ["tapAt", at],
-      wait(2_000),
-      shot("saltby"),
-    ];
-  };
 
 /**
  * Tester building at their outpost: the map from there, Map pressed with the mouse; then the mouse moved onto Build at
@@ -541,7 +516,7 @@ const exactAt = (text: string): string =>
  */
 const cornerPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
+  does("worksSeeSite(-1)"),
   wait(300),
   does("(localStorage.setItem('proof-home', JSON.stringify(worksFreeTiles(1))), localStorage.getItem('proof-home'))"),
   ...build("Loading dock", "proof-home", 0),
@@ -564,24 +539,6 @@ const cornerPlan: Plan = (_w, shot) => [
   shot("map"),
 ];
 
-const routePlan =
-  (town: { x: number; y: number }): Plan =>
-  (w, shot) => [
-    ...payPlan(town)(w, shot),
-    ["hoverAt", buttonAt("Send here")],
-    wait(300),
-    ["tapAt", buttonAt("Send here")],
-    wait(4_000),
-    CLOSE_CARD,
-    wait(500),
-    does(kept("proof-home", 0)),
-    wait(800),
-    ["hoverAt", kept("proof-home", 0)],
-    wait(300),
-    ["tapAt", kept("proof-home", 0)],
-    wait(2_500),
-    shot("route-card"),
-  ];
 
 /**
  * Tester at home with Coins: the finder, the mouse from the nearest gate's sign to its Take and pressed; and a moment
@@ -589,7 +546,7 @@ const routePlan =
  */
 const takenPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
+  does("worksSeeSite(-1)"),
   wait(300),
   does("worksFindOutpost()"),
   wait(5_000),
@@ -599,39 +556,16 @@ const takenPlan: Plan = (_w, shot) => [
   shot("taken"),
 ];
 
-/** The middle of the town's sign named `name` as the map last drew it (`worksSigns`). */
-const signMiddle = (name: string): string =>
-  `(() => { const s = worksSigns().find((x) => x.text === ${JSON.stringify(name)}); if (!s) throw Error("no sign for ${name}"); return { x: s.x, y: s.y }; })()`;
-
-/**
- * Tester at home on the ordinary map, Map pressed with the mouse: the mouse moved onto the middle of Stonebridge's sign
- * and pressed, its card; closed; then onto the middle of Windhill's, which has a home lying under it, and pressed: its card.
- */
 const signsPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
+  does("worksSeeSite(-1)"),
   wait(300),
   ["hoverAt", buttonAt("Map")],
   wait(300),
   ["tapAt", buttonAt("Map")],
   wait(4_000),
   shot("map"),
-  // Every town signed on the map's first view, at this width.
-  does(
-    `(() => { const signed = worksSigns().filter((s) => "town" in s.of).map((s) => s.text); const missing = ${JSON.stringify(world.towns.map((t) => t.name))}.filter((t) => !signed.includes(t)); if (missing.length) throw Error("towns not signed: " + missing.join(", ")); })()`,
-  ),
-  ["hoverAt", signMiddle("Stonebridge")],
-  wait(400),
-  ["tapAt", signMiddle("Stonebridge")],
   wait(1_500),
-  shot("stonebridge"),
-  CLOSE_CARD,
-  wait(800),
-  ["hoverAt", signMiddle("Windhill")],
-  wait(400),
-  ["tapAt", signMiddle("Windhill")],
-  wait(1_500),
-  shot("windhill"),
 ];
 
 /** The first tile of the `n`th thing lying in the land (`worksDeposits`, kept as `window.__dep`), brought into view: where it is on the screen. */
@@ -644,7 +578,7 @@ const depositTile = (n: number): string =>
  */
 const hatsPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
+  does("worksSeeSite(-1)"),
   wait(300),
   does("JSON.stringify(Object.keys((window.__dep = worksDeposits(1))))"),
   ...[0, 1, 2].flatMap((n): Step[] => [
@@ -664,7 +598,7 @@ const hatsPlan: Plan = (_w, shot) => [
 /** Tester at home, a tier 7 yard past the plan room: the mouse onto the Select slot and pressed, and the places for blueprints in the line. */
 const placesPlan: Plan = (_w, shot) => [
   pressExactly("Back to work"),
-  does("worksTownCard(-1)"),
+  does("worksSeeSite(-1)"),
   wait(300),
   ["hoverAt", slot("Select")],
   wait(300),
@@ -681,7 +615,7 @@ const undoLongPlan: Plan = (w, shot) => {
   const [left, top, right, bottom] = w < 760 ? [60, 300, w - 60, 600] : [400, 240, w - 340, 620];
   return [
     pressExactly("Back to work"),
-    does("worksTownCard(-1)"),
+    does("worksSeeSite(-1)"),
     wait(300),
     ["hoverAt", slot("Select")],
     wait(200),
@@ -1007,21 +941,6 @@ if (stagings.has("seams"))
     const said = await stage(base, "world", [{ outpost: held.id, price: FIRST }]);
     if (!isRecord(said) || said.is !== "done") throw new Error(`no outpost taken: ${JSON.stringify(said)}`);
   });
-if (stagings.has("pay")) {
-  const saltby = world.towns.find((t) => t.name === "Saltby")?.square;
-  if (saltby === undefined) throw new Error("no Saltby on the map");
-  await shoot(site, "pay", payPlan({ x: saltby.x + saltby.w / 2, y: saltby.y + saltby.h / 2 }), async (base) => {
-    await stage(base, "works", [{ text: TESTER }]);
-    await takeHome(base);
-    await stage(base, "town", [{ coins: 1_000_000 }]);
-    for (const other of OTHERS.slice(0, 4)) {
-      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
-      await takeHome(base, other.name);
-    }
-    const said = await stage(base, "carts", []);
-    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no town: ${JSON.stringify(said)}`);
-  });
-}
 if (stagings.has("wayhome"))
   await shoot(site, "wayhome", wayHomePlan(held), async (base) => {
     await stage(base, "works", [{ text: TESTER }]);
@@ -1044,21 +963,6 @@ if (stagings.has("corner"))
     await takeHome(base);
     await stage(base, "town", [{ coins: 1_000_000 }]);
   });
-if (stagings.has("route")) {
-  const saltby = world.towns.find((t) => t.name === "Saltby")?.square;
-  if (saltby === undefined) throw new Error("no Saltby on the map");
-  await shoot(site, "route", routePlan({ x: saltby.x + saltby.w / 2, y: saltby.y + saltby.h / 2 }), async (base) => {
-    await stage(base, "works", [{ text: TESTER }]);
-    await takeHome(base);
-    await stage(base, "town", [{ coins: 1_000_000 }]);
-    for (const other of OTHERS.slice(0, 4)) {
-      await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
-      await takeHome(base, other.name);
-    }
-    const said = await stage(base, "carts", []);
-    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no town: ${JSON.stringify(said)}`);
-  });
-}
 if (stagings.has("taken"))
   await shoot(site, "taken", takenPlan, async (base) => {
     await stage(base, "works", [{ text: TESTER }]);

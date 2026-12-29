@@ -1,5 +1,5 @@
 import { type AccoladeId, type PlayerId, type WorldGiven, type YardWay } from "@sequoia-leaf/core";
-import { buildsOfKind, landsNamed } from "@sequoia-leaf/factory";
+import { landsNamed } from "@sequoia-leaf/factory";
 import { roadLengths } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -57,7 +57,8 @@ export type SiteCarts = {
   readonly length: number;
   readonly carts: number;
   readonly since: number;
-} & ({ readonly town: number } | { readonly to: number });
+  readonly to: number;
+};
 
 /**
  * A home's routes as the map draws them, from its postcard's (`RouteCarts`): each end a site of the world, the home's
@@ -67,7 +68,7 @@ export function siteCarts(home: number, carts: readonly (typeof CartsOf.Type)["c
   return carts.flatMap((c): SiteCarts[] => {
     const site = c.from ?? home;
     const run = { length: c.length, carts: c.carts, since: c.since };
-    if (c.town !== undefined) return [{ site, town: c.town, ...run }];
+    if (c.town !== undefined) return [];
     const to = c.to ?? home;
     return to === site ? [] : [{ site, to, ...run }];
   });
@@ -89,7 +90,6 @@ export class WorldClaims extends Context.Service<
     readonly giveUp: (player: PlayerId) => Effect.Effect<"given_up" | "settled">;
     /** The site the player holds, if any. */
     readonly mine: (player: PlayerId) => Effect.Effect<number | null>;
-    /** The towns as a yard on the site the player holds is told them: names, and roads from its gate (`townWays`); none for a player who holds none, or while shut. */
     readonly towns: (player: PlayerId) => Effect.Effect<WorldGiven | null>;
     /** The road from a site's gate to each town (`townWays`); none for no such site, or while shut. */
     readonly waysFrom: (site: number) => readonly (number | null)[] | null;
@@ -311,11 +311,6 @@ export class WorldClaims extends Context.Service<
           Effect.gen(function* () {
             const home = yield* heldBy(player);
             if (Option.isNone(home)) return null;
-            const ways = waysFrom(home.value.site);
-            if (ways === null) return null;
-            const towns = regions.now()?.world.towns ?? [];
-            const names = towns.map((t) => t.name);
-            const builds = towns.map((t) => buildsOfKind(t.kind));
             const posts = yield* outpostsOf(player);
             const between =
               posts.length === 0
@@ -324,7 +319,7 @@ export class WorldClaims extends Context.Service<
                     home.value.site,
                     posts.map((o) => o.site),
                   );
-            return { names, ways, builds, ...(between.length ? { between } : {}) };
+            return between.length ? { between } : {};
           }).pipe(Effect.orDie),
         yard: (site) =>
           regions.site(site) !== undefined
