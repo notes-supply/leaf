@@ -120,7 +120,6 @@ export function sliceOf(played: Played, held: Held, asked: SliceAsked): Sliced {
   const further = ran && held.run(running, from === null ? () => true : within(asked.ms));
   if (!ran && held.unposted() === null) return { status: "unchanged" };
   const keptAt = further ? (held.running(at)?.at ?? at) : at;
-  // Travel and pay for the elapsed ticks under the earlier roads and orders.
   // Refresh only at the target, as when Play opens a yard on the serving thread.
   const opening = !further && asked.world ? { ...given, world: asked.world } : given;
   const game = held.open(ctxOf({ playerId: player, guest }, keptAt, 0, asked.room, opening));

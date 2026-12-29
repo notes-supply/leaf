@@ -10,7 +10,6 @@ import type { Postcard, RouteCarts } from "@sequoia-leaf/core";
 
 import { NODES } from "./content/nodes.ts";
 import { deckAt } from "./content/projects.ts";
-import { tally } from "./counted.ts";
 import { isFilled } from "./orders.ts";
 import { routeSince } from "./routes.ts";
 import { GOALS, isNode, item, MILLI } from "./tables.ts";
@@ -35,16 +34,12 @@ export function postcard(y: Yard): Postcard {
           : "The yard is quiet.";
   const sky = skyWon(y);
   const carts = routeCarts(y);
-  const gifts = y.gifts.map((g) => ({ town: g.town, n: g.n, gave: tally(g.gave) }));
-  const built = y.built.map((b) => ({ town: b.town, sold: tally(b.sold) }));
   return {
     waiting,
     till: Math.max(0, Math.floor(y.till / MILLI)),
     ...(sky.length > 0 ? { sky } : {}),
     ...(y.land.id !== undefined ? { home: true } : {}),
     ...(carts.length > 0 ? { carts } : {}),
-    ...(gifts.length > 0 ? { gifts, tier: y.open.tier } : {}),
-    ...(built.length > 0 ? { built } : {}),
   };
 }
 

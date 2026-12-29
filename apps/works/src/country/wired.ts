@@ -1,18 +1,5 @@
-import { whole } from "@sequoia-leaf/core";
 import { backTo, ruleNeeds, yardNeeds, yardRule } from "@sequoia-leaf/country";
-import {
-  deckAt,
-  hearTownOrder,
-  isItem,
-  ITEM_INFO,
-  itemName,
-  itemNamed,
-  KIND_INFO,
-  LOADING,
-  NONE as NOTHING,
-  pieceOf,
-  yardAt,
-} from "@sequoia-leaf/factory";
+import { deckAt, isItem, itemName, KIND_INFO, NONE as NOTHING, pieceOf, yardAt } from "@sequoia-leaf/factory";
 import { close as closeCards } from "@sequoia-leaf/kit/card.ts";
 import { el } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
@@ -68,7 +55,6 @@ import { freightAt } from "../outposts/freight.ts";
 import { openHooks, outpostsLive } from "../outposts/open.ts";
 import { bindYardPlace, locateYard } from "../outposts/view.ts";
 import { seamAt } from "../seams.ts";
-import { townOrderHooks } from "../sends/docks.ts";
 import { dockLinks, stillThere } from "../sends/ends.ts";
 import { sendHooks } from "../sends/offering.ts";
 import { spent } from "../spent.ts";
@@ -77,18 +63,15 @@ import { inSteps } from "../steps.ts";
 import { setTool } from "../tools.ts";
 import { openDockCard } from "../ui/card.ts";
 import { coverBoxes } from "../ui/covers.ts";
-import { feed } from "../ui/notes.ts";
 import { closePanel } from "../ui/panels.ts";
 import { $, button, yardIcon } from "../ui/parts.ts";
-import { helpBalance, helpNames, helpWorth } from "../ui/town-pay.ts";
 import { framing, inWorld, OFF_WORLD, place, signsAt, worldBox, YARD_ART_FROM, YARDS_FROM } from "../view/camera.ts";
 import { pastFence } from "../view/location.ts";
 import { lookAt, worldAt, worldCamera, zoomTo } from "../world-camera.ts";
 import { worldKnown } from "../world-known.ts";
-import { doNow, yardReadCost, yardReads } from "../yard.ts";
+import { yardReadCost, yardReads } from "../yard.ts";
 import { townBuyers } from "./buyers.ts";
 import {
-  type Board,
   type Claim,
   type Claims,
   homeFor,
@@ -105,7 +88,6 @@ import {
   refusalOf,
   type Room,
   saidOf,
-  shareOf,
   signOf,
   suggestHome,
   type View,
@@ -151,10 +133,6 @@ const NONE: Claims = {
 const on: {
   world: World | null;
   claims: Claims;
-  /** The towns' boards as Leaf last told them (`/v1/game/world/towns`). */
-  boards: readonly Board[];
-  helpEarned: number;
-  kites: boolean;
   picked: Picked;
   view: View;
   ui: ReturnType<typeof countryUi> | null;
@@ -170,9 +148,6 @@ const on: {
 } = {
   world: null,
   claims: NONE,
-  boards: [],
-  helpEarned: 0,
-  kites: false,
   picked: null,
   view: "yard",
   ui: null,
@@ -250,7 +225,6 @@ function readClaims(v: unknown): Claims | null {
   };
 }
 
-const num = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 /** The site the running yard stands on, by Leaf's claims: the member's home, or in a visit its owner's. */
 function runningHome(w: World, claims = on.claims): Site | undefined {
   const who = S.visiting?.id;
@@ -290,19 +264,7 @@ function draw(): void {
     need,
     needAt: (site) => (backAt(site) ? backNeed() : undefined),
     ...(on.lays === null || firstHome.on ? {} : { lays: on.lays }),
-    boards: on.boards,
-    kites: on.kites,
     tier: S.home.open.tier,
-    help: helpBalance(S.home, on.helpEarned),
-    ...(!S.home.open.kinds[LOADING] &&
-    !S.visiting &&
-    S.site === null &&
-    on.claims.mine !== null &&
-    !firstHome.on &&
-    !homeless.on
-      ? { depot: { pickup: S.home.townPickup, ways: S.home.towns.ways } }
-      : {}),
-    many: manyOf,
     pick: pickShown(),
     outposts: {
       live: outpostsLive(),
@@ -340,34 +302,6 @@ function seeYard(id: number): void {
   const { text, founder } = joined.sign(s);
   const sign = gateSign(text, true, founder).c;
   frameAt(n, yardPx(entranceView(s, HOMESTEAD, sign, room, restAt(n).scale, S.view.dpr)));
-}
-
-/** A good's name as many of it, as the rules name it ("pipes"). */
-const manyOf = (name: string): string => {
-  const k = itemNamed(name);
-  return k === null ? name : (ITEM_INFO[k]?.many ?? name);
-};
-
-/** Leaf's boards read: each town's, as far as it reads; none for anything else. */
-function boardsOf(body: unknown): Board[] {
-  const list: unknown = isRecord(body) ? body.towns : null;
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (b): b is Board => isRecord(b) && typeof b.town === "number" && typeof b.filled === "number" && "order" in b,
-  );
-}
-
-/** Says in the feed, once a page, each town order you gave to that has filled and paid you since this browser last said it. */
-function sayPaid(w: World, boards: readonly Board[]): void {
-  for (const b of boards) {
-    if (b.paid === null) continue;
-    const key = `works.town-paid.${b.town}`;
-    if (Number(keptText(key) ?? "0") >= b.paid.n) continue;
-    keepText(key, String(b.paid.n));
-    const name = w.towns[b.town]?.name ?? "A town";
-    const help = b.paid.help ? ` and ${helpWorth(b.paid.help)} in town help` : "";
-    feed(`${name} filled order ${whole(b.paid.n)}. You earned ${whole(b.paid.coins)} Coins${help}.`, "gold", helpNames);
-  }
 }
 
 /** Your outposts' sites, in the order taken: none in a visit, where the state is its owner's. */
@@ -410,12 +344,6 @@ function seeTown(town: Town, press?: Pt): void {
   frameAt(furthestStep() + Math.max(0, index), yardPx({ x: q.x + q.w / 2, y: q.y + q.h / 2 }));
 }
 
-function leaveKites(): void {
-  if (!on.kites) return;
-  pickCard(null);
-  draw();
-}
-
 /**
  * The corner's way between the yard and the map, once the country is open round a yard on its site; null till then. One
  * button in one place both ways: Map in the yard, Yard on the map, so a second press only takes you back.
@@ -440,7 +368,6 @@ export function toMap(): void {
     void buildOn(null).then(() => (S.site === null ? toMap() : undefined));
     return;
   }
-  leaveKites();
   releaseSteering();
   closePanel();
   setTool(null);
@@ -479,7 +406,6 @@ function toYard(): void {
     return;
   }
   if (firstHome.on) return;
-  leaveKites();
   const [dx, dy] = S.world.land.depot;
   const there = youAt(false) ?? { x: dx * TILE + 8, y: dy * TILE + 8 };
   takeTo(
@@ -766,24 +692,7 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     home: () => (S.visiting ? undefined : w.sites.find((s) => s.id === on.claims.mine)),
     root: () => root,
     redraw: draw,
-    built: (town: number) => on.boards.find((b) => b.town === town)?.built ?? null,
-    pays: (town: number) => {
-      const order = on.boards.find((b) => b.town === town)?.order;
-      const count = (goods: Readonly<Record<string, number>>): number =>
-        Object.values(goods).reduce((a, b) => a + b, 0);
-      return order
-        ? {
-            all: order.pay,
-            cartPay: order.cartPay,
-            ...shareOf(order),
-            gave: count(order.yours),
-            may: order.target === undefined ? count(order.cap) : order.target - count(order.given) + count(order.yours),
-          }
-        : null;
-    },
   });
-  // A dock's route to a town says the same of its order as the map's card (`sends/docks.ts`).
-  townOrderHooks.yours = (town) => pickHooks.pays(town);
   townBuyers.open = (place, item) => {
     const town = on.world?.towns[place];
     if (!town || activeYard.leaving) return;
@@ -906,24 +815,12 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
     draw();
   };
   on.ui = countryUi(root, life, {
-    pickup: (town, n, send) => {
-      const did = doNow({ do: "townPickup", town, n, send });
-      if ("refused" in did) {
-        feed(`${did.why}.`);
-        void refresh();
-      }
-      draw();
-    },
     select: (p) => {
       // While a dock picks a town, the card's close puts that town's card away.
       if (picking()) return unpick();
       if (p && "site" in p) return seeYard(p.site);
       sited.drop();
       pickCard(p);
-      draw();
-    },
-    kites: (show) => {
-      on.kites = show;
       draw();
     },
     claim,
@@ -1029,22 +926,6 @@ export async function openWorldUi(w: World, alone: () => void, atCity: boolean):
   };
   void carting();
   life.every(CARTS_EVERY, () => void carting(), "carts");
-  // The towns' boards, asked for as often as the carts: what a town's card shows, and what you were paid.
-  async function boarding(): Promise<void> {
-    if (document.visibilityState !== "visible") return;
-    const answer = await ask("/v1/game/world/towns");
-    if (answer.status !== 200) return;
-    on.boards = boardsOf(answer.body);
-    if (isRecord(answer.body) && num(answer.body.helpEarned))
-      on.helpEarned = Math.max(on.helpEarned, answer.body.helpEarned);
-    if (!S.visiting)
-      for (const { town, order } of on.boards)
-        if (order?.last) hearTownOrder(S.home, town, { ...order, last: order.last });
-    sayPaid(w, on.boards);
-    draw();
-  }
-  void boarding();
-  life.every(CARTS_EVERY, () => void boarding(), "boards");
   Reflect.set(globalThis, "worksCarts", cartsShown);
   // For a review page: a town's card up, by the town's place; and where a tile of your yard is on the page, after looking at it.
   Reflect.set(globalThis, "worksTownCard", (town: number): string => {
@@ -1244,7 +1125,6 @@ export function showEquipmentRefund(coins: number): void {
  * left tells Leaf once, and the card it held back shows when it is closed or waits for a later open (`nextCard`).
  */
 function pickCard(p: Picked): void {
-  on.kites = false;
   const [after = null, ...rest] = waiting.queue;
   const next = nextCard(on.picked, p, after);
   if (next.told !== null) {

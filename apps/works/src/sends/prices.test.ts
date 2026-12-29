@@ -18,7 +18,6 @@ function toTown() {
     world: {
       names: ["Guild Town", "Saltby"],
       ways: [null, 1600],
-      orders: [null, { n: 1, want: { pipe: 40, pot: 20 }, cap: { pipe: 10, pot: 5 }, last: ["glass"] }],
       builds: [[], ["pipe", "hull"]],
     },
   });
@@ -31,29 +30,22 @@ function toTown() {
   return { home, route };
 }
 
-test("the full cart quote matches what reaches the order and the till, even across a cap", () => {
+test("the full cart quote matches what reaches the till", () => {
   const { home, route } = toTown();
-  // An order that also builds, one that doesn't, the last order, building only and half price.
   const goods = (["pipe", "pot", "glass", "hull", "plank"] as const).map(F.item);
   let total = 0;
-  let ordered = 0;
   for (const item of goods) {
     const count = F.CART_HOLDS / goods.length;
     const price = cartValue(home, 1, item, count);
     total += price.total;
-    ordered += price.ordered;
     for (let n = 0; n < count; n++) F.push(route, F.WAITING, item);
   }
   const sold = home.sold;
   while (home.tick <= route.since + F.oneWay(route.length)) F.step(home);
-  const given = F.gaveTo(home, 1, 1).reduce((a, b) => a + b, 0);
-  expect(given).toBe(15);
-  expect(ordered).toBe(given);
-  expect(total).toBe(home.sold - sold + given * F.MILLI);
-  expect(cartValue(home, 1, F.item("pipe")).ordered).toBe(0);
+  expect(total).toBe(home.sold - sold);
 });
 
-test("a dock and a moving cart share the same order, including after an item changes hands", () => {
+test("a dock and a moving cart share the same price, including after an item changes hands", () => {
   const { home, route } = toTown();
   const pipe = F.item("pipe");
   const plank = F.item("plank");
@@ -67,10 +59,8 @@ test("a dock and a moving cart share the same order, including after an item cha
     {
       item: pipe,
       count: 16,
-      left: 10,
-      ordered: 10,
       each: F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
-      total: 10 * F.MILLI + 6 * F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
+      total: 16 * F.arrivalOf(pipe, home.open.tier) * F.TOWN_BUILDS.pays,
     },
   ]);
   // The number waiting has not changed. Its contents have.
@@ -79,8 +69,6 @@ test("a dock and a moving cart share the same order, including after an item cha
   expect(selling(home, 1, moving())).toContainEqual({
     item: plank,
     count: 1,
-    left: 0,
-    ordered: 0,
     each: F.townSells(plank, home.open.tier),
     total: F.townSells(plank, home.open.tier),
   });

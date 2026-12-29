@@ -109,7 +109,6 @@ import {
   ThanksShown,
   ThanksUnchanged,
   Titles,
-  TownsShown,
   Tunings,
   TuningShown,
   WearBody,
@@ -680,7 +679,6 @@ export class GameWorldApi extends HttpApiGroup.make("gameWorld")
     HttpApiEndpoint.post("gift", "/world/gift", { success: GiftTold, error: WorldMissing }),
     HttpApiEndpoint.post("refund", "/world/refund", { success: RefundTold, error: WorldMissing }),
     HttpApiEndpoint.get("carts", "/world/carts", { success: CartsShown, error: WorldMissing }),
-    HttpApiEndpoint.get("towns", "/world/towns", { success: TownsShown, error: WorldMissing }),
     HttpApiEndpoint.get("thanks", "/world/thanks", { success: [ThanksShown, ThanksUnchanged], error: WorldMissing }),
     HttpApiEndpoint.get("regions", "/world/regions", { success: WorldRegionsShown, error: WorldMissing }),
     HttpApiEndpoint.get("regionFile", "/world/regions/:region/world.json", {

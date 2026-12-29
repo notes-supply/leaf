@@ -465,10 +465,6 @@ const LEFT_OUT = new Set([
   // What Leaf tells the yard of the world's roads as it opens it, never kept: a page with no map of the world has none.
   "towns.ways",
   "towns.names",
-  // What each town's order wants, as Leaf told it: the check mixes in only which order it is (`n`).
-  "towns.orders.0.want",
-  "towns.orders.0.cap",
-  "towns.orders.0.last",
   // Worked out again from the rest: what is open, power, the plumbing, idle notes.
   "open",
   "lit",
@@ -656,17 +652,6 @@ describe("the check", () => {
     ]).toEqual([true, true, true, true, true, true]);
     // Flights fitted to a funded stage, with a commission already in hand when the gate opened.
     y.projects = { stages: { keel: { plain: 3 } }, continued: ["foundry"] };
-    // A gift to a town's order.
-    y.gifts = [{ town: 1, n: 2, gave: F.untally({ pipe: 3 }, 9) }];
-    // What it has sold to a town's building.
-    y.built = [{ town: 1, sold: F.untally({ hull: 3 }, 9) }];
-    // And a town's order, as Leaf tells it.
-    const want = F.untally({ pipe: 40 }, 99);
-    y.towns = {
-      names: ["Saltby"],
-      ways: [900],
-      orders: [{ n: 2, want, cap: want.map((n) => Math.ceil(n / 4)), last: [] }],
-    };
     const crate = F.holderOf(y, y.kind.indexOf(F.CRATE));
     put(y.holders, crate, F.item("plank"));
     put(y.holders, crate, F.item("tool"));

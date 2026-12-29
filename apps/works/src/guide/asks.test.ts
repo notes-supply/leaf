@@ -30,7 +30,7 @@ import { S } from "../state.ts";
 import { asked, ASKS, SHOWN } from "./asks.ts";
 
 /** The towns Leaf tells: town 0 not joined by road, town 1 at 1,600 tiles, town 2 at 3,200. */
-const TOWNS: Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 1_600, 3_200], orders: [] };
+const TOWNS: Towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 1_600, 3_200] };
 
 /** A home past tier 2's commission, told the roads, with a loading dock east of the depot sending to Saltby. Gives the dock's tile. */
 function routed(): number {
@@ -74,7 +74,7 @@ describe("the questions", () => {
   test("a new yard is asked nothing about carts, towns or outposts it does not have", () => {
     S.world = create({ seed: 3 });
     const listed = ids(NOTHING_OPEN);
-    for (const none of ["carts", "send", "wants", "full", "outpost", "feed"]) expect(listed).not.toContain(none);
+    for (const none of ["carts", "send", "builds", "outpost", "feed"]) expect(listed).not.toContain(none);
     for (const some of ["coins", "power", "undo", "town"]) expect(listed).toContain(some);
   });
 
@@ -189,7 +189,7 @@ describe("the answers", () => {
     expect(y.land.plots[y.land.plot[shown.card] ?? -1]?.id).toBe("workings");
   });
 
-  test("sending to a town and what a town wants are shown on the map, from a loading dock with no route", () => {
+  test("sending to a town is shown on the map, from a loading dock with no route", () => {
     const dock = routed();
     const free = at(S.world, S.world.land.depot[0] + 4, S.world.land.depot[1] + 2);
     must(S.world, {
@@ -199,20 +199,9 @@ describe("the answers", () => {
       y: Math.floor(free / S.world.land.w),
       dir: 0,
     });
-    for (const id of ["send", "wants"])
-      expect(ASKS.find((a) => a.id === id)?.answer({ picked: dock, panel: null, lists: true }).show).toEqual({
-        send: free,
-      });
-  });
-
-  test("selling for full price names what the route's town is not asking for as selling for half", () => {
-    const dock = routed();
-    const said = ASKS.find((a) => a.id === "full")?.answer({ picked: dock, panel: null, lists: true });
-    expect(said?.lines[0]).toBe(
-      "Send a town what its order wants or what it builds with: anything else sells for half.",
-    );
-    // Saltby has no order: everything sells at full price.
-    expect(said?.lines[1]).toBe("A town with no order buys everything at full price.");
+    expect(ASKS.find((a) => a.id === "send")?.answer({ picked: dock, panel: null, lists: true }).show).toEqual({
+      send: free,
+    });
   });
 
   test("selling for twice the depot's price is asked only once Leaf has told what a town builds with, and names the route's town's goods", () => {
@@ -222,8 +211,8 @@ describe("the answers", () => {
     expect(ids({ picked: dock, panel: null, lists: true })).toContain("builds");
     const said = ASKS.find((a) => a.id === "builds")?.answer({ picked: dock, panel: null, lists: true });
     expect(said?.lines).toEqual([
-      "Send a town what it builds with: it buys as many as you send at twice the depot's price.",
-      "Saltby builds with hull sections and steel hulls.",
+      "Towns pay twice the depot's price for the goods on their card and half for anything else.",
+      "Saltby buys hull sections and steel hulls.",
     ]);
   });
 });

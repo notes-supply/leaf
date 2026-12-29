@@ -164,7 +164,7 @@ negative places or far past the land.
 
 ## Towns on the map
 
-The town card shows orders, pay, goods and kites. Guild City's card opens the thank-you board.
+Each town lists what it buys and pays. Guild City's card opens the thank-you board.
 `country/thanks.ts` reads the letters when the board opens. Each link points to the writer's
 current yard. Carts travel along the roads in `country/carts.ts`.
 

@@ -15,7 +15,7 @@ const routes = new Set([
   "/play/town/",
   "/test/play/works",
   "/test/play/world",
-  "/test/play/orders",
+  "/test/play/carts",
   "/test/play/town",
 ]);
 

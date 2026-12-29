@@ -55,15 +55,13 @@ export interface Writing {
 
 export interface Writers {
   readonly sql: SqlClient.SqlClient;
-  /** Tallies a Works yard's gifts to the towns' orders and its sales to their building from its postcard, in the write's transaction (`world/orders.ts`). */
-  readonly gifts: (player: PlayerId, postcard: string, at: number) => Effect.Effect<void>;
   readonly store: PlayStore["Service"];
   readonly coins: Coins["Service"];
   readonly ledger: Ledger["Service"];
   readonly kept: Effect.Success<typeof keptPieces>;
 }
 
-export const writer = ({ sql, store, coins, ledger, kept, gifts }: Writers) => {
+export const writer = ({ sql, store, coins, ledger, kept }: Writers) => {
   const unmoved = (player: PlayerId, at: number, { answers, entries, against }: Done) =>
     answers.length === 0 && entries.length === 0
       ? Effect.succeed(true)
@@ -113,9 +111,6 @@ export const writer = ({ sql, store, coins, ledger, kept, gifts }: Writers) => {
             yield* store.award(player, left.won, at);
           }
           yield* store.post(player, played.id, next, left.postcard, left.dueAt);
-          const card = left.postcard ?? "";
-          if (played.id === "works" && (card.includes('"gifts":') || card.includes('"built":')))
-            yield* gifts(player, card, at);
           yield* answered(player, played.id, next, done.answers);
           if (done.answers.length > 0) yield* store.keepNewest(player, played.id);
           yield* spent(player, at, done.taken);

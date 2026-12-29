@@ -1,16 +1,3 @@
-/**
- * The towns' orders in pictures, at one ref (this checkout as it stands): a town's board card with its bar, carts on
- * the road and arriving at the square, and a loading dock carrying a good its town is not asking for, on a desktop and
- * on a phone.
- *
- *     bun apps/works/review/towns.ts [out-dir]
- *
- * The pages are built and played on a play server of this checkout's (`apps/api/test/play.ts --world 14`): Tester with
- * a study yard (past tier 2's commission) on the first home site that fits it, the neighbours on theirs, and every yard sending to Saltby with its
- * carts spread along the road, three neighbours having given toward Saltby's order and Tester's second dock sending
- * stone (`stage-orders.ts`). The kit's drive (`packages/kit/tools/drive.ts`) looks and takes each picture. A heavy run:
- * start it under a memory cap and a slot, as the project's rules say. The server and build go when it ends.
- */
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -65,7 +52,7 @@ try {
     readWorld(readFileSync(join(repo, "packages/world/data/world.json"), "utf8")),
     stagedYard("study"),
   );
-  const staged = await stage("orders", []);
+  const staged = await stage("carts", []);
   console.log(JSON.stringify(staged));
   const saltby = Number(field(staged, "saltby"));
   const jam = field(staged, "stone");
@@ -95,7 +82,6 @@ try {
       ["look", `worksCountryAt(${sq.x}, ${sq.y})`, 3 * size.ratio],
       ["wait", 3000],
       ["shot", `${prefix}roads`],
-      // Saltby's board card, its bar and its order, from the map's zoom a town is pressed at.
       ["look", `worksCountryAt(${sq.x}, ${sq.y})`, 1 * size.ratio],
       ["wait", 2000],
       ["eval", `worksTownCard(${saltby})`],

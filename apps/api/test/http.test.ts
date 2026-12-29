@@ -158,7 +158,6 @@ describe("HTTP", () => {
       "/v1/game/world/regions/{region}/world.json",
       "/v1/game/world/regions/{region}/{picture}",
       "/v1/game/world/thanks",
-      "/v1/game/world/towns",
       "/v1/game/world/yard/{site}",
       "/v1/me",
       "/v1/me/events",

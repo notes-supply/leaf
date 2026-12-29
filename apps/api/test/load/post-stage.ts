@@ -337,7 +337,6 @@ async function stage(scale: number, n: number, town: boolean) {
       ...y.towns,
       names: ["Town"],
       ways: [2600],
-      orders: [{ n: 1, want: F.untally({ pipe: 1600 }, 1600), cap: F.untally({ pipe: 400 }, 400), last: [] }],
       builds: [[F.item("tarmac")]],
     };
     const why = F.sendToTown(y, null, (h + 5) * y.land.w + 39, 0);

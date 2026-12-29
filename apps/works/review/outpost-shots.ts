@@ -431,11 +431,6 @@ const signedPlan =
     shot("near"),
   ];
 
-/**
- * Tester at home with a loading dock, Saltby posting an order three neighbours have given toward (`stage-orders.ts`):
- * the mouse moved from the dock onto its card's Send to and pressed, then onto Saltby's mark and pressed, and Saltby's
- * card in the picker, before anything is sent: what its order wants and pays.
- */
 const payPlan =
   (town: { x: number; y: number }): Plan =>
   (_w, shot) => {
@@ -569,11 +564,6 @@ const cornerPlan: Plan = (_w, shot) => [
   shot("map"),
 ];
 
-/**
- * Tester at home, Saltby posting an order three neighbours have given toward (`stage-orders.ts`), everything with the
- * mouse: a loading dock built, its Send to, Saltby's mark, Send here; then the dock pressed again and its route's card:
- * the order's wants, what Tester gave of the most they may, their share so far and at most.
- */
 const routePlan =
   (town: { x: number; y: number }): Plan =>
   (w, shot) => [
@@ -1028,8 +1018,8 @@ if (stagings.has("pay")) {
       await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
       await takeHome(base, other.name);
     }
-    const said = await stage(base, "orders", []);
-    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
+    const said = await stage(base, "carts", []);
+    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no town: ${JSON.stringify(said)}`);
   });
 }
 if (stagings.has("wayhome"))
@@ -1065,8 +1055,8 @@ if (stagings.has("route")) {
       await stage(base, "works", [{ text: F.encode(OTHER_YARD) }], other.name);
       await takeHome(base, other.name);
     }
-    const said = await stage(base, "orders", []);
-    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no order: ${JSON.stringify(said)}`);
+    const said = await stage(base, "carts", []);
+    if (!isRecord(said) || typeof said.saltby !== "number") throw new Error(`no town: ${JSON.stringify(said)}`);
   });
 }
 if (stagings.has("taken"))

@@ -173,31 +173,17 @@ export {
 } from "./routes.ts";
 export {
   atTown,
-  type Built,
-  builtFor,
-  BUILT_MOST,
   buildsOfKind,
   townBuilds,
-  countedOf,
-  shareOf,
-  drawOrder,
-  poolOf,
-  orderLeft,
-  gaveTo,
-  type Gift,
-  hearTownOrder,
   NO_TOWNS,
   TOWN_ROUTES,
-  type TownOrder,
   type Towns,
   townsFrom,
-  townAsks,
   townSells,
   wayBetween,
   wayTo,
 } from "./towns.ts";
-export { helpFor, helpLeft, orderHelp } from "./town-help.ts";
-export { TOWN_BUILDS, TOWN_ORDERS } from "./content/towns.ts";
+export { TOWN_BUILDS } from "./content/towns.ts";
 export { madePerMinute } from "./planner.ts";
 export { tally, untally } from "./counted.ts";
 export { type KeptBlueprint, type KeptPrint } from "./prints.ts";

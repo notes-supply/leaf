@@ -440,6 +440,7 @@ describe("the database", () => {
       { migration_id: 96, name: "works_travellers" },
       { migration_id: 97, name: "settle_post" },
       { migration_id: 98, name: "figure_people" },
+      { migration_id: 99, name: "settle_town_help" },
     ]);
     expect(await query(path, (sql) => sql`SELECT name, started_at, cursor FROM sync_state ORDER BY name`)).toEqual([
       { name: "achievements", started_at: null, cursor: null },
@@ -635,7 +636,7 @@ describe("the database", () => {
 
     expect(account.balance).toBe(110);
     expect(await query(path, (sql) => sql`SELECT max(migration_id) AS latest FROM effect_sql_migrations`)).toEqual([
-      { latest: 98 },
+      { latest: 99 },
     ]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM announcements`)).toEqual([{ n: 0 }]);
     expect(await query(path, (sql) => sql`SELECT count(*) AS n FROM saves`)).toEqual([{ n: 0 }]);

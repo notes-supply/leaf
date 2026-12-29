@@ -62,10 +62,6 @@ export const SHARED = [
   "routes",
   "routesMade",
   "towns",
-  "gifts",
-  "townPickup",
-  "townHelp",
-  "built",
 ] as const satisfies readonly (keyof Yard)[];
 /** A yard's place: everything it has that is not the player's (`SHARED`). */
 export type YardPlace = Omit<Yard, (typeof SHARED)[number]>;
@@ -166,11 +162,7 @@ export function emptyYard(land: Land, tier = 0, depot = true): Yard {
     rev: 0,
     routes: [],
     routesMade: 0,
-    towns: { names: [], ways: [], orders: [] },
-    gifts: [],
-    townPickup: null,
-    townHelp: { earned: 0, used: 0 },
-    built: [],
+    towns: { names: [], ways: [] },
   };
   const [cx, cy] = land.depot;
   if (depot) place(y, cy * land.w + cx, DEPOT, 0);

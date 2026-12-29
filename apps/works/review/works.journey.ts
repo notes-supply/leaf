@@ -4,7 +4,6 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:f
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 
-import { goodsForMarks } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { benchBlock } from "@sequoia-leaf/factory/test/designed.ts";
@@ -46,7 +45,6 @@ import { inspectStudy } from "./study.ts";
 import { inspectTunnel, layTunnel } from "./tunnel.ts";
 
 const frame = 'document.querySelector("iframe.door-frame")';
-const pickupVisit = process.env.LEAF_JOURNEY_PART === "town-pickup";
 const buyersVisit = process.env.LEAF_JOURNEY_PART === "buyers";
 const phoneVisit = process.env.LEAF_JOURNEY_PART === "phone";
 const plotsVisit = process.env.LEAF_JOURNEY_PART === "plots";
@@ -93,8 +91,7 @@ const phone = phoneVisit
         goodsVisit ||
         makersVisit ||
         phoneTree ||
-        buyersVisit ||
-        pickupVisit
+        buyersVisit
           ? 360
           : 0),
     );
@@ -117,7 +114,7 @@ async function enter(j: Journey): Promise<void> {
 async function enterYard(j: Journey): Promise<void> {
   await door(j);
   // The lessons and the first commission precede the Outposts notice.
-  if (lessonVisit || pickupVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
+  if (lessonVisit) await j.until("the lesson yard", 'win.worksPieces?.("Gatherer").length === 3');
   else if (commissionsVisit || sideOrdersVisit || studyVisit)
     await j.until("the tier book", centre('document.querySelector("button[data-book=tier]")'));
   else await welcome(j);
@@ -553,31 +550,6 @@ async function readBoard(j: Journey): Promise<void> {
   );
 }
 
-/** A member without docks can volunteer the depot's spares for just this order. */
-async function townPickup(j: Journey): Promise<void> {
-  const zoom = Number(await j.read(scale));
-  await j.press("Fika", 'document.querySelector("#cat")');
-  await j.press("fill a town order on my own?");
-  await j.press("Show me", button("Show me", "#catsay button"));
-  await j.until("Fika points to the map", 'document.querySelector(".map-out.cat-lit")');
-  await map(j);
-  const sign = 'win.worksSigns().find(s => s.text === "Guild City")';
-  await j.until("the capital on the map", sign);
-  await j.tap("Guild City", await j.point(sign));
-  const pickup = 'document.querySelector(".c-collect")';
-  const chosen = pickup + '.getAttribute("aria-pressed")';
-  await j.until("send spare goods", centre(pickup));
-  await j.press("Send spares", pickup);
-  await j.until("a collection for this order", chosen + ' === "true"');
-  await j.picture("town-pickup", 400);
-  await j.press("Stop sending", pickup);
-  await j.until("spare goods stay at home", chosen + ' === "false"');
-  await j.press("Close", button("Close", ".c-dock button"));
-  await j.press("Yard");
-  await j.until("back at your yard", `!${onMap} && ${scale} === ${zoom}`);
-  await steadyCamera(j, "the yard");
-}
-
 /** Start at a sign, without a route. Each name reaches its own ordinary card. */
 async function townBuyers(j: Journey): Promise<void> {
   const zoom = Number(await j.read(scale));
@@ -585,10 +557,7 @@ async function townBuyers(j: Journey): Promise<void> {
   const sign = 'win.worksSigns().find(s => s.text === "Saltby")';
   await j.until("Saltby on the map", sign);
   await j.tap("Saltby", await j.point(sign));
-  const order = `document.querySelector('.c-goods [data-ref^="item:"]')`;
   const builds = `document.querySelector('.c-builds [data-ref^="item:"]')`;
-  const loading = 'document.querySelector(".c-purpose [data-ref]")';
-  await j.until("both buyers and the loading dock", [order, builds, loading].map((e) => centre(e)).join(" && "));
   await j.until(
     "the last building price in reach",
     centre('document.querySelector(".c-builds .c-offer:last-of-type [data-ref]")'),
@@ -602,16 +571,7 @@ async function townBuyers(j: Journey): Promise<void> {
     await j.press(back, button(back, ".k-info.pinned button"));
     await j.until("back to the buyers", `!document.querySelector(".k-info.pinned") && ${centre(entry)}`);
   };
-  await explainHelp(j, "town");
-  await j.until("the same folded order", 'document.querySelector(".c-order-toggle[aria-expanded=false]")');
-  await visit("loading dock", loading, machineRef(F.LOADING));
-  await visit("order good", order, String(await j.read(order + ".dataset.ref")));
   await visit("hull", builds, itemRef(F.item("hull")), "Saltby");
-  await j.press("Order", 'document.querySelector(".c-order-toggle")');
-  const study = `document.querySelector('.c-receipt [data-ref="${machineRef(F.STUDY)}"]')`;
-  await j.until("one total and the town help at the Study", centre(study));
-  await visit("Study", study, machineRef(F.STUDY));
-  await j.picture("town-shares");
   await j.press("Close", button("Close", ".c-dock button"));
   for (const t of testWorld.towns) {
     if (t.name === "Saltby") continue;
@@ -753,95 +713,6 @@ async function mapPlaces(j: Journey): Promise<void> {
 }
 
 /** Follow the quoted or earned amount from either end of the road. */
-async function explainHelp(j: Journey, from: "town" | "cart"): Promise<void> {
-  const word = `document.querySelector('.c-summary [data-ref="town-help:worth"]')`;
-  await j.until("help beside the amount", centre(word));
-  await opening(j, "town help", () => j.press("help", word));
-  await j.until("the explanation of help", pinned("town-help:worth"));
-  await j.until("the Study from the explanation", centre(link(machineRef(F.STUDY), ".k-info-blocks")));
-  await j.picture(from + "-help");
-  await j.press("Close", button("Close", ".k-info.pinned button"));
-  await j.until("back at the same receipt", `!document.querySelector(".k-info.pinned") && ${centre(word)}`);
-}
-
-async function cartPay(j: Journey): Promise<void> {
-  const sign = 'win.worksSigns().find(s => s.text === "Saltby")';
-  await j.until("Saltby on the map", sign);
-  await j.tap("Saltby", await j.point(sign));
-  const order = 'document.querySelector(".c-order-toggle")';
-  await j.press("Order", order);
-  await j.until(
-    "the full order",
-    'document.querySelector(".c-orders:has(.c-order-toggle[aria-expanded=true]) .c-goods")',
-  );
-  const receipt = `document.querySelector('.c-orders:has(.c-order-toggle[aria-expanded=true]) [data-cart-pay="20"]')`;
-  await j.until("the cart's 20 goods on the order", receipt, 40000);
-  if (!(await j.read(centre(receipt)))) {
-    const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
-    await j.input("wheel", body.x, body.y, 160);
-  }
-  await j.until("the receipt for 20 goods is in view before the order fills", centre(receipt));
-  await j.picture("cart-pay");
-}
-
-async function cartHelp(j: Journey): Promise<void> {
-  const order = 'document.querySelector(".c-order-toggle")';
-  const scroll = "document.querySelector('.c-dock .c-body').scrollTop";
-  const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
-  await explainHelp(j, "cart");
-  // Firefox scrolls smoothly. Bring the header back and let the sheet settle before aiming at Order.
-  await j.input("wheel", body.x, body.y, -400);
-  await j.until("back at the top of the order", `${scroll} === 0`);
-  await j.press("Order", order);
-  await j.until("order folded", 'document.querySelector(".c-order-toggle[aria-expanded=false]")');
-}
-
-const kiteNumber = (n: number) => `document.querySelector(".c-kite-number strong")?.innerText.endsWith(" ${n}")`;
-async function kites(j: Journey): Promise<void> {
-  const tabs = ".c-dock .k-tabs button";
-  if (!(await j.read(centre(button("Kites", tabs))))) {
-    const body = await j.point(centre("document.querySelector('.c-dock .c-body')"));
-    await j.input("wheel", body.x, body.y, 600);
-  }
-  await j.press("Kites", button("Kites", tabs));
-  await j.until("Saltby’s fifteenth kite", kiteNumber(15));
-  await j.picture("kite");
-  await j.press("Previous kite");
-  await j.until("an earlier flight", kiteNumber(14));
-  await j.press("Next kite");
-  await j.until("the whale back in the sky", kiteNumber(15));
-  const trace = async (stars: number[]) => {
-    for (const n of stars) await j.press("Star " + n);
-  };
-  await trace([15]);
-  await j.until("the way out of the first star", 'document.querySelector(".c-sky.c-hint .c-reach")');
-  await j.picture("kite-hint");
-  await trace([2, 8, 2]);
-  await j.until(
-    "a choice of unflown lines at the fork",
-    'document.querySelectorAll(".c-sky.c-hint .c-reach").length === 3',
-  );
-  await j.picture("kite-fork");
-  await trace([9, 15]);
-  await j.until(
-    "a dead end with lines to fly",
-    'document.querySelector(".c-flight [role=status]")?.innerText.includes("Undo")',
-  );
-  if (process.env.LEAF_JOURNEY_PICTURES) await Bun.sleep(240);
-  await j.picture("kite-knot");
-  await j.press("Undo", button("Undo", ".c-tools button"));
-  await j.until("a way back", 'document.querySelector(".c-reach:enabled")');
-  await j.press("Redo", button("Redo", ".c-tools button:enabled"));
-  await j.until("back at the dead end", '!document.querySelector(".c-reach:enabled")');
-  await j.press("Reset", button("Reset", ".c-tools button"));
-  await trace([2, 8, 13, 14, 8, 9, 4, 3, 9, 15]);
-  const save = button("Save picture", ".c-tools button");
-  await j.until("a postcard to keep", `${save}?.disabled === false`);
-  await j.picture("kite-print");
-  await j.press("Save picture", save);
-  await j.press("Close", button("Close", ".c-dock button"));
-}
-
 async function picker(j: Journey): Promise<void> {
   await j.press("tier", 'document.querySelector("button[data-book=tier]")');
   await j.press("Find an outpost");
@@ -2042,14 +1913,8 @@ const visits = {
   goods: (j: Journey) => (goodsVisit ? goods(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   makers: (j: Journey) => (makersVisit ? makers(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
   stalls: (j: Journey) => (stallsVisit ? stalls(j, (dx, dy) => nearDepot(j, dx, dy)) : Promise.resolve()),
-  "town-pickup": (j: Journey) =>
-    pickupVisit
-      ? j.rows([["Send spare goods for one town order before docks open", () => townPickup(j)]])
-      : Promise.resolve(),
   buyers: (j: Journey) =>
-    buyersVisit
-      ? j.rows([["Follow a town’s prices to its goods and loading dock", () => townBuyers(j)]])
-      : Promise.resolve(),
+    buyersVisit ? j.rows([["Follow a town’s prices to its goods", () => townBuyers(j)]]) : Promise.resolve(),
   lesson: (j: Journey) => (lessonVisit ? lesson(j, steadyCamera) : Promise.resolve()),
   study: (j: Journey) =>
     studyVisit
@@ -2121,9 +1986,6 @@ const visits = {
           await j.until("yard book closed on the map", 'document.querySelector("#panel").hidden');
         },
       ],
-      ["Read the receipt for the first cart at Saltby", () => cartPay(j)],
-      ["Open town help from the cart receipt and return to the same order", () => cartHelp(j)],
-      ["Fly Saltby’s whale through the stars and save its postcard", () => kites(j)],
       ["Back to the yard", () => returnToYard(j)],
     ]),
   phone: async (j: Journey) => {
@@ -2442,7 +2304,7 @@ if (import.meta.main) {
               : commissionsVisit
                 ? 1
                 : null;
-    const early = lessonVisit || studyVisit || pickupVisit;
+    const early = lessonVisit || studyVisit;
     const yard = early
       ? staged(studyVisit ? "study" : "small")
       : stallsVisit || framesVisit
@@ -2492,14 +2354,7 @@ if (import.meta.main) {
         starting(`placed home ${n + 1} of ${neighbours}`);
       }
     }
-    const receipt = part === "deliveries" || (!part && !phone && !process.env.LEAF_JOURNEY_HOME);
-    const orders = await stage(base, "orders", receipt ? [{ cart: true }] : []);
-    if (receipt) {
-      if (!orders || typeof orders !== "object" || !("onArrival" in orders) || typeof orders.onArrival !== "number")
-        throw Error("No order staged for the fifteenth kite");
-      const town = world.towns.findIndex((t) => t.name === "Saltby");
-      await stage(base, "world", [{ built: { town, sold: { glass: goodsForMarks(15) - orders.onArrival } } }]);
-    }
+    await stage(base, "carts", []);
     if (part === "tenth" || framesVisit) await beforeTenth(base, world);
     else await stage(base, "town", [{ coins: part === "keel" ? 25_000_000 : 1_000_000 }]);
     if (visiting) {

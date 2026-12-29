@@ -9,13 +9,6 @@ import { describe, expect, test } from "bun:test";
 import * as F from "../src/index.ts";
 import { keptLands, PINS } from "./golden.ts";
 
-/** A yard the writer writes now at its newest: one that has sold to a town's building. */
-function newest(): string {
-  const y = F.create({ seed: 3, tier: 3 });
-  y.built = [{ town: 1, sold: F.untally({ hull: 3 }, 9) }];
-  return F.encode(y);
-}
-
 describe("a yard this Leaf reads", () => {
   test("is never a newer Leaf's: each yard row pinned", () => {
     const lands = keptLands();
@@ -27,8 +20,9 @@ describe("a yard this Leaf reads", () => {
     expect(later).toEqual([]);
   });
 
-  test("is never a newer Leaf's: the writer's newest, said as any version this Leaf reads", () => {
-    const rec: Record<string, unknown> = JSON.parse(newest());
+  test("is never a newer Leaf's: a save said as any version this Leaf reads", () => {
+    const saved = F.encode(F.create({ seed: 3, tier: 3 }));
+    const rec: Record<string, unknown> = JSON.parse(saved);
     let read = 0;
     for (let v = 0; v < 100; v++) {
       const text = JSON.stringify({ ...rec, v });
@@ -37,6 +31,6 @@ describe("a yard this Leaf reads", () => {
       expect([v, F.keptLater(text)]).toEqual([v, false]);
     }
     expect(read).toBeGreaterThan(0);
-    expect(F.keptLater(newest())).toBe(false);
+    expect(F.keptLater(saved)).toBe(false);
   });
 });

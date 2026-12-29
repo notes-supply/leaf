@@ -145,7 +145,7 @@ test("switching a backed-up route keeps partial loads in pickup order through a 
 
 test("a town route has no receiving dock to change", () => {
   const y = F.create({ seed: 3, tier: 3 });
-  y.towns = { names: ["Home", "Saltby"], ways: [null, 1600], orders: [] };
+  y.towns = { names: ["Home", "Saltby"], ways: [null, 1600] };
   const [dx, z] = y.land.depot;
   must(y, { do: "build", kind: "loading", x: dx + 4, y: z, dir: 0 });
   must(y, { do: "send", town: 1, x: dx + 4, y: z });

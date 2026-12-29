@@ -49,7 +49,7 @@ export async function goods(j: Journey, near: Near) {
     })()`))
     )
       throw Error(`Expected just the name above ${name} and its worth ${worth} with the figures`);
-    if (name === "hull" || name === "gear") {
+    if (name === "hull") {
       const sell = `document.querySelector('${card} .trade-quote .wide')`;
       const buyer = `document.querySelector('${card} .trade-town')`;
       await j.until("the offer and Send together", `${centre(buyer)} && ${centre(sell)}`);

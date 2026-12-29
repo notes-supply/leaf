@@ -22,16 +22,11 @@ import { furthestStep, inset, inView, keepView, restAt, takeTo } from "../camera
 import { named, placedUnder } from "../country-behind.ts";
 import { WORKS_KEYS } from "../keymap.ts";
 import { paid, type Sale } from "../sends/prices.ts";
-import { townOffer } from "../ui/town-pay.ts";
 import { framing, place } from "../view/camera.ts";
 import { lookAt, worldAt, worldCamera } from "../world-camera.ts";
 import { type Card, type Fact, factWords, type Label, townLabel } from "./card.ts";
 import { drawRoute } from "./lines.ts";
 
-/**
- * A town a loading dock can send to: its place among the world's towns, name, road in tiles, its order's goods (none
- * with no order) and current prices for the goods on the line, the order and the building list.
- */
 export interface PickTown {
   readonly town: number;
   readonly name: string;
@@ -52,24 +47,6 @@ export interface PickYard {
   readonly length: number | null;
   readonly docks: readonly number[];
   readonly why: string | null;
-}
-
-/** The order's completion bonus for the guild and your share, separate from Coins for carts already delivered. */
-export interface Pays {
-  readonly all: number;
-  readonly most: number;
-  readonly possible?: number;
-  /** Your share for what you have given so far, in Coins; and the goods you have given, of the most you may. */
-  readonly now: number;
-  readonly cartPay?: number;
-  readonly gave: number;
-  readonly may: number;
-}
-
-/** How many of each good a town's building has been sold, by name, by all members and by you (`GET /v1/game/world/towns`). */
-export interface Built {
-  readonly all: Readonly<Record<string, number>>;
-  readonly yours: Readonly<Record<string, number>>;
 }
 
 /** A place to pick: its key for its use (a town's place among the world's, a site's number), its label's words (none other of the ask's), the box framed and pressed, where its mark stands, its way's end on the roads, its mark, and what a screen reader says of it. */
@@ -112,15 +89,11 @@ export const pickHooks: {
   home: () => Site | undefined;
   root: () => HTMLElement | null;
   redraw: () => void;
-  built: (town: number) => Built | null;
-  pays: (town: number) => Pays | null;
 } = {
   world: () => null,
   home: () => undefined,
   root: () => null,
   redraw: () => undefined,
-  built: () => null,
-  pays: () => null,
 };
 
 /** How long the pointer rests on another place before its card takes the place of the one picked (ms): crossing a place on the way to the card changes nothing. */
@@ -172,17 +145,11 @@ const CART_FACTS: readonly Fact[] = [
   ["A route costs", "nothing"],
   ["Carts to start", whole(CARTS_FIRST)],
 ];
-/** How many goods in all a count by name holds. */
-const sumOf = (c: Readonly<Record<string, number>>): number => Object.values(c).reduce((n, v) => n + Math.max(0, v), 0);
-/** Prices and the free road are at the top. The order's bonuses and building totals follow. */
-function cardFacts(t: PickTown, goods: readonly Sale[]): Fact[] {
-  const pays = t.wants.length ? pickHooks.pays(t.town) : null;
-  const built = goods.some((g) => g.building) ? pickHooks.built(t.town) : null;
-  const facts: Fact[] = [];
-  if (pays) for (const { label, value } of townOffer(pays)) facts.push([label, value]);
-  if (built) facts.push(["Built so far", whole(sumOf(built.all))], ["Yours", whole(sumOf(built.yours))]);
-  facts.push(["Road", tilesText(t.length)], ["Carts to start", whole(CARTS_FIRST)]);
-  return facts;
+function cardFacts(t: PickTown): Fact[] {
+  return [
+    ["Road", tilesText(t.length)],
+    ["Carts to start", whole(CARTS_FIRST)],
+  ];
 }
 
 function saleWords(t: PickTown): string {
@@ -192,7 +159,7 @@ function saleWords(t: PickTown): string {
     ["Free route", `${timeText(roundTrip(t.length))} round trip`],
     ["Full cart", whole(CART_HOLDS)],
     ...prices,
-    ...cardFacts(t, goods),
+    ...cardFacts(t),
   ]);
 }
 
@@ -225,11 +192,6 @@ export interface SendOffer {
   join(y: PickYard): string | null;
 }
 
-/**
- * The picker for a loading dock's carts: the towns a cart of yours can reach, each card its road, time and what its
- * order wants; and your other yards, each card its road, time and when the first cart leaves, or why a route cannot
- * join there. Send here sends, or joins the dock to the yard's cart dock; either says why not or null once done.
- */
 export function sendAsk(w: World, o: SendOffer): PickAsk {
   const towns = new Map(o.towns.map((t) => [t.town, t] as const));
   const yards = new Map(o.yards.map((y) => [yardKey(y), y] as const));
@@ -272,7 +234,7 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
     idle: {
       title: `Send to ${what}`,
       under: "",
-      lines: [`Point at ${what} to see its road${o.towns.length === 0 ? "" : " and what it wants"}.`],
+      lines: [`Point at ${what} to see its road${o.towns.length === 0 ? "" : " and what it buys"}.`],
       facts: CART_FACTS,
       said: null,
       question: null,
@@ -294,7 +256,7 @@ export function sendAsk(w: World, o: SendOffer): PickAsk {
               ? ["At home, belt loads from the cart dock into an unpacker."]
               : [],
         ...(t ? { sale: { town: t.town, length: t.length, goods } } : {}),
-        facts: t !== undefined ? cardFacts(t, goods) : y !== undefined ? yardFacts(y) : [],
+        facts: t !== undefined ? cardFacts(t) : y !== undefined ? yardFacts(y) : [],
         said,
         question: null,
         buttons: why === null ? [{ label: "Send here", does: { send: p.key }, tone: "send" }] : [],

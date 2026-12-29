@@ -3,7 +3,6 @@
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-import { goodsForMarks } from "@sequoia-leaf/core";
 import * as F from "@sequoia-leaf/factory";
 import { crowdName } from "@sequoia-leaf/factory/test/crowd.ts";
 import { forget, learn, needsFirst } from "@sequoia-leaf/factory/test/goals.ts";
@@ -68,7 +67,7 @@ interface Scene {
     | "mid"
     | "input"
     | "hall"
-    | "orders"
+    | "carts"
     | "study"
     | "free"
     | "holding";
@@ -89,7 +88,7 @@ const yardAt = (tile: number): string => `
 `;
 const capitalCard: Scene = {
   page: "works",
-  stage: "orders",
+  stage: "carts",
   open: () => 'document.querySelector("#corner .map-out").click()',
   visible: ".c-dock",
 };
@@ -306,7 +305,7 @@ async function outerRegion(region: number) {
 }
 const outerTown = (region: number, zoom: number): Scene => ({
   page: "tour",
-  stage: "orders",
+  stage: "carts",
   open: (phone) => `works.close();
     const response=await fetch("/v1/game/world/regions/${region}/world.json");
     const {square:q}=(await response.json()).towns[0];
@@ -317,7 +316,7 @@ const outerTown = (region: number, zoom: number): Scene => ({
 });
 const countryView = (x: number, y: number, desktop: number, mobile = desktop): Scene => ({
   page: "tour",
-  stage: "orders",
+  stage: "carts",
   open: (phone) => `works.close();
     const stops = worksRests();
     works.zoom(50); works.zoom(stops.findLastIndex(x=>x<=${phone ? mobile : desktop}) - stops.length + 1);
@@ -559,7 +558,7 @@ const scenes: Record<string, Scene> = {
   "pad-belt": pieceScene("launchpad"),
   sorter: pieceScene("sorter"),
   "splitter-dock": pieceScene("splitter"),
-  carts: { ...pieceScene("loading"), stage: "orders" },
+  carts: { ...pieceScene("loading"), stage: "carts" },
   "outpost-house": { ...pieceScene("house"), stage: "holding" },
   cartdock: { ...pieceScene("cartdock"), stage: "holding" },
   unpacker: { ...pieceScene("unpacker"), stage: "holding" },
@@ -625,15 +624,14 @@ const scenes: Record<string, Scene> = {
   },
   "send-to": {
     page: "tour",
-    stage: "orders",
+    stage: "carts",
     open: (_, town) => `works.sendTo(); worksPickGate(${town})`,
     visible: ".c-picking .c-dock .c-goods",
   },
-  "goods-buyer": { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
-  town: { page: "works", stage: "orders", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
+  "goods-buyer": { page: "works", stage: "carts", open: (_, site) => `worksTownCard(${site})`, visible: ".c-builds" },
+  town: { page: "works", stage: "carts", open: (_, site) => `worksTownCard(${site})`, visible: ".c-dock" },
   square: capitalCard,
   "thanks-board": capitalCard,
-  kites: capitalCard,
   "yard-zoom": { page: "tour", stage: "banks", open: (phone) => yardAt(phone ? 15 : 14), visible: canvas },
   "map-plan": { page: "tour", stage: "study", open: () => yardAt(6), visible: canvas },
   "map-home": {
@@ -682,6 +680,7 @@ const scenes: Record<string, Scene> = {
 
 const repo = resolve(import.meta.dir, "../../..");
 const [name = "", tree = "", to = "", sizes = "", browsers = "", preview] = process.argv.slice(2);
+const cartFixture = (await Bun.file(join(tree, "apps/api/test/stage-carts.ts")).exists()) ? "carts" : "orders";
 if (name === "--list") {
   console.log(Object.keys(scenes).join(" "));
   process.exit(0);
@@ -893,7 +892,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
                                 ? F.create({ tier: gateTier, seed: 3 })
                                 : name === "side-orders"
                                   ? sideOrders()
-                                  : staged(fixture === "orders" ? "study" : fixture);
+                                  : staged(fixture === "carts" ? "study" : fixture);
   if (name === "callers") {
     if (process.env.LEAF_CARD_FRAMES) while (yard.board.length < 20) yard.board.push(F.fresh(yard, 3));
     F.stepTo(yard, 90);
@@ -955,7 +954,6 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     F.stepTo(yard, 30);
   }
   if (scene?.piece === "splitter") must(yard, { do: "build", kind: "splitter", ...near(-3, 3), dir: 0 });
-  // Stage orders starts the Saltby carts a round and a half in the past.
   if (name === "carts") F.stepTo(yard, 12_000);
   if (name === "send-to") {
     // The line is stopped at the unjoined dock. This good is on neither of the buyer's lists.
@@ -1068,7 +1066,7 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     await placeHome(base, { ...world, sites: world.sites.filter((s) => s.id !== home.id) }, yard, crowdName(0));
     await stageThanks(base);
   }
-  if (scene === phonePlot || name === "dock-queue") await stage(base, "orders", []);
+  if (scene === phonePlot || name === "dock-queue") await stage(base, cartFixture, []);
   if (name === "buyer") await stage(base, "sittings", [{ later: 6 * 60_000 }]);
   if (scene === project || scene === platform) await stage(base, "town", [{ coins: 200_000_000 }]);
   if (name === "carts" || name === "dock-queue") await stage(base, "town", [{ coins: 1_000_000 }]);
@@ -1104,21 +1102,18 @@ async function prepare(base: string, fixture: Scene["stage"] = "mid"): Promise<{
     }
     return { at: target.id };
   }
-  if (fixture === "goods" || scene?.commission?.notice) await stage(base, "orders", []);
-  if (fixture === "orders") {
-    const orders = await stage(base, "orders", name === "town" ? [{ receipt: true }] : []);
-    if (!orders || typeof orders !== "object" || !("saltby" in orders) || typeof orders.saltby !== "number")
-      throw new Error("Could not stage town orders");
+  if (fixture === "goods" || scene?.commission?.notice) await stage(base, cartFixture, []);
+  if (fixture === "carts") {
+    const carts = await stage(base, cartFixture, []);
+    if (!carts || typeof carts !== "object" || !("saltby" in carts) || typeof carts.saltby !== "number")
+      throw new Error("Could not stage carts");
     if (name === "carts") {
-      if (!("stone" in orders) || !orders.stone) throw new Error("Missing the dock sending stone");
-      return { at: orders.saltby, focus: `window.stoneDock = ${JSON.stringify(orders.stone)}` };
+      if (!("stone" in carts) || !carts.stone) throw new Error("Missing the dock sending stone");
+      return { at: carts.saltby, focus: `window.stoneDock = ${JSON.stringify(carts.stone)}` };
     }
-    const at = scene === capitalCard ? world.towns.findIndex((t) => t.kind === "capital") : orders.saltby;
-    if (name === "kites") await stage(base, "world", [{ built: { town: at, sold: { glass: goodsForMarks(15) } } }]);
+    const at = scene === capitalCard ? world.towns.findIndex((t) => t.kind === "capital") : carts.saltby;
     const square = world.towns[at]?.square;
     if (!square) throw new Error("No square for the staged town");
-    if (name === "square" || name === "thanks-board")
-      await stage(base, "world", [{ built: { town: at, sold: { glass: 269 } } }]);
     if (scene === capitalCard) return { at };
     return { at, focus: `worksCountryAt(${square.x + square.w / 2}, ${square.y + square.h / 2})` };
   }
@@ -1299,7 +1294,7 @@ function followQuote(): Step[] {
     tapElement('document.querySelector(".k-info.pinned .k-info-back")'),
     until(town, "No buyer for this good"),
     tapElement(town),
-    until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No town prices"),
+    until('document.querySelector(".c-dock .c-builds")?.offsetHeight', "No town prices"),
   ];
 }
 /** Let the scroll reach the display before sending the touch. A layout read can see an
@@ -1431,7 +1426,7 @@ function followCart(): Step[] {
     tapElement(dock),
     until(routeLink, "The dock lost its route"),
     tapElement('document.querySelector(".k-info.pinned .trade-town")'),
-    until('document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight', "No customer at the far end"),
+    until('document.querySelector(".c-dock .c-builds")?.offsetHeight', "No customer at the far end"),
   ];
 }
 const hasCartOrder =
@@ -1792,7 +1787,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     view.stage === "bench" ||
     view.stage === "input" ||
     view.stage === "holding" ||
-    (view.stage === "orders" && view !== capitalCard);
+    (view.stage === "carts" && view !== capitalCard);
   return widths.flatMap(([w, h, r], i) => [
     (view === recipe ||
       view.commission ||
@@ -1965,7 +1960,6 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
     ...(name === "thanks-board" && i === 0
       ? [...press("Thank-you board"), until('document.querySelector(".t-wall article button")', "No signed letters")]
       : []),
-    ...(name === "kites" && i === 0 ? [...press("Kites"), until('document.querySelector(".c-sky")', "No kite")] : []),
     ...(name === "fika-idle"
       ? [
           ["eval", "(works.pick(null), true)"],
@@ -2423,7 +2417,7 @@ function steps(view: Scene, at: number, focus = ""): Step[] {
           until('document.querySelector(".c-picking .trade-town")', "Closing the good lost the dock"),
           tapElement('document.querySelector(".c-picking .trade-town")'),
           until(
-            '!document.querySelector(".c-picking") && document.querySelector(".c-dock .c-orders, .c-dock .c-builds")?.offsetHeight',
+            '!document.querySelector(".c-picking") && document.querySelector(".c-dock .c-builds")?.offsetHeight',
             "No buyer card",
           ),
         ]

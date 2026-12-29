@@ -46,18 +46,12 @@ describe("the offline worker comparison", () => {
     if ("refused" in did) throw new Error(did.why);
     F.stepTo(yard, yard.tick + 1);
     expect(yard.holders.carry[F.holderOf(yard, tile)]).toBeGreaterThan(0);
-    yard.routesMade = 1;
-    yard.gifts = [{ town: 0, n: 1, gave: F.untally({ pipe: 400 }, 400) }];
     await leaf.query(
       (sql) => sql`INSERT INTO works_lands (id, body, made_at)
       VALUES (${yard.land.id}, ${body}, ${now}), (${other.yard.land.id}, ${other.body}, ${now})`,
     );
     await leaf.query(
       (sql) => sql`INSERT INTO world_homes (site, player_id, moved_at) VALUES (0, ${ownerId(1)}, ${now})`,
-    );
-    await leaf.query(
-      (sql) => sql`INSERT INTO town_orders (town,n,want,pay,givers,posted_at,filled_at)
-      VALUES (0,1,'{"pipe":1600}',100,4,${now},${now})`,
     );
     await save(1, F.encode(yard));
     const several = copy();
@@ -73,7 +67,7 @@ describe("the offline worker comparison", () => {
     );
     await save(2, F.encode(several));
     const routed = copy();
-    routed.towns = { names: ["Town"], ways: [10], orders: [] };
+    routed.towns = { names: ["Town"], ways: [10] };
     const made = F.play(routed, { do: "build", kind: F.LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
     if ("refused" in made) throw new Error(made.why);
     expect(F.sendToTown(routed, null, routed.kind.indexOf(F.LOADING), 0)).toBeNull();
@@ -149,7 +143,7 @@ describe("the offline worker comparison", () => {
     });
   }
 
-  withYards("snapshots and replays both targets through the CLI", async ({ file, leaf }) => {
+  withYards("snapshots and replays both targets through the CLI", async ({ file }) => {
     const doc = capture(file);
     expect(command(file).exitCode).toBe(1);
     expect(run(doc, 0)).toEqual({
@@ -168,12 +162,10 @@ describe("the offline worker comparison", () => {
       slices: expect.any(Number),
       unreadable: 0,
       errors: 0,
-      differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, gifts: 0, built: 0, coins: 0 },
+      differences: { text: 0, check: 0, dueAt: 0, awards: 0, standing: 0, postcard: 0, coins: 0 },
     });
     expect(run(doc, 0, "--hour")).toMatchObject({ compared: 3, errors: 0 });
     expect(run(doc, 1, "--invalid")).toMatchObject({ compared: 0, errors: 1 });
-    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_gifts`)).toEqual([{ n: 0 }]);
-    expect(await leaf.query((sql) => sql`SELECT count(*) AS n FROM town_orders`)).toEqual([{ n: 1 }]);
   });
 
   withYards("combines all three offline readers in the one-hour gate", ({ file }) => {
@@ -193,8 +185,6 @@ describe("the offline worker comparison", () => {
       awards: 0,
       standing: 0,
       postcard: 0,
-      gifts: 0,
-      built: 0,
       coins: 0,
     });
   });
@@ -255,8 +245,6 @@ describe("the offline worker comparison", () => {
           awards: 0,
           standing: 0,
           postcard: 0,
-          gifts: 0,
-          built: 0,
           coins: 0,
         },
         diagnostics: [
@@ -309,20 +297,6 @@ describe("the offline worker comparison", () => {
     }
   });
 
-  withYards("catches an unposted gift even with no order to give to", async ({ yard, file, leaf }) => {
-    // Give to a missing order. Only the serving side posts it on read, so this must trip the gate.
-    yard.gifts = [{ town: 1, n: 1, gave: F.untally({ pipe: 400 }, 400) }];
-    await leaf.query((sql) => sql`UPDATE play_state SET state = ${F.encode(yard)} WHERE player_id = ${ownerId(1)}`);
-    const doc = capture(file);
-    expect(run(doc, 1)).toMatchObject({
-      compared: 3,
-      unreadable: 0,
-      errors: 0,
-      differences: { gifts: 1 },
-      diagnostics: [{ clocked: 1, version: F.CLOCKED, pieces: 0, keys: [], holders: [] }],
-    });
-  });
-
   withYards("compares saves larger than one MiB", async ({ copy, save, file }) => {
     // Even a save larger than the old 1 MiB cut-off must be compared.
     await save(8, F.encode(copy()) + " ".repeat(1024 * 1024));
@@ -345,13 +319,12 @@ describe("the offline worker comparison", () => {
       outposts: 0,
       noBody: 2,
       unreadable: 3,
-      differences: { gifts: 0 },
       errors: 0,
     });
   });
 });
 
-it("resumes a mill mid-recipe after a move with carry, with the same save as an uninterrupted hour with town orders", async () => {
+it("resumes a mill mid-recipe after a move with carry, with the same save as an uninterrupted hour", async () => {
   const { yard } = await running(39);
   const target = await running(78);
   const mill = yard.kind.indexOf(F.MILL);
@@ -381,7 +354,6 @@ it("resumes a mill mid-recipe after a move with carry, with the same save as an 
     world: {
       names: ["Town"],
       ways: [10],
-      orders: [{ n: 2, want: { pipe: 400 }, cap: { pipe: 100 }, last: ["brick"] }],
     },
   };
   const ctx = ctxOf({ playerId: player, guest: false }, at, 0, 100, given);

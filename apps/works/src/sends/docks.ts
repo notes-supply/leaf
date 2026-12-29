@@ -9,7 +9,6 @@
  */
 import {
   ahead,
-  ALL_ITEMS,
   ARRIVED,
   at,
   carried,
@@ -49,7 +48,7 @@ import {
 
 import type { PickTown, PickYard } from "../country/pick.ts";
 import { feeds } from "../kinds/carrier.ts";
-import type { DockView, RouteView, Stop } from "../kinds/route-card.ts";
+import type { DockView, Stop } from "../kinds/route-card.ts";
 import { S } from "../state.ts";
 import { feed } from "../ui/notes.ts";
 import { worldKnown, yourSite } from "../world-known.ts";
@@ -79,19 +78,6 @@ function exitLimit(y: Yard, drop: number): number {
   return carries(y.kind[to] ?? NONE) ? carried(y.grade[to] ?? 0) / 60 : 1000 / TICK_MS;
 }
 
-/** A town's order as it stands for you, as the map reads it from Leaf (`country/wired.ts` sets it once the world is open). */
-export const townOrderHooks: { yours: (town: number) => NonNullable<RouteView["order"]> | null } = {
-  yours: () => null,
-};
-
-/** What town `town`'s order wants, any mix ("pipes, pots or lanterns"); none with no order. */
-export function wantsOf(town: number): string | null {
-  const order = S.home.towns.orders[town] ?? null;
-  if (order === null) return null;
-  const names = ALL_ITEMS.filter((k) => (order.want[k] ?? 0) > 0).map((k) => ITEM_INFO[k]?.many ?? itemName(k));
-  return names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} or ${names.at(-1) ?? ""}`;
-}
-
 /** A list as a sentence says it: "a, b and c"; none for none. */
 const listed = (names: readonly string[]): string | null =>
   names.length <= 1 ? (names[0] ?? null) : `${names.slice(0, -1).join(", ")} and ${names.at(-1) ?? ""}`;
@@ -99,12 +85,6 @@ const listed = (names: readonly string[]): string | null =>
 /** What town `town` builds with, as many of each ("hull sections and steel hulls"); none where Leaf told none. */
 export const buildsOf = (town: number): string | null =>
   listed((S.home.towns.builds?.[town] ?? []).map((k) => ITEM_INFO[k]?.many ?? itemName(k)));
-
-/** What town `town`'s order wants, each good once, in the rules' order; none with no order. */
-function wantedOf(town: number): Item[] {
-  const want = S.home.towns.orders[town]?.want;
-  return want === undefined ? [] : ALL_ITEMS.filter((k) => (want[k] ?? 0) > 0);
-}
 
 /** Before joining, the dock holds nothing. Look only at the four outlets pointing into it.
  * The dock takes from every side, including the side it faces. */
@@ -124,17 +104,14 @@ export function sendsOf(x: number, y: number): { towns: PickTown[]; refused: str
   const towns = home.towns.names.flatMap((name, town): PickTown[] => {
     const length = wayTo(home, town);
     if (length === null) return [];
-    // The picker can outlive an order. Read the current goods whenever the card is drawn.
     return [
       {
         town,
         name,
         length,
-        get wants() {
-          return wantedOf(town);
-        },
+        wants: home.towns.builds?.[town] ?? [],
         get sales() {
-          return cartSales(S.home, town, atMouth(S.home, at(S.home, x, y)), wantedOf(town));
+          return cartSales(S.home, town, atMouth(S.home, at(S.home, x, y)));
         },
       },
     ];
@@ -266,10 +243,8 @@ export function dockView(x: number, y: number, load: boolean): DockView {
           ? null
           : {
               id: r.town,
-              wants: wantedOf(r.town),
               selling: selling(S.home, r.town, freight(r, S.home.tick)),
             },
-      ...(r.town === null ? {} : { order: townOrderHooks.yours(r.town) }),
       length: r.length,
       carts: r.carts,
       round: roundTrip(r.length),

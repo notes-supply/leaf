@@ -77,7 +77,7 @@ import { goodsWords, onRoadTo, stillAsked, WAY } from "../outposts/clearing-way.
 import { MORE_GATES, outpostOffer, outpostsOffered, outpostWait } from "../outposts/open.ts";
 import { plotAsked } from "../press.ts";
 import { clerkGoal, mayQueue } from "../queue.ts";
-import { buildsOf, wantsOf } from "../sends/docks.ts";
+import { buildsOf } from "../sends/docks.ts";
 import { SHARES_BUTTON, SHARES_ID } from "../shares/names.ts";
 import { hasShares, sharesOpenedBy } from "../shares/shares.ts";
 import { S } from "../state.ts";
@@ -86,7 +86,6 @@ import { troubled } from "../trouble.ts";
 import { landForSale } from "../ui/land-list.ts";
 import type { PanelId } from "../ui/panels.ts";
 import { tileRef } from "../ui/refs.ts";
-import { helpLine } from "../ui/town-pay.ts";
 import type { View } from "../ui/views.ts";
 
 /** The Works' cat, as the town knows it. */
@@ -282,70 +281,6 @@ const send: Ask = {
   },
 };
 
-const wants: Ask = {
-  id: "wants",
-  ask: "see what a town wants?",
-  has: () => sends() && S.home.towns.orders.some((o) => o !== null),
-  about: (o) => kindOpen(o) === LOADING || kindOpen(o) === CARTDOCK,
-  opens: () => tierOfKind(LOADING),
-  answer: (o) => {
-    const t = townOf(o);
-    const what = t === null ? null : wantsOf(t);
-    const at = loadingDock();
-    return {
-      lines: [
-        "Press Send to… on a loading dock's card: the map marks each town with what its order wants.",
-        t !== null && what !== null
-          ? `${townName(t)} wants ${what} now.`
-          : "A town with no order wants nothing just now.",
-      ],
-      show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
-    };
-  },
-};
-
-const fillTown: Ask = {
-  id: "fill-town",
-  ask: "fill a town order on my own?",
-  has: () => S.world.site === null && S.home.towns.orders.some((o) => o !== null),
-  about: (o) => kindOpen(o) === LOADING || (routeOpen(o)?.town ?? null) !== null,
-  opens: () => 0,
-  answer: () => ({
-    lines: [
-      sends()
-        ? "Pick a town on the map. Send any mix of the listed goods from a loading dock."
-        : "Pick a town on the map. Send spare goods from your depot for this order.",
-      "When the order fills, you earn Coins and town help for your share.",
-      helpLine,
-    ],
-    show: { part: "body:not(.on-map) #corner .map-out, .on-map .c-order-toggle" },
-  }),
-};
-
-const full: Ask = {
-  id: "full",
-  ask: "sell for full price?",
-  has: () => S.home.routes.some((r) => r.town !== null),
-  about: (o) => (routeOpen(o)?.town ?? null) !== null,
-  opens: () => tierOfKind(LOADING),
-  answer: (o) => {
-    const t = townOf(o);
-    const what = t === null ? null : wantsOf(t);
-    const r = routeOpen(o) ?? S.home.routes.find((x) => x.town !== null && x.town === t) ?? null;
-    const at = r === null ? -1 : dockHere(r);
-    return {
-      lines: [
-        "Send a town what its order wants or what it builds with: anything else sells for half.",
-        t !== null && what !== null
-          ? `${townName(t)}'s order wants ${what}.`
-          : "A town with no order buys everything at full price.",
-        `${FIKA.name} only eats what ${FIKA.name} asks for, too.`,
-      ],
-      show: at < 0 ? null : { card: at, button: null },
-    };
-  },
-};
-
 const builds: Ask = {
   id: "builds",
   ask: "sell for twice the depot's price?",
@@ -358,8 +293,8 @@ const builds: Ask = {
     const at = loadingDock();
     return {
       lines: [
-        "Send a town what it builds with: it buys as many as you send at twice the depot's price.",
-        ...(t !== null && what !== null ? [`${townName(t)} builds with ${what}.`] : []),
+        "Towns pay twice the depot's price for the goods on their card and half for anything else.",
+        ...(t !== null && what !== null ? [`${townName(t)} buys ${what}.`] : []),
       ],
       show: at < 0 ? null : routeAt(S.world, at, true) === null ? { send: at } : { card: at, button: null },
     };
@@ -914,9 +849,6 @@ const tell: Ask = {
 export const ASKS: readonly Ask[] = [
   carts,
   send,
-  wants,
-  fillTown,
-  full,
   builds,
   outpost,
   loads,

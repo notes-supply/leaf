@@ -1,5 +1,5 @@
 import { type AccoladeId, type PlayerId, type WorldGiven, type YardWay } from "@sequoia-leaf/core";
-import { landsNamed } from "@sequoia-leaf/factory";
+import { buildsOfKind, landsNamed } from "@sequoia-leaf/factory";
 import { roadLengths } from "@sequoia-leaf/world";
 import { Context, Effect, Layer, Metric, Option, Schema } from "effect";
 import { SqlClient, SqlSchema } from "effect/sql";
@@ -313,7 +313,9 @@ export class WorldClaims extends Context.Service<
             if (Option.isNone(home)) return null;
             const ways = waysFrom(home.value.site);
             if (ways === null) return null;
-            const names = regions.now()?.world.towns.map((t) => t.name) ?? [];
+            const towns = regions.now()?.world.towns ?? [];
+            const names = towns.map((t) => t.name);
+            const builds = towns.map((t) => buildsOfKind(t.kind));
             const posts = yield* outpostsOf(player);
             const between =
               posts.length === 0
@@ -322,7 +324,7 @@ export class WorldClaims extends Context.Service<
                     home.value.site,
                     posts.map((o) => o.site),
                   );
-            return between.length === 0 ? { names, ways } : ({ names, ways, between } satisfies WorldGiven);
+            return { names, ways, builds, ...(between.length ? { between } : {}) };
           }).pipe(Effect.orDie),
         yard: (site) =>
           regions.site(site) !== undefined

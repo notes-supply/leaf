@@ -303,8 +303,8 @@ export function keepAim(again = false): void {
 }
 
 /** A dock from an offer has one destination. Choosing the tile sends it there and puts the tool down. */
-function dispatchAct({ town, order, item }: Offer, x: number, y: number) {
-  return { do: "dispatch", x, y, town, order, item, price: priceAt(S.world, LOADING, x, y) } as const;
+function dispatchAct({ town, item }: Offer, x: number, y: number) {
+  return { do: "dispatch", x, y, town, item, price: priceAt(S.world, LOADING, x, y) } as const;
 }
 
 /** Uses the tool in hand on a tile. Says whether anything was done. */

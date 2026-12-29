@@ -16,7 +16,6 @@ import {
   clerkFilled,
   clocksOpen,
   outpostless,
-  pickupOrders,
   Player,
   projectAct,
   projectStart,
@@ -106,7 +105,6 @@ describe("what a visitor is told", () => {
       y.towns = {
         names: ["Guild Town", "Saltby"],
         ways: [null, 9_000],
-        orders: y.open.kinds[F.LOADING] ? [] : pickupOrders,
       };
       const player = new Player(y, name.length * 104_729, new Map());
       let now = at0;
@@ -331,9 +329,6 @@ describe("what a visitor is told", () => {
             ...sent,
             ...bought,
           ].map((c) => Object.assign(c, { tick: Math.max(0, clock - 40 + player.int(90)) })),
-          ...(y.towns.orders[1] && batch < 2
-            ? [{ do: "townPickup", town: 1, n: 1, send: batch === 0, tick: clock }]
-            : []),
           ...(inputs ? [{ ...inputs, tick: clock }] : []),
           ...mouthed.map((c) => Object.assign(c, { tick: clock })),
           // Stamped with Leaf's clock, so the play draws no more for it.
@@ -402,7 +397,7 @@ describe("what a visitor is told", () => {
   test("a visitor sees a belt send its line to a standing buyer", () => {
     const y = F.create({ seed: 3, tier: 7 });
     y.at = at0;
-    y.towns = { names: ["Guild Town"], ways: [900], orders: [], builds: [[F.item("varnish")]] };
+    y.towns = { names: ["Guild Town"], ways: [900], builds: [[F.item("varnish")]] };
     const shown = F.readView(F.FACTORY.visit?.(y, ctx(at0)));
     const copy = shown && F.decode(shown.yard, y.land);
     if (!copy) throw Error("the visit does not read");
@@ -411,7 +406,7 @@ describe("what a visitor is told", () => {
       y,
       [
         { do: "build", kind: "belt", ...tile, dir: 0, tick: 0 },
-        { do: "dispatch", town: 0, item: "varnish", order: null, price: F.costOf(y, F.LOADING), ...tile, tick: 0 },
+        { do: "dispatch", town: 0, item: "varnish", price: F.costOf(y, F.LOADING), ...tile, tick: 0 },
       ],
       at0,
     );

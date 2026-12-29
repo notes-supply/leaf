@@ -6,36 +6,26 @@ import { arrivalOf } from "./orders.ts";
 import { sendToTown, townRefusal } from "./routes.ts";
 import { BELT, type Item, LOADING, locked, MILLI, NONE } from "./tables.ts";
 import { at } from "./tiles.ts";
-import { orderLeft, townBuilds, wayTo } from "./towns.ts";
+import { townBuilds, wayTo } from "./towns.ts";
 import type { Yard } from "./yard.ts";
 
 export interface Buyer {
   readonly town: number;
   readonly item: Item;
-  /** Null for a town building with this good forever. */
-  readonly order: number | null;
 }
 
 export interface Offer extends Buyer {
   readonly name: string;
   readonly each: number;
-  readonly left: number | null;
 }
 
-/** In the same order as give(): a gift still inside the member's share comes before a building sale. */
 function offerAt(y: Yard, town: number, item: Item): Offer | null {
   const name = y.towns.names[town];
   if (!name || wayTo(y, town) === null) return null;
-  const order = y.towns.orders[town];
-  if (order && (order.want[item] ?? 0) > 0) {
-    const left = orderLeft(y, town, item);
-    if (left > 0) return { town, name, item, order: order.n, left, each: 1 };
-  }
   if (!townBuilds(y, town, item)) return null;
-  return { town, name, item, order: null, left: null, each: (arrivalOf(item, y.open.tier) * TOWN_BUILDS.pays) / MILLI };
+  return { town, name, item, each: (arrivalOf(item, y.open.tier) * TOWN_BUILDS.pays) / MILLI };
 }
 
-/** A standing buyer first, then the shortest road. A previous order alone is never a reason to send. */
 export function buyerFor(y: Yard, items: readonly Item[]): Offer | null {
   if (y.site !== null || locked(y.open, { build: LOADING })) return null;
   let best: Offer | null = null;
@@ -45,10 +35,7 @@ export function buyerFor(y: Yard, items: readonly Item[]): Offer | null {
       const offer = offerAt(y, town, item);
       if (!offer) continue;
       const road = wayTo(y, town) ?? Infinity;
-      if (best) {
-        const sameKind = (best.order === null) === (offer.order === null);
-        if (sameKind ? road >= distance : offer.order !== null) continue;
-      }
+      if (road >= distance) continue;
       best = offer;
       distance = road;
     }
@@ -67,7 +54,7 @@ export function dispatchRefusal(y: Yard, a: Dispatch, coins: number): string | n
   const dock = y.kind[i] === LOADING;
   const why = townRefusal(y.home ?? y, y.site, i, a.town, !dock);
   if (why) return why;
-  if (offerAt(y, a.town, a.item)?.order !== a.order) return "That offer has changed. Check the goods card";
+  if (!offerAt(y, a.town, a.item)) return "That offer has changed. Check the goods card";
   if (dock) return null;
   if (y.kind[i] !== BELT) return "Choose a belt or an unused loading dock";
   if (y.item[i] !== NONE && y.item[i] !== a.item) return "That belt carries another good";

@@ -55,7 +55,6 @@ import { Tallies } from "./tally/store.ts";
 import { Tuning } from "./tuning/tuning.ts";
 import { WorldClaims } from "./world/claims.ts";
 import { WorldGrowth } from "./world/growth.ts";
-import { TownOrders } from "./world/orders.ts";
 import { WorldRegions } from "./world/regions.ts";
 import { Relays } from "./world/relay.ts";
 
@@ -133,7 +132,6 @@ export const Stores = Layer.mergeAll(
   SignIns.layer,
   LeafRole.layer,
   WorldClaims.layer,
-  TownOrders.layer.pipe(Layer.provide(Coins.layer)),
   Feedback.layer,
   Layer.mergeAll(Talk.layer, Moderator.layer, Items.layer).pipe(Layer.provideMerge(Tuning.layer)),
 ).pipe(

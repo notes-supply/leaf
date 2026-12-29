@@ -20,7 +20,6 @@ import {
   sendToTown,
   stepTo,
   TICK_MS,
-  untally,
   type Yard,
 } from "@sequoia-leaf/factory";
 import { push, WAITING } from "@sequoia-leaf/factory/kinds/rings.ts";
@@ -480,7 +479,7 @@ describe("a cold Works home on its own land", () => {
     }
   });
 
-  it("resumes a clocked yard on a second worker with its fractions and carry, paying a past route's gift once", async () => {
+  it("resumes a clocked yard on a second worker with its fractions and carry", async () => {
     const { yard, body } = await running(39);
     const id = yard.land.id;
     if (!id) throw new Error("Missing home");
@@ -495,7 +494,6 @@ describe("a cold Works home on its own land", () => {
     }
     stepTo(yard, yard.tick + 1);
     yard.routesMade = 1;
-    yard.gifts = [{ town: 0, n: 1, gave: untally({ pipe: 400 }, 400) }];
     const second = await warmCatchups();
     const asks: SliceAsked[] = [];
     const switching = (real: Catchups | null) =>
@@ -515,11 +513,6 @@ describe("a cold Works home on its own land", () => {
       try {
         await keepLand(leaf, yard, body);
         await keep(leaf, alice, yard);
-        await leaf.query(
-          (sql) => sql`
-          INSERT INTO town_orders (town, n, want, pay, givers, posted_at, filled_at)
-          VALUES (0, 1, '{"pipe":1600}', 100, 4, ${T0}, ${T0})`,
-        );
         clock.now += MINUTE + 23;
         await sweep(leaf);
         const result = await kept(leaf);
@@ -528,8 +521,6 @@ describe("a cold Works home on its own land", () => {
         return {
           saved: asRules(result),
           check: check(back),
-          coins: await leaf.query((sql) => sql`SELECT key, amount FROM coin_entries WHERE game = 'works' ORDER BY id`),
-          gifts: await leaf.query((sql) => sql`SELECT given, counted, paid, late FROM town_gifts`),
         };
       } finally {
         await leaf.dispose();
@@ -545,8 +536,6 @@ describe("a cold Works home on its own land", () => {
       expect(clockAt(resumed.holders, row)).toEqual({ n: 2, d: 7 });
       expect(clockAt(resumed.holders, holderOf(resumed, j))).toEqual({ n: 3, d: 2 });
       expect(resumed.holders.carry[row]).toBeGreaterThan(0);
-      expect(sliced.gifts).toHaveLength(1);
-      expect(sliced.coins).toHaveLength(1);
       expect(sliced.saved.states).toMatchObject([{ due_at: T0 + MINUTE + 23 + TEND_AFTER, stoodAsStored: true }]);
       expect(sliced).toEqual(await run(0));
     } finally {
@@ -645,14 +634,13 @@ describe("a cold Works home on its own land", () => {
     await leaf.dispose();
   });
 
-  it("delivers the old order and building goods once before refreshing towns, even across cold cuts", async () => {
+  it("sells the goods once before refreshing towns, even across cold cuts", async () => {
     const { yard, body } = await running(39);
     const made = playYard(yard, { do: "build", kind: LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: yard.tick });
     if ("refused" in made) throw Error(made.why);
     yard.towns = {
       names: ["Town"],
       ways: [10],
-      orders: [{ n: 1, want: untally({ pipe: 1600 }, 1600), cap: untally({ pipe: 400 }, 400), last: [] }],
       builds: [[item("tarmac")]],
     };
     expect(sendToTown(yard, null, yard.kind.indexOf(LOADING), 0)).toBeNull();
@@ -677,17 +665,10 @@ describe("a cold Works home on its own land", () => {
         await keepLand(leaf, yard, body);
         await keep(leaf, alice, yard);
         await leaf.query((sql) => sql`INSERT INTO world_homes(site,player_id,moved_at) VALUES (197,${alice},${T0})`);
-        await leaf.query(
-          (sql) => sql`INSERT INTO town_orders(town,n,want,pay,givers,posted_at,filled_at)
-          VALUES (0,1,'{"pipe":1600}',100,4,${T0},${T0})`,
-        );
         clock.now += MINUTE;
         await sweep(leaf);
         return {
-          saved: await kept(leaf),
-          gifts: await leaf.query((sql) => sql`SELECT given,counted,paid,late FROM town_gifts`),
-          built: await leaf.query((sql) => sql`SELECT thing,sold FROM town_built`),
-          coins: await leaf.query((sql) => sql`SELECT key,amount FROM coin_entries WHERE game='works' ORDER BY id`),
+          saved: asRules(await kept(leaf)),
         };
       } finally {
         await leaf.dispose();
@@ -696,11 +677,7 @@ describe("a cold Works home on its own land", () => {
     const worker = await run(1);
     expect(asks.length).toBeGreaterThan(2);
     expect(asks[0]?.world?.ways.length).toBeGreaterThan(0);
-    expect(asks[0]?.world?.orders?.length).toBeGreaterThan(0);
     expect(asks[0]?.world?.builds?.length).toBeGreaterThan(0);
-    expect(worker.saved.states).toMatchObject([{ rev: 2 }]);
-    expect(worker.gifts).toHaveLength(1);
-    expect(worker.built).toEqual([{ thing: "tarmac", sold: 1 }]);
     expect(worker).toEqual(await run(0));
   });
 
@@ -716,7 +693,7 @@ describe("a cold Works home on its own land", () => {
     for (let site = 2; site <= 11; site++) addOutpost(several, yard.land, site);
     await keep(leaf, owner(3), several);
     const routed = copy();
-    routed.towns = { names: ["Town"], ways: [10], orders: [] };
+    routed.towns = { names: ["Town"], ways: [10] };
     const made = playYard(routed, { do: "build", kind: LOADING, x: 1, y: 1, dir: 0, grade: 1, tick: routed.tick });
     if ("refused" in made) throw new Error(made.why);
     expect(sendToTown(routed, null, routed.kind.indexOf(LOADING), 0)).toBeNull();

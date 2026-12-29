@@ -32,7 +32,6 @@ import {
   ITEM_COUNT,
   type Kind,
   LEAPFROG,
-  LOADING,
   MILLI,
   NONE,
   type Open,
@@ -42,7 +41,7 @@ import {
   SPAN_MOST,
   SPANS,
 } from "./tables.ts";
-import type { Built, Gift, Towns } from "./towns.ts";
+import type { Towns } from "./towns.ts";
 import { raisedBy } from "./tracks.ts";
 import type { WallMeter } from "./traffic.ts";
 
@@ -571,14 +570,6 @@ export interface Yard {
   routesMade: number;
   /** What Leaf told the yard of the world's towns as it last opened it (`towns.ts`): kept while the player has a route to a town. */
   towns: Towns;
-  /** What the player has given towns' orders, by town and order (`towns.ts`). */
-  gifts: Gift[];
-  /** A single collection of spare depot goods before the hall opens loading docks. */
-  townPickup: { readonly town: number; readonly n: number } | null;
-  /** Lifetime earned and matched, in tenths of worth. Shared with the outposts. */
-  townHelp: { earned: number; used: number };
-  /** What the player has sold to towns' building for ever, by town (`towns.ts`). */
-  built: Built[];
   /** The outpost this yard is, by its site's number; null for the home (`outposts.ts`). */
   readonly site: number | null;
   /** An outpost's home, whose clock, Coins, goals, board, blueprints and history are its own too; null for the home. */
@@ -642,7 +633,6 @@ export const openFor = (y: Yard, outposts: number): Open =>
 export function reopen(y: Yard, outposts = (y.home ?? y).outposts.length): void {
   const home = y.home ?? y;
   y.open = openFor(y, outposts);
-  if (y.townPickup && y.open.kinds[LOADING]) y.townPickup = null;
   // What is open is the player's: every one of their yards works its power and plumbing out again.
   for (const p of [home, ...home.outposts]) {
     p.powered = false;

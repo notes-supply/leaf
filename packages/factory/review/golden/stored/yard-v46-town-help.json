@@ -17,8 +17,6 @@
     ],
     "goals": { "done": [], "hand": "planks", "queue": [], "line": [] },
     "got": [],
-    "townHelp": { "earned": 800, "used": 60 },
-    "townPickup": { "town": 0, "n": 2 },
     "board": { "orders": [], "swapAt": 0 },
     "blueprints": { "open": 0, "kept": [] },
     "away": null,

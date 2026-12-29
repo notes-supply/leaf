@@ -64,8 +64,6 @@ export function freight(r: Route, tick: number): readonly Freight[] {
   return goods;
 }
 
-/** Give today's price once for the goods on the dock and on the road together.
- * Splitting them would use the member's remaining share of the order twice. */
 export function selling(home: Yard, town: number, goods: readonly Freight[]) {
   return goods.map(({ item, waiting, aboard }) => ({
     item,

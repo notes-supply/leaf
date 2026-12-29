@@ -48,9 +48,6 @@
  * visible content boxes in cyan. Each side's type.log records section height and scroll, plus the
  * visible items, clipped labels and rendered picture sizes for each strip. The run writes strips.tsv
  * and fails if a strip or grid wraps differently, including the trays in Storage and each offer's signs.
- * `--orders` stages the towns' orders as the play server's `orders` stage does (three neighbours have given to Saltby's,
- * Tester's carts on the road there), waits for Tester's first carts to give, and opens Saltby's card on the desktop and
- * on a phone: what the order wants, has, and pays. With `--anyone`, the order opened seven hours ago, open to all.
  * `--homes <n>` holds n homes in all: Tester's, the 14 neighbours' and one each for n - 15 of the crowd (the server's
  * `--crowd`, staged as themselves), the capital's free sites first in their order, then each town's (at most 215).
  * `--seconds <n>` times each view for n seconds standing and n dragged (20 unless given). `--profile` (with `--time`)
@@ -316,9 +313,6 @@ const cat = given("--cat");
 /** The tour's page, with its handles (`handles.ts`), for the views that act through them. */
 const touring = offers || cat || typeGiven || plotShown !== null || hand || tunnel || machines;
 const playPath = touring ? "/play/works-tour/tour.html" : `/play/works/${timing ? "?meter" : ""}`;
-const ordersGiven = given("--orders");
-/** `--anyone` (with `--orders`): Saltby's order opened seven hours ago, so it is open to all. */
-const anyoneGiven = given("--anyone");
 const titles = given("--titles");
 const swiftshader = given("--swiftshader");
 /** `--borders`: plot borders turned on (B) as the page opens and each time it opens afresh, so every view shows them. */
@@ -884,26 +878,6 @@ function titleViews(world: WorldData, founder: number, plain: number, after: boo
     );
   }
   return shots;
-}
-
-/** `--orders`: Saltby's card, its order staged, on the desktop and on a phone. */
-function orderViews(world: WorldData, desk: { w: number; h: number; ratio: number }): View[] {
-  const saltby = world.towns.find((t) => t.name === "Saltby");
-  if (saltby === undefined) throw new Error("no Saltby");
-  const sq = middle(saltby.square);
-  const card = [
-    // Tester's carts nearest Saltby reach it and give, and the yard's postcard says so.
-    ["wait", 20_000],
-    ["eval", `(worksCountryAt(${sq.x}, ${sq.y}), 'looked')`],
-    ["wait", 2500],
-    ["tapAt", `worksScreenAt(${sq.x}, ${sq.y})`],
-    ["wait", 1500],
-    ["eval", "document.fonts.ready.then(() => true)"],
-  ];
-  return [
-    { name: "desk-order", what: `${saltby.name}'s card: its order`, ...desk, acts: card },
-    { name: "phone-order", what: `${saltby.name}'s card: its order`, ...PHONE, acts: card },
-  ];
 }
 
 const act = (code: string) => ["eval", code];
@@ -1837,8 +1811,8 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
       await stage("world", [{ founder: true }]);
       await stage("town", [{ fresh: true }, { coins: 3000 }]);
     }
-    if (ordersGiven || typeGiven) {
-      console.log(`orders staged: ${JSON.stringify(await stage("orders", anyoneGiven ? [{ anyone: true }] : []))}`);
+    if (typeGiven) {
+      await stage("carts", []);
     }
     // The crowd's homes, a town's free sites at a time until it is full; past the last town, none.
     for (let n = 0, town = 0; n < homes && town < 64;) {
@@ -1868,23 +1842,21 @@ async function take(s: (typeof sides)[number]): Promise<{ vs: View[]; taken: Tak
         ? typeViews(world, home, s.side === "right")
         : plotShown !== null
           ? plotViews(plotShown, s.side === "right")
-          : ordersGiven
-            ? orderViews(world, { w: W, h: H, ratio: 1 })
-            : offers
-              ? offerViews(home)
-              : machines
-                ? machineViews()
-                : timing
-                  ? looks.length > 0
-                    ? timedLooks()
-                    : timedViews()
-                  : asPlayer
-                    ? yardViews(world, home)
-                    : hand
-                      ? handViews(s.side === "right")
-                      : tunnel
-                        ? tunnelViews(s.side === "right")
-                        : views(world, home);
+          : offers
+            ? offerViews(home)
+            : machines
+              ? machineViews()
+              : timing
+                ? looks.length > 0
+                  ? timedLooks()
+                  : timedViews()
+                : asPlayer
+                  ? yardViews(world, home)
+                  : hand
+                    ? handViews(s.side === "right")
+                    : tunnel
+                      ? tunnelViews(s.side === "right")
+                      : views(world, home);
     // Only the PR's page has the hooks a drag aims by; main's may not.
     const wanted = all.filter((v) => only === null || only.test(v.name));
     const vs = s.side === "left" ? wanted.filter((v) => v.pan === undefined && v.mine === undefined) : wanted;

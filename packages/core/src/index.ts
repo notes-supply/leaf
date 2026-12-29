@@ -18,7 +18,6 @@ export {
 } from "./activity.ts";
 export { type Balances, PURSE_HEADER, readBalances } from "./balances.ts";
 export { DAILY_CHEST, EARNINGS } from "./coins.ts";
-export { FIRST_MARK, goodsForMarks, marksAt, marksForGoods, MORE_PER_MARK, nextMark } from "./marks.ts";
 export { DAY_MS, utcDay, utcWeekStart, WEEK_MS } from "./days.ts";
 export { type EventAward, eventPayments, MAX_EVENT_LEAF } from "./event-awards.ts";
 export { isLeaf, type Leaf, leaf, MAX_LEAF } from "./leaf.ts";
@@ -101,8 +100,6 @@ export {
   readPostcard,
   readPostcards,
   type RouteCarts,
-  type TownBuilt,
-  type TownGifts,
 } from "./postcard.ts";
 export {
   applyActivityToQuests,
@@ -297,7 +294,6 @@ export {
   type Standing,
   visitPath,
   type WorldGiven,
-  type WorldOrder,
   type YardWay,
 } from "./play.ts";
 export {

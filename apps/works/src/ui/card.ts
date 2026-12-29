@@ -89,7 +89,6 @@ import { facePrint, printOf, related } from "./prints.ts";
 import { clockRef, DESIGNS_REF, itemRef, machineRef, plotRef, tileRef } from "./refs.ts";
 import { PHONE, SMALL } from "./screens.ts";
 import { feedShares, sharesBusy, sharesNode } from "./shares.ts";
-import { helpCard } from "./town-pay.ts";
 import { showView } from "./views.ts";
 
 export { itemRef, machineRef, nodeRef, orderRef, plotRef, tileRef } from "./refs.ts";
@@ -309,7 +308,6 @@ export function initCard(art: Art): void {
   // A name the player typed may need to wrap in the middle of a word.
   register("blueprint", (name) => ({ name, member: true }));
   register("road", roadCard);
-  register("town-help", helpCard);
   register("carts", (id) => cartCard(trip(S.home, Number(id))));
   for (const kind of [
     "item",

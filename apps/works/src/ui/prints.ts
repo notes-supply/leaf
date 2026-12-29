@@ -44,7 +44,6 @@ import {
   hasClock,
   HATCH,
   held,
-  helpLeft,
   highest,
   holderOf,
   hopPickup,
@@ -541,7 +540,6 @@ function standingPrint(i: number, k: Kind): StandingPrint {
     ...(pylon ? { pylon } : {}),
     ...(connection !== undefined ? { connection } : {}),
     studying,
-    ...(study && !S.visiting && helpLeft(w) ? { help: helpLeft(w) } : {}),
     research: researchOpen() && S.panel !== "research",
     raise: raise === null ? null : { to: grade + 1, cost: raise, enough: coins() >= raise },
     open: r < 0 || h.open[r] === 1,
@@ -724,7 +722,6 @@ function clearingPrint(id: Plot): ClearingPrint | null {
   return {
     state,
     words: goodsText(want),
-    ...(state !== "cleared" && !S.visiting && helpLeft(w) ? { help: helpLeft(w) } : {}),
     given: ALL_ITEMS.flatMap((k) => ((want[k] ?? 0) > 0 ? [[k, filled?.[k] ?? 0, want[k] ?? 0] as const] : [])),
     other: other?.name ?? null,
     cart: w.site !== null,

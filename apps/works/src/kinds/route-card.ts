@@ -33,7 +33,6 @@ import {
   HOUSE,
   isItem,
   isKind,
-  type Item,
   ITEM_INFO,
   KIND_INFO,
   LOADING,
@@ -49,10 +48,9 @@ import { coinsText, tilesText, timeText, whole } from "@sequoia-leaf/kit/say.ts"
 
 import type { selling } from "../sends/cargo.ts";
 import { type DockEnd, dockLink, endpoints, type Ends } from "../sends/ends.ts";
-import { paid, unitPrice } from "../sends/prices.ts";
+import { paid } from "../sends/prices.ts";
 import { cartRef, cartSchedule, fullRate, perSecond, townLink } from "../sends/road.ts";
 import { itemRef, machineMention, machineRef } from "../ui/refs.ts";
-import { townPay } from "../ui/town-pay.ts";
 
 /** A yard of yours as a sentence goes from it (`nameWords`): "home", "the outpost in Stonehill". */
 export const fromWords = (name: string): string =>
@@ -66,23 +64,9 @@ export interface RouteView {
   readonly far: string;
   readonly town: {
     readonly id: number;
-    readonly wants: readonly Item[];
     readonly selling: ReturnType<typeof selling>;
   } | null;
   readonly hoist?: boolean;
-  /**
-   * For a town's route, its order as it stands for you (the map's town card's numbers): the goods you have given of the
-   * most you may, and your share for them so far and at most, in Coins; none with no order, or before Leaf has told it.
-   */
-  readonly order?: {
-    readonly cartPay?: number;
-    readonly gave: number;
-    readonly may: number;
-    readonly now: number;
-    readonly most: number;
-    readonly help?: number;
-    readonly possible?: number;
-  } | null;
   readonly length: number;
   readonly carts: number;
   /** A cart's time there and back, its stands with it, in seconds. */
@@ -172,20 +156,7 @@ function outlet(r: RouteView): Stat[] {
 
 /** The route's numbers, a row each: where it goes, the road, the carts and how often one leaves, what is on the road and at the far end. */
 function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
-  const town = r.town
-    ? [
-        ...(r.order
-          ? [
-              "Your share",
-              { label: "You gave", value: `${whole(r.order.gave)} of ${whole(r.order.may)}` },
-              ...townPay(r.order.cartPay, r.order),
-            ]
-          : []),
-        "The carts",
-      ]
-    : r.ends
-      ? ["The carts"]
-      : [{ label: load ? "Sends to" : "Comes from", value: r.far }];
+  const town = r.town || r.ends ? ["The carts"] : [{ label: load ? "Sends to" : "Comes from", value: r.far }];
   return [
     ...town,
     ...(!r.ends && r.landing ? [{ label: "Cart dock", value: r.landing }] : []),
@@ -207,9 +178,6 @@ function joinedStats(r: RouteView, load: boolean): (Stat | string)[] {
   ];
 }
 
-const list = new Intl.ListFormat("en-GB", { type: "disjunction" });
-
-/** The total is for what is at the dock and on the road now. Future bonuses have their own rows. */
 export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
   const r = hands.dockAt(x, y, true).joined;
   if (r?.ends) return [{ body: endpoints(r.ends), together: true }];
@@ -243,15 +211,11 @@ export function dockSale(x: number, y: number, hands: RouteHands): Block[] {
           "k-info-stat k-wrap k-tight",
           {},
           thing(itemRef(g.item), { name: `${whole(g.count)} ${name ?? ""}` }),
-          el("span", "k-label", { text: unitPrice(g, g.count) }),
+          el("span", "k-label", { text: `${paid(g.each)} each` }),
         ),
       );
     }
     body.append(rows);
-  }
-  if (r.town.wants.length) {
-    const wanted = r.town.wants.map((item) => ({ name: ITEM_INFO[item]?.many ?? "", ref: itemRef(item) }));
-    body.append(el("div", "", {}, ...mentions(`Wants ${list.format(wanted.map((g) => g.name))}.`, wanted)));
   }
   return [{ body }];
 }

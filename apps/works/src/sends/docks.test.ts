@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { addOutpost, at, CART_HOLDS, create, item, MILLI, push, townSells, untally } from "@sequoia-leaf/factory";
+import { addOutpost, at, CART_HOLDS, create, item, MILLI, push, townSells } from "@sequoia-leaf/factory";
 import { LAND, player, route as roadOf, SITE } from "@sequoia-leaf/factory/test/routed.ts";
 import { must } from "@sequoia-leaf/factory/test/yards.ts";
 import { forgetLedger, fromLeaf } from "@sequoia-leaf/kit/purse.ts";
@@ -53,7 +53,7 @@ test("a free sender becomes a route to the chosen dock and follows a change of d
 
 test("Max counts the till once and holds the quote until the member picks again", () => {
   const home = create({ seed: 3, tier: 3 });
-  home.towns = { names: ["Guild Town", "Saltby"], ways: [null, 1600], orders: [] };
+  home.towns = { names: ["Guild Town", "Saltby"], ways: [null, 1600] };
   S.world = home;
   const [dx, y] = home.land.depot;
   const x = dx + 4;
@@ -83,7 +83,7 @@ test("Max counts the till once and holds the quote until the member picks again"
 
 test("the towns a cart can reach come nearest first, each with its own number, and a town without a road is left out", () => {
   const home = create({ seed: 3, tier: 3 });
-  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], orders: [] };
+  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600] };
   S.world = home;
   const [dx, y] = home.land.depot;
   const x = dx + 4;
@@ -99,7 +99,7 @@ test("the towns a cart can reach come nearest first, each with its own number, a
 test("the cart picker follows the latest building list and prices the belt pointing into the dock first", () => {
   const home = create({ seed: 3, tier: 3 });
   const builds = [[], [item("hull"), item("steelhull")], [item("girder"), item("turbine")]];
-  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], orders: [], builds };
+  home.towns = { names: ["Guild Town", "Saltby", "Windhill"], ways: [null, 3200, 1600], builds };
   S.world = home;
   const [dx, y] = home.land.depot;
   must(home, { do: "build", kind: "loading", x: dx + 4, y, dir: 0 });
@@ -114,10 +114,6 @@ test("the cart picker follows the latest building list and prices the belt point
   must(home, { do: "build", kind: "belt", x, y, dir: 0 });
   const from = at(home, x, y);
   home.item[from] = item("stone");
-  home.towns = {
-    ...home.towns,
-    orders: [null, null, { n: 1, want: untally({ hull: 40 }, 100), cap: untally({ hull: 10 }, 100), last: [] }],
-  };
   expect(towns[0]?.sales[0]).toMatchObject({
     item: item("stone"),
     onLine: true,
@@ -125,7 +121,7 @@ test("the cart picker follows the latest building list and prices the belt point
   });
   home.item[from] = item("hull");
   expect(towns[0]?.sales).toHaveLength(1);
-  expect(towns[0]?.sales[0]).toMatchObject({ onLine: true, building: true, ordered: 10 });
+  expect(towns[0]?.sales[0]).toMatchObject({ onLine: true, item: item("hull") });
   home.dir[from] = 2;
   expect(towns[0]?.sales[0]?.onLine).toBe(false);
 });

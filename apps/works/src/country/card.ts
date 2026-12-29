@@ -1,14 +1,24 @@
 // What the country's interface says and offers, worked out from what the page knows: no DOM, no clock of its own.
-import { clamp, marksAt, nextMark, type PlayerName, whole } from "@sequoia-leaf/core";
+import { clamp, type PlayerName, whole } from "@sequoia-leaf/core";
 import { fits, suggestedHome } from "@sequoia-leaf/country";
-import { FELL_FLAT, FELLING, GOALS, HOME_ROOM, item, RISE_TOP, shareOf as split } from "@sequoia-leaf/factory";
+import {
+  arrivalOf,
+  buildsOfKind,
+  FELL_FLAT,
+  FELLING,
+  GOALS,
+  HOME_ROOM,
+  type Item,
+  item,
+  itemNamed,
+  RISE_TOP,
+  TOWN_BUILDS,
+} from "@sequoia-leaf/factory";
 import { type Site, STAND, type Town, type World } from "@sequoia-leaf/world";
 
 import { ROOM_TO_MOVE } from "../home/moving.ts";
 import type { Freight } from "../outposts/freight.ts";
 import type { Sale } from "../sends/prices.ts";
-import { buildingGoods } from "./buyers.ts";
-import { type Kite, townKite } from "./kites.ts";
 
 export interface Claim extends PlayerName {
   readonly site: number;
@@ -34,34 +44,6 @@ export interface Claims {
   readonly gift?: { readonly coins: number } | null;
   /** Refunds their page has yet to say, with the reasons that contributed to the total. */
   readonly refund?: ({ readonly coins: number } & RefundReasons) | null;
-}
-/** A town's board as Leaf tells it (`GET /v1/game/world/towns`): its open order, its next, how many have filled, what you were paid. */
-export interface Board {
-  readonly town: number;
-  readonly order: {
-    readonly n: number;
-    readonly want: Readonly<Record<string, number>>;
-    readonly given: Readonly<Record<string, number>>;
-    readonly members: number;
-    readonly yours: Readonly<Record<string, number>>;
-    readonly cap: Readonly<Record<string, number>>;
-    readonly limit?: number;
-    readonly last?: readonly string[];
-    readonly pay: number;
-    readonly cartPay?: number;
-    /** The goods share one target. Help is measured in tenths of worth. */
-    readonly target?: number;
-    readonly help?: number;
-    readonly helpGiven?: number;
-  } | null;
-  readonly next: Readonly<Record<string, number>> | null;
-  readonly filled: number;
-  /** All goods credited to orders, including earlier ones. Absent on older boards. */
-  readonly orderGoods?: number;
-  readonly streetCredit?: number;
-  readonly paid: { readonly n: number; readonly coins: number; readonly help?: number } | null;
-  /** How many of each good it builds with members have sold to its building for ever, and you (none from a Leaf before it). */
-  readonly built?: { readonly all: Readonly<Record<string, number>>; readonly yours: Readonly<Record<string, number>> };
 }
 /**
  * A site, a town, nothing, `nowhere` (a built yard on no site for which no free home fits: its card says so), or a card
@@ -130,15 +112,8 @@ export interface Country {
   readonly lays?: (site: number) => Lays;
   /** Whether a free home has room for the member's yard as the move lays it (`yardRoom`); undefined till known. */
   readonly room?: Room;
-  /** The towns' boards, by the town's place, once Leaf has told them. */
-  readonly boards?: readonly Board[];
   /** The home yard's tier sets what its building goods sell for. */
   readonly tier?: number;
-  /** A home before the loading dock opens can send its spare depot goods to one order. */
-  readonly depot?: { readonly pickup: { town: number; n: number } | null; readonly ways: readonly (number | null)[] };
-  readonly help?: { readonly pending: boolean; readonly worth: number };
-  /** A good's name as many of it ("pipes"); its own name where none is given. */
-  readonly many?: (name: string) => string;
 }
 /** Whether a site has room for the member's yard as the move lays it: undefined till known, when only its box is judged. */
 export type Room = (site: number) => boolean | undefined;
@@ -198,14 +173,7 @@ export interface Card {
   readonly sale?: { readonly town: number; readonly length: number; readonly goods: readonly Sale[] };
   /** The site whose land is shown on the card, as a yard made there would stand on it (a first home's). */
   readonly land?: number;
-  readonly town?: {
-    readonly homes: { readonly free: number; readonly of: number };
-    readonly place: number;
-    readonly marks: number;
-    readonly kite: Kite | null;
-    readonly order: ReturnType<typeof orderOf>;
-    readonly builds: ReturnType<typeof buildingGoods>;
-  };
+  readonly buys?: readonly { item: Item; each: number }[];
   readonly gift?: { readonly banner: string; readonly coins: string };
   /** Coins the card gives, shown under the coin picture as `coinsGiven` says them. */
   readonly given?: number;
@@ -729,89 +697,15 @@ function siteCard(c: Country, site: Site, asked: Asked): Card {
   };
 }
 
-const sum = (goods: Readonly<Record<string, number>>): number => Object.values(goods).reduce((a, b) => a + b, 0);
-
-/**
- * Freeze the member's share as soon as the goods arrive. Others can fill the rest,
- * but cannot dilute it. Older boards have separate ceilings for their goods.
- */
-export function shareOf(o: NonNullable<Board["order"]>) {
-  const target = o.target ?? sum(o.want);
-  const gave =
-    o.target === undefined
-      ? Object.entries(o.yours).reduce((n, [k, v]) => n + Math.min(v, o.cap[k] ?? 0), 0)
-      : sum(o.yours);
-  const can = o.target === undefined ? sum(o.cap) : target - sum(o.given) + gave;
-  const help = o.helpGiven ?? split(o.help ?? 0, gave, target);
-  return {
-    now: split(o.pay, gave, target),
-    most: split(o.pay, can, target),
-    ...(o.help === undefined ? {} : { help, possible: help + split(o.help, can - gave, target) }),
-  };
-}
-
-/** One bar and one share, whichever goods were sent. */
-export const orderProgress = (o: NonNullable<Board["order"]>) => ({ done: sum(o.given), of: o.target ?? sum(o.want) });
-function orderOf(b: Board, c: Country) {
-  const o = b.order;
-  if (o === null) return null;
-  const many = c.many ?? ((name: string) => name);
-  const pickup = c.depot?.pickup;
-  const collect = c.depot && (c.depot.ways[b.town] ?? -1) >= 0;
-  return {
-    town: b.town,
-    n: o.n,
-    bar: orderProgress(o),
-    members: o.members,
-    filled: b.filled,
-    nextMark: nextMark(b),
-    gave: sum(o.yours),
-    goods: Object.keys(o.want).map((key) => ({
-      item: key,
-      name: many(key),
-      given: o.given[key] ?? 0,
-      yours: o.yours[key] ?? 0,
-    })),
-    pay: o.pay,
-    cartPay: o.cartPay,
-    share: shareOf(o),
-    paid: b.paid,
-    bank: c.help ?? { pending: false, worth: 0 },
-    collecting: !collect ? null : pickup?.town === b.town && pickup.n === o.n,
-    other:
-      collect && pickup && pickup.town !== b.town
-        ? { name: c.world.towns[pickup.town]?.name ?? "", town: pickup.town }
-        : undefined,
-    next: Object.keys(b.next ?? {}).map((key) => ({ item: key, name: many(key) })),
-  };
-}
-
 function townCard(c: Country, town: Town): Card {
-  const homes = c.world.sites.filter((s) => s.town === town.id && s.kind === "home");
-  const held = new Set(c.claims.claims.map((k) => k.site));
-  const free = homes.filter((s) => !held.has(s.id)).length;
-  const place = c.world.towns.indexOf(town);
-  const board = c.boards?.find((b) => b.town === place);
-  const marks = marksAt(board);
   return {
     title: town.name,
-    under: {
-      capital: "The capital",
-      harbour: "Harbour",
-      crossing: "River crossing",
-      hills: "Hill town",
-      "wood-edge": "Woodland",
-      open: "Farmland",
-    }[town.kind],
-    lines: board?.order === null ? ["No order on the board yet."] : [],
-    town: {
-      homes: { free, of: homes.length },
-      place,
-      marks,
-      kite: townKite(town, marks, board),
-      builds: buildingGoods(town, c.tier ?? 1),
-      order: board === undefined ? null : orderOf(board, c),
-    },
+    under: "",
+    lines: [],
+    buys: buildsOfKind(town.kind).flatMap((name) => {
+      const good = itemNamed(name);
+      return good === null ? [] : [{ item: good, each: arrivalOf(good, c.tier ?? 1) * TOWN_BUILDS.pays }];
+    }),
     said: null,
     question: null,
     buttons: town.kind === "capital" ? [{ label: "Thank-you board", does: { thanks: true }, tone: "plain" }] : [],

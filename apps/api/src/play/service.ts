@@ -22,7 +22,6 @@ import { Watchers } from "../live/watchers.ts";
 import { MemoryWatch, retained } from "../memory.ts";
 import { playOutcome, worksBufferGrowth } from "../metrics.ts";
 import { WorldClaims } from "../world/claims.ts";
-import { TownOrders } from "../world/orders.ts";
 import { writerWatch } from "../writer-watch.ts";
 import { Asked } from "./asked.ts";
 import { budget } from "./budget.ts";
@@ -267,28 +266,10 @@ export class Play extends Context.Service<
       // A state made only where its home is taken (`Played.homed`) is made, while the world is open, by the take alone.
       const mayMake = (played: Played, placing: boolean): boolean => placing || !(worldOpen && played.homed);
       const claims = yield* WorldClaims;
-      // What a game is given as it is played; a state made only where its home is taken is told its home's roads to the towns too.
-      const worldFor = (player: PlayerId, at: number, trading = true) =>
-        Effect.gen(function* () {
-          const world = yield* claims.towns(player);
-          if (!world) return null;
-          if (!trading) {
-            const townHelp = yield* towns.earned(player);
-            return world.between || townHelp
-              ? { names: [], ways: [], ...(world.between ? { between: world.between } : {}), townHelp }
-              : null;
-          }
-          return {
-            ...world,
-            orders: yield* towns.told(at, player),
-            townHelp: yield* towns.earned(player),
-            builds: towns.builds(),
-          };
-        });
       const givenTo = (played: Played, player: PlayerId, doors: boolean, at: number) =>
         Effect.gen(function* () {
           const given = yield* store.given(player, doors, at);
-          const world = played.homed ? yield* worldFor(player, at) : null;
+          const world = played.homed ? yield* claims.towns(player) : null;
           return world === null ? given : { ...given, world };
         });
       const random = yield* SecureRandom.SecureRandom;
@@ -297,8 +278,7 @@ export class Play extends Context.Service<
       const meter = yield* PlayMeter;
       const catchups = yield* CatchupWorkers;
       const catchupPace = yield* CatchupPace;
-      const towns = yield* TownOrders;
-      const write = writer({ sql, store, coins, ledger, kept, gifts: towns.keep });
+      const write = writer({ sql, store, coins, ledger, kept });
       const scope = yield* Effect.scope;
       const dice = random.intBetween(0, 0xffffffff);
       const pace = yield* PlayPace;
@@ -395,7 +375,7 @@ export class Play extends Context.Service<
         catchups,
         store,
         coins,
-        worldFor,
+        worldFor: claims.towns,
         write,
         inSqlite,
         coded,

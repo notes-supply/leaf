@@ -70,12 +70,6 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void,
     title = el("div", "k-row", {}, pictureOf(itemRef(q.item), 14), el("span", "", {}, "Sell ", good, " to ", town));
   }
   const price = paid(q.each * MILLI);
-  const terms =
-    q.left === null
-      ? `${price} each for building, with no limit.`
-      : q.left >= CART_HOLDS
-        ? `${price} each for ${whole(q.left)} more.`
-        : `${whole(q.left)} at ${price}, ${whole(CART_HOLDS - q.left)} at ${paid(q.cart.each)}.`;
   const place = `Use a loading dock or ${title ? "replace" : "swap"} a belt for ${q.dock ? `up to ${coinsText(q.dock)}` : "free"}.`;
   return [
     el(
@@ -91,15 +85,7 @@ export function offerRows(q: Quote | null | undefined, send: (q: Quote) => void,
         el("span", title ? "k-grow" : "k-label k-grow", { text: `Cart of ${whole(CART_HOLDS)}${title ? " now" : ""}` }),
         el("b", "k-gold", { text: paid(q.cart.total) }),
       ),
-      !title && q.left === null
-        ? el(
-            "div",
-            "k-row k-wrap",
-            {},
-            el("span", "k-grow", { text: `${price} each` }),
-            el("span", "k-label", { text: "Builds with · No limit" }),
-          )
-        : el("div", "", { text: q.left === null ? terms : `${terms} Bonus when the order fills.` }),
+      el("div", "", { text: `${price} each` }),
       freeRoute(q.length),
       el("div", "k-dim", {}, ...mentions(place, [machineMention(LOADING), machineMention(BELT)])),
       button("sm wide", [`Send to ${q.name}`], () => send(q)),
