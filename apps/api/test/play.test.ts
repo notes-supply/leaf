@@ -335,6 +335,7 @@ describe("a player with a state and no Coins account yet", () => {
     clock.now += 60 * 60_000;
     const opening = await send("GET", "/v1/game/play/works");
     const { clock: tick, yard } = yardOf(Schema.decodeUnknownSync(Shown)(await opening.json()).state);
+    stepTo(yard, tick);
     const till = Math.floor(yard.till / MILLI);
     expect(till).toBeGreaterThan(0);
     const collected = await send("POST", "/v1/game/play/works", {
