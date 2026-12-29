@@ -51,6 +51,7 @@ interface Scene {
     | "unpacker";
   readonly stage?:
     | "first"
+    | "new"
     | "bench"
     | "small"
     | "banks"
@@ -445,6 +446,7 @@ const scenes: Record<string, Scene> = {
     visible: "#hand.building",
   },
   "outpost-fika": { page: "works", stage: "free", open: () => "", visible: "#cat" },
+  "first-plank": { page: "works", stage: "new", open: () => "", visible: "#track .go" },
   "first-pole": { page: "works", stage: "short", open: () => "", visible: "#track .go" },
   "first-home": { page: "works", stage: "first", open: () => "", visible: ".c-dock button" },
   "bench-lesson": {

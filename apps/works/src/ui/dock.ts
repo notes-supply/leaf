@@ -196,6 +196,7 @@ function slotFor(art: Art, place: Kind, fresh: boolean): HTMLElement {
   b.dataset.tool = String(k);
   b.classList.toggle("new", fresh);
   b.classList.toggle("nudged", S.nudge?.tool === k && S.tool !== k);
+  b.classList.toggle("lesson", S.world.open.tier === 0);
   b.classList.toggle("off", full);
   return b;
 }
@@ -307,6 +308,9 @@ function handLine(): { text: string; bad: boolean } {
   const tool = S.tool;
   const f = S.finger;
   if (tool === "select") return selectLine(f);
+  const next = S.nudge?.tool;
+  if (S.world.open.tier === 0 && typeof next === "number" && next !== tool && !S.run && (tool === null || builds(tool)))
+    return { text: `Pick the ${KIND_INFO[next]?.name} below.`, bad: false };
   if (tool === null) {
     if (S.world.inside && layout(S.world).built === 0)
       return {

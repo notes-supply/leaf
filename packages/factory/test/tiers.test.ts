@@ -71,6 +71,49 @@ describe("the lessons", () => {
     expect(y.board).toEqual([]);
   });
 
+  test("3 planks, then 4 of each lesson good bring the guild order into hand", () => {
+    const y = F.create();
+    for (const [name, good, n] of [
+      ["planks", "plank", 3],
+      ["ingots", "ingot", 4],
+      ["ingots", "brick", 4],
+      ["tools", "tool", 4],
+      ["gears", "gear", 4],
+      ["gears", "frame", 4],
+      ["banners", "pole", 6],
+      ["banners", "engine", 6],
+    ] as const) {
+      F.deliver(y, F.item(good), n - 1);
+      expect(id(y)).toBe(name);
+      F.deliver(y, F.item(good), 1);
+    }
+    expect([y.open.tier, y.paid]).toEqual([2, 2500 * F.MILLI]);
+  });
+
+  test("a partly filled guild order keeps deliveries and pays once, even when the old yard already sent enough", () => {
+    const y = F.create({ tier: 1 });
+    const read = (engine: number) => {
+      const got = { banners: { engine, pole: 12 } };
+      const back = F.decode(JSON.stringify({ ...record(y), got }));
+      if (!back) throw Error("Could not read the guild order");
+      return back;
+    };
+    const part = read(3);
+    expect([
+      id(part),
+      part.got[part.hand]?.[F.item("engine")],
+      part.got[part.hand]?.[F.item("pole")],
+      part.paid,
+    ]).toEqual(["banners", 3, 6, 0]);
+    expect(part.till).toBe(6 * F.arrivalOf(F.item("pole"), 1));
+    F.deliver(part, F.item("engine"), 3);
+    for (const done of [part, read(6), read(19)]) {
+      expect([done.open.tier, done.paid]).toEqual([2, 1500 * F.MILLI]);
+      const again = F.decode(F.encode(done));
+      expect([again?.paid, again?.till, again?.done]).toEqual([done.paid, done.till, done.done]);
+    }
+  });
+
   test("the last lesson opens tier 1: the board goes up as full as it may be, its land is for sale, and the tier's commission comes into hand", () => {
     const y = F.create({ seed: 1 });
     for (const _ of lessons) fill(y);

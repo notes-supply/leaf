@@ -35,7 +35,7 @@ import { TILE } from "../art/belts.ts";
 import type { Art } from "../art/index.ts";
 import { bareButton } from "../bare.ts";
 import { livePositionOf } from "../figure/others.ts";
-import { BANNERS, type BenchPlan, benchStep, firstLine, showLine } from "../first-line.ts";
+import { BANNERS, type BenchPlan, benchStep, firstLine, POLE, showLine, startingOrder } from "../first-line.ts";
 import { WORKS_KEYS, type WorksAction } from "../keymap.ts";
 import { activeYard } from "../outposts/active.ts";
 import { S } from "../state.ts";
@@ -249,7 +249,9 @@ function tracker(): () => void {
         : "Belt the output of this Bench to the depot.";
     else
       plan.replaceChildren(
-        step === "place" ? next.split : `Feed ${next.parts} to a Bench. Belt its output to the depot.`,
+        step === "place"
+          ? "Put a Splitter on a straight gear belt."
+          : `Feed ${next.parts} to a Bench. Belt its output to the depot.`,
         el("b", "", { text: next.powerLine }),
       );
   }
@@ -291,7 +293,10 @@ function tracker(): () => void {
     go.replaceChildren(...fullTrack(p, said, title).filter((n) => n !== null));
     // Item links are siblings of the Orders button. A delivery only changes the counts.
     const want = GOALS[p.hand]?.want;
-    rows = p.named && want ? wants(wantsIn(want), () => S.world.got[p.hand] ?? null) : null;
+    const requests = p.named && want ? wantsIn(want) : [];
+    const ordered =
+      p.hand === BANNERS ? requests.toSorted(([a], [b]) => Number(b === POLE) - Number(a === POLE)) : requests;
+    rows = wants(ordered, () => S.world.got[p.hand] ?? null);
     full.replaceChildren(go);
     if (rows) full.append(rows.node);
     const next = p.line?.plan;
@@ -336,7 +341,7 @@ const saidLine = (is: Next["is"] | undefined, line: string): HTMLElement =>
 export const booksPrint = () => ({
   notices: unreadNotices(),
   ready: readyCount(S.world),
-  open: takeable().length,
+  open: startingOrder(S.world) ? 0 : takeable().length,
   study: studiable().length,
   // The tier's screen is there once there is more than lessons, and research once the Study may be built.
   tier: tierOpen() ? S.world.open.tier : null,
