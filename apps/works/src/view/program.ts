@@ -6,7 +6,6 @@ export const INPUTS = [
   "tile",
   "geo",
   "what",
-  "stand",
   "box",
   "wash",
   "edge",

@@ -2,7 +2,7 @@
 // square of `REGION` tiles on a lattice the first covers four squares of. Each region's file holds its own nodes,
 // edges, towns, sites, features and stands, numbered on from those of the regions made before it (`from`), so the
 // world's lists are the regions' one after another and nothing a region holds is ever numbered again.
-import { type HighStreet, throughTowns } from "./high-street.ts";
+import { throughTowns } from "./high-street.ts";
 import { bends } from "./lanes.ts";
 import { type Edge, type Piece, SIZE, type World, type WorldFile } from "./world.ts";
 
@@ -49,7 +49,6 @@ export type Region = Pick<RegionFile, "region" | "cell" | "at" | "size" | "from"
 /** The world grown so far: every region's lists one after another, and the regions. */
 export interface Grown extends World {
   readonly regions: readonly Region[];
-  readonly highStreets?: readonly HighStreet[];
 }
 
 export function joinCountry(files: readonly RegionFile[]): Grown {

@@ -78,6 +78,8 @@ const answer = workerSide((said) => {
       v !== null &&
       "towns" in v &&
       Array.isArray(v.towns) &&
+      "junctions" in v &&
+      Array.isArray(v.junctions) &&
       "changes" in v &&
       Array.isArray(v.changes),
   );

@@ -8,7 +8,6 @@
 
 import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
-import { VERGE } from "@sequoia-leaf/world/roads";
 
 import type { Sprite } from "../art/pal.ts";
 import { type WoodPictures, woodPictures } from "../art/woods.ts";
@@ -102,7 +101,7 @@ ${MAP_NOISE}
 uint byteAt(ivec2 t) { return texelFetch(ground, t & ivec2(${SIZE - 1}), 0).r; }
 bool wooded(vec2 p) { return (byteAt(ivec2(floor(p / 16.0))) & 15u) == 1u; }
 int pick(int from, int count, float r) { return from + min(count - 1, int(r * float(count))); }
-bool meadow(uint b) { return ((b & 15u) == 0u && b != ${VERGE}u) || (b & 15u) == 8u; }
+bool meadow(uint b) { return (b & 15u) == 0u || (b & 15u) == 8u; }
 bool grows(vec2 p) { return meadow(byteAt(ivec2(floor(p / 16.0)))); }
 int wild(uint b, float r, float k, float n, vec2 f) {
   vec2 q = f/16.0;

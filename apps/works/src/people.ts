@@ -1,12 +1,9 @@
 import { HOP, walkers } from "./actors.ts";
 import type { Art } from "./art/index.ts";
-import { countryShown, countryWorld } from "./country-behind.ts";
-import { type Glow, townLife } from "./country/life.ts";
 import { drawOthers } from "./figure/others.ts";
 import { drawYou, type Put } from "./figure/you.ts";
 import { inPicture, walkerOrigin } from "./gate-walk.ts";
-import { S, seenFrom } from "./state.ts";
-export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Glow): void {
+export function eachPerson(art: Art, cx: number, cy: number, put: Put): void {
   // The gnomes who come to the gate, and the yard's own: waddling, or standing; arms up under a crate.
   const m = art.m;
   const o = walkers.length ? walkerOrigin() : null;
@@ -26,7 +23,4 @@ export function eachPerson(art: Art, cx: number, cy: number, put: Put, light: Gl
     }
   drawYou(put, cx, cy);
   drawOthers(put, cx, cy);
-  const view = { x: cx, y: cy, w: S.view.w, h: S.view.h };
-  const world = countryWorld();
-  if (world !== null && countryShown()) townLife(world, view, seenFrom, S.t, light);
 }

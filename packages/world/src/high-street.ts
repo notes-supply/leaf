@@ -1,11 +1,7 @@
 import { fit } from "./lay.ts";
 import type { Grown, RegionFile, XY } from "./regions.ts";
-import { along, type Edge, edgeLength, type Point, type Town } from "./world.ts";
+import { type Edge, type Point, RING, type Town } from "./world.ts";
 
-export interface HighStreet {
-  readonly town: Town;
-  readonly lanes: readonly Edge[];
-}
 const xy = (p: Point): XY => [p.x, p.y];
 const blend = (a: XY, b: XY, t: number, side: number): XY => {
   const dx = b[0] - a[0],
@@ -21,25 +17,23 @@ function replace(
   next: () => number,
   put: (n: number, p: XY) => void,
   save: (i: number, e: Edge) => void,
-): HighStreet {
+): void {
   const { square: q, node } = town,
     centre = at(node);
   const x = q.x + q.w / 2,
     y = q.y + q.h / 2;
   const border = (n: number) => {
     const p = at(n);
-    return p && Math.abs(Math.max(Math.abs(p[0] - x) - q.w / 2, Math.abs(p[1] - y) - q.h / 2) - 11) < 0.01;
+    return p && Math.abs(Math.max(Math.abs(p[0] - x) - q.w / 2, Math.abs(p[1] - y) - q.h / 2) - RING) < 0.01;
   };
   const joined = original.flatMap((e, i) => (e.kind === "lane" && border(e.a) && border(e.b) ? [i] : []));
-  const lanes: Edge[] = [];
-  if (!centre || !joined.length) return { town, lanes };
+  if (!centre || !joined.length) return;
   const link = (i: number, a: number, b: number, waypoints: XY[], kind: Edge["kind"] = "lane") => {
     const from = at(a),
       to = at(b);
     if (!from || !to) throw Error("Town approach without an endpoint");
     const e = { a, b, kind, pieces: fit([from, ...waypoints, to], [1.3, 9]) };
     save(i, e);
-    lanes.push(e);
   };
   const entries = new Set(joined.map((i) => original[i]?.a));
   const extra = [];
@@ -102,7 +96,6 @@ function replace(
       [end[0], end[1] - 2],
     ]);
   }
-  return { town, lanes };
 }
 
 export function throughTowns(world: Grown): Grown {
@@ -112,7 +105,7 @@ export function throughTowns(world: Grown): Grown {
     const p = nodes[n];
     return p && xy(p);
   };
-  const highStreets = world.towns.map((t) =>
+  for (const t of world.towns)
     replace(
       t,
       world.edges,
@@ -124,36 +117,22 @@ export function throughTowns(world: Grown): Grown {
       (i, e) => {
         edges[i] = e;
       },
-    ),
-  );
-  return { ...world, nodes, edges, highStreets, freight: world };
+    );
+  return { ...world, nodes, edges, freight: world };
 }
 
-export function approachRoads(file: RegionFile, town: Town): HighStreet {
+export function approachRoads(file: RegionFile, save: (index: number, edge: Edge) => void): void {
   const nodes = [...file.nodes];
   const base = file.from.nodes;
-  return replace(
-    town,
-    file.edges,
-    (n) => nodes[n - base],
-    () => base + nodes.length,
-    (n, p) => {
-      nodes[n - base] = p;
-    },
-    () => {},
-  );
-}
-
-export function trace(street: HighStreet, visit: (x: number, y: number, d: number, through: boolean) => void) {
-  for (const lane of street.lanes) {
-    const length = edgeLength(lane);
-    for (let i = 0; i <= Math.ceil(length * 3); i++) {
-      const p = along(lane, i / 3);
-      for (let y = Math.floor(p.y - 2); y <= p.y + 2; y++)
-        for (let x = Math.floor(p.x - 2); x <= p.x + 2; x++) {
-          const d = Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y);
-          if (d <= 2.25) visit(x, y, d, lane.kind !== "square");
-        }
-    }
-  }
+  for (const town of file.towns)
+    replace(
+      town,
+      file.edges,
+      (n) => nodes[n - base],
+      () => base + nodes.length,
+      (n, p) => {
+        nodes[n - base] = p;
+      },
+      save,
+    );
 }

@@ -8,6 +8,7 @@
 // them, the roads they bring in, the rivers they send on.
 import { addEstates } from "./estates.ts";
 import { chain, fit, Heap, paintWays, simplify, siteName, unit, wrap } from "./lay.ts";
+import { noiseOf } from "./noise.ts";
 import { type Flow, type From, movedPiece, REGION, type RegionFile, type Side, SIDES, type XY } from "./regions.ts";
 import {
   along,
@@ -19,6 +20,7 @@ import {
   type Feature,
   type FeatureKind,
   GREAT,
+  greenRadius,
   type Ground,
   GROUNDS,
   HEIGHT_STEP,
@@ -27,6 +29,7 @@ import {
   pieceLength,
   reach,
   type Rect,
+  RING,
   type Site,
   SIZE,
   STAND,
@@ -38,6 +41,8 @@ import {
   type World,
   type WorldFile,
 } from "./world.ts";
+
+export { noiseOf };
 
 type Skip = (way: number, s: number) => boolean;
 const O: XY = [0, 0];
@@ -108,33 +113,6 @@ export function chance(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-/** The world's smooth noise, by world tile: the same everywhere for one seed, so land made on either side of an edge agrees. */
-export function noiseOf(seed: number): {
-  readonly hash: (x: number, y: number, s: number) => number;
-  readonly noise: (x: number, y: number, s: number) => number;
-  readonly fbm: (x: number, y: number, scale: number, s: number, octaves?: number) => number;
-} {
-  const hash = (x: number, y: number, s: number): number => {
-    let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(s + seed * 7919, 1442695041)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-  };
-  function noise(x: number, y: number, s: number): number {
-    const [ix, iy] = [Math.floor(x), Math.floor(y)];
-    const [u, v] = [(x - ix) ** 2 * (3 - 2 * (x - ix)), (y - iy) ** 2 * (3 - 2 * (y - iy))];
-    const a = hash(ix, iy, s) + (hash(ix + 1, iy, s) - hash(ix, iy, s)) * u;
-    const b = hash(ix, iy + 1, s) + (hash(ix + 1, iy + 1, s) - hash(ix, iy + 1, s)) * u;
-    return a + (b - a) * v;
-  }
-  function fbm(x: number, y: number, scale: number, s: number, octaves = 4): number {
-    let [sum, amp, norm, f] = [0, 1, 0, 1 / scale];
-    for (let o = 0; o < octaves; o++, amp /= 2, f *= 2)
-      [sum, norm] = [sum + amp * noise(x * f, y * f, s + o), norm + amp];
-    return sum / norm;
-  }
-  return { hash, noise, fbm };
-}
-
 // ---- What each kind of town is like.
 interface TownPlan {
   /** How far from its square a town grows, and how many home sites it has (least and most; outposts besides). */
@@ -1387,7 +1365,6 @@ export function makeLand(asked: Plan): Made {
    * square's way on across the paving to the node, which paints nothing. Its own road and streets leave the ring at the
    * middles of its sides, square to them; roads from elsewhere join it anywhere.
    */
-  const RING = 11;
   const RING_RADIUS = 13;
   interface Exit {
     readonly at: XY;
@@ -2777,7 +2754,7 @@ export function makeLand(asked: Plan): Made {
   // Each town's heart an irregular green round its square, where its lanes meet.
   towns.forEach((t, id) => {
     const [cx, cy] = [t.square.x + t.square.w / 2, t.square.y + t.square.h / 2];
-    const r = t.kind === "capital" ? 70 : 48;
+    const r = greenRadius(t.kind);
     for (let y = Math.floor(cy - 2 * r); y < cy + 2 * r; y++)
       for (let x = Math.floor(cx - 2 * r); x < cx + 2 * r; x++) {
         const i = y * N + x;
