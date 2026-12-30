@@ -53,7 +53,7 @@ spec:
               value: https://seqwawa.com
             # The Sequoia server, where the backend runs: its internal calls are taken only from it.
             - name: LEAF_INTERNAL_FROM
-              value: 152.53.252.142,2a0a:4cc0:c0:b850:447:85ff:fe4a:177e
+              value: 152.53.252.142,2a0a:4cc0:c0:b850:447:85ff:fe4a:177e,159.195.78.131
           # The secrets and hand-set values, from the cluster's secret store. Leaf will not start
           # without the Secret, so a failed sync cannot start a Leaf that pays nothing and backs up nothing.
           envFrom:
