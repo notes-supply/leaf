@@ -144,7 +144,8 @@ const low = [
   () => sedge(323, false),
   () => sedge(324, true),
 ];
-export const undergrowthPictures = (): Sprite[] => [...shrubs, ...low].map((make) => make());
+export const undergrowth = [...shrubs, ...low];
+export const undergrowthPictures = (): Sprite[] => undergrowth.map((make) => make());
 
 /** Thickets trail off through bracken into patches of lower grass. */
 export function growthAt(x: number, y: number, thick: number): number {

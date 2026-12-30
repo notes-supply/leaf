@@ -277,6 +277,9 @@ export function countryRow(tiles: TileBytes): Row {
   };
 }
 
+export const hedgeShaders = (light: string, art: string, world: string) =>
+  [countryV(light), countryF(art, world)] as const;
+
 /** The country's hedgerows round its sites on a card: drawn over its ground close in, as its woods are. */
 export class Hedges {
   readonly #gl: WebGL2RenderingContext;
@@ -284,18 +287,9 @@ export class Hedges {
   readonly #bushes: Bushes;
   readonly #row: Row;
 
-  /**
-   * `art` is the ground's hand (`GROUND_ART`), `light` its `lightAt`, `world` puts the world point under a fragment in
-   * `w` (`WORLD_POINT`); `tiles` are the country's bytes, which say where the rows run.
-   */
-  constructor(
-    gl: WebGL2RenderingContext,
-    made: (vs: string, fs: string) => WebGLProgram,
-    shaders: { readonly art: string; readonly light: string; readonly world: string },
-    tiles: TileBytes,
-  ) {
+  constructor(gl: WebGL2RenderingContext, program: WebGLProgram, tiles: TileBytes) {
     this.#gl = gl;
-    this.program = made(countryV(shaders.light), countryF(shaders.art, shaders.world));
+    this.program = program;
     this.#bushes = new Bushes(gl);
     this.#row = countryRow(tiles);
   }

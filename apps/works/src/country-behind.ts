@@ -30,6 +30,7 @@ import {
   linkTerrain,
   type Looks,
   makeLooks,
+  MAP_SHADERS,
   type SiteTiles,
   warmTerrain,
 } from "./view/country.ts";
@@ -156,25 +157,33 @@ export function askCountry(
   failed: (e: unknown) => void,
   waiting: () => boolean,
 ): MapLinks | undefined {
-  const links = p.webgl ? new MapLinks(held) : undefined;
+  const links = p.webgl ? new MapLinks(held, MAP_SHADERS) : undefined;
   const fail = (e: unknown) => {
     links?.failed();
     failed(e);
   };
-  async function open() {
-    links?.loading();
-    linkTerrain(p, links?.link);
+  async function download() {
     const part = await loadPart(import("./country-data.ts"), "the map", waiting);
-    if (!part) return fail(null);
+    if (!part) {
+      fail(null);
+      return null;
+    }
     const country = await part.countryData();
-    links?.preparing();
+    links?.arrived();
+    return country;
+  }
+  async function open() {
+    linkTerrain(p, links?.link);
+    const [country] = await Promise.all([download(), links?.linkAhead(p)]);
+    if (!country) return;
     warmTerrain(p);
     const world = await openCountry(p, held, country, links);
-    if (links?.slow) await links.finish();
+    if (links?.waiting) await links.finish();
     else void links?.finish();
     return opened(world);
   }
   shown.asked = () => {
+    links?.start(p);
     held.frame(() => void open().catch(fail));
   };
   return links;

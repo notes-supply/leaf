@@ -251,6 +251,8 @@ void main() {
   colour = vec4(c * lightAt(p), bridge ? ${MARK.bridge} : ${MARK.road});
 }`;
 
+export const roadShaders = (light: string) => [ROADS_V, roadsF(light)] as const;
+
 /** Each piece's box in the world (west, north, east, south), its half width and two art pixels about it. */
 function* boxesOf(pieces: Float32Array): Generator<void, Float32Array> {
   const out = new Float32Array((pieces.length / 8) * 4);
@@ -320,14 +322,9 @@ export class Roads {
   readonly #seen: Float32Array;
   readonly #buffer: WebGLBuffer;
 
-  constructor(
-    gl: WebGL2RenderingContext,
-    made: (vs: string, fs: string) => WebGLProgram,
-    light: string,
-    shape: RoadShapes,
-  ) {
+  constructor(gl: WebGL2RenderingContext, program: WebGLProgram, shape: RoadShapes) {
     this.#gl = gl;
-    this.program = made(ROADS_V, roadsF(light));
+    this.program = program;
     const { pieces } = shape;
     this.#pieces = pieces;
     this.#boxes = shape.boxes;

@@ -10,7 +10,7 @@ import { makeCanvas } from "@sequoia-leaf/kit/util.ts";
 import { SIZE } from "@sequoia-leaf/world";
 
 import type { Sprite } from "../art/pal.ts";
-import { type WoodPictures, woodPictures } from "../art/woods.ts";
+import { woodLists, type WoodPictures, woodPictures } from "../art/woods.ts";
 import type { Camera } from "./camera.ts";
 import { uniforms } from "./program.ts";
 import { storage } from "./storage.ts";
@@ -29,16 +29,8 @@ const LISTS = [
   "rushes",
 ] as const satisfies readonly (keyof WoodPictures)[];
 
-/** The pictures side by side in one canvas: each one's box in it and its foot, and where each list starts. */
-interface Atlas {
-  readonly canvas: HTMLCanvasElement;
-  readonly boxes: readonly (readonly [number, number, number, number])[];
-  readonly feet: readonly (readonly [number, number])[];
-  readonly lists: Readonly<Record<(typeof LISTS)[number], readonly [number, number]>>;
-}
-
-function atlasOf(pics: WoodPictures): Atlas {
-  const all: Sprite[] = LISTS.flatMap((l) => [...pics[l]]);
+function atlasOf(pics: WoodPictures) {
+  const all: Sprite[] = LISTS.flatMap((key) => pics[key]);
   const { c, g } = makeCanvas(
     all.reduce((x, s) => x + s.c.width + 1, 0),
     Math.max(...all.map((s) => s.c.height)),
@@ -50,10 +42,13 @@ function atlasOf(pics: WoodPictures): Atlas {
     boxes.push([x, 0, s.c.width, s.c.height]);
     x += s.c.width + 1;
   }
-  // A list's first picture is after all those of the lists before it.
+  return { canvas: c, boxes, feet: all.map((s) => [s.ax, s.ay] as const) };
+}
+
+function layout() {
   const at = (l: (typeof LISTS)[number]): readonly [number, number] => [
-    LISTS.slice(0, LISTS.indexOf(l)).reduce((n, m) => n + pics[m].length, 0),
-    pics[l].length,
+    LISTS.slice(0, LISTS.indexOf(l)).reduce((n, m) => n + woodLists[m].length, 0),
+    woodLists[l].length,
   ];
   const lists = {
     broad: at("broad"),
@@ -67,14 +62,14 @@ function atlasOf(pics: WoodPictures): Atlas {
     poppies: at("poppies"),
     rushes: at("rushes"),
   };
-  return { canvas: c, boxes, feet: all.map((s) => [s.ax, s.ay] as const), lists };
+  return { lists, count: LISTS.reduce((n, k) => n + woodLists[k].length, 0) };
 }
 
 /** How far a picture reaches from the tile its foot is on, in tiles: left and right, up, and down (its shade). */
 const REACH = { side: 2, up: 4, down: 1 } as const;
 
 /** Each tile's tree or undergrowth, placed, as quads over its picture and its shade, lit as the hills light its foot (`light`, a GLSL `lightAt`). */
-const treesV = (a: Atlas, light: string): string => `#version 300 es
+const treesV = (a: ReturnType<typeof layout>, light: string): string => `#version 300 es
 precision highp float;
 precision highp int;
 in vec2 corner;
@@ -94,7 +89,7 @@ flat out vec4 bounds;
 flat out float lit;
 const float N = ${SIZE}.0;
 ${light}
-const int PICS = ${a.boxes.length};
+const int PICS = ${a.count};
 uniform vec4 BOX[PICS];
 uniform vec2 FOOT[PICS];
 ${MAP_NOISE}
@@ -191,6 +186,8 @@ void main() {
   colour = vec4(vec3(0.078, 0.039, 0.11) * shade, shade);
 }`;
 
+export const woodShaders = (light: string) => [treesV(layout(), light), TREES_F] as const;
+
 /** The woods' trees and undergrowth on a card: their pictures' texture and the program that lays them. */
 export class Woods {
   readonly #gl: WebGL2RenderingContext;
@@ -200,15 +197,10 @@ export class Woods {
   readonly #feet: Float32Array;
   #loc: ReturnType<typeof uniforms> | null = null;
 
-  constructor(
-    gl: WebGL2RenderingContext,
-    made: (vs: string, fs: string) => WebGLProgram,
-    light: string,
-    pictures = woodPictures(),
-  ) {
+  constructor(gl: WebGL2RenderingContext, program: WebGLProgram, pictures = woodPictures()) {
     this.#gl = gl;
     const a = atlasOf(pictures);
-    this.program = made(treesV(a, light), TREES_F);
+    this.program = program;
     this.#boxes = Float32Array.from(a.boxes.flat());
     this.#feet = Float32Array.from(a.feet.flat());
     this.#atlas = gl.createTexture();

@@ -591,7 +591,13 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
-  const country = { on: false, waiting: false };
+  let links: MapLinks | undefined;
+  const country = {
+    on: false,
+    get waiting() {
+      return links?.waiting === true && !S.world.inside && !S.inInterior;
+    },
+  };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
     if (!art) return;
@@ -602,7 +608,6 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
   const yard = !S.world.inside && !firstHome.on && !homeless.on;
   floorOn(stage.on.p, yard ? S.world.land : undefined);
-  let links: MapLinks | undefined;
   // A hidden page looks at nothing. Neither link time should include a spell in the background.
   held.on(document, "visibilitychange", () => {
     if (document.hidden && stage.on) {
@@ -625,25 +630,20 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
       stage.on.p,
       held,
       async (world) => {
-        country.waiting = false;
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
         await openWorldUi(world, () => {
           country.on = false;
           camera(picture.canvas);
         });
-        country.waiting = false;
       },
       (e: unknown) => {
-        country.waiting = false;
         if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
         country.on = false;
         camera(picture.canvas);
       },
       waitingForLeaf,
     );
-    // The mill opens without asking for the country. Elsewhere, let a slow card finish behind the door.
-    country.waiting = links?.slow === true && !S.world.inside;
   }
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
@@ -911,7 +911,6 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
-  let approaching: number | undefined;
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
@@ -924,13 +923,10 @@ async function boot(): Promise<Page | null> {
     if (hidden && told) return;
     const pictured = draw(now);
     if (told || !pictured) return;
-    if (country.waiting) {
-      if (approaching === undefined) {
-        approaching = now;
-        tell({ town: "arriving" });
-      }
-      if (now - approaching < 7000 || links?.waiting) return;
-      country.waiting = false;
+    if (links && country.waiting && !hidden && stage.on?.p.webgl && !stage.on.p.lost) {
+      if (!links.doorHeld) tell({ town: "arriving" });
+      links.doorHeld = true;
+      return;
     }
     told = true;
     picture.canvas.style.visibility = "";
