@@ -2,7 +2,7 @@ import { bannersIn, PEOPLE } from "@sequoia-leaf/figures/people.ts";
 import { pageCard, troubleCard as kitTroubleCard } from "@sequoia-leaf/kit/live.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
-import { makeHold, openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
+import { type FirstRead, makeHold, openPlay, type Play, type Trouble, waitingLook } from "@sequoia-leaf/kit/play.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { catalogOf } from "@sequoia-leaf/raid/content/catalog.ts";
 import { predict, readNotes, readView, type TownCommand, type TownNote, type TownView } from "@sequoia-leaf/town";
@@ -62,9 +62,14 @@ function heard(view: TownView): void {
 
 let troubled: (why: Trouble) => void = () => {};
 
-export async function openTown(player: string, trouble: (why: Trouble) => void): Promise<Trouble | null> {
+export async function openTown(
+  player: string,
+  trouble: (why: Trouble) => void,
+  ahead?: FirstRead,
+): Promise<Trouble | null> {
   const opened = await openPlay<TownView, TownCommand, TownNote>("town", READER, {
     player,
+    ahead,
     away: () => told?.inGame() === true,
   });
   if ("trouble" in opened) return opened.trouble;

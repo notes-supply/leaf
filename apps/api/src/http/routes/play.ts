@@ -124,7 +124,9 @@ export const GamePlayHandlers = HttpApiBuilder.group(LeafApi, "gamePlay", (handl
             if (shown.status === "homeless") {
               return yield* noYard;
             }
-            return shown.status === "catching" ? catchingUp(shown) : shownOf(shown, played);
+            return shown.status === "catching"
+              ? catchingUp(shown)
+              : { ...shownOf(shown, played), player: identity.playerId };
           }),
         )
         // Commands, done in order in one transaction. A command whose id was seen before answers as

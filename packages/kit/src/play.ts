@@ -13,7 +13,7 @@ import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "
 
 import { type Catching, caughtUp } from "./catching.ts";
 import { keepText, keptText } from "./keep.ts";
-import { ask, type Backoff, backoff, isRecord, outside } from "./net.ts";
+import { type Answer as Reply, ask, type Backoff, backoff, isRecord, outside } from "./net.ts";
 import { fromLeaf, owe, settle } from "./purse.ts";
 import { timedTask } from "./scope.ts";
 
@@ -239,7 +239,19 @@ function pageIds(): { readonly next: () => string; readonly owns: (id: string) =
 const json = (v: unknown): string => JSON.stringify(v);
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(timedTask("play retry", resolve), ms));
 
+const takes = { headers: { [CATCHING_UP.header]: CATCHING_UP.value } };
+
+export interface FirstRead {
+  readonly game: GameId;
+  readonly reply: Promise<Reply>;
+}
+
+export function readAhead(game: GameId): FirstRead {
+  return { game, reply: ask(playPath(game), takes) };
+}
+
 interface Opening extends Catching {
+  readonly ahead?: FirstRead | undefined;
   readonly player: string;
   readonly of?: string;
   readonly away?: () => boolean;
@@ -252,7 +264,7 @@ interface Opening extends Catching {
 export async function openPlay<View, Command extends object, Note, Short = never>(
   game: GameId,
   reader: PlayReader<View, Note, Short>,
-  options: Opening,
+  { ahead: requested, ...options }: Opening,
 ): Promise<Play<View, Command, Note, Short> | { trouble: Trouble }> {
   type P = Pending<View, Command, Note>;
   const path = playPath(game);
@@ -266,14 +278,21 @@ export async function openPlay<View, Command extends object, Note, Short = never
     await wait(waitFor.every);
     return line.at === "stopped" ? reply : patiently(asking, tried + 1);
   }
-  const takes = { headers: { [CATCHING_UP.header]: CATCHING_UP.value } };
-  const first = await caughtUp(() => patiently(() => ask(read, takes)), options, {
+  const early = !visiting && requested?.game === game;
+  let ahead = early ? requested?.reply : undefined;
+  const openingRead = () => {
+    const reply = ahead ?? ask(read, takes);
+    ahead = undefined;
+    return reply;
+  };
+  const first = await caughtUp(() => patiently(openingRead), options, {
     stopped: () => line.at === "stopped",
     wait,
   });
   const end = endOf(first);
   if (end !== null) return { trouble: end };
   if (first.status !== 200 || !isRecord(first.body)) return { trouble: "closed" };
+  if (early && first.body.player !== options.player) return { trouble: "signedout" };
   const theirs = otherRules(game, first.body);
   if (theirs !== null) {
     loadFor(game, theirs);

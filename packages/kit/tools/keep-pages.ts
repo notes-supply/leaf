@@ -23,20 +23,23 @@ export function keepPages(previous: string, current: string, now: number): void 
   const index = join(previous, HISTORY);
   const old: Record<string, Retired> = existsSync(index) ? JSON.parse(readFileSync(index, "utf8")) : {};
   const kept: Record<string, Retired> = {};
-  for (const page of PAGES) {
+  for (const page of ["", ...PAGES]) {
     const dir = join(previous, page);
     if (!existsSync(dir)) continue;
-    const html = readFileSync(join(dir, "index.html"), "utf8");
+    const html = page ? readFileSync(join(dir, "index.html"), "utf8") : "";
     for (const file of readdirSync(dir, { withFileTypes: true })) {
       if (!file.isFile() || !HASHED.test(file.name)) continue;
-      const path = page + "/" + file.name;
+      const path = join(page, file.name);
       if (existsSync(join(current, path))) continue;
       const retired = old[path];
       if (retired && (retired.entry || now - retired.since >= SESSION || retired.releases >= RELEASES)) continue;
       kept[path] = {
         since: retired?.since ?? now,
         releases: (retired?.releases ?? 0) + 1,
-        entry: html.includes(`src="./${file.name}"`) || html.includes(`href="./${file.name}"`),
+        entry:
+          !page ||
+          html.includes(`src="./${file.name}"`) ||
+          (file.name.endsWith(".css") && html.includes(`href="./${file.name}"`)),
       };
       copyFileSync(join(previous, path), join(current, path));
     }

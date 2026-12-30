@@ -76,10 +76,10 @@ describe("finding out where the game is", () => {
     ["a page", { status: 200, body: "<!doctype html>" }],
     ["something else", { status: 200, body: { leaf_spending: false } }],
     ["a 503", { status: 503, body: null }],
-  ] as const)("%s for hello: no Leaf, asked nothing more", async (_why, hello) => {
-    world = standin({ "GET /v1/game/hello": hello });
+  ] as const)("%s for hello: a member answer alone cannot open Leaf", async (_why, hello) => {
+    world = standin({ "GET /v1/game/hello": hello, "GET /v1/game/me": { status: 200, body: TESTER } });
     expect(await start()).toEqual({ mode: "none" });
-    expect(world.sent.map((s) => s.path)).toEqual(["/v1/game/hello"]);
+    expect(balance()).toEqual({ coins: 0, leaf: 0 });
   });
 
   test("200 and 200: live, as the member, and the purse keeps the ledger's Leaf", async () => {

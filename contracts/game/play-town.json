@@ -131,7 +131,8 @@
         "leaf": 4163,
         "version": 17
       },
-      "on": null
+      "on": null,
+      "player": "10000000-0000-0000-0000-000000000001"
     }
   },
   "POST /v1/game/play/{game}, the town": {

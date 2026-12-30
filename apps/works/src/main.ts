@@ -15,13 +15,13 @@
  */
 
 import { ALL_ITEMS, ITEM_INFO, power } from "@sequoia-leaf/factory";
-import { callLine, openLeaf } from "@sequoia-leaf/kit/call.ts";
+import { callLine, callTop, openLeaf } from "@sequoia-leaf/kit/call.ts";
 import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
-import type { Trouble } from "@sequoia-leaf/kit/play.ts";
+import { readAhead, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
 import { failedToOpen, report } from "@sequoia-leaf/kit/report.ts";
 import { type Release, type Scope, scope, watchTasks } from "@sequoia-leaf/kit/scope.ts";
@@ -419,6 +419,7 @@ function card(why: Trouble): void {
  * that says why it is not. In a Discord call, the page's line says where the member is.
  */
 async function opened(params: URLSearchParams): Promise<{ id: string; name: string } | null> {
+  const ahead = callTop() || params.has("of") ? undefined : readAhead("works");
   const where = await openLeaf("works");
   if (where === null) return null;
   if (where.mode === "shut") {
@@ -436,6 +437,7 @@ async function opened(params: URLSearchParams): Promise<{ id: string; name: stri
   // In a visit, the owner's name is asked of Leaf meanwhile.
   const [trouble, owner] = await Promise.all([
     openYard(me.id, card, {
+      ahead,
       room: true,
       unconfirmed: (reload) =>
         pageCard(

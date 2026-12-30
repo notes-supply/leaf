@@ -1,4 +1,4 @@
-import { linkSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 
 import { GAME_OF, type Page, PAGES } from "@sequoia-leaf/core";
@@ -10,12 +10,11 @@ const root = resolve(import.meta.dir, "..", "..", "..");
 const build = process.env["LEAF_PAGE_BUILD"] || undefined;
 if (build && !PAGE_BUILD_SHA.test(build)) throw new Error("LEAF_PAGE_BUILD must be a full Git commit SHA");
 
-export function guardTag(page: Page, version: string, workers: readonly string[] = []): string {
-  // The shared guard.js may be newer than the page whose assets failed.
+export function guardTag(page: Page, version: string, workers: readonly string[] = [], guard = "guard.js"): string {
   const moment = page === "town" ? ` data-built-at="${builtAt()}"` : "";
   const stamp = build ? ` data-build="${build}"` : "";
   const files = workers.length ? ` data-workers="${workers.join(" ")}"` : "";
-  return `<script src="../guard.js" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}${moment}${files}></script>`;
+  return `<script src="../${guard}" data-guard data-page="${page}" data-version="${version.replace(/[^\w.-]/g, "")}"${stamp}${moment}${files}></script>`;
 }
 
 export function withGuard(html: string, tag: string): string {
@@ -51,26 +50,46 @@ export async function buildWorkers(app: string, out: string): Promise<string[]> 
   return files;
 }
 
-export async function buildPage(app: string, html: string, out: string, page: Page): Promise<void> {
+function openingFiles(out: string, page: Page): string {
+  const links: string[] = [];
+  for (const file of readdirSync(out)) {
+    if (page === "town" && /^main-[0-9a-z]{8}\.js$/.test(file))
+      links.push(`<link rel="modulepreload" href="./${file}">`);
+    if (page !== "works") continue;
+    if (/^country-data-[0-9a-z]{8}\.js$/.test(file))
+      links.push(`<link rel="modulepreload" href="./${file}" fetchpriority="low">`);
+    if (/^(?:(?:ground|height|sites)-[0-9a-z]{8}\.png|country-files\.worker-[0-9a-z]{8}\.js)$/.test(file))
+      links.push(`<link rel="preload" href="./${file}" as="fetch" crossorigin fetchpriority="low">`);
+  }
+  return links.join("");
+}
+
+export async function buildPage(app: string, html: string, out: string, page: Page, guard = "guard.js"): Promise<void> {
   const minify = keepNames ? ["--minify-whitespace", "--minify-syntax"] : ["--minify"];
   run([process.execPath, "build", html, "--outdir", out, ...minify, "--splitting"], app);
   const built = join(out, html.replace(/^.*\//, ""));
   const workers = await buildWorkers(app, out);
-  writeFileSync(built, withGuard(readFileSync(built, "utf8"), guardTag(page, rulesVersions()[GAME_OF[page]], workers)));
+  const tag = guardTag(page, rulesVersions()[GAME_OF[page]], workers, guard);
+  writeFileSync(built, withGuard(readFileSync(built, "utf8"), tag + openingFiles(out, page)));
 }
 
-export async function buildGuard(out: string): Promise<void> {
+export async function buildGuard(out: string): Promise<string> {
   const guard = await Bun.build({
     entrypoints: ["guard-page.ts", "freeze.worker.ts"].map((f) => join(import.meta.dir, "..", "src", f)),
     target: "browser",
     format: "iife",
     minify: true,
+    naming: "[name]-[hash].[ext]",
   });
-  const code = guard.outputs.find((f) => f.path.endsWith("/guard-page.js"));
-  const worker = guard.outputs.find((f) => f.path.endsWith("/freeze.worker.js"));
+  const code = guard.outputs.find((f) => basename(f.path).startsWith("guard-page-"));
+  const worker = guard.outputs.find((f) => basename(f.path).startsWith("freeze.worker-"));
   if (!guard.success || !code || !worker) throw new AggregateError(guard.logs, "The guard did not build");
-  writeFileSync(join(out, "guard.js"), await code.text());
+  const name = basename(code.path);
+  const source = await code.text();
+  writeFileSync(join(out, "guard.js"), source);
+  writeFileSync(join(out, name), source);
   writeFileSync(join(out, "freeze.worker.js"), await worker.text());
+  return name;
 }
 
 function run(command: string[], cwd: string): void {
@@ -92,12 +111,13 @@ if (import.meta.main) {
       return false;
     }
   });
+  mkdirSync(out, { recursive: true });
+  const guard = await buildGuard(out);
   for (const app of apps) {
     const page = PAGES.find((p) => p === app);
     if (page === undefined) throw new Error(`apps/${app} has a page Leaf does not know: add it to PAGES`);
     // oxlint-disable-next-line no-await-in-loop -- one app at a time, as its page is: the page's build and its workers' share the folder.
-    await buildPage(join(root, "apps", app), "index.html", join(out, app), page);
+    await buildPage(join(root, "apps", app), "index.html", join(out, app), page, guard);
   }
-  await buildGuard(out);
   console.log(`Built the pages ${apps.join(", ")} and their guard into ${out}.`);
 }

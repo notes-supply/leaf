@@ -26,6 +26,7 @@ beforeAll(() => {
     writeFileSync(join(publicDir, app, "main-yxtpzszz.js"), "void 0");
     writeFileSync(join(publicDir, app, "inter-variable-fxjyg8gv.woff2"), "wOF2");
   }
+  writeFileSync(join(publicDir, "works", "ground-x3qhhfvr.png"), "png");
   writeFileSync(join(publicDir, "guard.js"), "void 0");
 });
 
@@ -77,12 +78,14 @@ describe("the game's pages, with PUBLIC_DIR set", () => {
     await app.dispose();
   });
 
-  it("lets browsers keep the hashed script, styles and font for a year", async () => {
+  it("lets browsers keep the hashed script, styles, map and font for a year", async () => {
     const app = leafServing(publicDir);
 
     const script = await app.request("/play/town/index-meamkakx.js");
     const styles = await app.request("/play/works/index-78k15kx1.css");
     const font = await app.request("/play/battler/inter-variable-fxjyg8gv.woff2");
+    const map = await app.request("/play/works/ground-x3qhhfvr.png");
+    expect(map.headers.get("Cache-Control")).toBe("public, max-age=31536000, immutable");
 
     expect(await script.text()).toBe('console.log("town")');
     expect(script.headers.get("Content-Type")).toBe("text/javascript; charset=utf-8");

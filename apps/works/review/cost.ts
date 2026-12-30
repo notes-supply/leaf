@@ -79,6 +79,7 @@ const {
     detail: { type: "boolean" },
     patch: { type: "string" },
     dpr: { type: "string", default: "1" },
+    rtt: { type: "string" },
     cpu: { type: "string", default: "1" },
     out: { type: "string" },
     shots: { type: "boolean" },
@@ -101,6 +102,7 @@ const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
 const settle = Number(values.settle) * 1000;
 if (
+  (values.rtt !== undefined && (!entry || !(Number(values.rtt) >= 0 && Number(values.rtt) <= 2000))) ||
   (values["from-px"] !== undefined && (!values.tiles || !Number.isFinite(from) || !(from > Number(values.px)))) ||
   (values.tiles &&
     (!zoom || !(Number(values.px) < 8) || values.knockout || values.drawn || values.gc || values.profile)) ||
@@ -150,7 +152,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--rtt 150] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -944,7 +946,7 @@ async function measure(population: Population): Promise<void> {
           '\nimport { watchingYard } from "../src/yard.ts";\nReflect.set(window, "readYard", watchingYard);\n',
       );
     }
-    if (entry) markEntry(tree);
+    if (entry) markEntry(tree, Number(values.rtt ?? 0));
     if (includeDoor) run(tree, "bun", builder, site);
     if (!entry) {
       run(tree, "bun", "apps/works/review/build-tour.ts", site);

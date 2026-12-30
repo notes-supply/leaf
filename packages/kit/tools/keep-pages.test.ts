@@ -27,7 +27,7 @@ const hour = 3600_000;
 
 test("the open page can still import the room and its shared code, but new tabs always get today's page", () => {
   const first = release({
-    "index.html": '<script data-workers="land.worker-01234567.js" src="./' + entry + '"></script>',
+    "index.html": `<script data-workers="land.worker-01234567.js" src="./${entry}"></script><link rel="modulepreload" href="./${chunk}"><link rel="preload" as="fetch" href="./height-aa001122.png">`,
     [entry]: "open()",
     [chunk]: 'import "./' + shared + '"',
     [shared]: "shared()",
@@ -35,14 +35,17 @@ test("the open page can still import the room and its shared code, but new tabs 
     "land.worker-01234567.js": "work()",
     "height-aa001122.png": "land",
   });
+  writeFileSync(join(first, "guard-page-abc12345.js"), "guard()");
   const second = release();
   keepPages(first, second, 0);
   expect(has(second, entry)).toBe(true);
+  expect(existsSync(join(second, "guard-page-abc12345.js"))).toBe(true);
   expect(has(second, "land.worker.js")).toBe(false);
   expect(readFileSync(join(second, "works/index.html"), "utf8")).toBe("new");
   const third = release();
   keepPages(second, third, 7 * hour);
   expect(has(third, entry)).toBe(false);
+  expect(existsSync(join(third, "guard-page-abc12345.js"))).toBe(false);
   expect(has(third, "land.worker-01234567.js")).toBe(true);
   expect(has(third, "height-aa001122.png")).toBe(true);
   expect(has(third, chunk)).toBe(true);
