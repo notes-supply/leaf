@@ -118,8 +118,12 @@ if (import.meta.main) {
     await buildPage(join(root, "apps", app), "index.html", join(out, app), page, guard);
   }
   const works = readFileSync(join(out, "works/index.html"), "utf8");
-  const files = [...works.matchAll(/(?:src|href)="\.\/(index-[a-z0-9]{8}\.(?:js|css))"/g)];
-  const warm = files.map(([, file]) => `<link rel="prefetch" href="../works/${file}">`).join("");
+  const files = works.matchAll(/(?:src|href)="\.\/(index-[a-z0-9]{8}\.(js|css))"/g);
+  const warm = Array.from(
+    files,
+    ([, file, kind]) =>
+      `<link rel="${kind === "js" ? "modulepreload" : "prefetch"}" href="../works/${file}" fetchpriority="low">`,
+  ).join("");
   const town = join(out, "town/index.html");
   writeFileSync(
     town,
