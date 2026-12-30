@@ -33,10 +33,9 @@ import { dashes } from "./marks.ts";
 import { watchPicture } from "./picture-watch.ts";
 import { makePlan, paintPlan, planShown } from "./plan.ts";
 import { eyeX, eyeY, S } from "./state.ts";
-import { CountryView, linkTerrain, makeLooks, warmTerrain } from "./view/country.ts";
-import { MapLinks } from "./view/map-links.ts";
+import { CountryView, linkTerrain, makeLooks, MAP_SHADERS, warmTerrain } from "./view/country.ts";
+import { MapLinks, shaderKey } from "./view/map-links.ts";
 import { painterBytes } from "./view/memory.ts";
-import { keepLink, slowLinkHere } from "./view/yard-ground.ts";
 import { Wires } from "./wires.ts";
 
 const card = new FakeCard();
@@ -140,50 +139,103 @@ test.each(["fenced link", "parallel link", "warm-up draw"])(
   },
 );
 
-test.each([false, true])("the map spreads its links over separate frames only after a slow link (%s)", async (slow) => {
-  const sc = scope();
+describe("opening the Works while the map links", () => {
   const store = outside.store.bind(outside);
   const memory = new MemoryStore();
-  outside.store = () => memory;
-  try {
-    keepLink(slow ? 730 : 20, Date.now(), "map");
-    const world = joinCountry([
-      firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
-    ]);
-    const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
-    const links = new MapLinks(sc);
-    links.preparing();
-    expect(links.waiting).toBe(slow);
-    const sent: number[] = [];
-    let frame = 0;
-    sc.frame = (draw) => {
-      queueMicrotask(() => draw(++frame));
-      return () => {};
-    };
-    p.custom((gl) => {
-      gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_COMPLETE;
-      gl.linkProgram = () => void sent.push(frame);
-    });
-    const looks = await makeLooks(p, world, sc, undefined, links);
-    expect(looks.terrain).toBeDefined();
-    expect(sent.length).toBeGreaterThan(1);
-    expect(new Set(sent).size === sent.length).toBe(slow);
-    await links.finish();
-    expect(links.waiting).toBe(false);
-    expect(slowLinkHere(Date.now(), "map")).toBeNull();
-  } finally {
+  beforeEach(() => {
+    memory.map.clear();
+    outside.store = () => memory;
+  });
+  afterEach(() => {
     outside.store = store;
-    sc.close();
-  }
+  });
+
+  const shaders = shaderKey(MAP_SHADERS);
+  const old = shaderKey({ ...MAP_SHADERS, roads: ["old", MAP_SHADERS.roads[1]] });
+  test.each([
+    { name: "no map link", last: null, wait: true },
+    { name: "a quick link of these shaders", last: { shaders, ms: 20 }, wait: false },
+    { name: "a quick link before the roads changed", last: { shaders: old, ms: 20 }, wait: true },
+    { name: "a slow link of these shaders", last: { shaders, ms: 730 }, wait: true },
+  ])("$name", async ({ last, wait }) => {
+    const sc = scope();
+    try {
+      const floor = JSON.stringify({ ms: 12, at: Date.now() });
+      memory.setItem("works.floor-link.v1", floor);
+      if (last) memory.setItem("works.map-link.v1", JSON.stringify(last));
+      const world = joinCountry([
+        firstRegion(await Bun.file(new URL("../../../packages/world/data/world.json", import.meta.url)).text()),
+      ]);
+      const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+      const links = new MapLinks(sc, MAP_SHADERS);
+      expect(links.waiting).toBe(false);
+      expect(links.report).toBeUndefined();
+      links.start(p);
+      expect(links.waiting).toBe(wait);
+      const sent: number[] = [];
+      let frame = 0;
+      sc.frame = (draw) => {
+        queueMicrotask(() => draw(++frame));
+        return () => {};
+      };
+      p.custom((gl) => {
+        gl.checkFramebufferStatus = () => gl.FRAMEBUFFER_COMPLETE;
+        gl.linkProgram = () => void sent.push(frame);
+      });
+      linkTerrain(p, links.link);
+      await links.prepare(p);
+      expect(links.waiting).toBe(false);
+      const prepared = sent.length;
+      const looks = await makeLooks(p, world, sc, undefined, links);
+      expect(looks.terrain).toBeDefined();
+      expect(sent.length).toBeGreaterThan(1);
+      expect(new Set(sent).size === sent.length).toBe(wait);
+      if (wait) expect(sent).toHaveLength(prepared);
+      await links.finish();
+      const next = new MapLinks(sc, MAP_SHADERS);
+      next.start(p);
+      expect(next.waiting).toBe(false);
+      expect(memory.getItem("works.floor-link.v1")).toBe(floor);
+    } finally {
+      sc.close();
+    }
+  });
+
+  test.each(["failed download", "hidden tab", "lost context"])(
+    "%s releases the door without keeping a fast link",
+    async (why) => {
+      const sc = scope();
+      const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
+      const links = new MapLinks(sc, MAP_SHADERS);
+      links.start(p);
+      expect(links.waiting).toBe(true);
+      sc.frame = (draw) => {
+        queueMicrotask(() => draw(performance.now()));
+        return () => {};
+      };
+      const preparing = links.prepare(p);
+      if (why === "failed download") links.failed();
+      else if (why === "hidden tab") links.hidden();
+      else {
+        card.lose();
+        card.restore();
+      }
+      expect(links.waiting).toBe(false);
+      await preparing;
+      if (why !== "failed download") await links.finish();
+      expect(await links.report).toBe("");
+      expect(memory.getItem("works.map-link.v1")).toBeNull();
+      sc.close();
+    },
+  );
 });
 
 test("the map waits for the last program's fence and names it in the report", async () => {
   const sc = scope();
   const p = sure(Painter.open(document.createElement("canvas"), sc), "painter");
-  const links = new MapLinks(sc);
-  links.loading();
+  const links = new MapLinks(sc, { hedges: ["", ""] });
+  links.start(p);
   const result = links.report;
-  links.preparing();
   const timers: (() => void)[] = [];
   sc.after = (_, run) => {
     timers.push(run);
@@ -193,7 +245,7 @@ test("the map waits for the last program's fence and names it in the report", as
   const before = card.fences.size;
   p.custom((gl) => {
     gl.clientWaitSync = () => (busy ? gl.TIMEOUT_EXPIRED : gl.ALREADY_SIGNALED);
-    links.link(gl, "", "", "hedges");
+    links.link(gl, "hedges");
   });
   let finished = false;
   const opening = links.finish().then(() => void (finished = true));

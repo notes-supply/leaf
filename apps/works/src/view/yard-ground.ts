@@ -358,12 +358,12 @@ const GIVE_UP_MS = 5000;
  * nothing up). Kept in the browser, for this device alone. Bump this key's version when the floor
  * shaders or their link method change. Ordinary releases keep the week's reprieve.
  */
-const LINKED = { floor: "works.floor-link.v1", map: "works.map-link.v1" };
+const LINKED = "works.floor-link.v1";
 /** A link slower than this has the device keep the floor on the CPU, for a week: drivers and browsers change. */
-const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
+export const SLOW_LINK = { ms: 400, forMs: 7 * 24 * 3600 * 1000 } as const;
 
-export const keepLink = (ms: number | null, at: number, which: keyof typeof LINKED = "floor"): boolean =>
-  ms !== null && keepText(LINKED[which], JSON.stringify({ ms: Math.round(ms), at }));
+const keepLink = (ms: number | null, at: number): boolean =>
+  ms !== null && keepText(LINKED, JSON.stringify({ ms: Math.round(ms), at }));
 
 /**
  * How long the floor's link took, as far as the page can tell: told when it was sent, each look that
@@ -389,11 +389,10 @@ export class LinkTime {
   }
 }
 
-/** A slow link less than a week ago. Until the first map measurement, use what we already know of this card. */
-export function slowLinkHere(now: number, which: keyof typeof LINKED = "floor"): string | null {
+export function slowLinkHere(now: number): string | null {
   let last: unknown = null;
   try {
-    last = JSON.parse(keptText(LINKED[which]) ?? (which === "map" ? keptText(LINKED.floor) : null) ?? "null");
+    last = JSON.parse(keptText(LINKED) ?? "null");
   } catch {
     return null;
   }

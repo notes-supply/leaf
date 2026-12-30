@@ -9,9 +9,9 @@ import { paint, R } from "@sequoia-leaf/kit/pix.ts";
 import { hash, makeCanvas, vnoise } from "@sequoia-leaf/kit/util.ts";
 
 import { atOnce } from "../steps.ts";
-import { bush, undergrowthPictures } from "./nature.ts";
+import { bush, undergrowth, undergrowthPictures } from "./nature.ts";
 import { DEEP, spr, type Sprite, tone } from "./pal.ts";
-import { wayside } from "./wayside.ts";
+import { grasses, wayside } from "./wayside.ts";
 
 /** A crown drawn into a picture from a bush's (`bush`), without its edge's outermost row and column, as Outworks lays it. */
 function crownOf(size: number, crownH: number, seed: number, ramp: readonly string[]): HTMLCanvasElement {
@@ -134,40 +134,42 @@ export function giant(size: number, seed: number): Sprite {
  */
 export const WOODS = ["#345936", "#233927", "#2e4b33", "#2e5031"] as const;
 
-/** The woods' pictures by list: broad trees, pines, birches, great old trees, and the undergrowth between them (`undergrowthPictures`). */
-export interface WoodPictures extends ReturnType<typeof wayside> {
-  readonly broad: readonly Sprite[];
-  readonly pines: readonly Sprite[];
-  readonly birches: readonly Sprite[];
-  readonly giants: readonly Sprite[];
-  readonly under: readonly Sprite[];
-}
+export const woodLists = {
+  broad: [22, 26, 24, 30, 23, 32],
+  pines: [
+    [14, 30],
+    [16, 34],
+    [13, 28],
+    [18, 38],
+    [15, 32],
+  ],
+  birches: [16, 19, 14, 18],
+  giants: [38, 44, 34],
+  under: undergrowth,
+  ...grasses,
+} as const;
+
+export type WoodPictures = Readonly<Record<keyof typeof woodLists, readonly Sprite[]>>;
 
 /** Every picture of the woods, drawn now. */
 export const woodPictures = (): WoodPictures => atOnce(paintWoods());
 
 /** A kind at a time, before the card needs the atlas. */
 export function* paintWoods(): Generator<void, WoodPictures> {
-  const broad = [22, 26, 24, 30, 23, 32].map((size, i) =>
+  const broad = woodLists.broad.map((size, i) =>
     tree(size, 401 + i * 13, i % 3 === 2 ? [GREEN[0], GREEN[1], GREEN[2], GREEN[3]] : GREEN),
   );
   yield;
-  const pines = [
-    [14, 30],
-    [16, 34],
-    [13, 28],
-    [18, 38],
-    [15, 32],
-  ].map(([w = 14, h = 30], i) => pine(w, h, 501 + i * 11));
+  const pines = woodLists.pines.map(([w, h], i) => pine(w, h, 501 + i * 11));
   yield;
-  const birches = [16, 19, 14, 18].map((size, i) => birch(size, 551 + i * 7));
+  const birches = woodLists.birches.map((size, i) => birch(size, 551 + i * 7));
   yield;
   const giants = [];
-  for (const [i, size] of [38, 44, 34].entries()) {
+  for (const [i, size] of woodLists.giants.entries()) {
     giants.push(giant(size, 571 + i * 5));
     yield;
   }
-  const grasses = wayside();
+  const verges = wayside();
   yield;
-  return { broad, pines, birches, giants, under: undergrowthPictures(), ...grasses };
+  return { broad, pines, birches, giants, under: undergrowthPictures(), ...verges };
 }

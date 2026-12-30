@@ -45,10 +45,18 @@ function drift(seed: number, bloom: readonly [string, string] | null, wet = fals
   return { c, ax: mid, ay: 14 };
 }
 
+export const grasses = {
+  tufts: [179, 307, 512, 217],
+  yarrow: [459, 154, 358],
+  heather: [122, 513, 619],
+  poppies: [431, 837, 736],
+  rushes: [922, 391, 472],
+};
+
 export const wayside = () => ({
-  tufts: [179, 307, 512, 217].map((seed) => drift(seed, null)),
-  yarrow: [459, 154, 358].map((seed) => drift(seed, [GOLD[0], PAPER[2]])),
-  heather: [122, 513, 619].map((seed) => drift(seed, [LILAC[2], LILAC[4]])),
-  poppies: [431, 837, 736].map((seed) => drift(seed, [BARK[3], CORAL])),
-  rushes: [922, 391, 472].map((seed) => drift(seed, null, true)),
+  tufts: grasses.tufts.map((seed) => drift(seed, null)),
+  yarrow: grasses.yarrow.map((seed) => drift(seed, [GOLD[0], PAPER[2]])),
+  heather: grasses.heather.map((seed) => drift(seed, [LILAC[2], LILAC[4]])),
+  poppies: grasses.poppies.map((seed) => drift(seed, [BARK[3], CORAL])),
+  rushes: grasses.rushes.map((seed) => drift(seed, null, true)),
 });

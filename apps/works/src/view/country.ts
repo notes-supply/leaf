@@ -14,7 +14,7 @@ import { bridged, groundOf, HEIGHT_STEP, ROAD_UNDER, SIZE, type World } from "@s
 import { REGION, type XY } from "@sequoia-leaf/world/regions";
 
 import { DEEP } from "../art/pal.ts";
-import { paintWoods, type WoodPictures, WOODS } from "../art/woods.ts";
+import { paintWoods, WOODS } from "../art/woods.ts";
 import { type Box, cellKey, cellOf, cellsIn, inWindow, slotOf, windowFor, windowHolds } from "../country/cells.ts";
 import { FAR_BLOCK, WIDE_BLOCK } from "../country/colours.ts";
 import type { Country, Pictures } from "../country/regions.ts";
@@ -22,7 +22,7 @@ import { drawingFor } from "../resolution.ts";
 import { lap, spent } from "../spent.ts";
 import { atOnce, inSteps } from "../steps.ts";
 import { type Camera, toScreen } from "./camera.ts";
-import { Hedges } from "./hedge.ts";
+import { Hedges, hedgeShaders } from "./hedge.ts";
 import {
   anew,
   type Below,
@@ -39,11 +39,11 @@ import {
   tileKey,
   tileOfKey,
 } from "./kept-below.ts";
-import { type Link, type MapLinks, queued, sent } from "./map-links.ts";
+import { type MapLinks, queued, sent } from "./map-links.ts";
 import { INPUTS, program, uniforms } from "./program.ts";
-import { layRoads, MARK, Roads, type RoadShapes } from "./roads.ts";
+import { layRoads, MARK, Roads, roadShaders } from "./roads.ts";
 import { mipBytes, storage } from "./storage.ts";
-import { laidOver, Woods } from "./woods.ts";
+import { laidOver, Woods, woodShaders } from "./woods.ts";
 import { HASH, MAP_ART, MAP_NOISE, palette, ramps, withPalette } from "./yard-ground.ts";
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
@@ -700,13 +700,33 @@ function quad(gl: WebGL2RenderingContext) {
   return { vao, buffer };
 }
 
+export const MAP_SHADERS = {
+  close: [QUAD, CLOSE],
+  roads: roadShaders(LIGHT_AT),
+  woods: woodShaders(LIGHT_AT),
+  tinted: [QUAD, TINTED],
+  far: [QUAD, FAR],
+  kept: [QUAD, KEPT],
+  tiles: [TILE_QUAD, TILE],
+  fade: [QUAD, FADE],
+  haze: [QUAD, HAZE],
+  hedges: hedgeShaders(LIGHT_AT, `${ramps("GREEN", "DEEP", "BARK")}\n${HASH}`, WORLD_POINT),
+  live: [QUAD, closeGround(false)],
+} as const;
+
+const mapProgram = (gl: WebGL2RenderingContext, name: keyof typeof MAP_SHADERS) => {
+  const [vs, fs] = MAP_SHADERS[name];
+  return program(gl, vs, fs);
+};
+type Link = typeof mapProgram;
+
 const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
 
 /** The plain look is shared by every world. Start linking while the page paints the yard's art. */
-export function linkTerrain(p: Painter, link: Link = program): void {
+export function linkTerrain(p: Painter, link: Link = mapProgram): void {
   if (!p.webgl || BELOW === "instant" || drawingFor(p.renderer).renderer !== "hardware") return;
   p.custom((gl) => {
-    warmed.set(p, sent(gl, link(gl, QUAD, CLOSE, "close")));
+    warmed.set(p, sent(gl, link(gl, "close")));
     p.restored(() => warmed.delete(p));
   });
 }
@@ -764,34 +784,16 @@ export function warmTerrain(p: Painter): void {
   layer.release();
 }
 
-const makeRoads = (gl: WebGL2RenderingContext, shape: RoadShapes, link: Link = program): Roads =>
-  new Roads(gl, (vs, fs) => link(gl, vs, fs, "roads"), LIGHT_AT, shape);
-const makeWoods = (gl: WebGL2RenderingContext, pictures?: WoodPictures, link: Link = program): Woods =>
-  new Woods(gl, (vs, fs) => link(gl, vs, fs, "woods"), LIGHT_AT, pictures);
-
-type Terrain = Record<"tinted" | "far" | "kept" | "tiles" | "fade" | "haze", WebGLProgram> & {
-  live: WebGLProgram | null;
-};
-
-/** One batch on a fast card. Where links stall the browser, give it a frame between each pair. */
-function* terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false): Generator<void, Terrain> {
-  let live: WebGLProgram | null = null;
-  if (drawLive) {
-    live = link(gl, QUAD, closeGround(false), "live");
-    yield;
-  }
-  const tinted = link(gl, QUAD, TINTED, "tinted");
-  yield;
-  const far = link(gl, QUAD, FAR, "far");
-  yield;
-  const kept = link(gl, QUAD, KEPT, "kept");
-  yield;
-  const tiles = link(gl, TILE_QUAD, TILE, "tiles");
-  yield;
-  const fade = link(gl, QUAD, FADE, "fade");
-  yield;
-  const haze = link(gl, QUAD, HAZE, "haze");
-  return { tinted, far, kept, tiles, fade, haze, live };
+function terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false) {
+  return {
+    live: drawLive ? link(gl, "live") : null,
+    tinted: link(gl, "tinted"),
+    far: link(gl, "far"),
+    kept: link(gl, "kept"),
+    tiles: link(gl, "tiles"),
+    fade: link(gl, "fade"),
+    haze: link(gl, "haze"),
+  };
 }
 
 /** Ground and sites have one byte per tile. The first region fills both textures in row order. */
@@ -836,7 +838,7 @@ function* sendFirst(p: Painter, pictures: Pictures, looks: Looks): Generator<voi
 export interface Looks {
   first?: First;
   store?: TileStore;
-  terrain?: Terrain;
+  terrain?: ReturnType<typeof terrain>;
   close?: WebGLProgram;
   roads?: Roads;
   woods?: Woods;
@@ -868,11 +870,8 @@ export async function makeLooks(
     delete looks.roads;
     delete looks.woods;
   });
-  const link: Link = links?.link ?? program;
-  const frame = () => {
-    const next = new Promise<void>((done) => held.frame(() => done()));
-    return links?.slow ? Promise.all([next, links.last]) : next;
-  };
+  const link = links?.link ?? mapProgram;
+  const frame = () => new Promise<void>((done) => held.frame(() => done()));
   const readyAfter = (gl: WebGL2RenderingContext, status: ReturnType<typeof queued>) =>
     new Promise<void>((done) => {
       const start = performance.now();
@@ -893,7 +892,7 @@ export async function makeLooks(
     let ready: Promise<void> | undefined;
     const start = performance.now();
     p.custom((gl) => {
-      const close = warmed.get(p) ?? sent(gl, link(gl, QUAD, CLOSE, "close"));
+      const close = warmed.get(p) ?? sent(gl, link(gl, "close"));
       warmed.delete(p);
       looks.close = close.look;
       ready = readyAfter(gl, close);
@@ -927,7 +926,7 @@ export async function makeLooks(
     if (!looks.close) return looks;
     const roads = performance.now();
     p.custom((gl) => {
-      looks.roads = makeRoads(gl, shape, link);
+      looks.roads = new Roads(gl, link(gl, "roads"), shape);
     });
     mapTime("map roads", roads);
     await frame();
@@ -936,28 +935,18 @@ export async function makeLooks(
     if (!looks.roads) return looks;
     const woods = performance.now();
     p.custom((gl) => {
-      looks.woods = makeWoods(gl, trees, link);
+      looks.woods = new Woods(gl, link(gl, "woods"), trees);
     });
     mapTime("map trees", woods);
     await frame();
     if (!looks.woods) return looks;
     // Keep shader work out of the first 16 MiB texture transfer.
-    let steps: Generator<void, Terrain> | undefined;
-    const sendGround = async (): Promise<void> => {
-      const began = performance.now();
-      const drew = p.custom((gl) => {
-        steps ??= terrain(gl, link, looks.store?.tiles === null);
-        if (!links?.slow) looks.terrain = atOnce(steps);
-        else {
-          const step = steps.next();
-          if (step.done) looks.terrain = step.value;
-        }
-      });
-      mapTime("map programs", began);
-      await frame();
-      if (drew && looks.woods && !looks.terrain) return sendGround();
-    };
-    await sendGround();
+    const began = performance.now();
+    p.custom((gl) => {
+      looks.terrain = terrain(gl, link, looks.store?.tiles === null);
+    });
+    mapTime("map programs", began);
+    await frame();
     if (looks.terrain && first) {
       await inSteps(timed("map upload", sendFirst(p, first, looks)), held);
       await frame();
@@ -1052,7 +1041,7 @@ export class CountryView {
     country: Country,
     focus: { readonly x: number; readonly y: number },
     looks: Looks = {},
-    link: Link = program,
+    link: Link = mapProgram,
   ) {
     // The country arrives between animation frames. Time only the synchronous setup
     // of its view so the opening report can separate it from the rest of the gap.
@@ -1064,8 +1053,8 @@ export class CountryView {
     this.#country = country;
     this.#store = looks.store ?? new TileStore(gl);
     const { world } = country;
-    this.#close = looks.close ?? link(gl, QUAD, CLOSE, "close");
-    const ground = looks.terrain ?? atOnce(terrain(gl, link));
+    this.#close = looks.close ?? link(gl, "close");
+    const ground = looks.terrain ?? terrain(gl, link);
     this.#live = ground.live;
     this.#tinted = ground.tinted;
     this.#far = ground.far;
@@ -1074,19 +1063,13 @@ export class CountryView {
     this.#fade = ground.fade;
     this.#haze = ground.haze;
     took("map programs");
-    this.#roads = looks.roads ?? makeRoads(gl, atOnce(layRoads(world)), link);
+    this.#roads = looks.roads ?? new Roads(gl, link(gl, "roads"), atOnce(layRoads(world)));
     took("map roads");
-    this.#woods = looks.woods ?? makeWoods(gl, undefined, link);
-    this.#hedges = new Hedges(
-      gl,
-      (vs, fs) => link(gl, vs, fs, "hedges"),
-      {
-        art: `${ramps("GREEN", "DEEP", "BARK")}\n${HASH}`,
-        light: LIGHT_AT,
-        world: WORLD_POINT,
-      },
-      { ground: (tx, ty) => country.groundAt(tx, ty), site: (tx, ty) => country.siteAt(tx, ty) ?? 0 },
-    );
+    this.#woods = looks.woods ?? new Woods(gl, link(gl, "woods"));
+    this.#hedges = new Hedges(gl, link(gl, "hedges"), {
+      ground: (tx, ty) => country.groundAt(tx, ty),
+      site: (tx, ty) => country.siteAt(tx, ty) ?? 0,
+    });
     took("map trees");
     this.#links = sent(gl, this.#keptTiles, this.#programs());
     const q = SIZE / HEIGHT_STEP;
@@ -1456,12 +1439,7 @@ export class CountryView {
     if (spent.window && kept) spent.window.kept = true;
     if (!kept) {
       const [hw, hh] = [w / 2 / cam.scale, h / 2 / cam.scale];
-      const look =
-        cam.scale < 1
-          ? this.#far
-          : cam.scale < 8
-            ? this.#tinted
-            : (this.#live ??= program(gl, QUAD, closeGround(false)));
+      const look = cam.scale < 1 ? this.#far : cam.scale < 8 ? this.#tinted : (this.#live ??= mapProgram(gl, "live"));
       set(look);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       if (look === this.#live) {
