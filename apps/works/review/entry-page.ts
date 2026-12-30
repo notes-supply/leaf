@@ -101,13 +101,13 @@ async function tool() {
   });
   const point = await until("Belt in the yard", () => aim(w, belt));
   hit = performance.now();
-  const slot = w.document.querySelector(belt);
   const dock = w.document.querySelector("#dock");
-  if (!slot || !dock) throw Error("No Belt");
-  slot.addEventListener(
+  if (!dock) throw Error("No dock");
+  dock.addEventListener(
     "click",
     (e) => {
-      if (e.isTrusted) pressed = true;
+      const slot = w.document.querySelector(belt);
+      if (e.isTrusted && slot && e.composedPath().includes(slot)) pressed = true;
     },
     { capture: true, once: true },
   );
