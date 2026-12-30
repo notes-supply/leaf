@@ -58,8 +58,6 @@ function openingFiles(out: string, page: Page): string {
     if (page !== "works") continue;
     if (/^country-data-[0-9a-z]{8}\.js$/.test(file))
       links.push(`<link rel="modulepreload" href="./${file}" fetchpriority="low">`);
-    if (/^(?:(?:ground|height|sites)-[0-9a-z]{8}\.png|country-files\.worker-[0-9a-z]{8}\.js)$/.test(file))
-      links.push(`<link rel="preload" href="./${file}" as="fetch" crossorigin fetchpriority="low">`);
   }
   return links.join("");
 }
@@ -119,5 +117,13 @@ if (import.meta.main) {
     // oxlint-disable-next-line no-await-in-loop -- one app at a time, as its page is: the page's build and its workers' share the folder.
     await buildPage(join(root, "apps", app), "index.html", join(out, app), page, guard);
   }
+  const works = readFileSync(join(out, "works/index.html"), "utf8");
+  const files = [...works.matchAll(/(?:src|href)="\.\/(index-[a-z0-9]{8}\.(?:js|css))"/g)];
+  const warm = files.map(([, file]) => `<link rel="prefetch" href="../works/${file}">`).join("");
+  const town = join(out, "town/index.html");
+  writeFileSync(
+    town,
+    readFileSync(town, "utf8").replace("</head>", `<template id="works-files">${warm}</template></head>`),
+  );
   console.log(`Built the pages ${apps.join(", ")} and their guard into ${out}.`);
 }
