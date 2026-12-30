@@ -153,11 +153,11 @@ describe("opening the Works while the map links", () => {
   const shaders = shaderKey(MAP_SHADERS);
   const old = shaderKey({ ...MAP_SHADERS, roads: ["old", MAP_SHADERS.roads[1]] });
   test.each([
-    { name: "no map link", last: null, wait: true },
+    { name: "no map link and an early download", last: null, wait: true, early: true },
     { name: "a quick link of these shaders", last: { shaders, ms: 20 }, wait: false },
     { name: "a quick link before the roads changed", last: { shaders: old, ms: 20 }, wait: true },
     { name: "a slow link of these shaders", last: { shaders, ms: 730 }, wait: true },
-  ])("$name", async ({ last, wait }) => {
+  ])("$name", async ({ last, wait, early = false }) => {
     const sc = scope();
     try {
       const floor = JSON.stringify({ ms: 12, at: Date.now() });
@@ -183,15 +183,19 @@ describe("opening the Works while the map links", () => {
         gl.linkProgram = () => void sent.push(frame);
       });
       linkTerrain(p, links.link);
-      await links.prepare(p);
-      expect(links.waiting).toBe(false);
+      const ahead = links.linkAhead(p);
+      if (early) links.arrived();
+      await ahead;
+      expect(links.waiting).toBe(early && wait);
+      if (!early) links.arrived();
       const prepared = sent.length;
       const looks = await makeLooks(p, world, sc, undefined, links);
       expect(looks.terrain).toBeDefined();
       expect(sent.length).toBeGreaterThan(1);
       expect(new Set(sent).size === sent.length).toBe(wait);
-      if (wait) expect(sent).toHaveLength(prepared);
+      if (wait && !early) expect(sent).toHaveLength(prepared);
       await links.finish();
+      expect(links.waiting).toBe(false);
       const next = new MapLinks(sc, MAP_SHADERS);
       next.start(p);
       expect(next.waiting).toBe(false);
@@ -213,7 +217,7 @@ describe("opening the Works while the map links", () => {
         queueMicrotask(() => draw(performance.now()));
         return () => {};
       };
-      const preparing = links.prepare(p);
+      const preparing = links.linkAhead(p);
       if (why === "failed download") links.failed();
       else if (why === "hidden tab") links.hidden();
       else {

@@ -70,7 +70,7 @@ export class MapLinks {
   readonly #result = Promise.withResolvers<string>();
   #longest: { name: string; ms: number } | null = null;
   #hidden = false;
-  #phase: "idle" | "loading" | "linking" | "done" = "idle";
+  #phase: "idle" | "loading" | "ahead" | "linking" | "done" = "idle";
   doorHeld = false;
 
   constructor(held: Scope, sources: Sources) {
@@ -80,35 +80,43 @@ export class MapLinks {
   }
 
   start(p: Painter): void {
-    this.#phase = fastHere(this.#key) ? "loading" : "linking";
+    this.#phase = fastHere(this.#key) ? "loading" : "ahead";
     this.#held.on(p.canvas, "webglcontextlost", () => {
       this.#made.clear();
       this.hidden();
     });
   }
 
+  arrived(): void {
+    if (this.#phase === "ahead") this.#phase = "linking";
+  }
+
   get waiting(): boolean {
-    return this.#phase === "linking" && !this.#hidden;
+    return !this.#hidden && (this.#phase === "ahead" || this.#phase === "linking");
+  }
+
+  get last(): Promise<void> | undefined {
+    return this.#links.at(-1);
   }
 
   hidden(): void {
     this.#hidden = true;
   }
 
-  async prepare(p: Painter): Promise<void> {
-    if (this.#phase !== "linking") return;
+  async linkAhead(p: Painter): Promise<void> {
+    if (this.#phase !== "ahead") return;
     const names = Object.keys(this.#sources).filter((name) => name !== "live");
     const next = async (index: number): Promise<void> => {
       const name = names[index];
-      if (!name || this.#phase !== "linking" || !p.webgl || p.lost) return;
+      if (!name || this.#phase !== "ahead" || !p.webgl || p.lost) return;
       p.custom((gl) => this.link(gl, name));
-      const last = this.#links.at(-1);
+      const last = this.last;
       if (index + 1 === names.length) return last;
       await Promise.all([last, new Promise<void>((done) => this.#held.frame(() => done()))]);
       return next(index + 1);
     };
     await next(0);
-    if (this.#phase === "linking") this.#phase = "loading";
+    if (this.#phase === "ahead" || this.#made.size === names.length) this.#phase = "loading";
   }
 
   readonly link = (gl: WebGL2RenderingContext, name: string): WebGLProgram => {

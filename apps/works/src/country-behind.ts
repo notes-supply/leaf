@@ -164,17 +164,22 @@ export function askCountry(
   };
   async function download() {
     const part = await loadPart(import("./country-data.ts"), "the map", waiting);
-    if (part) return part.countryData();
-    fail(null);
-    return null;
+    if (!part) {
+      fail(null);
+      return null;
+    }
+    const country = await part.countryData();
+    links?.arrived();
+    return country;
   }
   async function open() {
     linkTerrain(p, links?.link);
-    const [country] = await Promise.all([download(), links?.prepare(p)]);
+    const [country] = await Promise.all([download(), links?.linkAhead(p)]);
     if (!country) return;
     warmTerrain(p);
     const world = await openCountry(p, held, country, links);
-    void links?.finish();
+    if (links?.waiting) await links.finish();
+    else void links?.finish();
     return opened(world);
   }
   shown.asked = () => {
