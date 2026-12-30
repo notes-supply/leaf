@@ -23,6 +23,7 @@ import {
 import type { Traffic } from "./country/carts.ts";
 import { windowFor } from "./country/cells.ts";
 import type { Country, SiteIn } from "./country/regions.ts";
+import { opening } from "./opened.ts";
 import { framing, inWorld, madeBox, place, signsAt } from "./view/camera.ts";
 import {
   type Bake,
@@ -30,11 +31,10 @@ import {
   linkTerrain,
   type Looks,
   makeLooks,
-  MAP_SHADERS,
   type SiteTiles,
   warmTerrain,
 } from "./view/country.ts";
-import { MapLinks } from "./view/map-links.ts";
+import type { MapLinks } from "./view/map-links.ts";
 import { worldKnown } from "./world-known.ts";
 
 const shown: {
@@ -156,8 +156,8 @@ export function askCountry(
   opened: (world: World) => unknown,
   failed: (e: unknown) => void,
   waiting: () => boolean,
-): MapLinks | undefined {
-  const links = p.webgl ? new MapLinks(held, MAP_SHADERS) : undefined;
+  links?: MapLinks,
+): void {
   const fail = (e: unknown) => {
     links?.failed();
     failed(e);
@@ -168,25 +168,18 @@ export function askCountry(
       fail(null);
       return null;
     }
-    const country = await part.countryData();
-    links?.arrived();
-    return country;
+    return part.countryData();
   }
   async function open() {
     linkTerrain(p, links?.link);
-    const [country] = await Promise.all([download(), links?.linkAhead(p)]);
+    const [country] = await Promise.all([download(), links?.ready]);
     if (!country) return;
     warmTerrain(p);
     const world = await openCountry(p, held, country, links);
-    if (links?.waiting) await links.finish();
-    else void links?.finish();
+    links?.finish();
     return opened(world);
   }
-  shown.asked = () => {
-    links?.start(p);
-    held.frame(() => void open().catch(fail));
-  };
-  return links;
+  shown.asked = () => held.frame(() => void open().catch(fail));
 }
 
 /** The world fetched and laid on the painter's card (again whenever the card is restored), the yard placed on its site. */
@@ -224,7 +217,11 @@ export function drawCountry(p: Painter, corner: Pt): void {
   const ready = v !== null && v.ready() && joined.behind();
   if (v !== null) v.baked = false;
   joined.before();
-  if (ready) inWorld(p, corner, (_, cam, w, h) => v.draw(cam, w, h));
+  if (ready)
+    inWorld(p, corner, (_, cam, w, h) => {
+      v.draw(cam, w, h);
+      opening.countryMap ??= performance.now();
+    });
   joined.over(p, corner);
 }
 
