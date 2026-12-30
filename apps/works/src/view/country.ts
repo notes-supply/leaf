@@ -788,25 +788,16 @@ type Terrain = Record<"tinted" | "far" | "kept" | "tiles" | "fade" | "haze", Web
   live: WebGLProgram | null;
 };
 
-/** One batch on a fast card. Where links stall the browser, give it a frame between each pair. */
-function* terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false): Generator<void, Terrain> {
-  let live: WebGLProgram | null = null;
-  if (drawLive) {
-    live = link(gl, "live");
-    yield;
-  }
-  const tinted = link(gl, "tinted");
-  yield;
-  const far = link(gl, "far");
-  yield;
-  const kept = link(gl, "kept");
-  yield;
-  const tiles = link(gl, "tiles");
-  yield;
-  const fade = link(gl, "fade");
-  yield;
-  const haze = link(gl, "haze");
-  return { tinted, far, kept, tiles, fade, haze, live };
+function terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false): Terrain {
+  return {
+    live: drawLive ? link(gl, "live") : null,
+    tinted: link(gl, "tinted"),
+    far: link(gl, "far"),
+    kept: link(gl, "kept"),
+    tiles: link(gl, "tiles"),
+    fade: link(gl, "fade"),
+    haze: link(gl, "haze"),
+  };
 }
 
 /** Ground and sites have one byte per tile. The first region fills both textures in row order. */
@@ -884,10 +875,7 @@ export async function makeLooks(
     delete looks.woods;
   });
   const link = links?.link ?? mapProgram;
-  const frame = () => {
-    const next = new Promise<void>((done) => held.frame(() => done()));
-    return links?.waiting ? Promise.all([next, links.last]) : next;
-  };
+  const frame = () => new Promise<void>((done) => held.frame(() => done()));
   const readyAfter = (gl: WebGL2RenderingContext, status: ReturnType<typeof queued>) =>
     new Promise<void>((done) => {
       const start = performance.now();
@@ -957,22 +945,12 @@ export async function makeLooks(
     await frame();
     if (!looks.woods) return looks;
     // Keep shader work out of the first 16 MiB texture transfer.
-    let steps: Generator<void, Terrain> | undefined;
-    const sendGround = async (): Promise<void> => {
-      const began = performance.now();
-      const drew = p.custom((gl) => {
-        steps ??= terrain(gl, link, looks.store?.tiles === null);
-        if (!links?.waiting) looks.terrain = atOnce(steps);
-        else {
-          const step = steps.next();
-          if (step.done) looks.terrain = step.value;
-        }
-      });
-      mapTime("map programs", began);
-      await frame();
-      if (drew && looks.woods && !looks.terrain) return sendGround();
-    };
-    await sendGround();
+    const began = performance.now();
+    p.custom((gl) => {
+      looks.terrain = terrain(gl, link, looks.store?.tiles === null);
+    });
+    mapTime("map programs", began);
+    await frame();
     if (looks.terrain && first) {
       await inSteps(timed("map upload", sendFirst(p, first, looks)), held);
       await frame();
@@ -1080,7 +1058,7 @@ export class CountryView {
     this.#store = looks.store ?? new TileStore(gl);
     const { world } = country;
     this.#close = looks.close ?? link(gl, "close");
-    const ground = looks.terrain ?? atOnce(terrain(gl, link));
+    const ground = looks.terrain ?? terrain(gl, link);
     this.#live = ground.live;
     this.#tinted = ground.tinted;
     this.#far = ground.far;
