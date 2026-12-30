@@ -1,0 +1,9 @@
+{
+  "id": "chat-filter-fewer-mutes",
+  "at": "2026-12-30T09:35Z",
+  "title": "The chat filter mutes less and has a new notice",
+  "lines": [
+    "Ordinary lines, like asking where to buy a territory or grumbling about the filter, no longer count towards a mute.",
+    "Only lines held as hate, harassment, sexual or self-harm, and barred words add up to a mute. Held lines now say \"The chat filter stopped that line.\""
+  ]
+}

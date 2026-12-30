@@ -89,8 +89,9 @@ export function heldWords(why: Held, until: number | undefined, timeOf: (ms: num
     case "link":
       return "Links can't be sent here.";
     case "barred":
-    case "unkind":
       return "That line wasn't sent. Keep it kind.";
+    case "unkind":
+      return "The chat filter stopped that line.";
     case "resting":
       return "Chat is resting. Emotes still work.";
     case "not_held":

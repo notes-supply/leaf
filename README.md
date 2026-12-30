@@ -127,7 +127,8 @@ README of its own.
   `apps/api/src/live/talk.ts`, the moderator and what is kept in `apps/api/src/talk/`). A line passes
   shape, pace, links and barred words, then the moderator Worker; nobody else sees a line the Worker
   did not pass, and one it could not judge (down, slow past 2 s, or the day's calls spent) is held as
-  `resting`. Talk is closed until staff set `open` in the `talk` data and both `MODERATOR_URL` (the
+  `resting`. Three strikes in ten minutes mute: a barred word, or a line held as hate, harassment, sexual or
+  self-harm. A line held as anything else is only held. Talk is closed until staff set `open` in the `talk` data and both `MODERATOR_URL` (the
   Worker's `/judge` address) and `MODERATOR_TOKEN` are set. `talk.day` caps the Worker's calls a UTC
   day, for everyone and for one player; the count is in `talk_days`, so a restart does not reset it.
   Lines are kept by player id in `talk_lines` for `keep_days` and never logged with a name. Staff
