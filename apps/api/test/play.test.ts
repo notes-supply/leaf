@@ -251,6 +251,18 @@ const SHOP: Game<{ bought: number }, { price: number }, { bought: number }, stri
 
 const rulesOf = async (response: Response): Promise<unknown> => Object(await response.json()).rules;
 
+it("checks each yard read against its own sign-in and names the player who opened it", async () => {
+  const path = "/v1/game/play/works";
+  const [mine, theirs, out] = await Promise.all([
+    send("GET", path),
+    send("GET", path, undefined, bob),
+    app.request(path),
+  ]);
+  expect(out.status).toBe(401);
+  expect(await mine.json()).toMatchObject({ player: alice });
+  expect(await theirs.json()).toMatchObject({ player: bob });
+});
+
 describe("the rules' version", () => {
   it("is said by every answer: the version of the game's rules Leaf plays it by, as the files it runs make it", async () => {
     const root = join(import.meta.dir, "..", "..", "..");

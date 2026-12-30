@@ -93,7 +93,7 @@ import { unask } from "@sequoia-leaf/kit/dom.ts";
 import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
 import { outside } from "@sequoia-leaf/kit/net.ts";
 import { screenFrameMs } from "@sequoia-leaf/kit/pace.ts";
-import { type Answered, fitsBody, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
+import { type Answered, type FirstRead, fitsBody, openPlay, type Play, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { balance } from "@sequoia-leaf/kit/purse.ts";
 import { joinVisit, type LiveRoom } from "@sequoia-leaf/kit/realtime.ts";
 import { scope, timedTask } from "@sequoia-leaf/kit/scope.ts";
@@ -340,7 +340,11 @@ export function readScreen(): void {
 export async function openYard(
   player: string,
   trouble: (why: Trouble) => void,
-  opts: { readonly room: boolean; readonly unconfirmed?: (reload: () => void) => void } = { room: true },
+  opts: {
+    readonly ahead?: FirstRead | undefined;
+    readonly room: boolean;
+    readonly unconfirmed?: (reload: () => void) => void;
+  } = { room: true },
 ): Promise<Trouble | null> {
   readScreen();
   opener.player = player;
@@ -349,6 +353,7 @@ export async function openYard(
     { view: readView, notes: readNotes, short: readAnswer, prepare: prepareRead },
     {
       player,
+      ahead: opts.ahead,
       ...(S.visiting ? { of: S.visiting.id } : {}),
       updateWithPending: (reload) => {
         // A lost reply can also mean the old writer already committed the command.

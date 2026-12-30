@@ -354,7 +354,7 @@ export class GamePlayApi extends HttpApiGroup.make("gamePlay")
     HttpApiEndpoint.get("play", "/play/:game", {
       params: GameParams,
       query: { differs: Schema.optional(Schema.String) },
-      success: [PlayShown, CatchingUp],
+      success: [Schema.Struct({ ...PlayShown.fields, player: Schema.String }), CatchingUp],
       error: [Missing, StateUnreadable, NoYard],
     }),
     HttpApiEndpoint.post("command", "/play/:game", {

@@ -12,6 +12,7 @@ type Page = Window & {
   entryView?: () => View;
   entryGap?: { longest: number; parts: string };
   countryAt?: number;
+  townPicture?: number;
 };
 
 const frame = () => document.querySelector<HTMLIFrameElement>(".door-frame");
@@ -19,6 +20,7 @@ const works = (): Page | null =>
   location.pathname.startsWith("/play/works/") ? window : (frame()?.contentWindow ?? null);
 const belt = '#dock [aria-label="Belt"]';
 const selected = belt + '[aria-pressed="true"]';
+let townHit = 0;
 let go = 0;
 let inside = 0;
 let hit = 0;
@@ -99,13 +101,13 @@ async function tool() {
   });
   const point = await until("Belt in the yard", () => aim(w, belt));
   hit = performance.now();
-  const slot = w.document.querySelector(belt);
   const dock = w.document.querySelector("#dock");
-  if (!slot || !dock) throw Error("No Belt");
-  slot.addEventListener(
+  if (!dock) throw Error("No dock");
+  dock.addEventListener(
     "click",
     (e) => {
-      if (e.isTrusted) pressed = true;
+      const slot = w.document.querySelector(belt);
+      if (e.isTrusted && slot && e.composedPath().includes(slot)) pressed = true;
     },
     { capture: true, once: true },
   );
@@ -120,6 +122,31 @@ async function tool() {
 
 function resource(r: PerformanceEntry): r is PerformanceResourceTiming {
   return "responseEnd" in r && "transferSize" in r;
+}
+
+async function town(ready: () => boolean) {
+  await until("Town to take input", () => ((window as Page).townPicture && ready()) || null);
+  townHit = performance.now();
+}
+
+function requests(clock: Performance, start: number) {
+  return [...clock.getEntriesByType("navigation"), ...clock.getEntriesByType("resource")].filter(resource).map((r) => ({
+    path: new URL(r.name).pathname,
+    start: Math.round(r.fetchStart - start),
+    end: Math.round(r.responseEnd - start),
+    bytes: r.transferSize,
+  }));
+}
+
+function townTiming() {
+  const nav = performance.getEntriesByType("navigation").find(resource);
+  const picture = (window as Page).townPicture;
+  if (!nav || !picture || !townHit) throw Error("Missing Town opening");
+  return {
+    picture: Math.round(picture - nav.fetchStart),
+    hit: Math.round(townHit - nav.fetchStart),
+    requests: requests(performance, nav.fetchStart),
+  };
 }
 
 async function finish(cache: string, ms: number) {
@@ -181,6 +208,8 @@ async function finish(cache: string, ms: number) {
   return {
     entry: go ? "door" : "direct",
     cache,
+    town: go ? townTiming() : undefined,
+    requests: requests(clock, nav.fetchStart),
     renderer: view.renderer,
     screen: [w.innerWidth, w.innerHeight, w.devicePixelRatio],
     js: scripts.reduce((sum, s) => sum + s.transferSize, 0),
@@ -190,4 +219,4 @@ async function finish(cache: string, ms: number) {
   };
 }
 
-Object.assign(window, { entry: { button, fromTown, tool, finish } });
+Object.assign(window, { entry: { town, button, fromTown, tool, finish } });

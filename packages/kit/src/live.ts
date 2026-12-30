@@ -59,11 +59,10 @@ export function readMember(v: unknown): Member | null {
 }
 
 async function look(expectedDiscord?: string): Promise<Where> {
-  const hello = await ask("/v1/game/hello");
+  const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
+  const [hello, me] = await Promise.all([ask("/v1/game/hello"), ask(mePath)]);
   const signIn = hello.status === 200 && isRecord(hello.body) ? str(hello.body.sign_in) : null;
   if (signIn === null) return { mode: "none" };
-  const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
-  const me = await ask(mePath);
   if (me.status === 200) {
     const member = readMember(me.body);
     if (!member) return { mode: "shut", why: "closed", signIn };

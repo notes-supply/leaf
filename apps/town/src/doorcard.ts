@@ -1,4 +1,5 @@
 import { el, shown } from "@sequoia-leaf/kit/dom.ts";
+import { savesData } from "@sequoia-leaf/kit/net.ts";
 
 import { hooks } from "./game.ts";
 import { type GameId, GAMES } from "./games.ts";
@@ -8,6 +9,10 @@ import { icon } from "./sprites.ts";
 
 export function doorCard(id: GameId): (body: HTMLElement) => null {
   return (body) => {
+    if (id === "works" && !savesData()) {
+      const files = document.querySelector<HTMLTemplateElement>("#works-files");
+      if (files) document.head.append(files.content);
+    }
     const game = GAMES[id];
     const go = button("wide", [game.go], () => {
       hooks.go({ to: "game", game: id });

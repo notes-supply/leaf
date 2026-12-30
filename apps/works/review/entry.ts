@@ -8,7 +8,7 @@ import { button, centre } from "../../../packages/kit/tools/journey.ts";
 const before = (line: string, name: string): [string, string] => [line, `performance.mark("${name}"); ${line}`];
 const after = (line: string, name: string): [string, string] => [line, `${line} performance.mark("${name}");`];
 
-export function markEntry(tree: string): void {
+export function markEntry(tree: string, rtt: number): void {
   const probe = (file: string, edits: [string, string][]) => {
     const path = join(tree, "apps/works/src", file);
     let source = readFileSync(path, "utf8");
@@ -18,6 +18,23 @@ export function markEntry(tree: string): void {
     }
     writeFileSync(path, source);
   };
+  const journal = "journal?.requests ?? Layer.empty,";
+  probe("../../api/test/play.ts", [
+    [
+      journal,
+      `${journal}
+    HttpRouter.middleware((serve) => Effect.gen(function* () {
+      const { url } = yield* HttpServerRequest.HttpServerRequest;
+      const path = url.split("?")[0];
+      if (path.startsWith("/play/") && (path.endsWith(".png") || path.includes(".worker-") || path.endsWith("/"))) console.error(Date.now(), path);
+      if (${rtt} && !path.startsWith("/test/")) yield* Effect.promise(() => Bun.sleep(${rtt}));
+      return yield* serve;
+    }), { global: true }),`,
+    ],
+  ]);
+  probe("../../town/src/main.ts", [
+    ["showPicture(ctx, small);", "showPicture(ctx, small); window.townPicture ??= performance.now();"],
+  ]);
   probe("main.ts", [
     after("async function boot(): Promise<Page | null> {", "boot"),
     before('const where = await openLeaf("works");', "sign"),
@@ -25,7 +42,7 @@ export function markEntry(tree: string): void {
     before("if (!me) return null;", "yard"),
     before("art = await openArt(S.world.land, held);", "paint"),
     after("art = await openArt(S.world.land, held);", "art"),
-    before("paceDrawing(frame);", "loop"),
+    before("paceDrawing(frame, links);", "loop"),
     ["const first = new OpeningGap();", "const first = new OpeningGap(); window.entryGap = first;"],
     ["let told = false;", "let told = false; const frames = [];"],
     [
@@ -50,8 +67,14 @@ export function markEntry(tree: string): void {
   ]);
   probe("country-behind.ts", [
     after("const { world } = country;", "capital"),
-    before("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "towns"),
-    after("const pictures = p.webgl ? await prepareTowns(world, held) : undefined;", "terrain"),
+    before(
+      "const looks = await makeLooks(p, world, held, first?.region.size === SIZE ? first.pictures : undefined, links);",
+      "towns",
+    ),
+    after(
+      "const looks = await makeLooks(p, world, held, first?.region.size === SIZE ? first.pictures : undefined, links);",
+      "terrain",
+    ),
     after("lay(looks);", "landed"),
     ["joined.over(p, corner);", "joined.over(p, corner); if (ready) window.countryAt ??= performance.now();"],
   ]);
@@ -62,6 +85,10 @@ export function entrySteps(url: string, door: boolean, shots: boolean, ms: numbe
   for (const cache of ["cold", "warm"]) {
     steps.push(["navigate", url]);
     if (door) {
+      steps.push([
+        "eval",
+        `entry.town(() => ${centre(button("Into town"))} || (window.town?.mayAct() && ${centre(button("The Works"))}))`,
+      ]);
       steps.push([
         "tapIf",
         `entry.button(() => ${centre(button("Into town"))}, "Into town", () => !document.getElementById("arrival"))`,

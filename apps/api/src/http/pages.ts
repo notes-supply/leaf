@@ -31,7 +31,7 @@ export function policyOf(url: string): string {
   return at.pathname.startsWith(PAGES) && launchedByDiscord(at.searchParams) ? CALL_PAGE_POLICY : PAGE_POLICY;
 }
 
-const HASHED = /\/[\w.-]+-[0-9a-z]{8}\.(?:js|css|woff2)$/;
+const HASHED = /\/[\w.-]+-[0-9a-z]{8}\.(?:js|css|woff2|png)$/;
 
 // A failure is never kept: mid-update the old Leaf has no file the new pages name, and a browser keeping that 404 for a year would open the page without it.
 function cacheControl(url: string, status: number): string {

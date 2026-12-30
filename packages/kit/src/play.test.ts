@@ -18,6 +18,7 @@ import {
   openPlay,
   type Play,
   type PlayReader,
+  readAhead,
   stepLine,
   STILL_HERE,
   waitingLook,
@@ -114,6 +115,30 @@ async function settled(play: Play<Count, Add, string>, tries = 200): Promise<voi
 }
 
 describe("opening a game on Leaf", () => {
+  test.each(["someone-else", undefined])(
+    "rejects an early read for %s before taking the state or purse",
+    async (player) => {
+      const body = { player, state: { n: 1 }, purse: { coins: 10, leaf: 12, version: 3 } };
+      world = standin({ "GET /v1/game/play/works": { status: 200, body } });
+      const ahead = readAhead("works");
+      expect(await openPlay("works", COUNTER, { player: "p", ahead })).toEqual({ trouble: "signedout" });
+      expect(balance()).toEqual({ coins: 0, leaf: 0 });
+    },
+  );
+
+  test("uses the early read once and follows a catching yard until it opens", async () => {
+    const replies = [
+      { status: 202, body: contract("GET /v1/game/play/{game}, catching up") },
+      { status: 200, body: { player: "p", state: { n: 7 } } },
+    ];
+    world = standin({ "GET /v1/game/play/works": () => replies.shift() ?? "offline" });
+    const ahead = readAhead("works");
+    await ahead.reply;
+    const play = await openPlay("works", COUNTER, { player: "p", ahead, catchingEvery: 1 });
+    expect("trouble" in play ? play.trouble : play.state).toEqual({ n: 7 });
+    expect(world.sent.map((s) => s.headers[CATCHING_UP.header])).toEqual([CATCHING_UP.value, CATCHING_UP.value]);
+  });
+
   test("reads what Leaf really answers for a new table", async () => {
     const shown = contract("GET /v1/game/play/{game}");
     world = standin({ "GET /v1/game/play/raid": { status: 200, body: shown } });
