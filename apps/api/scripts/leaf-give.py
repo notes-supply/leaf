@@ -18,6 +18,9 @@ const give = db.transaction(() => {
   const seen = db.query("SELECT name, guest FROM players_seen WHERE player_id=?").get(player);
   if (!seen) return { is: "unknown" };
   const said = { name: seen.name, guest: seen.guest === 1, had: balance() };
+  const discordOnly = db.query(`SELECT 1 FROM leaf_ids AS m WHERE m.player_id=? AND m.for_discord=1
+    AND NOT EXISTS (SELECT 1 FROM logins AS l WHERE l.kind='minecraft' AND l.player_id=m.player_id)`).get(player);
+  if (discordOnly) return { is: "discord" };
   const past = db.query("SELECT balance_delta AS amount FROM ledger_entries WHERE idempotency_key=?").get(key);
   if (past) return { is: "given", ...said, amount: past.amount, has: said.had };
   if (!write) return { is: "dry", ...said, amount, has: said.had + amount };
@@ -45,6 +48,9 @@ def give(player, amount, why, write):
     done = json.loads(result.stdout)
     if done["is"] == "unknown":
         sys.exit("Leaf does not know that player.")
+    if done["is"] == "discord":
+        sys.exit("They signed in with Discord only, and Leaf would keep their player from joining the Minecraft "
+                 "account they link later. Give it once they have linked one.")
     print(f'{done["name"]}{" (guest)" if done["guest"] else ""}: {done["had"]:,} to {done["has"]:,} Leaf')
     print({
         "dry": "Nothing written. Add --write to do it.",
