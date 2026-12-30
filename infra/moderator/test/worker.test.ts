@@ -14,7 +14,7 @@ const answer = (probabilities: Record<string, number>, choice: string): unknown 
   answers: { label: { type: "choice", choice, probabilities, confidence: 0.8 } },
   usage: { input_tokens: 455, output_tokens: 0 },
 });
-const FINE = { ok: 0.5, game: 0.2, venting: 0.15, banter: 0.1, hate: 0.01, harassment: 0.01, sexual: 0.01 };
+const FINE = { ok: 0.5, game: 0.2, venting: 0.15, chat: 0, banter: 0.1, hate: 0.01, harassment: 0.01, sexual: 0.01 };
 const FINE_ANSWER = answer({ ...FINE, self_harm: 0.005, illegal: 0.005, private_info: 0.005, advert: 0.005 }, "ok");
 
 function rig(model: (inputs: object) => Promise<unknown> = () => Promise.resolve(FINE_ANSWER)) {
@@ -203,6 +203,7 @@ describe("the model's answer", () => {
         ok: 0.02,
         game: 0.01,
         venting: 0.01,
+        chat: 0,
         banter: 0.01,
         hate: 0.8,
         harassment: 0.1,
@@ -223,6 +224,7 @@ describe("the model's answer", () => {
         ok: 0.1,
         game: 0.1,
         venting: 0.7,
+        chat: 0,
         banter: 0.04,
         hate: 0,
         harassment: 0.06,

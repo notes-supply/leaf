@@ -337,6 +337,7 @@ export {
   MUTE_GROWTH,
   muteMinutes,
   type Rate,
+  STRIKING,
   TALK_DEFAULT,
   type TalkData,
   type Tidied,

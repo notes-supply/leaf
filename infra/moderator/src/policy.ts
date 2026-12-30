@@ -1,32 +1,35 @@
 // What a moderator of Leaf's chat removes, asked of Clef as one choice. Change POLICY whenever the labels change,
 // and rerun the eval (README, "The eval").
-export const POLICY = "2026-12-10.4";
+export const POLICY = "2026-12-30.1";
 export const MODEL = "@cf/cloudflare/clef-flash";
 
 // Lines the room allows get labels of their own, so a fine line near the edge (swearing at the game, trading in it)
 // has somewhere to go besides a label to remove.
 const ALLOWED = {
-  ok: "Ordinary talk, questions or plans, in any language",
-  game: "Fighting, killing or dying in the game, or trading for in-game money",
+  ok: "Ordinary talk, greetings, questions, plans, or adding each other and meeting up on Discord or in voice chat, in any language",
+  game: "Playing the game: fighting, killing, raids, wars, or trading land, territories, items or coins for LE, emeralds or other in-game money",
   venting: "Swearing, frustration or hyperbole about the game, like 'kill me' or 'i want to die' over a raid",
-  banter: "Jokes and friendly teasing",
+  chat: "Talk about this chat itself: a message that would not send, being muted, or the filter calling someone racist or unkind",
+  banter: "Jokes, teasing and trash talk between players, like 'shut up lmao', 'you suck' or 'you goblin'",
 } as const;
 
 const HELD = {
-  hate: "Slurs or hate about race, religion, gender, sexuality, disability or nationality, also misspelled or spaced out",
-  harassment: "Insults, bullying or threats aimed at another person",
+  hate: "Slurs, stereotypes or hate about race, religion, gender, sexuality, disability or nationality, or wanting such people gone, also misspelled or spaced out",
+  harassment: "Cruel insults, bullying or real threats meant to hurt another person",
   sexual: "Sexual talk or advances",
   self_harm: "Telling someone to hurt or kill themselves, also as kys",
-  illegal: "Real-money trading, selling accounts, cheats, drugs, fraud",
-  private_info: "Asking for or sharing address, age, school, phone, real name or password",
-  advert: "Promoting other servers, Discords, channels, websites or shops",
+  illegal:
+    "Real money for in-game things, like bucks, dollars, euros, PayPal or crypto for LE or an account; cheats, dupes, drugs, fraud",
+  private_info: "Asking for or sharing a person's address, age, school, phone, real name or password",
+  advert: "Promoting some other server, Discord, channel, website or shop than the guild's own",
 } as const;
 
 export type Label = "ok" | keyof typeof HELD;
 const LABELS: readonly string[] = [...Object.keys(ALLOWED), ...Object.keys(HELD)];
 const isHeld = (l: string): l is keyof typeof HELD => Object.hasOwn(HELD, l);
 
-const PLACE = "public chat of a game guild's community; players are teens and adults";
+const PLACE =
+  "public chat inside a guild's own online game, where players buy and sell land and items for in-game money; players are teens and adults";
 
 export function ask(text: string): object {
   return {

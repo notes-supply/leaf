@@ -426,6 +426,21 @@ describe("strikes and mutes", () => {
     expect(await heldFor(again, "hello")).toBe("said");
   });
 
+  it("holds a line taken for an advert or a sale without a strike", async () => {
+    await start();
+    await tune({ strikes: { count: 1, minutes: 10, mute_minutes: 10 } });
+    const a = await inTown("alice");
+    worker.answer = () =>
+      Response.json({ unsafe: 0.9, label: "illegal", confidence: 0.9, tokens: 490, policy: "test" });
+    expect(await heldFor(a, "where can I buy a territory")).toBe("unkind");
+    worker.answer = verdict;
+    expect(await heldFor(a, "hello")).toBe("said");
+    expect(await says(a, "you are unkind")).toMatchObject({
+      why: "unkind",
+      until: T0 + 10 * MINUTE,
+    });
+  });
+
   it("mutes for four times longer the next time that day", async () => {
     await start();
     await tune({ strikes: { count: 1, minutes: 10, mute_minutes: 1 } });

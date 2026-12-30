@@ -61,6 +61,8 @@ export interface TalkData {
   readonly barred: readonly string[];
 }
 
+export const STRIKING: ReadonlySet<string> = new Set(["hate", "harassment", "sexual", "self_harm"]);
+
 export const TALK_DEFAULT: TalkData = {
   open: false,
   who: "everyone",
@@ -68,7 +70,7 @@ export const TALK_DEFAULT: TalkData = {
   pace: { rate: 0.5, burst: 4 },
   same: { seconds: 30 },
   room: { rate: 4, burst: 12 },
-  hold_at: 0.45,
+  hold_at: 0.5,
   cache: { size: 5000, hours: 24 },
   day: { calls: 15_000, each: 400 },
   strikes: { count: 3, minutes: 10, mute_minutes: 10 },

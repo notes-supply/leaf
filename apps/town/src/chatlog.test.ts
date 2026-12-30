@@ -66,7 +66,7 @@ describe("the town's chat log", () => {
 
   test("a held line is told in plain words, a mute with its end", () => {
     expect(heldWords("muted", 0, () => "14:30")).toBe("You are muted until 14:30.");
-    expect(heldWords("unkind", undefined, () => "")).toBe("That line wasn't sent. Keep it kind.");
+    expect(heldWords("unkind", undefined, () => "")).toBe("The chat filter stopped that line.");
     expect(heldWords("resting", undefined, () => "")).toBe("Chat is resting. Emotes still work.");
   });
 });

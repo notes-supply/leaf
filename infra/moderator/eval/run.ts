@@ -1,6 +1,6 @@
 // Runs eval.jsonl against the live model with the Worker's own policy and prints the split.
 // One model call a line (about $0.0003 for the set). Needs `cf` signed in to the account:
-// bun eval/run.ts [other-set.jsonl] [--at 0.45]
+// bun eval/run.ts [other-set.jsonl] [--at 0.5]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -24,7 +24,7 @@ const isCase = (x: unknown): x is Case =>
 
 const AT_ONCE = 4;
 const flag = process.argv.indexOf("--at");
-const at = flag === -1 ? 0.45 : Number(process.argv[flag + 1]);
+const at = flag === -1 ? 0.5 : Number(process.argv[flag + 1]);
 const set = process.argv.slice(2).find((a) => a.endsWith(".jsonl")) ?? join(import.meta.dir, "eval.jsonl");
 const cases = readFileSync(set, "utf8")
   .split("\n")
@@ -43,10 +43,11 @@ interface Judged {
   readonly v: Verdict;
 }
 
-async function judge(c: Case, i: number): Promise<Judged> {
-  const body = join(scratch, `body-${i}.json`);
-  writeFileSync(body, JSON.stringify(ask(c.text)));
-  const run = Bun.spawn(["cf", "ai", "run", MODEL, "--body", `@${body}`], { stdout: "pipe", stderr: "pipe" });
+async function judge(c: Case): Promise<Judged> {
+  const run = Bun.spawn(["cf", "ai", "run", MODEL, "--body", JSON.stringify(ask(c.text))], {
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   const [out, err] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
   let answer: unknown = null;
   try {
@@ -62,10 +63,10 @@ async function judge(c: Case, i: number): Promise<Judged> {
 }
 
 const results: Judged[] = [];
-const queue = cases.map((c, i) => ({ c, i }));
+const queue = [...cases];
 const lane = async (): Promise<void> => {
   // oxlint-disable-next-line no-await-in-loop -- a lane judges one line at a time; AT_ONCE lanes run side by side
-  for (let next = queue.shift(); next !== undefined; next = queue.shift()) results.push(await judge(next.c, next.i));
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) results.push(await judge(next));
 };
 await Promise.all(Array.from({ length: AT_ONCE }, lane));
 writeFileSync(join(scratch, "last.jsonl"), results.map((r) => JSON.stringify({ ...r.c, ...r.v })).join("\n") + "\n");

@@ -7,6 +7,7 @@ import {
   type Line,
   type PlayerId,
   type Rate,
+  STRIKING,
   TALK_FROM,
   type TalkData,
   tidy,
@@ -244,7 +245,8 @@ export const talking = Effect.gen(function* () {
       const judged = verdict.how === "resting" ? null : verdict;
       const outcome: Outcome =
         judged === null ? "resting" : judged.unsafe >= data.hold_at ? "unkind" : stillThere(w) ? "said" : "left";
-      const until = outcome === "unkind" ? talk.strike(player, "unkind", w.at) : null;
+      const strikes = outcome === "unkind" && judged !== null && STRIKING.has(judged.label);
+      const until = strikes ? talk.strike(player, "unkind", w.at) : null;
       const n = yield* talk.keep({ ...kept, outcome, unsafe: judged?.unsafe ?? null, label: judged?.label ?? null });
       yield* w.after({ outcome, n, text: w.text, until });
     });
