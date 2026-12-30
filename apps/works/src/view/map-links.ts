@@ -7,10 +7,10 @@ import { program } from "./program.ts";
 import { SLOW_LINK } from "./yard-ground.ts";
 
 /** Poll the work already sent to the card without holding up a frame. */
-export function queued(gl: WebGL2RenderingContext, flush = true) {
+export function queued(gl: WebGL2RenderingContext) {
   const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   const at = performance.now();
-  if (flush) gl.flush();
+  gl.flush();
   return {
     pending: (fenceLimit = Infinity) =>
       !!fence && performance.now() - at < fenceLimit && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED,
@@ -22,11 +22,11 @@ export function queued(gl: WebGL2RenderingContext, flush = true) {
 
 /** Check a batch of links without waiting on the driver. With no completion query,
  * wait for a fence after the last link. Fall back to the link checks if it never signals. */
-export function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = [], flush = true) {
+export function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: readonly WebGLProgram[] = []) {
   const parallel = gl.getExtension("KHR_parallel_shader_compile");
-  if (!parallel) return { look, ...queued(gl, flush) };
+  if (!parallel) return { look, ...queued(gl) };
   const compiling = (p: WebGLProgram) => gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR) !== true;
-  if (flush) gl.flush();
+  gl.flush();
   return { look, pending: () => compiling(look) || rest.some(compiling), release: () => {} };
 }
 
@@ -66,57 +66,91 @@ export class MapLinks {
   readonly #key: string;
   readonly #held: Scope;
   readonly #made = new Map<string, WebGLProgram>();
-  readonly #links: Promise<void>[] = [];
-  readonly #result = Promise.withResolvers<string>();
+  readonly ready: Promise<void>;
   #longest: { name: string; ms: number } | null = null;
+  #current: { name: string; start: number } | null = null;
   #hidden = false;
-  #phase: "idle" | "loading" | "ahead" | "linking" | "done" = "idle";
+  #failed = false;
+  waiting: boolean;
+  #open: (() => void) | undefined;
+  pending = true;
   doorHeld = false;
 
-  constructor(held: Scope, sources: Sources) {
+  constructor(held: Scope, sources: Sources, p: Painter) {
     this.#held = held;
     this.#sources = sources;
     this.#key = shaderKey(sources);
-  }
-
-  start(p: Painter): void {
-    this.#phase = fastHere(this.#key) ? "loading" : "ahead";
-    this.#held.on(p.canvas, "webglcontextlost", () => {
-      this.#made.clear();
-      this.hidden();
+    this.waiting = !fastHere(this.#key);
+    held.on(p.canvas, "webglcontextlost", () => this.failed());
+    this.ready = this.#prepare(p).finally(() => {
+      this.pending = false;
+      this.#release();
     });
+    void this.ready.catch(() => this.failed());
   }
 
-  arrived(): void {
-    if (this.#phase === "ahead") this.#phase = "linking";
+  openDoor(open: () => void): void {
+    if (!this.waiting) return open();
+    this.doorHeld = true;
+    const cancel = this.#held.after(500, () => this.#release());
+    this.#open = () => {
+      cancel();
+      open();
+    };
   }
 
-  get waiting(): boolean {
-    return !this.#hidden && (this.#phase === "ahead" || this.#phase === "linking");
-  }
-
-  get last(): Promise<void> | undefined {
-    return this.#links.at(-1);
+  #release(): void {
+    this.waiting = false;
+    this.#open?.();
+    this.#open = undefined;
   }
 
   hidden(): void {
     this.#hidden = true;
+    this.#release();
   }
 
-  async linkAhead(p: Painter): Promise<void> {
-    if (this.#phase !== "ahead") return;
+  #prepare(p: Painter): Promise<void> {
     const names = Object.keys(this.#sources).filter((name) => name !== "live");
     const next = async (index: number): Promise<void> => {
       const name = names[index];
-      if (!name || this.#phase !== "ahead" || !p.webgl || p.lost) return;
-      p.custom((gl) => this.link(gl, name));
-      const last = this.last;
-      if (index + 1 === names.length) return last;
-      await Promise.all([last, new Promise<void>((done) => this.#held.frame(() => done()))]);
+      if (!name || this.#failed || !p.webgl || p.lost) return;
+      let complete: Promise<void> | undefined;
+      p.custom((gl) => {
+        complete = this.#send(gl, name);
+      });
+      if (index + 1 === names.length) return complete;
+      await Promise.all([complete, new Promise<void>((done) => this.#held.frame(() => done()))]);
       return next(index + 1);
     };
-    await next(0);
-    if (this.#phase === "ahead" || this.#made.size === names.length) this.#phase = "loading";
+    return next(0);
+  }
+
+  #send(gl: WebGL2RenderingContext, name: string): Promise<void> {
+    const start = performance.now();
+    this.#current = { name, start };
+    const look = this.link(gl, name);
+    const status = sent(gl, look);
+    if (document.hidden) this.hidden();
+    return new Promise<void>((done) => {
+      const release = this.#held.hold(status.release);
+      const check = () => {
+        if (gl.isContextLost()) this.failed();
+        if (!this.#failed && status.pending()) {
+          if (performance.now() - start < 3000) {
+            this.#held.after(12, check);
+            return;
+          }
+          gl.getProgramParameter(look, gl.LINK_STATUS);
+        }
+        release();
+        this.#current = null;
+        const ms = performance.now() - start;
+        if (!this.#longest || ms > this.#longest.ms) this.#longest = { name, ms };
+        done();
+      };
+      this.#held.after(0, check);
+    });
   }
 
   readonly link = (gl: WebGL2RenderingContext, name: string): WebGLProgram => {
@@ -124,56 +158,30 @@ export class MapLinks {
     if (made) return made;
     const sources = this.#sources[name];
     if (!sources) throw new Error(`Unknown map program ${name}`);
-    const [vs, fs] = sources;
-    const start = performance.now();
-    const look = program(gl, vs, fs);
+    const look = program(gl, ...sources);
     this.#made.set(name, look);
-    // The usual frame submits the batch. Flushing here would break it up even on a fast card.
-    const status = sent(gl, look, [], false);
-    if (document.hidden) this.hidden();
-    this.#links.push(
-      new Promise<void>((done) => {
-        const release = this.#held.hold(status.release);
-        const check = () => {
-          if (gl.isContextLost()) this.hidden();
-          else if (status.pending()) {
-            if (performance.now() - start < 3000) {
-              this.#held.after(12, check);
-              return;
-            }
-            // As in CountryView.ready, fall through to a real link check if a fence never signals.
-            if (this.waiting) gl.getProgramParameter(look, gl.LINK_STATUS);
-          }
-          release();
-          const ms = performance.now() - start;
-          if (!this.#longest || ms > this.#longest.ms) this.#longest = { name, ms };
-          done();
-        };
-        this.#held.after(0, check);
-      }),
-    );
     return look;
   };
 
-  async finish(): Promise<void> {
-    await Promise.all(this.#links);
+  finish(): void {
     this.#made.clear();
-    this.#phase = "done";
-    const last = this.#longest;
-    if (this.#hidden || !last) return this.#result.resolve("");
-    const ms = Math.round(last.ms);
-    keepText(LINKED, JSON.stringify({ shaders: this.#key, ms }));
-    this.#result.resolve(`; slowest map link ${last.name} ${ms} ms; door held ${this.doorHeld ? "yes" : "no"}`);
+    if (this.#hidden || this.#failed || !this.#longest) return;
+    keepText(LINKED, JSON.stringify({ shaders: this.#key, ms: Math.round(this.#longest.ms) }));
   }
 
   failed(): void {
+    this.#failed = true;
     this.#made.clear();
-    this.#phase = "done";
-    this.#result.resolve("");
+    this.#release();
   }
 
-  /** An interior opens without asking for the map. A late map contributes to the same floor report. */
-  get report(): Promise<string> | undefined {
-    return this.#phase === "idle" ? undefined : this.#result.promise;
+  get report(): string {
+    if (this.#hidden || this.#failed) return "";
+    const door = `; door held ${this.doorHeld ? "yes" : "no"}`;
+    const current = this.#current;
+    if (current && performance.now() - current.start > (this.#longest?.ms ?? 0))
+      return `; map link ${current.name} still pending at ${Math.round(performance.now() - current.start)} ms${door}`;
+    const last = this.#longest;
+    return last ? `; slowest map link ${last.name} ${Math.round(last.ms)} ms${door}` : door;
   }
 }

@@ -15,6 +15,7 @@ import { groundCache } from "./ground-cache.ts";
 import type { Box, Cleared } from "./ground-source.ts";
 import { type IBox, type Lane, laneMoved } from "./lane.ts";
 import type { Sign } from "./layout.ts";
+import { openingTimes } from "./opened.ts";
 import { drawingFor } from "./resolution.ts";
 import { shapes } from "./shapes.ts";
 import { lap } from "./spent.ts";
@@ -758,27 +759,22 @@ export function floorOn(p: Painter, first?: Land): YardFloor {
  * view's parts, and what the longest frame went on (`gapParts`). The renderer's family only, nothing that tells one member's card from another's. A
  * floor first made after that is said on a line of its own when it is.
  */
-export function tellFloor(p: Painter, longest: number, parts: string, map?: Promise<string>): void {
+export function tellFloor(p: Painter, longest: number, parts: string, links = ""): void {
   const floor = floors.get(p);
   if (!floor || !p.webgl) return;
-  const frame = `longest frame in the first 2 s ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}`;
+  const frame = `longest frame ${Math.round(longest)} ms${parts ? ` (${parts})` : ""}`;
   const check = floor.layerMs === null ? "" : `; first layer ${Math.round(floor.layerMs)} ms`;
   const card = `Works floor: ${family(p.renderer)}; parallel compile ${floor.parallel ? "yes" : "no"}${check}`;
   const now = (): string => {
     if (floor.onCpu !== null) return `kept on the CPU floor: ${floor.onCpu}`;
     const made = floor.firstMade;
-    const ready = floor.readyIn === null ? "not ready yet" : `ready ${Math.round(floor.readyIn)} ms after it was sent`;
-    if (made?.ms == null) return `${ready}; first view not made yet`;
-    return `${ready}; first view made on the card in ${Math.round(made.ms)} ms (${made.parts} parts)`;
+    const ready = floor.readyIn === null ? "not ready yet" : `ready in ${Math.round(floor.readyIn)} ms`;
+    if (made?.ms == null) return `${ready}; first view pending`;
+    return `${ready}; first view ${Math.round(made.ms)} ms (${made.parts} parts)`;
   };
-  const tell = (links: string) => {
-    report("field", `${card}; ${now()}${links}; ${frame}`);
-    // Made later (a slow compile, the number the report is for), or kept on the CPU after all: said on a line of its own when it is.
-    if (floor.onCpu === null && floor.firstMade?.ms == null)
-      floor.whenMade = () => report("field", `${card}; ${now()}`);
-  };
-  if (map) void map.then(tell);
-  else tell("");
+  report("field", `${card}; ${openingTimes()}${links}; ${now()}; ${frame}`);
+  if (floor.onCpu === null && floor.firstMade?.ms == null)
+    floor.whenMade = () => report("field", `${card}; ${openingTimes()}; ${now()}`);
 }
 
 /** A renderer's family: who made the card and what the browser draws through, without the model. */

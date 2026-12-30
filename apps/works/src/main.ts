@@ -20,6 +20,7 @@ import { el, unit } from "@sequoia-leaf/kit/dom.ts";
 import { discardFrameWindow, onFrameShortfall } from "@sequoia-leaf/kit/frame-report.ts";
 import { keepLeaf, pageCard, serverCard, shutCard, troubleCard, worldOpen } from "@sequoia-leaf/kit/live.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
+import { Painter } from "@sequoia-leaf/kit/painter.ts";
 import { askPerson } from "@sequoia-leaf/kit/person.ts";
 import { readAhead, type Trouble } from "@sequoia-leaf/kit/play.ts";
 import { here } from "@sequoia-leaf/kit/presence.ts";
@@ -93,8 +94,9 @@ import { startSettings } from "./ui/settings.ts";
 import { viewHooks } from "./ui/views.ts";
 import { rememberView } from "./view-choice.ts";
 import { worldBox } from "./view/camera.ts";
+import { MAP_SHADERS } from "./view/country.ts";
 import { offSite } from "./view/location.ts";
-import type { MapLinks } from "./view/map-links.ts";
+import { MapLinks } from "./view/map-links.ts";
 import { painterBytes, watchPictures } from "./view/memory.ts";
 import { drawWords } from "./words.ts";
 import { gate, keepScreen, leadAt, onRefused, openYard, runYard, screen, waitingForLeaf } from "./yard.ts";
@@ -520,7 +522,7 @@ function paceDrawing(frame: (now: number, dt: number, hidden: boolean) => void, 
     counting.rows.length = 0;
     frame(now, dt, hidden);
     detail.view(S.view.z * TILE, eyeX(), eyeY(), zooming());
-    if (!measuring.closed && now - first.at >= 2000 && stage.on) {
+    if (!measuring.closed && now - first.at >= 2000 && opening.firstFrame !== null && stage.on) {
       measuring.close();
       tellFloor(stage.on.p, first.longest, first.parts, links?.report);
       if (spent.frames === counting.rows) spent.frames = null;
@@ -555,11 +557,31 @@ function plainFallback(program: string, renderer: string): void {
   );
 }
 
+async function startDrawing(params: URLSearchParams, held: Scope, signed: ReturnType<typeof opened>) {
+  rememberView(params.get("view"));
+  const p = Painter.open(picture.canvas, held, {
+    force2d: params.get("painter") === "2d",
+    fallback: (reason, renderer) => void signed.then(() => fallback(reason, renderer)),
+    plainFallback: (name, renderer) => void signed.then(() => plainFallback(name, renderer)),
+    indexBoxes: (renderer) => drawingFor(renderer).sprites,
+  });
+  const links = p?.webgl && (!S.alone || worldOpen()) ? new MapLinks(held, MAP_SHADERS, p) : undefined;
+  held.on(document, "visibilitychange", () => {
+    if (document.hidden) {
+      links?.hidden();
+      if (stage.on) floorOn(stage.on.p).hidden();
+    }
+  });
+  const me = await signed;
+  if (!me) held.close();
+  return { p, links, me };
+}
+
 /**
  * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
  * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
  */
-async function openDrawing(params: URLSearchParams, held: Scope) {
+async function openDrawing(p: Painter, held: Scope, links?: MapLinks) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
@@ -583,21 +605,12 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
   });
   let art: Art | null = null;
 
-  // The yard's picture, shown small and enlarged by the page; over it, the words, which also take every press.
-  rememberView(params.get("view"));
-  const options = {
-    force2d: params.get("painter") === "2d",
-    fallback,
-    plainFallback,
-    indexBoxes: (renderer: string) => drawingFor(renderer).sprites,
-  };
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
-  let links: MapLinks | undefined;
   const country = {
-    on: false,
+    on: countryFor({ open: worldOpen(), drawable: p.webgl, choosing: firstHome.on || homeless.on }),
     get waiting() {
-      return links?.waiting === true && !S.world.inside && !S.inInterior;
+      return this.on && links?.waiting === true && !S.world.inside && !S.inInterior;
     },
   };
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
@@ -606,17 +619,10 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
     if (S.world.inside) return setCamera(c, millBounds(S.world.land));
     setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
   };
-  if (!openPicture(scope(), options, camera, cannotDraw, wipe) || !stage.on) return null;
-  country.on = countryFor({ open: worldOpen(), drawable: stage.on.p.webgl, choosing: firstHome.on || homeless.on });
+  if (!country.on) links?.failed();
+  openPicture(held, p, camera, cannotDraw, wipe);
   const yard = !S.world.inside && !firstHome.on && !homeless.on;
-  floorOn(stage.on.p, yard ? S.world.land : undefined);
-  // A hidden page looks at nothing. Neither link time should include a spell in the background.
-  held.on(document, "visibilitychange", () => {
-    if (document.hidden && stage.on) {
-      floorOn(stage.on.p).hidden();
-      links?.hidden();
-    }
-  });
+  floorOn(p, yard && !links?.pending ? S.world.land : undefined);
   // Send the floor's programs before painting the art. The driver can link while the
   // interface and the pieces are being made, instead of holding up the first view.
   await aTurn(held);
@@ -628,8 +634,8 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
 
   // The country failing to open leaves the yard as it is without it, and says so.
   if (country.on) {
-    links = askCountry(
-      stage.on.p,
+    askCountry(
+      p,
       held,
       async (world) => {
         camera(picture.canvas);
@@ -645,13 +651,14 @@ async function openDrawing(params: URLSearchParams, held: Scope) {
         camera(picture.canvas);
       },
       waitingForLeaf,
+      links,
     );
   }
   // Not shown until its first picture: Firefox, showing a canvas, asks the card for its frame and waits for
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
   picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
-  return { art, canvas, ctx, country, links };
+  return { art, canvas, ctx, country };
 }
 
 /** Everything over the yard, put up in three tasks, the browser given a turn between (`steps.ts`). */
@@ -683,13 +690,15 @@ async function boot(): Promise<Page | null> {
   const params = new URLSearchParams(location.search);
   // Who the member is, and then the yard as Leaf has it. Without Leaf there is no yard, unless a
   // review page handed one in.
-  const me = S.alone ? { id: "", name: "" } : await opened(params);
+  const signed = S.alone ? Promise.resolve({ id: "", name: "" }) : opened(params);
+  const held = scope();
+  const { p: painter, links, me } = await startDrawing(params, held, signed);
   if (!me) return null;
   await fonts;
-  const held = scope();
-  const drawing = await openDrawing(params, held);
+  if (!painter) return cannotDraw();
+  const drawing = await openDrawing(painter, held, links);
   if (!drawing) return cannotDraw();
-  const { art, canvas, ctx, country, links } = drawing;
+  const { art, canvas, ctx, country } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 
@@ -913,6 +922,13 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
+  function show(): void {
+    if (told) return;
+    told = true;
+    picture.canvas.style.visibility = "";
+    opening.firstFrame = performance.now();
+    tell({ town: "ready" });
+  }
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
@@ -925,15 +941,12 @@ async function boot(): Promise<Page | null> {
     if (hidden && told) return;
     const pictured = draw(now);
     if (told || !pictured) return;
-    if (links && country.waiting && !hidden && stage.on?.p.webgl && !stage.on.p.lost) {
-      if (!links.doorHeld) tell({ town: "arriving" });
-      links.doorHeld = true;
-      return;
+    opening.nearIn ??= performance.now();
+    if (!links || !country.waiting || hidden || !painter?.webgl || painter.lost) return show();
+    if (!links.doorHeld) {
+      links.openDoor(show);
+      tell({ town: "arriving" });
     }
-    told = true;
-    picture.canvas.style.visibility = "";
-    opening.firstFrame = performance.now();
-    tell({ town: "ready" });
   }
 
   keepAsYouGo(held);

@@ -1,5 +1,5 @@
 /** The canvas that displays the yard and the layers its painter owns. */
-import { type Layer, Painter, type PainterOptions } from "@sequoia-leaf/kit/painter.ts";
+import type { Layer, Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { watchPicture } from "./picture-watch.ts";
@@ -23,13 +23,11 @@ export const stage: { on: Stage | null } = { on: null };
 /** Opens the surface and keeps the camera pointed at the canvas that owns the picture. */
 export function openPicture(
   sc: Scope,
-  options: PainterOptions,
+  p: Painter,
   mount: (canvas: HTMLCanvasElement) => void,
   broken: () => void,
   wipe: () => void,
-): boolean {
-  const p = Painter.open(picture.canvas, sc, options);
-  if (!p) return false;
+): void {
   const surface = (): void => {
     picture.canvas = p.canvas;
     chooseView(p);
@@ -43,7 +41,6 @@ export function openPicture(
   p.broken(broken);
   stage.on = { p, dusk: p.layer(), held: p.layer(), check: watchPicture(p, sc) };
   surface();
-  return true;
 }
 
 /** What the card holds for the picture, in bytes, and how its atlas stands, for a review page. */
