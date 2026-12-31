@@ -3,8 +3,8 @@ import type { Page } from "@sequoia-leaf/core";
 import { el } from "./dom.ts";
 import { inCall, LAUNCH, platformOf } from "./launch.ts";
 import { noticeCard, pageCard, restart, start, type Where } from "./live.ts";
-import { ask, isRecord, outside } from "./net.ts";
-import { type CallTrouble, callTrouble, watchPage } from "./report.ts";
+import { ask, askAhead, isRecord, outside } from "./net.ts";
+import { type CallOpening, type CallTrouble, callTrouble, watchPage } from "./report.ts";
 import { type Scope, scope } from "./scope.ts";
 import { inTown, tell } from "./shell.ts";
 import { clearDiscordBar } from "./top.ts";
@@ -47,16 +47,20 @@ export type LoadDiscord = () => Promise<{
   DiscordSDK: new (clientId: string, configuration: { disableConsoleLogOverride: boolean }) => Discord;
 }>;
 
-const loadDiscord: LoadDiscord = () => import("@discord/embedded-app-sdk");
+const loadDiscord: LoadDiscord = () => import("./discord-sdk.ts");
 
 const held: {
   greeting: Promise<Discord | string> | null;
+  readyId: string | null;
+  authenticated: Promise<void> | null;
   discord: Discord | null;
   site: string | null;
   userId: string | null;
   reused: boolean;
 } = {
   greeting: null,
+  readyId: null,
+  authenticated: null,
   discord: null,
   site: null,
   userId: null,
@@ -65,6 +69,8 @@ const held: {
 
 export function forgetCall(): void {
   held.greeting = null;
+  held.readyId = null;
+  held.authenticated = null;
   held.discord = null;
   held.site = null;
   held.userId = null;
@@ -181,6 +187,7 @@ export async function greet(
   page: Page,
   options: {
     load?: LoadDiscord;
+    opening?: CallOpening | undefined;
     messages?: EventTarget;
     waiting?: (() => () => void) | undefined;
     waitingAfter?: number;
@@ -193,6 +200,7 @@ export async function greet(
     say("sdk_import", said(error));
     return null;
   });
+  options.opening?.mark("sdk");
   if (loaded === null) return CALL_WORDS.notLoaded;
   const life = scope().child();
   const greeted = { yes: false };
@@ -221,6 +229,7 @@ export async function greet(
   });
   try {
     await made.ready();
+    options.opening?.mark("ready");
   } finally {
     greeted.yes = true;
     life.close();
@@ -244,7 +253,13 @@ export interface Refused {
   readonly again: boolean;
 }
 
-async function exchangeCall(sdk: Discord, clientId: string, page: Page): Promise<Refused | null> {
+async function exchangeCall(
+  sdk: Discord,
+  clientId: string,
+  page: Page,
+  opening?: CallOpening,
+): Promise<Refused | null> {
+  opening?.mark("authorize");
   const authorized = await sdk.commands
     .authorize({ client_id: clientId, response_type: "code", state: "", prompt: "none", scope: ["identify"] })
     .catch((error: unknown) => {
@@ -254,25 +269,38 @@ async function exchangeCall(sdk: Discord, clientId: string, page: Page): Promise
       callTrouble(page, "authorize_failed", platform(), detail.trim());
       return null;
     });
+  opening?.mark("authorized");
   if (authorized === null) return { words: CALL_WORDS.refused, again: true };
-  const signed = await ask("/v1/activity/sign-in", {
+  const signed = await ask(opening ? "/v1/activity/sign-in?opening" : "/v1/activity/sign-in", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ code: authorized.code }),
   });
+  opening?.mark("signed");
+  if (isRecord(signed.body)) opening?.server(signed.body.server_ms);
   const token = signed.status === 200 && isRecord(signed.body) ? signed.body.access_token : null;
   const discordId = signed.status === 200 && isRecord(signed.body) ? signed.body.discord_id : null;
   if (typeof token !== "string" || typeof discordId !== "string" || !/^\d{17,20}$/.test(discordId))
     return { words: leafSays(signed.body), again: true };
+  if (held.readyId !== null && discordId !== held.readyId) return { words: CALL_WORDS.refused, again: true };
   held.userId = discordId;
-  await within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token }));
+  held.authenticated = within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token })).then((reply) => {
+    if (reply !== null) opening?.mark("authenticated");
+  });
   return null;
 }
 
-async function helloCall(): Promise<
-  { readonly clientId: string; readonly site: string | null; readonly discordId: string | null } | Refused
+async function helloCall(opening?: CallOpening): Promise<
+  | {
+      readonly clientId: string;
+      readonly site: string | null;
+      readonly discordId: string | null;
+      readonly cookie: boolean;
+    }
+  | Refused
 > {
-  const hello = await ask("/v1/activity");
+  const hello = await askAhead(opening ? "/v1/activity?opening" : "/v1/activity");
+  opening?.mark("activity");
   const body = hello.status === 200 && isRecord(hello.body) ? hello.body : null;
   if (body === null || typeof body.client_id !== "string")
     return hello.status === 404
@@ -280,31 +308,50 @@ async function helloCall(): Promise<
       : { words: CALL_WORDS.noAnswer, again: true };
   return {
     clientId: body.client_id,
+    cookie: body.cookie === true,
     site: typeof body.site === "string" ? body.site : null,
     discordId: typeof body.discord_id === "string" ? body.discord_id : null,
   };
 }
 
+function sessionOf(info: { cookie: boolean; discordId: string | null }, force = false): CallOpening["session"] {
+  if (force) return "rejected";
+  if (info.discordId === null) return info.cookie ? "invalid" : "missing";
+  if (held.readyId === null) return "unverified";
+  return held.readyId === info.discordId ? "matched" : "different";
+}
+
 export async function signInToCall(
   page: Page,
   load: LoadDiscord = loadDiscord,
-  options: { force?: boolean; messages?: EventTarget } = {},
+  options: { force?: boolean; messages?: EventTarget; opening?: CallOpening | undefined } = {},
 ): Promise<Refused | null> {
-  const info = await helloCall();
+  const { opening } = options;
+  const activity = helloCall(opening);
+  const known = /^https:\/\/(\d{5,25})\.discordsays\.com$/.exec(new URL(outside.href()).origin)?.[1];
+  const begin = (clientId: string) =>
+    greet(clientId, page, {
+      load,
+      opening,
+      ...(options.messages === undefined ? {} : { messages: options.messages }),
+      waiting: typeof document === "undefined" ? undefined : waitingCard,
+      onUser: (id) => {
+        held.readyId = id;
+      },
+    });
+  if (known) held.greeting ??= begin(known);
+  const info = await activity;
   if ("words" in info) return info;
-  held.greeting ??= greet(info.clientId, page, {
-    load,
-    ...(options.messages === undefined ? {} : { messages: options.messages }),
-    waiting: typeof document === "undefined" ? undefined : waitingCard,
-    onUser: (id) => {
-      held.userId = id;
-    },
-  });
+  if (known && known !== info.clientId) return { words: CALL_WORDS.noLaunch, again: false };
+  held.greeting ??= begin(info.clientId);
   const sdk = await held.greeting;
   if (typeof sdk === "string") return { words: sdk, again: false };
-  const reusing = options.force !== true && info.discordId !== null && held.userId === info.discordId;
-  if (!reusing) {
-    const refused = await exchangeCall(sdk, info.clientId, page);
+  const session = sessionOf(info, options.force);
+  if (opening) opening.session = session;
+  const reusing = session === "matched";
+  if (reusing) held.userId = held.readyId;
+  else {
+    const refused = await exchangeCall(sdk, info.clientId, page, opening);
     if (refused !== null) return refused;
   }
   held.discord = sdk;
@@ -330,13 +377,13 @@ const askAgain = (words: string): Promise<void> =>
     });
   });
 
-async function signInWithRetry(page: Page, force: boolean): Promise<Refused | null> {
-  let refused = await signInToCall(page, loadDiscord, { force });
+async function signInWithRetry(page: Page, force: boolean, opening?: CallOpening): Promise<Refused | null> {
+  let refused = await signInToCall(page, loadDiscord, { force, opening });
   while (refused?.again === true) {
     // oxlint-disable-next-line no-await-in-loop -- one try after another, each when the player asks
     await askAgain(refused.words);
     // oxlint-disable-next-line no-await-in-loop -- as above
-    refused = await signInToCall(page, loadDiscord, { force });
+    refused = await signInToCall(page, loadDiscord, { force, opening });
   }
   return refused;
 }
@@ -344,19 +391,39 @@ async function signInWithRetry(page: Page, force: boolean): Promise<Refused | nu
 const callSignedOut = (where: Where | null): boolean =>
   callTop() && where?.mode === "shut" && where.why === "signedout";
 
-async function startCall(page: Page, force: boolean): Promise<{ refused: Refused | null; where: Where | null }> {
-  const refused = await signInWithRetry(page, force);
-  if (refused !== null) return { refused, where: null };
-  if (held.userId === null) return { refused: { words: CALL_WORDS.noAnswer, again: false }, where: null };
-  return { refused: null, where: await start(held.userId) };
+interface CallStart {
+  opening: CallOpening;
+  verified(discord: string): void;
 }
 
-export async function openLeaf(page: Page): Promise<Where | null> {
+async function startCall(
+  page: Page,
+  force: boolean,
+  call?: CallStart,
+): Promise<{ refused: Refused | null; where: Where | null }> {
+  const hello = askAhead("/v1/game/hello").then((answer) => {
+    call?.opening.mark("hello");
+    return answer;
+  });
+  const refused = await signInWithRetry(page, force, call?.opening);
+  if (refused !== null) return { refused, where: null };
+  if (held.userId === null) return { refused: { words: CALL_WORDS.noAnswer, again: false }, where: null };
+  call?.opening.mark("reads");
+  call?.verified(held.userId);
+  const where = await start(held.userId, hello);
+  if (call) {
+    call.opening.mark("me");
+    call.opening.reused = held.reused && where.mode === "live";
+  }
+  return { refused: null, where };
+}
+
+export async function openLeaf(page: Page, call?: CallStart): Promise<Where | null> {
   clearDiscordBar();
-  let { refused, where } = callTop() ? await startCall(page, false) : { refused: null, where: await start() };
+  let { refused, where } = callTop() ? await startCall(page, false, call) : { refused: null, where: await start() };
   if (held.reused && callSignedOut(where)) {
     restart();
-    ({ refused, where } = await startCall(page, true));
+    ({ refused, where } = await startCall(page, true, call));
   }
   if (where !== null && !callSignedOut(where)) {
     watchPage(page);
@@ -378,6 +445,7 @@ export async function openOutside(url: string): Promise<boolean> {
     if (asked) tell({ town: "open", url });
     return asked;
   }
+  await held.authenticated;
   const answer = await within(ANSWERED_WITHIN, discord.commands.openExternalLink({ url }));
   return answer !== null && answer.opened !== false;
 }

@@ -102,6 +102,7 @@ export const GameReportsHandlers = HttpApiBuilder.group(LeafApi, "gameReports", 
         const signedIn = leaf === "" ? Option.none() : yield* signIns.identify(leaf, now);
         const player = who?.status === "ok" ? who.identity.playerId : (Option.getOrNull(signedIn)?.playerId ?? null);
         if (!limit.players.take(player ?? "", now, [1])) return yield* drop(payload.kind, "player");
+        if (payload.kind === "call_open") return yield* Effect.logInfo("call_open").pipe(Effect.annotateLogs(payload));
         if (payload.kind === "slow") return yield* logFrames(payload, player);
         if (payload.kind === "memory")
           return yield* Effect.logInfo("page_memory").pipe(Effect.annotateLogs({ player, ...payload }));

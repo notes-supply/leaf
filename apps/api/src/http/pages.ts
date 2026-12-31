@@ -141,10 +141,21 @@ export const pagesFrom = (root: string, gzipPages: boolean) =>
     Effect.gen(function* () {
       const router = yield* HttpRouter.HttpRouter;
       const files = yield* HttpStaticServer.make({ root, index: "index.html" });
+      const call = yield* HttpStaticServer.make({ root, index: "call.html" });
       const served = Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         if (request.method !== "GET" && request.method !== "HEAD") return notFound;
-        const response = yield* files.pipe(
+        const at = new URL(request.originalUrl, "http://leaf.invalid");
+        const town = at.pathname === TOWN_PAGE && launchedByDiscord(at.searchParams);
+        const page = town
+          ? call.pipe(
+              Effect.catchIf(
+                (e) => e.reason instanceof HttpServerError.RouteNotFound,
+                () => files,
+              ),
+            )
+          : files;
+        const response = yield* page.pipe(
           Effect.catch((error) =>
             error.reason instanceof HttpServerError.RouteNotFound
               ? Effect.succeed(notFound)

@@ -13,7 +13,7 @@ import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "
 
 import { type Catching, caughtUp } from "./catching.ts";
 import { keepText, keptText } from "./keep.ts";
-import { type Answer as Reply, ask, type Backoff, backoff, isRecord, outside } from "./net.ts";
+import { type Answer as Reply, ask, askAhead, type Backoff, backoff, isRecord, outside } from "./net.ts";
 import { fromLeaf, owe, settle } from "./purse.ts";
 import { timedTask } from "./scope.ts";
 
@@ -246,7 +246,8 @@ export interface FirstRead {
   readonly reply: Promise<Reply>;
 }
 
-export function readAhead(game: GameId): FirstRead {
+export function readAhead(game: GameId, discord?: string): FirstRead {
+  if (discord) return { game, reply: askAhead(`${playPath(game)}?discord_id=${encodeURIComponent(discord)}`, takes) };
   return { game, reply: ask(playPath(game), takes) };
 }
 

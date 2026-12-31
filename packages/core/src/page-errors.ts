@@ -45,6 +45,48 @@ export interface PageReport {
   readonly browser: Browser;
 }
 
+export const CALL_STEPS = [
+  "page",
+  "activity",
+  "sdk",
+  "ready",
+  "authorize",
+  "authorized",
+  "signed",
+  "authenticated",
+  "hello",
+  "reads",
+  "me",
+  "linked",
+  "town",
+  "news",
+  "module",
+  "picture",
+  "input",
+] as const;
+export const CALL_SERVER_STEPS = ["token", "user", "identity", "session"] as const;
+export const CALL_SESSIONS = [
+  "unknown",
+  "missing",
+  "invalid",
+  "unverified",
+  "different",
+  "rejected",
+  "matched",
+] as const;
+export const CALL_OUTCOMES = ["open", "closed", "left"] as const;
+export interface CallReport {
+  readonly kind: "call_open";
+  readonly build?: string;
+  readonly browser: Browser;
+  readonly platform: "desktop" | "mobile" | "other";
+  readonly session: (typeof CALL_SESSIONS)[number];
+  readonly reused: boolean;
+  readonly outcome: (typeof CALL_OUTCOMES)[number];
+  readonly ms: Partial<Record<(typeof CALL_STEPS)[number], number>>;
+  readonly server_ms: Partial<Record<(typeof CALL_SERVER_STEPS)[number], number>>;
+}
+
 /** Freezes carry only fixed action names. Never take a body, a key value, a player or coordinates. */
 export const FREEZE_VIEWS = ["town", "yard", "map", "gates", "battler"] as const;
 export const FREEZE_PRESSES = [

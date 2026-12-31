@@ -96,7 +96,8 @@ const [width = 0, height = 0] = values.size.split("x").map(Number);
 const ms = Number(values.seconds) * 1000;
 const scale = values.world === "stress" || values.world === "field" ? values.world : Number(values.world);
 const scene = values.scene;
-const entry = scene === "entry";
+const discord = scene === "discord";
+const entry = scene === "entry" || discord;
 const pieces = Number(values.pieces ?? 0);
 const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
@@ -135,6 +136,7 @@ if (
     "zoom",
     "visit",
     "entry",
+    "discord",
     "door",
     "door-walk",
     "door-zoom",
@@ -152,7 +154,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--rtt 150] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|discord|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--rtt 150] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -615,7 +617,15 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   const target = throughTown ? "/play/town/" : entry ? "/play/works/" : path;
   const url = base + "/sign-in?return_to=" + encodeURIComponent(base + target);
   const file = join(out, "steps.json");
-  writeFileSync(file, JSON.stringify(entry ? entrySteps(url, throughTown, !!values.shots, ms) : steps(visit, country)));
+  const plan = discord
+    ? [
+        ["navigate", base + "/play/call-host.html"],
+        ...["cold", "warm"].map((cache) => ["eval", `entry.discord("${cache}", ${Number(values.rtt ?? 0)})`]),
+      ]
+    : entry
+      ? entrySteps(url, throughTown, !!values.shots, ms)
+      : steps(visit, country);
+  writeFileSync(file, JSON.stringify(plan));
   const init = await Bun.build({
     entrypoints: [join(import.meta.dir, entry ? "entry-page.ts" : "cost-page.ts")],
     target: "browser",
@@ -690,7 +700,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   if (code) throw new Error("Driver failed: " + said.slice(-350) + "\n" + err.slice(-2000));
   if (entry) {
     const rows = said.split("\n").filter((line) => line.startsWith('{"entry":'));
-    const mode = throughTown ? "door" : "direct";
+    const mode = discord ? "discord" : throughTown ? "door" : "direct";
     if (rows.length !== 2) throw Error("Missing cold or warm visit");
     for (const [i, row] of rows.entries()) {
       const result: Entry = JSON.parse(row);
@@ -876,7 +886,8 @@ async function measure(population: Population): Promise<void> {
       console.log("Applied patch", patchId);
     }
     run(tree, "bun", "install", "--frozen-lockfile");
-    const country = scene !== "bench" && (await Bun.file(join(tree, "packages/world/src/regions.ts")).exists());
+    const country =
+      !discord && scene !== "bench" && (await Bun.file(join(tree, "packages/world/src/regions.ts")).exists());
     const fixture = country ? await import("./cost-world.ts") : null;
     if (fixture) {
       // The play server named its crowd inline before home colours.
@@ -946,8 +957,9 @@ async function measure(population: Population): Promise<void> {
           '\nimport { watchingYard } from "../src/yard.ts";\nReflect.set(window, "readYard", watchingYard);\n',
       );
     }
-    if (entry) markEntry(tree, Number(values.rtt ?? 0));
+    if (entry) markEntry(tree, Number(values.rtt ?? 0), discord);
     if (includeDoor) run(tree, "bun", builder, site);
+    if (discord) writeFileSync(join(site, "call-host.html"), "<!doctype html><title>Call</title><body>");
     if (!entry) {
       run(tree, "bun", "apps/works/review/build-tour.ts", site);
       mkdirSync(join(site, "works"), { recursive: true });
@@ -981,7 +993,8 @@ async function measure(population: Population): Promise<void> {
       if (server.exitCode !== null || Date.now() > deadline) throw new Error("Play server unavailable");
       await Bun.sleep(200);
     }
-    if (fixture) {
+    if (discord) await drive("", false);
+    else if (fixture) {
       const world = await fixture.stageWorld(base, population, values.estate);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");

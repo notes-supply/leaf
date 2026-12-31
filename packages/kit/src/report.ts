@@ -10,6 +10,7 @@ import {
   type PageErrorKind,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
+import { CALL_SERVER_STEPS, type CallReport } from "@sequoia-leaf/core/page-errors.ts";
 import type {
   FrameReport,
   MemoryReport,
@@ -20,10 +21,10 @@ import type {
 
 import { watchFrames } from "./frame-report.ts";
 import { start, type Where } from "./live.ts";
-import { ask, outside } from "./net.ts";
+import { ask, isRecord, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import type { LiveStatus } from "./realtime.ts";
-import { type Release, type Scope, scope, timedTask } from "./scope.ts";
+import { type Release, Scope, scope, TAKEN, timedTask } from "./scope.ts";
 
 // The version of each game's rules this page was built with, made as it was built.
 const RULES = fromMacro("rulesVersions", () => rulesVersions());
@@ -145,13 +146,59 @@ export function reportNowhere(): void {
   post({ ...pageReport(watch.page), kind: "nowhere" });
 }
 
-function post(body: PageError | FrameReport | NowhereReport | MemoryReport): void {
+function post(body: PageError | FrameReport | NowhereReport | MemoryReport | CallReport): void {
   void ask(PAGE_ERRORS_PATH, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     keepalive: true,
   });
+}
+
+export class CallOpening {
+  readonly #life = new Scope();
+  readonly #ms: CallReport["ms"] = {};
+  readonly #server: CallReport["server_ms"] = {};
+  readonly #platform: CallReport["platform"];
+  session: CallReport["session"] = "unknown";
+  reused = false;
+
+  constructor(platform: string | null, events: EventTarget = window) {
+    this.#platform = platform === "desktop" || platform === "mobile" ? platform : "other";
+    this.mark("page");
+    this.#life.on(events, "pagehide", () => this.finish("left"));
+    this.#life.on(events, TAKEN, () => this.finish("closed"));
+  }
+
+  mark(step: keyof CallReport["ms"]): void {
+    this.#ms[step] = Math.round(outside.elapsed());
+  }
+
+  server(times: unknown): void {
+    if (!isRecord(times)) return;
+    for (const step of CALL_SERVER_STEPS) {
+      const ms = times[step];
+      if (typeof ms === "number" && Number.isSafeInteger(ms) && ms >= 0) this.#server[step] = ms;
+    }
+  }
+
+  finish(outcome: CallReport["outcome"]): void {
+    if (this.#life.closed) return;
+    this.#life.close();
+    if (outcome === "open") this.mark("input");
+    const { build, browser } = pageReport("town");
+    post({
+      kind: "call_open",
+      ...(build ? { build } : {}),
+      browser,
+      platform: this.#platform,
+      session: this.session,
+      reused: this.reused,
+      outcome,
+      ms: this.#ms,
+      server_ms: this.#server,
+    });
+  }
 }
 
 export type CallTrouble =

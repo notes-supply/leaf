@@ -125,9 +125,11 @@ if (import.meta.main) {
       `<link rel="${kind === "js" ? "modulepreload" : "prefetch"}" href="../works/${file}" fetchpriority="low">`,
   ).join("");
   const town = join(out, "town/index.html");
-  writeFileSync(
-    town,
-    readFileSync(town, "utf8").replace("</head>", `<template id="works-files">${warm}</template></head>`),
-  );
+  const html = readFileSync(town, "utf8").replace("</head>", `<template id="works-files">${warm}</template></head>`);
+  writeFileSync(town, html);
+  const sdk = readdirSync(join(out, "town")).find((name) => /^discord-sdk-[a-z0-9]{8}\.js$/.test(name));
+  if (!sdk) throw Error("Missing Discord SDK");
+  const call = `<link rel="modulepreload" href="./${sdk}"><link rel="preload" as="fetch" crossorigin href="/v1/activity?opening"><link rel="preload" as="fetch" crossorigin href="/v1/game/hello">`;
+  writeFileSync(join(out, "town/call.html"), html.replace("<head>", "<head>" + call));
   console.log(`Built the pages ${apps.join(", ")} and their guard into ${out}.`);
 }
