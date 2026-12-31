@@ -56,6 +56,7 @@ export const CALL_STEPS = [
   "authenticated",
   "hello",
   "reads",
+  "game",
   "me",
   "linked",
   "town",

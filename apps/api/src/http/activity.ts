@@ -22,7 +22,10 @@ import { cookieOf } from "./sign-in.ts";
 
 const ASK_WITHIN = Duration.seconds(5);
 
-const Body = Schema.Struct({ code: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)) });
+const Body = Schema.Struct({
+  code: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(512)),
+  discord_id: Schema.optionalKey(DiscordId),
+});
 const Token = Schema.Struct({ access_token: Schema.String });
 const User = Schema.Struct({ id: DiscordId, username: Schema.String });
 
@@ -134,7 +137,7 @@ const signIn = Effect.gen(function* () {
       "discord_unavailable",
       answer(503, "discord_unavailable", "Discord did not answer. Try again shortly"),
     );
-  if (traded.status === "refused")
+  if (traded.status === "refused" || (body.value.discord_id !== undefined && body.value.discord_id !== traded.user.id))
     return yield* told("discord_refused", answer(401, "discord_refused", "Discord did not sign you in. Try again"));
   const { id, username } = traded.user;
   const now = yield* Clock.currentTimeMillis;

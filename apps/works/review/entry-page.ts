@@ -226,7 +226,7 @@ async function discord(cache: string, rtt: number) {
   const commands: string[] = [];
   const receive = (e: MessageEvent) => {
     if (e.source !== app.contentWindow || e.origin !== location.origin || !Array.isArray(e.data)) return;
-    const [op, frame] = e.data;
+    const [op, request] = e.data;
     const answer = (message: object) =>
       setTimeout(() => app.contentWindow?.postMessage([1, message], location.origin), rtt);
     if (op === 0) {
@@ -245,10 +245,10 @@ async function discord(cache: string, rtt: number) {
           },
         },
       });
-    } else if (op === 1 && (frame.cmd === "AUTHORIZE" || frame.cmd === "AUTHENTICATE")) {
-      commands.push(frame.cmd);
+    } else if (op === 1 && (request.cmd === "AUTHORIZE" || request.cmd === "AUTHENTICATE")) {
+      commands.push(request.cmd);
       const data =
-        frame.cmd === "AUTHORIZE"
+        request.cmd === "AUTHORIZE"
           ? { code: "test" }
           : {
               access_token: "test",
@@ -257,7 +257,7 @@ async function discord(cache: string, rtt: number) {
               expires: "",
               application: { id: "1576204968619417712", name: "Leaf", description: "" },
             };
-      answer({ cmd: frame.cmd, evt: null, nonce: frame.nonce, data });
+      answer({ cmd: request.cmd, evt: null, nonce: request.nonce, data });
     }
   };
   window.addEventListener("message", receive);
@@ -269,14 +269,19 @@ async function discord(cache: string, rtt: number) {
       const w: (Page & { town?: { mayAct(): boolean } }) | null = app.contentWindow;
       if (!w?.townPicture) return null;
       const into = w.document.querySelector<HTMLButtonElement>("#arrival button");
-      const button = into ?? (w.town?.mayAct() ? w.document.querySelector("#dock button") : null);
-      if (!button) return null;
-      const box = button.getBoundingClientRect();
-      return button.contains(w.document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) ? w : null;
+      const control = into ?? (w.town?.mayAct() ? w.document.querySelector("#dock button") : null);
+      if (!control) return null;
+      const box = control.getBoundingClientRect();
+      return control.contains(w.document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) ? w : null;
     });
-    const hit = performance.now() - start;
+    const input = performance.now() - start;
     const offset = page.performance.timeOrigin - performance.timeOrigin - start;
     const paths = requests(page.performance, -offset);
+    if (paths.some((r) => r.path.startsWith("/play/town/discord-sdk-")))
+      await until(
+        "Town opening report",
+        () => requests(page.performance, -offset).find((r) => r.path === "/v1/game/page-errors") ?? null,
+      );
     const exchange = paths.filter((r) => r.path === "/v1/activity/sign-in").length;
     if (
       exchange !== (cache === "cold" ? 1 : 0) ||
@@ -288,7 +293,7 @@ async function discord(cache: string, rtt: number) {
       cache,
       screen: [innerWidth, innerHeight, devicePixelRatio],
       picture: Math.round(offset + (page.townPicture ?? 0)),
-      hit: Math.round(hit),
+      hit: Math.round(input),
       commands,
       requests: paths,
     };

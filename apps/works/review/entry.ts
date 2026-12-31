@@ -43,6 +43,10 @@ export function markEntry(tree: string, rtt: number, discord = false): void {
       writeFileSync(client, source.replace(origin, '"https://1576204968619417712.discordsays.com"'));
     const judging = "const judging: Fetcher = async (url, init) => {";
     probe("../../api/test/play.ts", [
+      [
+        "    log: journal?.record ?? printLog,",
+        '    logLevel: "Info", log: line => { if (line.message === "call_open") console.error("call_open", JSON.stringify(line.annotations)); },',
+      ],
       ["  fakeBackend,", "  discordOf, linkedAccountOf, fakeBackend,"],
       [
         "    publicDir,",

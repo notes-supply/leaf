@@ -3,7 +3,7 @@ import { type Balances, type Device, deviceForWidth, readBalances } from "@sequo
 import { dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
 import { inCall } from "./launch.ts";
-import { type Answer, ask, isRecord, listen, type Listening, outside } from "./net.ts";
+import { type Answer, ask, askAhead, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import { asGuest, fromLeaf, leafSpending, onLeaf, said, watch } from "./purse.ts";
 import { scope, TAKEN, timedTask } from "./scope.ts";
@@ -60,7 +60,10 @@ export function readMember(v: unknown): Member | null {
 
 async function look(expectedDiscord?: string, greeting?: Promise<Answer>): Promise<Where> {
   const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
-  const [hello, me] = await Promise.all([greeting ?? ask("/v1/game/hello"), ask(mePath)]);
+  const [hello, me] = await Promise.all([
+    greeting ?? ask("/v1/game/hello"),
+    expectedDiscord ? askAhead(mePath) : ask(mePath),
+  ]);
   const signIn = hello.status === 200 && isRecord(hello.body) ? str(hello.body.sign_in) : null;
   if (signIn === null) return { mode: "none" };
   if (me.status === 200) {

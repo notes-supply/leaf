@@ -12,13 +12,17 @@ import { prepare } from "./live.ts";
 
 async function open(): Promise<void> {
   const opening = callTop() ? new CallOpening(platformOf(LAUNCH)) : undefined;
+  let verified: string | undefined;
   let ahead = opening ? undefined : readAhead("town");
   const where = await openLeaf(
     "town",
     opening && {
       opening,
       verified(discord) {
+        verified = discord;
         ahead = readAhead("town", discord);
+        const first = ahead;
+        void first.reply.then(() => first === ahead && opening.mark("game"));
       },
     },
   );
@@ -33,7 +37,8 @@ async function open(): Promise<void> {
   }
   await askToLink(where);
   opening?.mark("linked");
-  const trouble = await openTown(where.me.id, troubleCard, where.me.askLink ? undefined : ahead);
+  if (where.me.askLink) ahead = verified ? readAhead("town", verified) : undefined;
+  const trouble = await openTown(where.me.id, troubleCard, ahead);
   opening?.mark("town");
   if (trouble) {
     failedToOpen(trouble);

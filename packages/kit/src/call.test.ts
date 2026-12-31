@@ -329,7 +329,9 @@ describe("greeting Discord in a call", () => {
     made.greet();
     expect(await pending).toBeNull();
     expect(authorized).toBe(1);
-    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([
+      { code: "code-2", discord_id: "200000000000000002" },
+    ]);
 
     forgetCall();
     w.done();

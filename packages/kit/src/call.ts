@@ -3,7 +3,7 @@ import type { Page } from "@sequoia-leaf/core";
 import { el } from "./dom.ts";
 import { inCall, LAUNCH, platformOf } from "./launch.ts";
 import { noticeCard, pageCard, restart, start, type Where } from "./live.ts";
-import { ask, askAhead, isRecord, outside } from "./net.ts";
+import { askAhead, isRecord, outside } from "./net.ts";
 import { type CallOpening, type CallTrouble, callTrouble, watchPage } from "./report.ts";
 import { type Scope, scope } from "./scope.ts";
 import { inTown, tell } from "./shell.ts";
@@ -217,12 +217,8 @@ export async function greet(
   ready.bind(made);
   const since = outside.elapsed();
   const slow = { yes: false };
-  const shown = { away: (): void => undefined };
   const waiting = options.waiting;
-  if (waiting !== undefined)
-    life.after(options.waitingAfter ?? WAITING_AFTER, () => {
-      shown.away = waiting();
-    });
+  if (waiting) life.after(options.waitingAfter ?? WAITING_AFTER, () => life.hold(waiting()));
   life.after(options.slowAfter ?? GREETED_WITHIN, () => {
     slow.yes = true;
     say("ready_slow", seconds(since));
@@ -233,7 +229,6 @@ export async function greet(
   } finally {
     greeted.yes = true;
     life.close();
-    shown.away();
   }
   const userId = ready.userId();
   if (userId !== null) options.onUser?.(userId);
@@ -271,10 +266,10 @@ async function exchangeCall(
     });
   opening?.mark("authorized");
   if (authorized === null) return { words: CALL_WORDS.refused, again: true };
-  const signed = await ask(opening ? "/v1/activity/sign-in?opening" : "/v1/activity/sign-in", {
+  const signed = await askAhead(opening ? "/v1/activity/sign-in?opening" : "/v1/activity/sign-in", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code: authorized.code }),
+    body: JSON.stringify({ code: authorized.code, discord_id: held.readyId ?? undefined }),
   });
   opening?.mark("signed");
   if (isRecord(signed.body)) opening?.server(signed.body.server_ms);
@@ -284,9 +279,9 @@ async function exchangeCall(
     return { words: leafSays(signed.body), again: true };
   if (held.readyId !== null && discordId !== held.readyId) return { words: CALL_WORDS.refused, again: true };
   held.userId = discordId;
-  held.authenticated = within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token })).then((reply) => {
-    if (reply !== null) opening?.mark("authenticated");
-  });
+  held.authenticated = within(ANSWERED_WITHIN, sdk.commands.authenticate({ access_token: token })).then((reply) =>
+    reply !== null ? opening?.mark("authenticated") : undefined,
+  );
   return null;
 }
 
