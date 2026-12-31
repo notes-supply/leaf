@@ -282,7 +282,7 @@ export interface Wire {
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
   /** Which queues may draw their followers up to a released place (transport/compile.ts). */
-  readonly queue: Uint8Array;
+  readonly queue: Uint32Array;
   /** A queue drawn forward this tick can in turn draw the next one. */
   readonly nodeDraw: Uint8Array;
   /**

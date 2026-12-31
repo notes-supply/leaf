@@ -9,7 +9,7 @@ import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE, SPAN_MOST } from "../tables.ts";
 import { farDir, farMouth, farSlot, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
-import { comeFirst, owedTurn, takeReady } from "./arrival.ts";
+import { acceptsExit, comeFirst, owedTurn, takeReady } from "./arrival.ts";
 import { farOnTurn, farRoom } from "./farline.ts";
 import { clampedProg, clampedSlot, itemWant, setLineHeadroom, tryPassThrough, updateTailAfterPlace } from "./line.ts";
 import {
@@ -88,8 +88,7 @@ export function stepFarMouth(y: Yard, far: number, wire: Wire, del: Delivery): b
   const outDir = farDir(y, far);
   const out = toward(y.land, far, outDir);
   const side = (outDir + 2) & 3;
-  if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, wasWait, wire, del, 0);
-  if (!del.accepts(y, out, n, side, wire)) {
+  if (!acceptsExit(y, out, n, side, over, v, wasWait, wire, del, 0)) {
     y.prog[far] = ACROSS;
     wire.nodeHeadroom[node] = -2 - over;
     return waitsOn(y, out, wire, del);
@@ -152,9 +151,10 @@ function tryExitTunnel(
   turns: boolean,
 ): number {
   // With turns, the line hands into its far mouth (`out`) from behind, on the tunnel's turn.
-  if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
-  if (turns ? !farRoom(y, out, wire) || !farOnTurn(y, out, 0, wire, del) : !del.accepts(y, out, n, side, wire))
-    return -1;
+  if (turns) {
+    if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
+    if (!farRoom(y, out, wire) || !farOnTurn(y, out, 0, wire, del)) return -1;
+  } else if (!acceptsExit(y, out, n, side, over, v, p === ACROSS, wire, del, 0)) return -1;
   clearTunnelSlot(y, wayInTile, far, at, span, k);
   return del.hand(y, out, n, side, over, v, p === ACROSS, wire, 0);
 }

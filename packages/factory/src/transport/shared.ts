@@ -2,6 +2,7 @@
  * Shared constants, interfaces, and zero-allocation helpers for the 1D transport-line belt engine.
  */
 import { ACROSS, NONE } from "../tables.ts";
+import { wayIn } from "../tiles.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
 
 /** Maximum pass-through hops in one tick: guards pure-junction cycles without limiting real lines. */
@@ -47,6 +48,19 @@ export const FEED_SHIFT = 2;
 export const OPPOSED = 1 << 6;
 /** The two sides are single carriers that can both pass a queue in one tick. */
 export const PAIRED = 1 << 7;
+export const SINGLE = 1 << 8;
+export const TURNS = 1 << 9;
+export const PULL_SHIFT = 10;
+export const SOURCE_SHIFT = 14;
+export const CLOSED_SHIFT = 26;
+export const CAN_WAIT = 1 << 29;
+
+export function sourceAt(y: Yard, wire: Wire, i: number, s: number): number {
+  const node = wire.nodeOf[i] ?? -1;
+  if (node < wire.segCount) return wayIn(y, i, s);
+  const way = ((wire.queue[node] ?? 0) >> (SOURCE_SHIFT + 3 * s)) & 7;
+  return way ? i + (y.land.step[way - 1] ?? 0) : -1;
+}
 
 export function drawing(wire: Wire, node: number, out: number, v: number): boolean {
   if (v <= ACROSS) return true;
@@ -163,7 +177,7 @@ export interface CompiledTransport {
   readonly nodePull: Uint8Array;
   readonly nodeStepped: Uint8Array;
   /** Which queues may draw their followers up to a released place (transport/compile.ts). */
-  readonly queue: Uint8Array;
+  readonly queue: Uint32Array;
   /** A queue drawn forward this tick can in turn draw the next one. */
   readonly nodeDraw: Uint8Array;
   readonly fast: TileList;

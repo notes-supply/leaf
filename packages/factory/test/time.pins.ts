@@ -8,6 +8,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 
 import * as F from "../src/index.ts";
 import { gen, MAKING_MS, running } from "./big-yard.ts";
+import { busyTickMs } from "./busy-yard.ts";
 import { together, withRoutes } from "./four-yards.ts";
 
 beforeAll(() => void gen(), MAKING_MS);
@@ -44,6 +45,12 @@ describe("time", () => {
     console.log(
       `the median tick ${median.toFixed(2)} ms, the beat ${beat.toFixed(3)} ms once in 200 ticks; the first after a change ${changed.toFixed(2)} ms, after power may have moved ${repowered.toFixed(2)} ms`,
     );
+  });
+
+  test("fifteen floors of busy fast merges take under 2 ms per tick", () => {
+    const median = busyTickMs();
+    console.log(`fifteen floors of busy fast merges: ${median.toFixed(3)} ms per tick`);
+    expect(median).toBeLessThan(2);
   });
 
   test("the median tick of four large yards with twelve routes and 240 carts takes under 2 ms", () => {

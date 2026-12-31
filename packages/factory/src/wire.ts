@@ -80,6 +80,7 @@ import {
   LEAPFROG,
   loadHolds,
   locked,
+  MADE_BY,
   makesThing,
   MIX_OF,
   NONE,
@@ -90,6 +91,7 @@ import {
   POWER,
   REACTOR,
   RECIPE,
+  type Recipe,
   recipesFor,
   RESEARCH_WORTH,
   ROD,
@@ -137,6 +139,7 @@ import {
   stepJunction,
   stepTunnel,
   tileList,
+  TURNS,
   waitsOn,
 } from "./transport.ts";
 import {
@@ -242,6 +245,38 @@ const GIVE = RULES.map((r) => r.give);
  */
 const PLAIN = Uint8Array.from(RULES, (r) => (r.wants === anything && r.room === empty && r.give === lay ? 1 : 0));
 
+const INPUTS = MADE_BY.map((recipes, k) => {
+  const inputs: { recipe: Recipe; limit: number }[][] = [];
+  for (const recipe of recipes) {
+    for (const [p, n] of recipe.from.entries()) {
+      const limit = BUFFER * (recipe.need[p] ?? 0) * timesOf(k, recipe);
+      (inputs[n] ??= []).push({ recipe, limit });
+    }
+  }
+  for (const list of inputs) list?.sort((a, b) => a.limit - b.limit);
+  return inputs;
+});
+
+function automaticRoom(y: Yard, i: number, kind: number, n: number, wire: Wire): boolean {
+  const options = INPUTS[kind]?.[n];
+  if (!options) return false;
+  const h = y.holders;
+  const r = holderOf(y, i);
+  const size = h.kinds[r] ?? 0;
+  const have = held(h, r, n);
+  const base = kind * ((ITEM_COUNT + 7) >> 3);
+  for (let j = 0; j < options.length; j++) {
+    const option = options[j];
+    if (!option) continue;
+    const { out, from } = option.recipe;
+    if (from.length < size || !((wire.allowsRecipe[base + (out >> 3)] ?? 0) & (1 << (out & 7)))) continue;
+    let fits = 0;
+    for (let p = 0; p < from.length && fits < size; p++) if (held(h, r, from[p] ?? NONE)) fits++;
+    if (fits === size) return have < option.limit;
+  }
+  return false;
+}
+
 /** Whether the tile at `i` has something finished that it means to hand to the tile at `to`. */
 export function ready(y: Yard, i: number, to: number): boolean {
   if (i < 0) return false;
@@ -258,11 +293,12 @@ export function ready(y: Yard, i: number, to: number): boolean {
 /** Whether the tile at `to` lets things in by turns (a joiner, or a splitter with ways in): a thing it refuses does not wait. */
 export function takesTurns(y: Yard, to: number): boolean {
   if (to < 0) return false;
-  const k = y.kind[to] ?? NONE;
-  if (k === BELT) {
-    const wire = y.wire;
-    return wire !== null && ((wire.queue[wire.nodeOf[to] ?? -1] ?? 0) & OPPOSED) !== 0;
+  const wire = y.wire;
+  if (wire !== null) {
+    const node = wire.nodeOf[to] ?? -1;
+    return node >= 0 && ((wire.queue[node] ?? 0) & TURNS) !== 0;
   }
+  const k = y.kind[to] ?? NONE;
   if (TAKES_TURNS[k] !== 1) return false;
   return RULES[k]?.turns(KIT, y, to) ?? false;
 }
@@ -311,7 +347,8 @@ export function accepts(y: Yard, to: number, n: number, side: number, wire: Wire
   const roomFor = ROOM[k];
   // A machine's, which most of what is not a belt is, by its own name (`tick.ts` says why).
   // `makerRoom` already requires `takesUpTo > 0`, which strictly implies `makerWants`.
-  if (takesIt === makerWants && roomFor === makerRoom) return makerRoom(KIT, y, own, n, side, wire);
+  if (takesIt === makerWants && roomFor === makerRoom)
+    return y.set[own] === NONE ? automaticRoom(y, own, k, n, wire) : makerRoom(KIT, y, own, n, side, wire);
   return (
     takesIt !== undefined && roomFor !== undefined && takesIt(KIT, y, own, n) && roomFor(KIT, y, own, n, side, wire, to)
   );

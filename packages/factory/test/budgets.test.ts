@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 
 import * as F from "../src/index.ts";
 import { gen, land, MAKING_MS, pieces, remade, running, saveBlueprints } from "./big-yard.ts";
+import { busyYard } from "./busy-yard.ts";
 import { loopIn, makes, reached } from "./calls.ts";
 import { widened } from "./land.ts";
 import { countReads } from "./reads.ts";
@@ -259,6 +260,23 @@ function bare(w: number, h: number): number {
 }
 
 describe("work in step with what stands", () => {
+  test("a floor of backed-up and flowing fast merges reads under 23,000 numbers per tick", () => {
+    const y = busyYard();
+    for (let j = 0; j < 125; j++) F.step(y);
+    expect([...y.factories.values()].filter((f) => f.running)).toHaveLength(15);
+    const floor = y.factories.get(F.at(y, 6, 4))?.floor;
+    if (!floor) throw new Error("Missing floor");
+    Object.assign(floor, { land: { ...floor.land } });
+    const before = floor.item.slice();
+    const reads = countReads(floor);
+    F.step(y);
+    const work = reads();
+    expect(floor.item.some((n, p) => n !== before[p])).toBe(true);
+    expect(floor.wire?.waiting.includes(1)).toBe(true);
+    expect(work).toBeLessThan(23_000);
+    console.log(`fast merges on a busy floor: ${work} reads`);
+  });
+
   test("a tick reads as many numbers for the same pieces on maps of two sizes", () => {
     // Both maps larger than the generator's, so every piece meets the same ground at every edge.
     const small = remade(land.w + 16, land.h + 12);

@@ -5,7 +5,7 @@
 import { toward } from "../land.ts";
 import { ACROSS, CARRY, NONE } from "../tables.ts";
 import type { TileList, Wire, Yard } from "../yard.ts";
-import { comeFirst, takeReady } from "./arrival.ts";
+import { acceptsExit, takeReady } from "./arrival.ts";
 import {
   ADVANCE,
   capHeadroom,
@@ -146,8 +146,7 @@ export function tryPassThrough(
   if (pos < end || depth >= MAX_DEPTH) return -1;
   const out = toward(y.land, head, outDir);
   const outSide = (outDir + 2) & 3;
-  if (wire.waysIn.length !== 0) comeFirst(y, out, outSide, pos - end, v, false, wire, del, depth + 1);
-  if (!del.accepts(y, out, n, outSide, wire)) return -1;
+  if (!acceptsExit(y, out, n, outSide, pos - end, v, false, wire, del, depth + 1)) return -1;
   // Passing a whole line still uses a place on it. The next intake can
   // pull the item farther, but cannot give this line that place back.
   del.hand(y, out, n, outSide, pos - end, v, false, wire, depth + 1);
@@ -172,8 +171,7 @@ function tryExitSeg(
   wire: Wire,
   del: Delivery,
 ): number {
-  if (wire.waysIn.length !== 0) comeFirst(y, out, side, over, v, p === ACROSS, wire, del, 0);
-  if (!del.accepts(y, out, n, side, wire)) return -1;
+  if (!acceptsExit(y, out, n, side, over, v, p === ACROSS, wire, del, 0)) return -1;
   y.item[t] = NONE;
   y.prog[t] = 0;
   y.via[t] = 0;

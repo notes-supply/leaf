@@ -8,8 +8,8 @@ import { ACROSS, CARRY, NONE, SPANS, SPLITTER } from "../tables.ts";
 import type { Wire, Yard } from "../yard.ts";
 import { aheadGoesOn, goesFirst } from "./ahead.ts";
 import { nextReach, placed, reachFrom, roomOf, singleReach, waits } from "./arrival.ts";
-import { feedsTarget, mergeSource } from "./pull.ts";
-import { capped, type Delivery, FEEDS, fullBefore, reach } from "./shared.ts";
+import { feedsTarget } from "./pull.ts";
+import { capped, type Delivery, FEEDS, fullBefore, reach, sourceAt } from "./shared.ts";
 
 /**
  * Whether the carrier of one tile `later`, a way in of the fast merging `j` (its node) that does not take
@@ -74,7 +74,7 @@ function firstThrough(y: Yard, src: number, sn: number, room: number, wire: Wire
   let first = -1;
   for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
     if (((feeds >> s) & 1) === 0) continue;
-    const r = reachFrom(y, src, sn, mergeSource(y, src, s, isSplitter), wire, del);
+    const r = reachFrom(y, src, sn, sourceAt(y, wire, src, s), wire, del);
     const at = r < room ? r : room;
     if (at >= ACROSS && at > first) first = at;
   }
@@ -84,7 +84,7 @@ function firstThrough(y: Yard, src: number, sn: number, room: number, wire: Wire
 /** Wakes the carriers of one tile that hand to `j` (its ways `singles`), so each steps in its own place this tick. */
 export function wakeSingles(y: Yard, j: number, singles: number, isSplitter: boolean, wire: Wire): void {
   for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
-    const src = ((singles >> s) & 1) === 0 ? -1 : mergeSource(y, j, s, isSplitter);
+    const src = ((singles >> s) & 1) === 0 ? -1 : sourceAt(y, wire, j, s);
     if (src >= 0) wire.waiting[src] = 0;
   }
 }

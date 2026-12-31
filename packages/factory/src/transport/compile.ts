@@ -6,12 +6,27 @@
 import { RULES } from "../kinds/list.ts";
 import { toward } from "../land.ts";
 import { outsOf, OWN, pieceOf } from "../sizes.ts";
-import { ACROSS, BELT, CARRIES, CARRY, JOINER, LEAPFROG, NONE, SORTER, SPANS, SPLITTER, WAYS } from "../tables.ts";
+import {
+  ACROSS,
+  BELT,
+  CARRIES,
+  CARRY,
+  HOLDS,
+  JOINER,
+  LEAPFROG,
+  NONE,
+  SORTER,
+  SPANS,
+  SPLITTER,
+  WAYS,
+} from "../tables.ts";
 import { ahead, farMouth, farOut, otherMouth } from "../tiles.ts";
 import { type TileList, tunnelOf, type Yard } from "../yard.ts";
 import { mergeSide, mergeSource } from "./pull.ts";
 import {
+  CAN_WAIT,
   CAPPED,
+  CLOSED_SHIFT,
   type CompiledTransport,
   type Delivery,
   EMPTY_I16,
@@ -26,9 +41,13 @@ import {
   OPPOSED,
   ORDER,
   PAIRED,
+  PULL_SHIFT,
+  SINGLE,
   SINGLES,
+  SOURCE_SHIFT,
   targetList,
   tileList,
+  TURNS,
 } from "./shared.ts";
 
 type Nodes = CompiledTransport["nodeOf"];
@@ -192,7 +211,7 @@ function emptyTransport(y: Yard, occupied: readonly number[], del: Delivery, pic
     nodeHeadroom: EMPTY_I16,
     nodePull: EMPTY_U8,
     nodeStepped: EMPTY_U8,
-    queue: EMPTY_U8,
+    queue: EMPTY_U32,
     nodeDraw: EMPTY_U8,
     fast: EMPTY_U16,
     waysIn: EMPTY_U16,
@@ -240,7 +259,7 @@ interface BuiltSegments {
 function traceSegments(y: Yard, occupied: readonly number[], segNext: Int32Array, segPrev: Int32Array): BuiltSegments {
   const n = y.kind.length;
   // At most one node per tile, numbered from zero. Keep -1 free for tiles off the lines.
-  const nodeOf = (n <= 32_768 ? new Int16Array(n) : new Int32Array(n)).fill(-1);
+  const nodeOf = (occupied.length <= 32_768 ? new Int16Array(n) : new Int32Array(n)).fill(-1);
   const tiles: number[] = [];
   const starts: number[] = [];
   const lens: number[] = [];
@@ -513,6 +532,43 @@ function opposingBelts(y: Yard, inlet: number, inputs: Inputs, segments: BuiltSe
   );
 }
 
+function sourceWays(y: Yard, j: number, fast: boolean): number {
+  const splitter = y.kind[j] === SPLITTER;
+  const far = (y.span[j] ?? 0) < 0;
+  let bits = fast && far ? 1 << PULL_SHIFT : 0;
+  for (let s = 0; s < (splitter ? 4 : 3); s++) {
+    const src = mergeSource(y, j, s, splitter);
+    if (src < 0) continue;
+    bits |= (1 + mergeSide(y, j, s, splitter)) << (SOURCE_SHIFT + 3 * s);
+    if (!fast || (far && s === 0)) continue;
+    const k = y.kind[src] ?? NONE;
+    if (k === SPLITTER || (CARRIES[k] !== 1 && HOLDS[k] !== 1)) continue;
+    if (k === SORTER || y.part[src] !== 0 || (SPANS[k] === 1 ? farOut(y, src) : ahead(y, src)) === j)
+      bits |= 1 << (PULL_SHIFT + s);
+  }
+  return bits;
+}
+
+function splitWays(
+  y: Yard,
+  i: number,
+  nodeOf: Nodes,
+  flags: Uint32Array,
+  inputs: Inputs,
+  waysIn: Uint16Array,
+  del: Delivery,
+): number {
+  let bits = CAN_WAIT;
+  for (let way = 0; way < 3; way++) {
+    const to = del.wayOut(y, i, way);
+    const node = nodeOf[to] ?? -1;
+    const merge = (waysIn[node] ?? 0) & MERGING;
+    if (merge || (flags[node] ?? 0) & TURNS) bits &= ~CAN_WAIT;
+    if (!merge && (to < 0 || !((inputs.sides[to] ?? 0) & (1 << sideFrom(y, i, to))))) bits |= 1 << (way + CLOSED_SHIFT);
+  }
+  return bits;
+}
+
 /** Extra room belongs to a queue, not necessarily everyone upstream of it.
  * A fork feeding a contested intake has two independent schedules. Spending
  * one leg's spare progress on the other can starve the intake's other feeder.
@@ -527,9 +583,9 @@ function queues(
   inputs: Inputs,
   tails: readonly number[],
   waysIn: Uint16Array,
-): Uint8Array {
+): Uint32Array {
   const { nodeOf } = segments;
-  const flags = new Uint8Array(nodeCount);
+  const flags = new Uint32Array(nodeCount);
   const outlets: number[] = [];
   for (const i of order) {
     const node = nodeOf[i] ?? -1;
@@ -552,8 +608,9 @@ function queues(
     if (outlets.length === start + 1) outlets.pop();
     else if (outlets.length > start) marked |= INDEPENDENT;
     if (far) {
-      const from = nodeOf[otherMouth(y, i)] ?? -1;
-      if (from >= 0) flags[from] = marked;
+      const near = otherMouth(y, i);
+      const from = nodeOf[near] ?? -1;
+      if (from >= 0) flags[from] = marked | sourceWays(y, near, false);
     } else if (connected <= 1 && del.takesTurns(y, i)) {
       // Where inputs take turns, a new queue starts on its own clock.
       marked = ONE_QUEUE;
@@ -563,6 +620,13 @@ function queues(
       if (k === BELT) marked |= OPPOSED | ONE_QUEUE;
       if (((waysIn[node] ?? 0) & SINGLES) === 0b110 << 4) marked |= PAIRED;
     }
+    if (node >= segments.starts.length) {
+      const single = !far || fedFarMouth(y, i, k, inputs.count);
+      if (single) marked |= SINGLE;
+      marked |= sourceWays(y, i, single && (CARRY[y.grade[i] ?? 0] ?? 0) > ACROSS);
+    }
+    const turns = far ? (marked & SINGLE) !== 0 : k === BELT ? (marked & OPPOSED) !== 0 : del.takesTurns(y, i);
+    if (turns) marked |= TURNS;
     flags[node] = marked;
     // A feed running one tile from an outlet can arrive and pass on in the
     // same tick. Its first place must still be counted on the intake's clock.
@@ -579,5 +643,10 @@ function queues(
   // The competing outlets also own their intake slots. Mark those last
   // so this boundary cannot spread into another supply line by visit order.
   for (const node of outlets) flags[node] = (flags[node] ?? 0) | INDEPENDENT;
+  for (const i of order) {
+    if (y.kind[i] !== SPLITTER) continue;
+    const node = nodeOf[i] ?? -1;
+    flags[node] = (flags[node] ?? 0) | splitWays(y, i, nodeOf, flags, inputs, waysIn, del);
+  }
   return flags;
 }
