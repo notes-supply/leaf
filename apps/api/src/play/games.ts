@@ -446,6 +446,8 @@ function* prepareWires(yard: Yard): Steps<void> {
   }
 }
 
+const SAVED_YARD_MS = 75_000;
+
 function* savedYard(yard: Yard, world: Ctx["world"]) {
   const view = yield* viewSteps(world ? { ...yard, towns: world } : yard, yard.at, true);
   return { ...view, saved: true };
@@ -465,7 +467,7 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
       },
       preview: (yard, now, world) => {
         const behind = clockOf(yard, now) - LEAD - yard.tick;
-        if (behind <= LEAD || behind * TICK_MS > 60_000 || yard.tick >= stillAt(yard)) return;
+        if (behind <= LEAD || behind * TICK_MS > SAVED_YARD_MS || yard.tick >= stillAt(yard)) return;
         return { now: yard.at, view: savedYard(yard, world) };
       },
       room: (player) => visitRoom("works", player),

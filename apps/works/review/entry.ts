@@ -42,12 +42,18 @@ export function markEntry(tree: string, rtt: number, discord = false, behind = f
         "    mojang: mojang.service,",
         `    mojang: mojang.service,
       memory,
-      meter: ({ game, kind, simulated, worked, waited }) => {
+      meter: ({ game, kind, behind, simulated, worked, waited }) => {
         if (ahead && game === "works") console.error("yard job", JSON.stringify({
-          kind, simulated, worked, waited, ...memory.play.counts(), rss: process.memoryUsage.rss(),
+          kind, behind, simulated, worked, waited, ...memory.play.counts(), rss: process.memoryUsage.rss(),
           peakKiB: process.resourceUsage().maxRSS, jobs: memory.play.jobs()
         }));
       },`,
+      ],
+    ]);
+    probe("../../api/src/play/games.ts", [
+      [
+        "const from = yard.tick;",
+        'const from = yard.tick; if (!command && now - yard.at > 10_000) console.error("opening ticks", clockOf(yard, now) - LEAD - from);',
       ],
     ]);
     probe("main.ts", [
