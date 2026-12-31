@@ -178,6 +178,7 @@ export const COMMAND_ID = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 export const playPath = (game: GameId): string => `/v1/game/play/${game}`;
 
+export const SAVED_YARD = { header: "leaf-yard", value: "saved" } as const;
 export const CATCHING_UP = { header: "leaf-accepts", value: "catching-up" } as const;
 
 export function catchingSaid(

@@ -7,6 +7,7 @@ import {
   MOST_FLUSHED,
   playPath,
   readBalances,
+  SAVED_YARD,
   visitPath,
 } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
@@ -241,14 +242,18 @@ const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(
 
 const takes = { headers: { [CATCHING_UP.header]: CATCHING_UP.value } };
 
+const openingHeaders = (game: GameId) =>
+  game === "works" ? { headers: { ...takes.headers, [SAVED_YARD.header]: SAVED_YARD.value } } : takes;
+
 export interface FirstRead {
   readonly game: GameId;
   readonly reply: Promise<Reply>;
 }
 
 export function readAhead(game: GameId, discord?: string): FirstRead {
-  if (discord) return { game, reply: askAhead(`${playPath(game)}?discord_id=${encodeURIComponent(discord)}`, takes) };
-  return { game, reply: ask(playPath(game), takes) };
+  const init = openingHeaders(game);
+  if (discord) return { game, reply: askAhead(`${playPath(game)}?discord_id=${encodeURIComponent(discord)}`, init) };
+  return { game, reply: ask(playPath(game), init) };
 }
 
 interface Opening extends Catching {
@@ -282,7 +287,7 @@ export async function openPlay<View, Command extends object, Note, Short = never
   const early = !visiting && requested?.game === game;
   let ahead = early ? requested?.reply : undefined;
   const openingRead = () => {
-    const reply = ahead ?? ask(read, takes);
+    const reply = ahead ?? ask(read, visiting ? takes : openingHeaders(game));
     ahead = undefined;
     return reply;
   };

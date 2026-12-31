@@ -8,7 +8,7 @@ import { button, centre } from "../../../packages/kit/tools/journey.ts";
 const before = (line: string, name: string): [string, string] => [line, `performance.mark("${name}"); ${line}`];
 const after = (line: string, name: string): [string, string] => [line, `${line} performance.mark("${name}");`];
 
-export function markEntry(tree: string, rtt: number, discord = false): void {
+export function markEntry(tree: string, rtt: number, discord = false, behind = false): void {
   const probe = (file: string, edits: [string, string][]) => {
     const path = join(tree, "apps/works/src", file);
     let source = readFileSync(path, "utf8");
@@ -32,9 +32,58 @@ export function markEntry(tree: string, rtt: number, discord = false): void {
     }), { global: true }),`,
     ],
   ]);
-  probe("../../town/src/main.ts", [
-    ["showPicture(ctx, small);", "showPicture(ctx, small); window.townPicture ??= performance.now();"],
-  ]);
+  if (behind) {
+    probe("../../api/test/play.ts", [
+      [
+        "const leaf = testLeaf(",
+        'import { Tripwire } from "../src/memory.ts"; const memory = new Tripwire(0); const leaf = testLeaf(',
+      ],
+      [
+        "    mojang: mojang.service,",
+        `    mojang: mojang.service,
+      memory,
+      meter: ({ game, kind, behind, simulated, worked, waited }) => {
+        if (ahead && game === "works") console.error("yard job", JSON.stringify({
+          kind, behind, simulated, worked, waited, ...memory.play.counts(), rss: process.memoryUsage.rss(),
+          peakKiB: process.resourceUsage().maxRSS, jobs: memory.play.jobs()
+        }));
+      },`,
+      ],
+    ]);
+    probe("../../api/src/play/games.ts", [
+      [
+        "const from = yard.tick;",
+        'const from = yard.tick; if (!command && now - yard.at > 10_000) console.error("opening ticks", clockOf(yard, now) - LEAD - from);',
+      ],
+    ]);
+    probe("main.ts", [
+      ["import { builds, eyeX, eyeY, S }", "import { builds, eyeX, eyeY, S, toPage }"],
+      [
+        "opening.firstFrame = performance.now();",
+        `opening.firstFrame = performance.now();
+        window.entryTile = () => {
+          const [x,y] = S.world.land.depot;
+          return toPage((x + 3.5) * TILE, (y + 3.5) * TILE);
+        };`,
+      ],
+    ]);
+    probe("yard.ts", [
+      [
+        'if (take()) go({ do: "took" });',
+        'if (take()) { go({ do: "took" }); performance.mark("fresh", { detail: { ...reads.last, take: performance.now() - start } }); }',
+      ],
+      ["void link.leaf.send(", 'if (act.do !== "collect") performance.mark("sent"); void link.leaf.send('],
+      [
+        "  namesHeard(done);",
+        `  namesHeard(done);
+        if (done.some(d => d.command.do !== "collect" && "notes" in d.answer)) performance.mark("answered");`,
+      ],
+    ]);
+  }
+  if (!behind)
+    probe("../../town/src/main.ts", [
+      ["showPicture(ctx, small);", "showPicture(ctx, small); window.townPicture ??= performance.now();"],
+    ]);
   if (discord) {
     const client = join(tree, "packages/kit/src/call.ts");
     const origin = "new URL(outside.href()).origin";
@@ -112,9 +161,9 @@ export function markEntry(tree: string, rtt: number, discord = false): void {
   ]);
 }
 
-export function entrySteps(url: string, door: boolean, shots: boolean, ms: number): unknown[][] {
+export function entrySteps(url: string, door: boolean, shots: boolean, ms: number, behind = false): unknown[][] {
   const steps: unknown[][] = [];
-  for (const cache of ["cold", "warm"]) {
+  for (const cache of behind ? ["cold"] : ["cold", "warm"]) {
     steps.push(["navigate", url]);
     if (door) {
       steps.push([
@@ -132,7 +181,9 @@ export function entrySteps(url: string, door: boolean, shots: boolean, ms: numbe
       );
       steps.push(["eval", "entry.fromTown()"]);
     }
-    steps.push(["tapAt", "entry.tool()"], ["eval", `entry.finish("${cache}", ${ms})`]);
+    steps.push(["tapAt", "entry.tool()"]);
+    if (behind) steps.push(["tapAt", "window.entryTile()"]);
+    steps.push(["eval", `entry.finish("${cache}", ${ms}, ${behind})`]);
     if (door && shots && cache === "cold") steps.push(["shot", "ui-entry"]);
   }
   return steps;

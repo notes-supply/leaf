@@ -1,4 +1,4 @@
-import { CATCHING_UP, parsePlayerId, type PlayerId } from "@sequoia-leaf/core";
+import { CATCHING_UP, parsePlayerId, type PlayerId, SAVED_YARD } from "@sequoia-leaf/core";
 import { Clock, Effect, Option } from "effect";
 import { HttpServerRequest } from "effect/http";
 import { HttpApiBuilder, HttpApiSchema } from "effect/http-api";
@@ -59,9 +59,11 @@ const takesCatchingUp = Effect.map(
 
 /** The player's own state for their page: told how far along a long catch-up is, for a page that takes it (`takesCatchingUp`); any other read held until answered. */
 const readOrOpen = (play: Play["Service"], playing: Playing, played: Played, differs: number | undefined) =>
-  Effect.flatMap(takesCatchingUp, (tells) =>
-    tells ? play.read(playing, played, differs) : play.open(playing, played, differs),
-  );
+  Effect.gen(function* () {
+    if (!(yield* takesCatchingUp)) return yield* play.open(playing, played, differs);
+    const { headers } = yield* HttpServerRequest.HttpServerRequest;
+    return yield* play.read(playing, played, differs, headers[SAVED_YARD.header] === SAVED_YARD.value);
+  });
 
 /** Somebody's state for a visitor's page, told as the player's own is (`readOrOpen`). */
 const visitFor = (play: Play["Service"], player: PlayerId, played: Played, caller: Playing) =>

@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it } from "bun:test";
 
-import { CATCHING_UP, catchingSaid, type PlayerId, playerId } from "@sequoia-leaf/core";
-import { FACTORY, here, type Yard } from "@sequoia-leaf/factory";
+import { CATCHING_UP, catchingSaid, type PlayerId, playerId, SAVED_YARD } from "@sequoia-leaf/core";
+import { FACTORY, here, LEAD, MILLI, TICK_MS, type Yard } from "@sequoia-leaf/factory";
+import { running } from "@sequoia-leaf/factory/test/running.ts";
 import { saved, staged } from "@sequoia-leaf/factory/test/yards.ts";
 import { Effect } from "effect";
 
+import { Tripwire } from "../src/memory.ts";
 import { type Behind, type CatchupPace, noLower } from "../src/play/catching.ts";
 import type { Catchups } from "../src/play/catchup.ts";
 import { GAMES } from "../src/play/games.ts";
@@ -94,6 +96,85 @@ const ask = (leaf: Leaf, takes: boolean) =>
   leaf.app().request("/v1/game/play/works", {
     headers: { Cookie: "seq_session=alice-token", ...(takes ? { [CATCHING_UP.header]: CATCHING_UP.value } : {}) },
   });
+
+describe("opening a saved yard", () => {
+  const owner = { playerId: alice, guest: false };
+  const make = async (away: number) => {
+    const { yard, body } = await running(39);
+    yard.till = 43 * MILLI;
+    const memory = new Tripwire(0);
+    let elapsed = 0n;
+    const clock = { now: T0 + away, monotonic: () => (elapsed += 1_100_000n) };
+    const { fetcher } = fakeBackend({ "alice-token": () => Response.json(sessionOf(alice, "Alice", "CAPTAIN")) });
+    const leaf = testLeaf(clock, fetcher, {}, { memory, pace: { answerMs: away > HOUR ? 100 : 5000 } });
+    const app = leaf.app();
+    leaves.push(app, leaf);
+    await leaf.query(
+      (sql) => sql`INSERT INTO works_lands (id, body, made_at) VALUES (${yard.land.id}, ${body}, ${T0})`,
+    );
+    await keepText(leaf, alice, yard);
+    const open = () =>
+      app.request("/v1/game/play/works", {
+        headers: {
+          Cookie: "seq_session=alice-token",
+          [CATCHING_UP.header]: CATCHING_UP.value,
+          [SAVED_YARD.header]: SAVED_YARD.value,
+        },
+      });
+    const press = () =>
+      leaf.run(Play.use((p) => p.send(owner, GAMES.works, [{ id: "collect", do: "collect", tick: yard.tick }])));
+    const saved = async () => ({
+      state: await leaf.query((sql) => sql`SELECT rev, state, updated_at, due_at FROM play_state`),
+      awards: await leaf.query((sql) => sql`SELECT id, at FROM awards ORDER BY id`),
+      coins: await leaf.query((sql) => sql`SELECT amount, key FROM coin_entries ORDER BY id`),
+    });
+    return { leaf, open, press, memory, saved, yard };
+  };
+
+  it("answers at the saved tick, then applies an early collect once against the same yard as a full open", async () => {
+    const away = 60_000;
+    const first = await make(away);
+    const result = await first.open();
+    expect(result.status).toBe(200);
+    expect(await result.json()).toMatchObject({
+      rev: 1,
+      now: new Date(T0).toISOString(),
+      state: {
+        saved: true,
+        ...FACTORY.view(first.yard, {
+          player: { id: alice, guest: false },
+          now: T0,
+          seed: 0,
+          room: 0,
+          awards: [],
+          postcards: {},
+        }),
+      },
+    });
+    expect(first.memory.play?.counts().copies).toBe(1);
+    expect((await first.saved()).state).toMatchObject([{ rev: 1 }]);
+    const pressing = first.press();
+    const [answer, retry] = await Promise.all([pressing, first.press()]);
+    expect(answer).toMatchObject({
+      status: "done",
+      results: [{ id: "collect", notes: [] }],
+      view: { tick: first.yard.tick + away / TICK_MS - LEAD },
+    });
+    expect(retry).toEqual(answer);
+    const normal = await make(away);
+    await normal.leaf.run(Play.use((p) => p.open(owner, GAMES.works)));
+    expect(answer).toEqual(await normal.press());
+    expect(await first.saved()).toEqual(await normal.saved());
+    expect(await read(first.leaf)).toEqual(await read(normal.leaf));
+  });
+
+  it("still answers Catching up for a country yard hours behind", async () => {
+    const far = await make(7 * HOUR);
+    const answer = await far.open();
+    expect(answer.status).toBe(202);
+    expect(await answer.json()).toMatchObject({ code: "catching_up" });
+  });
+});
 
 describe("a read of a yard catching up", () => {
   it("is answered by one deadline through a sweep's catch-up, the yard caught up once and what it is told only rising", async () => {

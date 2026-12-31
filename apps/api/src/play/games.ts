@@ -24,7 +24,7 @@ import {
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts" with { type: "macro" };
 import { CRITTERS, CRITTERS_VERSION } from "@sequoia-leaf/critters";
 import type { Yard } from "@sequoia-leaf/factory";
-import { stillAt } from "@sequoia-leaf/factory/clock.ts";
+import { stillAt, TICK_MS } from "@sequoia-leaf/factory/clock.ts";
 import { decodeSteps, encodeSteps } from "@sequoia-leaf/factory/codec.ts";
 import { applyWithPurse, clockOf, FACTORY, LEAD, viewSteps } from "@sequoia-leaf/factory/game.ts";
 import { landSteps } from "@sequoia-leaf/factory/landrecord.ts";
@@ -66,7 +66,13 @@ export interface Opened {
   readonly asks: () => readonly Ask[];
 }
 
+interface Preview {
+  readonly now: number;
+  readonly view: Steps<unknown>;
+}
+
 export interface Held {
+  readonly preview?: (now: number, world: Ctx["world"]) => Preview | undefined;
   readonly prepare?: () => Steps<void> | null;
   readonly ticks?: (now: number, raw?: unknown) => () => { asked: number; done: number };
   readonly run: (ctx: Ctx, more: () => boolean, command?: unknown) => boolean;
@@ -169,6 +175,7 @@ interface Stages<State, Rec> {
 
 export interface PlayedWith<State, Command, Rec = never> {
   readonly stages?: Stages<State, Rec>;
+  readonly preview?: (state: State, now: number, world: Ctx["world"]) => Preview | undefined;
   readonly estate?: (state: State) => Estate;
   readonly ticks?: (state: State, now: number, command: Command | null) => () => { asked: number; done: number };
   readonly room?: (player: PlayerId) => string | null;
@@ -198,6 +205,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
     homed = false,
     estate,
     ticks,
+    preview,
     stages,
   }: PlayedWith<State, Command, Rec> = {},
 ): Played<Deal, Made> {
@@ -275,6 +283,7 @@ export function played<State, Command, View, Note, Short, Rec, Deal = never, Mad
       asks: () => game.asks?.(current()) ?? [],
     };
     const holding: Held = {
+      ...(preview && { preview: (now, world) => preview(current(), now, world) }),
       ...(stages && { prepare: () => stages.prepare(current()) }),
       ...(estate && { estate: () => estate(current()) }),
       ...(ticks ? { ticks: (now: number, raw?: unknown) => ticks(state, now, commandOf(raw)) } : {}),
@@ -437,6 +446,13 @@ function* prepareWires(yard: Yard): Steps<void> {
   }
 }
 
+const SAVED_YARD_MS = 75_000;
+
+function* savedYard(yard: Yard, world: Ctx["world"]) {
+  const view = yield* viewSteps(world ? { ...yard, towns: world } : yard, yard.at, true);
+  return { ...view, saved: true };
+}
+
 export const GAMES: Readonly<Record<GameId, Played>> = {
   raid: played(RAID),
   works: played(
@@ -448,6 +464,11 @@ export const GAMES: Readonly<Record<GameId, Played>> = {
         pack: save.steps,
         show: (yard, at, names) => viewSteps(yard, at ?? yard.at, names),
         prepare: (yard) => (yard.wire && yard.outposts.every((o) => o.wire) ? null : prepareWires(yard)),
+      },
+      preview: (yard, now, world) => {
+        const behind = clockOf(yard, now) - LEAD - yard.tick;
+        if (behind <= LEAD || behind * TICK_MS > SAVED_YARD_MS || yard.tick >= stillAt(yard)) return;
+        return { now: yard.at, view: savedYard(yard, world) };
       },
       room: (player) => visitRoom("works", player),
       inPlace: applyWithPurse,
