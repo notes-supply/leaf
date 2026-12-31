@@ -225,7 +225,7 @@ async function finish(cache: string, ms: number, behind = false) {
       refreshes: clock.getEntriesByName("fresh", "mark").map((mark) => ({
         at: Math.round(mark.startTime - start),
         frame: gaps[frames.findIndex((t) => t > mark.startTime) - 1],
-        ...(mark instanceof PerformanceMark && mark.detail),
+        cost: mark instanceof PerformanceMark ? mark.detail : undefined,
       })),
     }),
     ...Object.fromEntries(Object.entries(result).map(([k, v]) => [k, Math.round(v * 10) / 10])),
