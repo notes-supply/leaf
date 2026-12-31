@@ -18,6 +18,7 @@ import {
   LEN_MASK,
   ORDER,
   PAIRED,
+  SINGLE,
   tunnelItem,
   tunnelProg,
 } from "./shared.ts";
@@ -135,12 +136,9 @@ function pullFromHolder(
 }
 
 /** Whether the tile `src` is a carrier of one tile, which sends what waits at its edge itself as it steps. */
-export function isSingle(y: Yard, src: number, wire: Wire): boolean {
-  const k = y.kind[src] ?? NONE;
-  if (CARRIES[k] !== 1 || (wire.nodeOf[src] ?? -1) < wire.segCount) return false;
-  if (SPANS[k] !== 1) return true;
-  const wayInTile = otherMouth(y, src);
-  return wayInTile >= 0 && wire.tunnelTurns[tunnelOf(y, wayInTile)] === 1;
+export function isSingle(src: number, wire: Wire): boolean {
+  const node = wire.nodeOf[src] ?? -1;
+  return node >= 0 && ((wire.queue[node] ?? 0) & SINGLE) !== 0;
 }
 
 /** A joiner ahead can reserve a turn for overflow. Never ask a second joiner
@@ -234,7 +232,7 @@ export function packsIn(
   const direct = (feeds & (1 << side)) !== 0;
   if (del.takesTurns(y, to)) {
     const from = toward(y.land, to, side);
-    return direct || (from >= 0 && !isSingle(y, from, wire));
+    return direct || (from >= 0 && !isSingle(from, wire));
   }
   if (following) return true;
   if (!feeds) return false;

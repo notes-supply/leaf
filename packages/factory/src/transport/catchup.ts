@@ -9,8 +9,8 @@ import { otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { farOnTurn } from "./farline.ts";
 import { blockedOver, carrierRoom, nodeAt, routeJunction, setNode } from "./junction.ts";
-import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
-import { clearTunnelSlot, type Delivery, tunnelItem, tunnelProg } from "./shared.ts";
+import { feedsTarget, isSingle, mergeSide, pullFromFeeder, wayRanked } from "./pull.ts";
+import { clearTunnelSlot, type Delivery, PULL_SHIFT, sourceAt, tunnelItem, tunnelProg, TURNS } from "./shared.ts";
 
 /**
  * Takes what a carrier of one tile holds at its edge into `dst`, as if it had sent it when it stepped:
@@ -39,7 +39,7 @@ function pullFromSingle(y: Yard, src: number, dst: number, side: number, wire: W
 /** Pulls one waiting thing (at its edge, or a holder's finished piece) from the way in `src` into the fast carrier `dst`. */
 function pullOneWaiting(y: Yard, src: number, dst: number, side: number, wire: Wire, del: Delivery): boolean {
   if (src < 0 || y.kind[src] === NONE) return false;
-  if (isSingle(y, src, wire)) return pullFromSingle(y, src, dst, side, wire, del);
+  if (isSingle(src, wire)) return pullFromSingle(y, src, dst, side, wire, del);
   return pullFromFeeder(y, src, dst, side, wire, del);
 }
 
@@ -72,18 +72,21 @@ function pullFromOwnTunnel(y: Yard, far: number, wire: Wire, del: Delivery): boo
 
 /** Takes one waiting thing into the fast carrier `j` from its ways in, from the one whose turn it is. Says whether it did. */
 function pullOnce(y: Yard, j: number, node: number, isSplitter: boolean, wire: Wire, del: Delivery): boolean {
+  const flags = wire.queue[node] ?? 0;
+  const mask = (flags >> PULL_SHIFT) & 15;
+  if (!mask) return false;
   const ways = isSplitter ? 4 : 3;
-  const turns = del.takesTurns(y, j);
-  const turn = firstWay(y, j, isSplitter, del);
+  const turns = y.wire === wire ? (flags & TURNS) !== 0 : del.takesTurns(y, j);
+  const turn = turns ? (y.turn[j] ?? 0) >> (isSplitter ? 2 : 0) : 0;
   const far = !isSplitter && (y.span[j] ?? 0) < 0;
   for (let w = 0; w < ways; w++) {
     const s = wayRanked(wire, node, w, turns, turn, ways);
-    if (s < 0) continue;
+    if (!(mask & (1 << s))) continue;
     if (far && s === 0) {
       if (pullFromOwnTunnel(y, j, wire, del)) return true;
       continue;
     }
-    const src = mergeSource(y, j, s, isSplitter);
+    const src = sourceAt(y, wire, j, s);
     if (src >= 0 && pullOneWaiting(y, src, j, mergeSide(y, j, s, isSplitter), wire, del)) return true;
   }
   return false;
@@ -100,6 +103,7 @@ function sendAgain(y: Yard, j: number, node: number, wire: Wire, del: Delivery):
   if ((y.prog[j] ?? 0) < ACROSS) return false;
   const v = CARRY[y.grade[j] ?? 0] ?? 0;
   const over = blockedOver(node, v, wire);
+  if (wire.waiting[j] === 1 && y.wire === wire && !wire.redirects) return false;
   const at = routeJunction(y, j, n, over, v, true, wire, del, 0);
   if (at < 0) return false;
   y.item[j] = NONE;

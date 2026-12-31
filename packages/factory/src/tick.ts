@@ -65,6 +65,7 @@ import {
   EMPTY_LINE,
   EMPTY_TUNNEL,
   MERGING,
+  SINGLES,
   stepJunction,
   stepSegment,
   stepTunnel,
@@ -437,7 +438,8 @@ function handOn(y: Yard, wire: Wire, waiting: Uint8Array, powered: boolean): voi
     else HANDS[y.kind[i] ?? NONE]?.(KIT, y, i, wire, powered);
     if (merging) {
       const node = nodeOf[i] ?? -1;
-      if (node >= 0 && ((waysIn[node] ?? 0) & MERGING) !== 0) drainAt(y, wire, node, i, del);
+      const ways = node >= 0 ? (waysIn[node] ?? 0) : 0;
+      if (ways & MERGING && ways & SINGLES) drainAt(y, wire, node, i, del);
     }
   }
   if (wire.fast.length > 0) catchUp(y, wire, del);

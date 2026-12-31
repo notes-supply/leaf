@@ -8,11 +8,11 @@
  * at the edge could have filled. Zero-allocation.
  */
 import { ACROSS, CARRIES, CARRY, HOLDS, NONE, SPAN_MOST, SPANS, SPLITTER } from "../tables.ts";
-import { ahead, farOut, otherMouth } from "../tiles.ts";
+import { ahead, farOut, farSlot, otherMouth } from "../tiles.ts";
 import { tunnelOf, type Wire, type Yard } from "../yard.ts";
 import { aheadGoesOn, goesFirst, hasRoom } from "./ahead.ts";
 import { farReach, farWaited, takeFarLine } from "./farline.ts";
-import { feedsTarget, firstWay, isSingle, mergeSide, mergeSource, pullFromFeeder, wayRanked } from "./pull.ts";
+import { feedsTarget, firstWay, isSingle, mergeSide, pullFromFeeder, wayRanked } from "./pull.ts";
 import {
   capped,
   clearTunnelSlot,
@@ -20,15 +20,19 @@ import {
   FEEDS,
   fullBefore,
   LEN_MASK,
+  LOOP_BIT,
   merges,
   MERGING,
   moves,
   owedOf,
   reach,
   recordExit,
+  SINGLE,
   SINGLES,
+  sourceAt,
   tunnelItem,
   tunnelProg,
+  TURNS,
 } from "./shared.ts";
 
 /** Whether the carrier `j` (a single tile, or a belt's tail) still has room this tick. */
@@ -44,8 +48,8 @@ function roomIn(y: Yard, j: number, node: number, wire: Wire): boolean {
 export function waits(y: Yard, j: number, s: number, wire: Wire, del: Delivery): boolean {
   if (s < 0) return false;
   if (takesNow(y, j, s, wire, del)) return true;
-  const src = mergeSource(y, j, s, y.kind[j] === SPLITTER);
-  if (src < 0 || !isSingle(y, src, wire)) return false;
+  const src = sourceAt(y, wire, j, s);
+  if (src < 0 || !isSingle(src, wire)) return false;
   if (y.kind[src] === SPLITTER) return nextReach(y, j, wire.nodeOf[j] ?? -1, s, wire, del) >= 0;
   return y.item[src] !== NONE && (y.prog[src] ?? 0) >= ACROSS;
 }
@@ -58,7 +62,7 @@ export function placed(wire: Wire, node: number, r: number): number {
 
 /** The way-in mouth of the tunnel playing as one line whose far mouth is `far`, or -1. */
 function lineOf(y: Yard, far: number, wire: Wire): number {
-  if (SPANS[y.kind[far] ?? NONE] !== 1 || (y.span[far] ?? 0) >= 0 || isSingle(y, far, wire)) return -1;
+  if (SPANS[y.kind[far] ?? NONE] !== 1 || (y.span[far] ?? 0) >= 0 || isSingle(far, wire)) return -1;
   const wayIn = otherMouth(y, far);
   return wayIn >= 0 && (y.span[wayIn] ?? 0) > 0 && tunnelOf(y, wayIn) >= 0 ? wayIn : -1;
 }
@@ -236,7 +240,7 @@ function throughReach(y: Yard, to: number, node: number, src: number, sn: number
   const singles = ((wire.waysIn[sn] ?? 0) & SINGLES) >> 4;
   const isSplitter = y.kind[src] === SPLITTER;
   for (let s = 0; s < (isSplitter ? 4 : 3); s++) {
-    const behind = ((singles >> s) & 1) === 0 ? -1 : mergeSource(y, src, s, isSplitter);
+    const behind = ((singles >> s) & 1) === 0 ? -1 : sourceAt(y, wire, src, s);
     const at = behind < 0 ? -1 : pushedThrough(y, to, node, src, sn, behind, ACROSS, room, wire, del);
     if (at >= 0) return at;
   }
@@ -317,11 +321,9 @@ function lineThrough(y: Yard, to: number, node: number, src: number, wire: Wire,
   const t0 = wire.segTiles[wire.segStart[sn] ?? 0] ?? 0;
   const room = cross + (CARRY[y.grade[t0] ?? 0] ?? 0);
   for (let s = 0; s < 3; s++) {
-    const behind = mergeSource(y, t0, s, false);
+    const behind = sourceAt(y, wire, t0, s);
     const at =
-      behind >= 0 && isSingle(y, behind, wire)
-        ? pushedThrough(y, to, node, t0, sn, behind, cross, room, wire, del)
-        : -1;
+      behind >= 0 && isSingle(behind, wire) ? pushedThrough(y, to, node, t0, sn, behind, cross, room, wire, del) : -1;
     if (at >= 0) return at;
   }
   return -1;
@@ -349,11 +351,10 @@ const ownTunnel = (y: Yard, j: number, s: number): boolean => s === 0 && y.kind[
 
 /** Where in `j` the next thing its way in `s` brings this tick comes to, whatever brings it: -1 for none. */
 export function nextReach(y: Yard, j: number, node: number, s: number, wire: Wire, del: Delivery): number {
-  const isSplitter = y.kind[j] === SPLITTER;
   if (ownTunnel(y, j, s)) return farReach(y, j, node, wire);
-  const src = mergeSource(y, j, s, isSplitter);
+  const src = sourceAt(y, wire, j, s);
   if (src < 0) return -1;
-  if (isSingle(y, src, wire)) return singleReach(y, j, node, src, wire, del);
+  if (isSingle(src, wire)) return singleReach(y, j, node, src, wire, del);
   return reachFrom(y, j, node, src, wire, del);
 }
 
@@ -363,10 +364,9 @@ export function nextReach(y: Yard, j: number, node: number, s: number, wire: Wir
  * and a carrier of one tile or a far mouth's own tunnel hands its own.
  */
 function takesNow(y: Yard, j: number, s: number, wire: Wire, del: Delivery): boolean {
-  const isSplitter = y.kind[j] === SPLITTER;
   if (ownTunnel(y, j, s)) return farWaited(y, j, wire);
-  const src = mergeSource(y, j, s, isSplitter);
-  if (src < 0 || isSingle(y, src, wire)) return false;
+  const src = sourceAt(y, wire, j, s);
+  if (src < 0 || isSingle(src, wire)) return false;
   if (isHolder(y, src)) return true;
   const d = crossingBack(y, src, wire);
   return d >= 0 ? lineThing(y, src, wire.nodeOf[src] ?? -1, d, wire, true) >= ACROSS : heldAtEnd(y, j, src, wire, del);
@@ -445,7 +445,7 @@ export function takeReady(y: Yard, j: number, node: number, wire: Wire, del: Del
   let n = 0;
   for (; n < most && roomIn(y, j, node, wire); n++) {
     const s = nextToTake(y, j, node, turns, wire, del);
-    if (s < 0 || !takeFrom(y, j, s, mergeSource(y, j, s, y.kind[j] === SPLITTER), wire, del, 0)) break;
+    if (s < 0 || !takeFrom(y, j, s, sourceAt(y, wire, j, s), wire, del, 0)) break;
   }
   return n;
 }
@@ -509,9 +509,35 @@ export function owedTurn(y: Yard, to: number, node: number, slot: number, wire: 
 
 /** The way in of `to` (a splitter or not) that comes in by its side `side`: -1 for none. */
 function wayBy(y: Yard, to: number, side: number, isSplitter: boolean): number {
-  const ways = isSplitter ? 4 : 3;
-  for (let s = 0; s < ways; s++) if (mergeSide(y, to, s, isSplitter) === side) return s;
-  return -1;
+  if (!isSplitter && (y.span[to] ?? 0) < 0) return farSlot(y, to, side);
+  const rel = (side - (y.dir[to] ?? 0)) & 3;
+  if (!isSplitter && rel === 0) return -1;
+  return (isSplitter ? SPLITTER_SLOT[rel] : JOINER_SLOT[rel]) ?? -1;
+}
+
+export function acceptsExit(
+  y: Yard,
+  to: number,
+  n: number,
+  side: number,
+  over: number,
+  v: number,
+  fromWait: boolean,
+  wire: Wire,
+  del: Delivery,
+  depth: number,
+): boolean {
+  const node = wire.nodeOf[to] ?? -1;
+  if (node < 0 || wire.nodeStepped[node] !== wire.phase) return del.accepts(y, to, n, side, wire);
+  if (!wire.redirects && (wire.nodeHeadroom[node] ?? -1) < 0) return false;
+  const ways = wire.waysIn[node] ?? 0;
+  if (ways & MERGING && ways & FEEDS) comeFirst(y, to, side, over, v, fromWait, wire, del, depth);
+  const flags = wire.queue[node] ?? 0;
+  if (wire.redirects || flags & TURNS) return del.accepts(y, to, n, side, wire);
+  if (!((wire.taken[to] ?? 0) & (1 << side)) || (wire.nodeHeadroom[node] ?? -1) < 0) return false;
+  if (flags & SINGLE) return y.item[to] === NONE;
+  if (node < wire.segCount) return !((wire.segLen[node] ?? 0) & LOOP_BIT);
+  return (y.span[to] ?? 0) > 0 || del.accepts(y, to, n, side, wire);
 }
 
 /** The ways in of a fast merging carrier (its node) that has stepped, if any is fed by a belt, tunnel or holder (`FEEDS`): 0 else. */
@@ -539,15 +565,15 @@ export function comeFirst(
 ): void {
   const node = wire.nodeOf[to] ?? -1;
   const feeds = takesFeeds(wire, node);
-  if (feeds === 0) return;
+  if (feeds === 0 || !roomIn(y, to, node, wire)) return;
   const isSplitter = y.kind[to] === SPLITTER;
   const inWay = wayBy(y, to, side, isSplitter);
-  if (inWay < 0) return;
+  if (inWay < 0 || !(feeds & FEEDS & ~(1 << inWay))) return;
   const v = CARRY[y.grade[to] ?? 0] ?? 0;
   for (let n = 0; n < MAX_PULLS && roomIn(y, to, node, wire); n++) {
     const p = placed(wire, node, reach(over, vFrom, v, fromWait, wire.nodePull[node] ?? 0));
     const s = firstBefore(y, to, node, inWay, feeds, p, fromWait, wire, del);
-    if (s < 0 || !takeFrom(y, to, s, mergeSource(y, to, s, isSplitter), wire, del, depth)) return;
+    if (s < 0 || !takeFrom(y, to, s, sourceAt(y, wire, to, s), wire, del, depth)) return;
   }
 }
 
@@ -579,18 +605,8 @@ function firstBefore(
  * in their order (1), or as ways that come after it (2).
  */
 /** Where in `to` (its node) the next thing its way in `s`, a belt, tunnel or holder, comes to this tick: -1 for none. */
-const feedReach = (
-  y: Yard,
-  to: number,
-  node: number,
-  s: number,
-  isSplitter: boolean,
-  wire: Wire,
-  del: Delivery,
-): number =>
-  ownTunnel(y, to, s)
-    ? farReach(y, to, node, wire)
-    : reachFrom(y, to, node, mergeSource(y, to, s, isSplitter), wire, del);
+const feedReach = (y: Yard, to: number, node: number, s: number, wire: Wire, del: Delivery): number =>
+  ownTunnel(y, to, s) ? farReach(y, to, node, wire) : reachFrom(y, to, node, sourceAt(y, wire, to, s), wire, del);
 
 function firstAmong(
   y: Yard,
@@ -619,12 +635,12 @@ function firstAmong(
     if (s < 0) continue;
     if (s === inWay) {
       first = first && mode === 0;
-      before ||= waited || fromSplitter(y, to, s, isSplitter);
+      before ||= waited || fromSplitter(y, to, s, wire);
       bringing++;
       continue;
     }
     const w = cap && waits(y, to, s, wire, del);
-    const a = ((feeds >> s) & 1) === 0 ? -1 : feedReach(y, to, node, s, isSplitter, wire, del);
+    const a = ((feeds >> s) & 1) === 0 ? -1 : feedReach(y, to, node, s, wire, del);
     const full = fullPast(cap, first, before, w, bringing);
     if (a >= 0 && goesFirst(placed(wire, node, a), p, first, aheadGoesOn(y, to, node, full, wire, del))) return s;
     before ||= w;
@@ -634,8 +650,8 @@ function firstAmong(
 }
 
 /** Whether the way in `s` of `to` is a splitter's way out: its thing never waits, as one refused goes out its next way (`waits`). */
-const fromSplitter = (y: Yard, to: number, s: number, isSplitter: boolean): boolean =>
-  y.kind[mergeSource(y, to, s, isSplitter)] === SPLITTER;
+const fromSplitter = (y: Yard, to: number, s: number, wire: Wire): boolean =>
+  y.kind[sourceAt(y, wire, to, s)] === SPLITTER;
 
 /** Into a slower line (`cap`), whether the ways before the later of two things are full (`fullBefore`): where this way (`w`) comes `first`, it too. */
 const fullPast = (cap: boolean, first: boolean, before: boolean, w: boolean, bringing: number): boolean =>
