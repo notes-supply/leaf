@@ -434,6 +434,8 @@ describe("the yard, on Leaf", () => {
       2,
       0,
     ]);
+    expect(S.home.tick).toBe(fake.leaf.ms / TICK_MS);
+    stepTo(fake.leaf.yard, fake.leaf.ms / TICK_MS);
     expect(check(S.home)).toBe(check(fake.leaf.yard));
     expect(net.world.reloaded.count).toBe(0);
   });

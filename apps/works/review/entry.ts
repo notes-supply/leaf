@@ -68,6 +68,10 @@ export function markEntry(tree: string, rtt: number, discord = false, behind = f
       ],
     ]);
     probe("yard.ts", [
+      [
+        'if (take()) go({ do: "took" });',
+        'if (take()) { go({ do: "took" }); performance.mark("fresh", { detail: { ...reads.last, take: performance.now() - start } }); }',
+      ],
       ["void link.leaf.send(", 'if (act.do !== "collect") performance.mark("sent"); void link.leaf.send('],
       [
         "  namesHeard(done);",

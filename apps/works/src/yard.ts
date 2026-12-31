@@ -488,17 +488,21 @@ function read(): void {
 
 // A prepared read belongs only to that reply. The kit can still discard it
 // if a press overtook it. Neither the copy nor the land holdings change here.
-const prepared = new WeakMap<View, { yard: Yard | null; cost: ReadCost }>();
+const prepared = new WeakMap<View, { yard: Yard | null; cost: ReadCost; fromSaved: boolean }>();
 
-async function prepareRead(view: View): Promise<void> {
+async function prepareRead(view: YardView): Promise<void> {
   if (!holdsLands(view)) return;
   const reading = scope().child();
+  const fromSaved = drawn.open && leafOf(link)?.state.saved === true && !view.saved;
   const cost = { turns: 0, longest: 0, total: 0 };
   try {
     const yard = await inSteps(
-      readForPlay(view.yard, lands, S.site, () =>
-        drawn.open && !follow && link.is === "inStep" && shown <= view.clock + LEAD ? Math.min(view.clock, shown) : 0,
-      ),
+      readForPlay(view.yard, lands, S.site, () => {
+        if (fromSaved) return view.clock;
+        return drawn.open && !follow && link.is === "inStep" && shown <= view.clock + LEAD
+          ? Math.min(view.clock, shown)
+          : 0;
+      }),
       reading,
       (from, to) => {
         spent.window?.between("yard read", from, to);
@@ -508,7 +512,7 @@ async function prepareRead(view: View): Promise<void> {
       },
       drawn.open ? Math.min(screenFrameMs(), 1000 / 60) : 0,
     );
-    prepared.set(view, { yard, cost });
+    prepared.set(view, { yard, cost, fromSaved });
   } finally {
     reading.close();
   }
@@ -560,7 +564,7 @@ function take(): boolean {
   // Leave its tick for followTo; stepping past it would force a second correction.
   const next = follow?.told.find((batch) => batch.rev > rev);
   stepTo(yard, next ? Math.min(shown, next.acts[0]?.tick ?? next.after.tick) : shown);
-  drain(yard);
+  if (!made?.fromSaved) drain(yard);
   shown = Math.max(shown, yard.tick);
   target.tick = shown;
   for (const was of yardsOf(S.home)) {
