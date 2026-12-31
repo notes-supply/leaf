@@ -397,6 +397,7 @@ export async function openYard(
   // A land that did not come leaves the yard to be taken as Leaf's yard is asked for again (`read`).
   if (!landed) giveWay();
   else if (!take()) return "closed";
+  else if (opened.state.saved) rejoining.askAt = opts.room ? collectedAt + ASK_EVERY : -Infinity;
   // The yard built on: your home, or an outpost of yours chosen on the map (`outposts/builds-on.ts`); the art is its.
   activeYard.enter(S.visiting ? null : buildsOn(player, S.home));
   drawn.open = true;
@@ -553,7 +554,7 @@ function take(): boolean {
   // place of another (by hand), or a copy run ahead of Leaf's: it is taken as it stands.
   if (shown - (view.clock - hold) > LEAD) shown = 0;
   hearClock(view.clock - hold);
-  rejoining.askAt = view.saved ? -Infinity : Infinity;
+  rejoining.askAt = Infinity;
   rejoining.late = view.saved === true;
   // A visitor may have heard another batch since the writer stamped this read.
   // Leave its tick for followTo; stepping past it would force a second correction.
