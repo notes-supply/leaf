@@ -197,7 +197,12 @@ export class Play extends Context.Service<
   Play,
   {
     readonly open: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening>;
-    readonly read: (playing: Playing, played: Played, differs?: number) => Effect.Effect<Opening | Behind>;
+    readonly read: (
+      playing: Playing,
+      played: Played,
+      differs?: number,
+      saved?: boolean,
+    ) => Effect.Effect<Opening | Behind>;
     readonly send: (
       playing: Playing,
       played: Played,
@@ -391,19 +396,18 @@ export class Play extends Context.Service<
         );
       const reading = readingOf(lanes, catchups, catchupPace, now);
 
+      const advance = (job: Job, copy: Copy, given: Given) => {
+        job.behind = Math.max(0, job.at - copy.at);
+        copy.at = Math.max(copy.at, job.at);
+        return runOn(job, copy, given);
+      };
+
       const brought = (job: Job, maker: Playing | null, placing = false) =>
         Effect.gen(function* () {
           const copy = yield* copyOf(job, maker, placing);
           if (!copy) return copy;
-          const given = yield* givenTo(
-            job.lane.played,
-            job.lane.player,
-            job.kind === "open" && job.lane.played.showsDoors,
-            job.at,
-          );
-          job.behind = Math.max(0, job.at - copy.at);
-          copy.at = Math.max(copy.at, job.at);
-          yield* runOn(job, copy, given);
+          const given = yield* givenTo(job.lane.played, job.lane.player, false, job.at);
+          yield* advance(job, copy, given);
           return { copy, given };
         });
 
@@ -518,10 +522,10 @@ export class Play extends Context.Service<
           return { now: at, rev, results, view, purse, on: onOf(copy) };
         });
 
-      const settle = (job: Job) =>
+      const settle = (job: Job, finish = false) =>
         Effect.suspend(() => {
           const { jobs, copy, player } = job.lane;
-          return jobs.length > 1 || !copy || (!copy.unsaved && copy.held.unposted() === null)
+          return (!finish && jobs.length > 1) || !copy || (!copy.unsaved && copy.held.unposted() === null)
             ? Effect.void
             : Effect.asVoid(batch(job, copy, { playerId: player, guest: copy.guest }, [], 0));
         });
@@ -544,7 +548,14 @@ export class Play extends Context.Service<
           else copies.put(lane.key, lane.copy);
         }).pipe(Effect.onExit(() => Effect.sync(() => lane.jobs.forEach((job) => job.stop()))));
 
-      const line = <A>(kind: Kind, player: PlayerId, played: Played, work: Work<A>, shared?: Shared<A>) =>
+      const line = <A>(
+        kind: Kind,
+        player: PlayerId,
+        played: Played,
+        work: Work<A>,
+        shared?: Shared<A>,
+        openedAt?: number,
+      ) =>
         Effect.gen(function* () {
           const request = kind === "tend" || kind === "keep" ? null : yield* RequestPlay;
           const key = keyOf(player, played);
@@ -574,7 +585,7 @@ export class Play extends Context.Service<
             kind,
             lane,
             seq: ++arrivals,
-            at: clock.currentTimeMillisUnsafe(),
+            at: openedAt ?? clock.currentTimeMillisUnsafe(),
             arrived: nanos(),
             waited: 0n,
             simulated: 0n,
@@ -590,7 +601,7 @@ export class Play extends Context.Service<
               // A keep is never settled: keeping a state live never writes it (the sweep does, `TEND_AFTER`).
               const settled = Effect.flatMap(work(job), (then) =>
                 Effect.andThen(
-                  kind === "keep" ? Effect.void : settle(job),
+                  kind === "keep" ? Effect.void : settle(job, openedAt !== undefined),
                   typeof then === "function" ? Effect.sync(then) : then,
                 ),
               );
@@ -606,7 +617,8 @@ export class Play extends Context.Service<
             },
           };
           request?.begin("lane", job.arrived);
-          lane.jobs.push(job);
+          if (openedAt !== undefined) lane.jobs.splice(1, 0, job);
+          else lane.jobs.push(job);
           if (kind !== "tend" && kind !== "keep" && played.tends) asked(key, player, played, job.at);
           if (idle === undefined) {
             lanes.set(key, lane);
@@ -638,9 +650,7 @@ export class Play extends Context.Service<
           const copy = job.lane.copy;
           if (copy === undefined) return () => {};
           const given = yield* givenTo(job.lane.played, job.lane.player, false, job.at);
-          job.behind = Math.max(0, job.at - copy.at);
-          copy.at = Math.max(copy.at, job.at);
-          yield* runOn(job, copy, given);
+          yield* advance(job, copy, given);
           return () => {};
         });
 
@@ -827,25 +837,45 @@ export class Play extends Context.Service<
           return (): Answer => ({ status: "done", made: done.made, also: extra });
         });
 
-      const opening = (playing: Playing, played: Played, differs?: number) =>
+      const opening = (playing: Playing, played: Played, differs?: number, saved = false) =>
         ask("open", playing.playerId, played, (job) =>
           Effect.gen(function* () {
-            const got = yield* brought(job, playing);
-            if (!got) return (): Opening => ({ status: got === undefined ? "homeless" : "unreadable" });
+            const copy = yield* copyOf(job, playing);
+            if (!copy) return (): Opening => ({ status: copy === undefined ? "homeless" : "unreadable" });
+            const given = yield* givenTo(played, playing.playerId, played.showsDoors, job.at);
+            const preview = saved && copy.rev !== null && copy.held.preview?.(job.at, given.world);
+            if (preview) {
+              const view = yield* inTurns(preview.view, "view", job);
+              const purse = yield* coins.balances(playing.playerId);
+              const next = yield* line("tend", playing.playerId, played, tending, undefined, job.at);
+              yield* Effect.forkIn(
+                Effect.catchDefect(next, (cause) => failed(playing.playerId, played.id, cause)),
+                scope,
+              );
+              return (): Opening => ({
+                status: "open",
+                rev: copy.rev ?? 0,
+                now: preview.now,
+                view,
+                purse,
+                on: onOf(copy),
+              });
+            }
+            yield* advance(job, copy, given);
             const room = yield* coins.room(playing.playerId, job.at);
-            const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, got.given);
+            const ctx = (seed: number): Ctx => ctxOf(playing, job.at, seed, room, given);
             const seed = yield* dice;
             const purse = yield* coins.balances(playing.playerId);
             return Effect.gen(function* () {
-              const game = got.copy.held.open(ctx(seed));
+              const game = copy.held.open(ctx(seed));
               const view = game.show ? yield* inTurns(game.show(ctx(0), false), "view", job) : game.view(ctx(0));
               return {
                 status: "open",
-                rev: got.copy.rev ?? 0,
+                rev: copy.rev ?? 0,
                 now: job.at,
                 view,
                 purse,
-                on: onOf(got.copy),
+                on: onOf(copy),
               } satisfies Opening;
             });
           }),
@@ -872,7 +902,8 @@ export class Play extends Context.Service<
           return pending?.opened ? Effect.asVoid(Effect.timeoutOption(pending.opened, 250)) : Effect.void;
         },
         open: opening,
-        read: (playing, played, differs) => reading(keyOf(playing.playerId, played), opening(playing, played, differs)),
+        read: (playing, played, differs, saved) =>
+          reading(keyOf(playing.playerId, played), opening(playing, played, differs, saved)),
         send: (playing, played, commands, on) =>
           Effect.gen(function* () {
             const sent = sentOf(played, commands);

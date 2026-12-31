@@ -264,6 +264,7 @@ export {
   type CoinChange,
   COMMAND_ID,
   CATCHING_UP,
+  SAVED_YARD,
   catchingSaid,
   type Ask,
   type Ctx,

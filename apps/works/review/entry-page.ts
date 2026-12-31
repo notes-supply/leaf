@@ -149,7 +149,7 @@ function townTiming() {
   };
 }
 
-async function finish(cache: string, ms: number) {
+async function finish(cache: string, ms: number, behind = false) {
   const w = works();
   if (!w?.entryView || (w !== window && !go)) throw Error("Missed the trusted press");
   await until("Belt selected", () => (pressed && picked) || null);
@@ -164,9 +164,10 @@ async function finish(cache: string, ms: number) {
     return mark.startTime;
   };
   await until("country drawn", () => (w.countryAt && performance.now() - picked >= ms) || null);
+  if (behind) await until("the server to accept the belt", () => clock.getEntriesByName("answered")[0] ?? null);
   const view = w.entryView();
   const first = Math.max(view.firstFrame, inside - offset);
-  const frames = view.frames.filter((t) => t >= first && t <= picked - offset + ms);
+  const frames = view.frames.filter((t) => t >= first && t <= (behind ? clock.now() : picked - offset + ms));
   const gaps = frames.slice(1).map((t, i) => Math.round((t - (frames[i] ?? t)) * 10) / 10);
   if (!gaps.length) throw Error("No running frames");
   if (!w.document.hasFocus() || !w.document.querySelector("script[data-guard]") || view.shader === null)
@@ -201,6 +202,11 @@ async function finish(cache: string, ms: number) {
     door: inside ? inside - start : 0,
     hit: hit - start,
     press: picked - start,
+    ...(behind && {
+      sent: at("sent") - start,
+      answered: at("answered") - start,
+      roundTrip: at("answered") - at("sent"),
+    }),
     fps: (gaps.length * 1000) / gaps.reduce((sum, gap) => sum + gap, 0),
     slow: gaps.filter((gap) => gap > 50).length,
     worst: Math.max(...gaps),

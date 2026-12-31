@@ -207,7 +207,13 @@ export function keepScreen(): void {
 
 /** A command as it goes to Leaf. */
 type Sending = Wired & { readonly tick: number };
-type Leaf = Play<View, Sending, News, Heard>;
+type YardView = View & { readonly saved?: true };
+type Leaf = Play<YardView, Sending, News, Heard>;
+
+function yardView(raw: unknown): YardView | null {
+  const view = readView(raw);
+  return view && isRecord(raw) && raw.saved === true ? { ...view, saved: true } : view;
+}
 
 /** The page's link to Leaf (`sync.ts`): closed, in step, giving way to Leaf's yard, or ended. */
 let link: Link<Leaf, Sending> = { is: "closed" };
@@ -348,9 +354,9 @@ export async function openYard(
 ): Promise<Trouble | null> {
   readScreen();
   opener.player = player;
-  const opened = await openPlay<View, Sending, News, Heard>(
+  const opened = await openPlay<YardView, Sending, News, Heard>(
     "works",
-    { view: readView, notes: readNotes, short: readAnswer, prepare: prepareRead },
+    { view: yardView, notes: readNotes, short: readAnswer, prepare: prepareRead },
     {
       player,
       ahead: opts.ahead,
@@ -547,8 +553,8 @@ function take(): boolean {
   // place of another (by hand), or a copy run ahead of Leaf's: it is taken as it stands.
   if (shown - (view.clock - hold) > LEAD) shown = 0;
   hearClock(view.clock - hold);
-  rejoining.askAt = Infinity;
-  rejoining.late = false;
+  rejoining.askAt = view.saved ? -Infinity : Infinity;
+  rejoining.late = view.saved === true;
   // A visitor may have heard another batch since the writer stamped this read.
   // Leave its tick for followTo; stepping past it would force a second correction.
   const next = follow?.told.find((batch) => batch.rev > rev);
@@ -696,7 +702,7 @@ function heard({ done, short }: Answered<Sending, News, Heard>): void {
       giveWay(alone ? short.tick : undefined);
     } else hang(short.hung, short.landing);
   }
-  if (short) hearClock(short.clock);
+  if (short && !l.leaf.state.saved) hearClock(short.clock);
   ask(performance.now());
 }
 
@@ -712,7 +718,7 @@ function notNow(): Turned | null {
 /** A press finishes any remaining ticks in `doNow`. Automatic commands can wait
  * for `runYard` to finish them over frames, including a yard that stops short. */
 export const takesAutomaticCommands = (): boolean =>
-  notNow() === null && S.home.tick >= Math.min(target.tick, stillAt(S.home));
+  notNow() === null && !leafOf(link)?.state.saved && S.home.tick >= Math.min(target.tick, stillAt(S.home));
 
 /**
  * Does what the member did to the copy at once, with the shared rules, and sends it to Leaf with
@@ -820,7 +826,7 @@ export function runYard(now: number): News[] {
   measuring.since = !measured ? -1 : measuring.since < 0 ? now : measuring.since;
   const every = measured && now - measuring.since < MEASURE_FOR ? MEASURE_EVERY : COLLECT_EVERY;
   // Not while a letter about a time away waits to be read: putting it away is what collects.
-  if (!waiting && !w.away && (empty || now - collectedAt >= every)) collect();
+  if (!leaf.state.saved && !waiting && !w.away && (empty || now - collectedAt >= every)) collect();
   return news;
 }
 

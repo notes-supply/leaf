@@ -80,6 +80,7 @@ const {
     patch: { type: "string" },
     dpr: { type: "string", default: "1" },
     rtt: { type: "string" },
+    behind: { type: "string" },
     cpu: { type: "string", default: "1" },
     out: { type: "string" },
     shots: { type: "boolean" },
@@ -99,10 +100,12 @@ const scene = values.scene;
 const discord = scene === "discord";
 const entry = scene === "entry" || discord;
 const pieces = Number(values.pieces ?? 0);
+const behind = Number(values.behind ?? 0);
 const from = Number(values["from-px"] ?? 0);
 const zoom = scene === "zoom" || scene === "door-zoom";
 const settle = Number(values.settle) * 1000;
 if (
+  (values.behind !== undefined && (scene !== "entry" || !values.estate || !(behind > 0 && behind <= 60))) ||
   (values.rtt !== undefined && (!entry || !(Number(values.rtt) >= 0 && Number(values.rtt) <= 2000))) ||
   (values["from-px"] !== undefined && (!values.tiles || !Number.isFinite(from) || !(from > Number(values.px)))) ||
   (values.tiles &&
@@ -154,7 +157,7 @@ if (
   !(ms >= 500 && ms <= 120000)
 )
   throw new Error(
-    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|discord|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--rtt 150] [--tiles --px 4]",
+    "Usage: bun apps/works/review/cost.ts <ref> vulkan|gl|swiftshader|firefox [--world 1|10|stress|field] [--scene all|near|yard|stand|rest|walk|pan|large|bench|zoom|visit|entry|discord|door|door-walk|door-zoom|door-map|door-floor|door-lap] [--estate] [--phone] [--dpr 2.625] [--cpu 4] [--rtt 150] [--estate --behind 55] [--tiles --px 4]",
   );
 if (machine === "gl" && process.platform === "linux" && !process.env["DISPLAY"])
   throw new Error("ANGLE GL on Linux needs an X display");
@@ -623,7 +626,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
         ...["cold", "warm"].map((cache) => ["eval", `entry.discord("${cache}", ${Number(values.rtt ?? 0)})`]),
       ]
     : entry
-      ? entrySteps(url, throughTown, !!values.shots, ms)
+      ? entrySteps(url, throughTown, !!values.shots, ms, !!behind)
       : steps(visit, country);
   writeFileSync(file, JSON.stringify(plan));
   const init = await Bun.build({
@@ -701,7 +704,7 @@ async function drive(visit: string, country: boolean, throughTown = door): Promi
   if (entry) {
     const rows = said.split("\n").filter((line) => line.startsWith('{"entry":'));
     const mode = discord ? "discord" : throughTown ? "door" : "direct";
-    if (rows.length !== 2) throw Error("Missing cold or warm visit");
+    if (rows.length !== (behind ? 1 : 2)) throw Error("Missing cold or warm visit");
     for (const [i, row] of rows.entries()) {
       const result: Entry = JSON.parse(row);
       if (result.screen.join("x") !== [width, height, values.dpr].join("x")) throw Error("Unexpected viewport: " + row);
@@ -957,7 +960,7 @@ async function measure(population: Population): Promise<void> {
           '\nimport { watchingYard } from "../src/yard.ts";\nReflect.set(window, "readYard", watchingYard);\n',
       );
     }
-    if (entry) markEntry(tree, Number(values.rtt ?? 0), discord);
+    if (entry) markEntry(tree, Number(values.rtt ?? 0), discord, !!behind);
     if (includeDoor) run(tree, "bun", builder, site);
     if (discord) writeFileSync(join(site, "call-host.html"), "<!doctype html><title>Call</title><body>");
     if (!entry) {
@@ -998,7 +1001,10 @@ async function measure(population: Population): Promise<void> {
       const world = await fixture.stageWorld(base, population, values.estate);
       if (scene === "large") await fixture.largeYard(base);
       console.log(world.yards, "yards", world.homes, "homes");
-      if (entry) await drive(world.visit, true, true);
+      if (behind) {
+        const { stage } = await import("./stage.ts");
+        await stage(base, "sittings", [{ later: behind * 1000 }]);
+      } else if (entry) await drive(world.visit, true, true);
       await drive(world.visit, true);
     } else await drive(scene === "bench" ? "" : await oldYard(), false);
   } finally {

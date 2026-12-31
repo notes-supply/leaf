@@ -1,5 +1,6 @@
 import { describe, expect, jest, spyOn, test } from "bun:test";
 
+import { SAVED_YARD } from "@sequoia-leaf/core";
 import {
   ALL_ITEMS,
   at,
@@ -394,6 +395,47 @@ describe("the yard, on Leaf", () => {
     await until(() => fake.leaf.posts >= 2);
     await Bun.sleep(5);
     expect([fake.leaf.reads.length, differences()]).toEqual([2, 1]);
+  });
+
+  test("a saved yard keeps both early builds through an overtaken read without running a minute in a press", async () => {
+    const fake = fakeLeaf();
+    const held: (() => void)[] = [];
+    net.world = standin({
+      ...fake.routes,
+      "GET /v1/game/play/works": (sent) => {
+        if (sent.headers[SAVED_YARD.header] === SAVED_YARD.value)
+          return { status: 200, body: { state: { ...WORKS.view(fake.leaf.yard, ctx()), saved: true } } };
+        const reply = fake.routes["GET /v1/game/play/works"](sent);
+        return new Promise<Reply>((answer) => held.push(() => answer(reply)));
+      },
+    });
+    expect(await openYard("p", () => undefined, { room: false })).toBeNull();
+    fake.leaf.ms = 62_000;
+    stepTo(fake.leaf.yard, fake.leaf.ms / TICK_MS - LEAD);
+    const [a, b] = clear(2);
+    if (!a || !b) throw Error("no room");
+    runYard(1000);
+    await until(() => held.length === 1);
+    expect(doNow(act({ do: "build", kind: "belt", dir: 0, ...a }))).not.toHaveProperty("refused");
+    await until(() => held.length === 2);
+    held.shift()?.();
+    performance.now = () => 1100;
+    runYard(1100);
+    expect(doNow(act({ do: "build", kind: "belt", dir: 0, ...b }))).not.toHaveProperty("refused");
+    expect([kindAt(a), kindAt(b), S.home.tick]).toEqual(["belt", "belt", 1]);
+    await until(() => held.length === 2);
+    held.shift()?.();
+    held.shift()?.();
+    await until(() => yardReads() === 2);
+    expect([yardReads(), kindAt(a), kindAt(b), fake.leaf.commands.length, differences()]).toEqual([
+      2,
+      "belt",
+      "belt",
+      2,
+      0,
+    ]);
+    expect(check(S.home)).toBe(check(fake.leaf.yard));
+    expect(net.world.reloaded.count).toBe(0);
   });
 
   test("a cold read after a welcome neither stops the running yard nor winds its clock back", async () => {
