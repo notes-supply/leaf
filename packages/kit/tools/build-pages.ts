@@ -50,10 +50,10 @@ export async function buildWorkers(app: string, out: string): Promise<string[]> 
   return files;
 }
 
-function openingFiles(out: string, page: Page): string {
+function openingFiles(out: string, page: Page, html: string): string {
   const links: string[] = [];
   for (const file of readdirSync(out)) {
-    if (page === "town" && /^main-[0-9a-z]{8}\.js$/.test(file))
+    if (page === "town" && /^(main|index)-[0-9a-z]{8}\.js$/.test(file) && !html.includes(`src="./${file}"`))
       links.push(`<link rel="modulepreload" href="./${file}">`);
     if (page !== "works") continue;
     if (/^country-data-[0-9a-z]{8}\.js$/.test(file))
@@ -68,7 +68,12 @@ export async function buildPage(app: string, html: string, out: string, page: Pa
   const built = join(out, html.replace(/^.*\//, ""));
   const workers = await buildWorkers(app, out);
   const tag = guardTag(page, rulesVersions()[GAME_OF[page]], workers, guard);
-  writeFileSync(built, withGuard(readFileSync(built, "utf8"), tag + openingFiles(out, page)));
+  const source = readFileSync(built, "utf8");
+  const links = openingFiles(out, page, source);
+  writeFileSync(
+    built,
+    page === "town" ? withGuard(source, tag).replace("</head>", links + "</head>") : withGuard(source, tag + links),
+  );
 }
 
 export async function buildGuard(out: string): Promise<string> {
@@ -125,9 +130,11 @@ if (import.meta.main) {
       `<link rel="${kind === "js" ? "modulepreload" : "prefetch"}" href="../works/${file}" fetchpriority="low">`,
   ).join("");
   const town = join(out, "town/index.html");
-  writeFileSync(
-    town,
-    readFileSync(town, "utf8").replace("</head>", `<template id="works-files">${warm}</template></head>`),
-  );
+  const html = readFileSync(town, "utf8").replace("</head>", `<template id="works-files">${warm}</template></head>`);
+  writeFileSync(town, html);
+  const sdk = readdirSync(join(out, "town")).find((name) => /^discord-sdk-[a-z0-9]{8}\.js$/.test(name));
+  if (!sdk) throw Error("Missing Discord SDK");
+  const call = `<link rel="modulepreload" href="./${sdk}"><link rel="preload" as="fetch" crossorigin href="/v1/activity?opening">`;
+  writeFileSync(join(out, "town/call.html"), html.replace("<head>", "<head>" + call));
   console.log(`Built the pages ${apps.join(", ")} and their guard into ${out}.`);
 }

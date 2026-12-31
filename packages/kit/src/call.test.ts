@@ -2,8 +2,17 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { PAGE_ERRORS_PATH } from "@sequoia-leaf/core";
 
-import { CALL_WORDS, type Discord, forgetCall, greet, type LoadDiscord, signInToCall, within } from "./call.ts";
-import { forgetCallTrouble } from "./report.ts";
+import {
+  CALL_WORDS,
+  type Discord,
+  forgetCall,
+  greet,
+  type LoadDiscord,
+  openOutside,
+  signInToCall,
+  within,
+} from "./call.ts";
+import { CallOpening, forgetCallTrouble } from "./report.ts";
 import { inTown } from "./shell.ts";
 import { type Standin, standin, until } from "./standin.ts";
 
@@ -66,7 +75,14 @@ describe("Discord's own SDK", () => {
   });
 });
 
-function fakeDiscord(behave: { threw?: boolean; authorize?: () => Promise<{ code: string }> } = {}) {
+function fakeDiscord(
+  behave: {
+    threw?: boolean;
+    authorize?: () => Promise<{ code: string }>;
+    authenticate?: () => Promise<unknown>;
+    link?: () => void;
+  } = {},
+) {
   const made = { count: 0, greet: (): void => undefined };
   const greeted = new Promise<void>((resolve) => {
     made.greet = resolve;
@@ -74,8 +90,11 @@ function fakeDiscord(behave: { threw?: boolean; authorize?: () => Promise<{ code
   class Fake implements Discord {
     readonly commands: Discord["commands"] = {
       authorize: () => behave.authorize?.() ?? Promise.resolve({ code: "code-1" }),
-      authenticate: () => Promise.resolve({}),
-      openExternalLink: () => Promise.resolve({ opened: true }),
+      authenticate: () => behave.authenticate?.() ?? Promise.resolve({}),
+      openExternalLink: () => {
+        behave.link?.();
+        return Promise.resolve({ opened: true });
+      },
     };
     constructor() {
       made.count++;
@@ -180,6 +199,81 @@ describe("greeting Discord in a call", () => {
     expect(told(w)).toEqual(["authorize_failed platform=none code=4002 User cancelled"]);
   });
 
+  test("starts Discord while the session is pending but never trusts the host as the app configuration", async () => {
+    const info = Promise.withResolvers<{ status: number; body: { client_id: string } }>();
+    const w = standin(
+      { "GET /v1/activity": () => info.promise },
+      { href: "https://1576204968619417712.discordsays.com/play/town/" },
+    );
+    world = w;
+    const { made, load } = fakeDiscord();
+    const signing = signInToCall("town", load);
+    await until(() => made.count === 1, "concurrent handshake");
+    made.greet();
+    info.resolve({ status: 200, body: { client_id: "2" } });
+    expect(await signing).toEqual({ words: CALL_WORDS.noLaunch, again: false });
+    expect(w.sent).toHaveLength(1);
+  });
+
+  test("only outside links wait for authentication, and one opening reports just times and outcomes", async () => {
+    const w = leaf();
+    const auth = Promise.withResolvers<void>();
+    let opened = false;
+    const { made, load } = fakeDiscord({
+      authenticate: () => auth.promise,
+      link: () => {
+        opened = true;
+      },
+    });
+    const events = new EventTarget();
+    const opening = new CallOpening("desktop", events);
+    w.clock.elapsed = 45;
+    made.greet();
+    const signed = signInToCall("town", load, { opening });
+    expect(
+      await within(
+        1000,
+        signed.then((result) => result === null),
+      ),
+    ).toBe(true);
+    const link = openOutside("https://leaf.example");
+    await Promise.resolve();
+    expect(opened).toBe(false);
+    w.clock.elapsed = 90;
+    opening.finish("open");
+    events.dispatchEvent(new Event("pagehide"));
+    auth.resolve();
+    expect(await link).toBe(true);
+    expect(opened).toBe(true);
+    const reports = w.sent.filter((s) => s.path === PAGE_ERRORS_PATH);
+    expect(reports.map((s) => s.body)).toEqual([
+      {
+        kind: "call_open",
+        platform: "desktop",
+        browser: "other",
+        session: "missing",
+        reused: false,
+        outcome: "open",
+        ms: { page: 0, sdk: 45, activity: 45, ready: 45, authorize: 45, authorized: 45, signed: 45, input: 90 },
+        server_ms: {},
+      },
+    ]);
+  });
+
+  test("refuses an exchanged identity that disagrees with a verified READY", async () => {
+    world = standin({
+      "GET /v1/activity": { status: 200, body: { client_id: "1" } },
+      "POST /v1/activity/sign-in": { status: 200, body: { access_token: "token", discord_id: "200000000000000099" } },
+    });
+    const { made, load } = fakeDiscord();
+    const messages = new EventTarget();
+    const signing = signInToCall("town", load, { messages });
+    await until(() => made.count === 1, "handshake");
+    messages.dispatchEvent(new MessageEvent("message", { origin: "https://discord.com", data: readyFrame(null) }));
+    made.greet();
+    expect(await signing).toEqual({ words: CALL_WORDS.refused, again: true });
+  });
+
   test("reuses an existing Leaf session in a call for the same Discord account without re-authorizing", async () => {
     const w = standin({
       "GET /v1/activity": {
@@ -235,7 +329,9 @@ describe("greeting Discord in a call", () => {
     made.greet();
     expect(await pending).toBeNull();
     expect(authorized).toBe(1);
-    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([{ code: "code-2" }]);
+    expect(w.sent.filter((s) => s.path === "/v1/activity/sign-in").map((s) => s.body)).toEqual([
+      { code: "code-2", discord_id: "200000000000000002" },
+    ]);
 
     forgetCall();
     w.done();

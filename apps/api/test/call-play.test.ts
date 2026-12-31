@@ -88,6 +88,13 @@ const balance = async () => (await leafs.account(alice)).balance;
 const ten = { id: "p-1", do: "pull", pool: "grove", n: 10, with: "leaf", era: eraAt(T0) };
 
 describe("a member signed in inside a call", () => {
+  it("binds the early Town read to the same Discord user as the member check", async () => {
+    const call = await aliceInCall();
+    const town = "/v1/game/play/town?discord_id=";
+    expect((await sent(town + STRANGER, call)).status).toBe(401);
+    expect(await sent(town + discordOf(alice), call)).toMatchObject({ status: 200, body: { player: alice } });
+  });
+
   it("is the member their website session is: their rank, their quests and the guild's news", async () => {
     const call = await aliceInCall();
 

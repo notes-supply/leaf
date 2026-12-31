@@ -115,11 +115,11 @@ afterEach(async () => {
   await leafs.dispose();
 });
 
-const signIn = (code: unknown, origin = FRAME) =>
+const signIn = (code: unknown, origin = FRAME, expected?: string) =>
   app.request("/v1/activity/sign-in", {
     method: "POST",
     headers: { Origin: origin, "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, discord_id: expected }),
   });
 
 function sessionCookie(response: Response): { value: string; line: string } {
@@ -187,6 +187,12 @@ describe("signing in to the raid in a Discord call", () => {
     start(false);
     expect((await app.request("/v1/activity")).status).toBe(404);
     expect((await signIn("code-1")).status).toBe(404);
+  });
+
+  it("never sets a session for a different account than Discord greeted", async () => {
+    const response = await signIn(codeFor(1), FRAME, "200000000000000002");
+    expect(response.status).toBe(401);
+    expect(response.headers.getSetCookie()).toEqual([]);
   });
 
   it("trades the page's code with Discord for the player's token, with the secret, and answers the token", async () => {

@@ -219,4 +219,87 @@ async function finish(cache: string, ms: number) {
   };
 }
 
-Object.assign(window, { entry: { town, button, fromTown, tool, finish } });
+async function discord(cache: string, rtt: number) {
+  const app = document.createElement("iframe");
+  app.style.cssText = "position:fixed;inset:0;width:100%;height:100%;border:0";
+  const user = { id: "1000000000000000001", username: "tester", discriminator: "0", avatar: null, public_flags: 0 };
+  const commands: string[] = [];
+  const receive = (e: MessageEvent) => {
+    if (e.source !== app.contentWindow || e.origin !== location.origin || !Array.isArray(e.data)) return;
+    const [op, request] = e.data;
+    const answer = (message: object) =>
+      setTimeout(() => app.contentWindow?.postMessage([1, message], location.origin), rtt);
+    if (op === 0) {
+      commands.push("READY");
+      answer({
+        cmd: "DISPATCH",
+        evt: "READY",
+        nonce: null,
+        data: {
+          v: 1,
+          user,
+          config: {
+            cdn_host: "cdn.discordapp.com",
+            api_endpoint: "//discord.com/api",
+            environment: "production",
+          },
+        },
+      });
+    } else if (op === 1 && (request.cmd === "AUTHORIZE" || request.cmd === "AUTHENTICATE")) {
+      commands.push(request.cmd);
+      const data =
+        request.cmd === "AUTHORIZE"
+          ? { code: "test" }
+          : {
+              access_token: "test",
+              user,
+              scopes: ["identify"],
+              expires: "",
+              application: { id: "1576204968619417712", name: "Leaf", description: "" },
+            };
+      answer({ cmd: request.cmd, evt: null, nonce: request.nonce, data });
+    }
+  };
+  window.addEventListener("message", receive);
+  try {
+    const start = performance.now();
+    app.src = "/?frame_id=f-1&instance_id=i-1&platform=desktop";
+    document.body.replaceChildren(app);
+    const page = await until("Discord Town", () => {
+      const w: (Page & { town?: { mayAct(): boolean } }) | null = app.contentWindow;
+      if (!w?.townPicture) return null;
+      const into = w.document.querySelector<HTMLButtonElement>("#arrival button");
+      const control = into ?? (w.town?.mayAct() ? w.document.querySelector("#dock button") : null);
+      if (!control) return null;
+      const box = control.getBoundingClientRect();
+      return control.contains(w.document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)) ? w : null;
+    });
+    const input = performance.now() - start;
+    const offset = page.performance.timeOrigin - performance.timeOrigin - start;
+    const paths = requests(page.performance, -offset);
+    if (paths.some((r) => r.path.startsWith("/play/town/discord-sdk-")))
+      await until(
+        "Town opening report",
+        () => requests(page.performance, -offset).find((r) => r.path === "/v1/game/page-errors") ?? null,
+      );
+    const exchange = paths.filter((r) => r.path === "/v1/activity/sign-in").length;
+    if (
+      exchange !== (cache === "cold" ? 1 : 0) ||
+      commands.join() !== (cache === "cold" ? "READY,AUTHORIZE,AUTHENTICATE" : "READY")
+    )
+      throw Error("Unexpected exchange " + commands.join());
+    return {
+      entry: "discord",
+      cache,
+      screen: [innerWidth, innerHeight, devicePixelRatio],
+      picture: Math.round(offset + (page.townPicture ?? 0)),
+      hit: Math.round(input),
+      commands,
+      requests: paths,
+    };
+  } finally {
+    window.removeEventListener("message", receive);
+  }
+}
+
+Object.assign(window, { entry: { discord, town, button, fromTown, tool, finish } });

@@ -284,7 +284,7 @@ const expectDiscord = (identity: Identity) =>
   Effect.gen(function* () {
     const request = yield* HttpServerRequest.HttpServerRequest;
     const url = new URL(request.url, "http://leaf");
-    if (url.pathname !== "/v1/game/me") return identity;
+    if (url.pathname !== "/v1/game/me" && url.pathname !== "/v1/game/play/town") return identity;
     const expected = url.searchParams.get("discord_id");
     if (expected !== null && expected !== "" && identity.discord !== expected) {
       return yield* new Unauthorized({

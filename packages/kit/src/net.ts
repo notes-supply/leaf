@@ -141,7 +141,11 @@ function purseOf(res: Response): void {
   } catch {}
 }
 
-export async function ask(path: string, init: RequestInit = {}): Promise<Answer> {
+export const ask = (path: string, init: RequestInit = {}): Promise<Answer> => request(path, init, true);
+
+export const askAhead = (path: string, init: RequestInit = {}): Promise<Answer> => request(path, init, false);
+
+async function request(path: string, init: RequestInit, takePurse: boolean): Promise<Answer> {
   let res: Response;
   const signal = within(outside.deadline, init.signal);
   try {
@@ -149,7 +153,7 @@ export async function ask(path: string, init: RequestInit = {}): Promise<Answer>
   } catch {
     return { status: 0, body: null };
   }
-  purseOf(res);
+  if (takePurse) purseOf(res);
   let body: unknown = null;
   try {
     body = await res.json();

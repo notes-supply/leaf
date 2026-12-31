@@ -4,6 +4,7 @@ import { dwell } from "@sequoia-leaf/kit/dwell.ts";
 import { member } from "@sequoia-leaf/kit/live.ts";
 import { readMirrors } from "@sequoia-leaf/kit/mirrors.ts";
 import { paced } from "@sequoia-leaf/kit/pace.ts";
+import type { CallOpening } from "@sequoia-leaf/kit/report.ts";
 import { scope } from "@sequoia-leaf/kit/scope.ts";
 import { unlock } from "@sequoia-leaf/kit/sound.ts";
 import { fontsReady } from "@sequoia-leaf/kit/text.ts";
@@ -108,7 +109,7 @@ function followCrittersLink(sprites: Sprites): void {
   open();
 }
 
-async function boot(): Promise<void> {
+export async function boot(opening?: CallOpening): Promise<void> {
   readMirrors();
   await fontsReady();
   const pageLife = scope();
@@ -484,6 +485,17 @@ async function boot(): Promise<void> {
     cursor: () => guild.told(),
   });
   loop.wake();
+  if (opening) {
+    const check = () => {
+      if (small === null || (!stage.mayAct() && !document.querySelector("#arrival:not([hidden]) button")))
+        pageLife.frame(check);
+      else opening.finish("open");
+    };
+    pageLife.frame(() => {
+      if (small !== null) opening.mark("picture");
+      pageLife.frame(check);
+    });
+  }
 
   lookFromOutside({
     town,
@@ -514,5 +526,3 @@ async function boot(): Promise<void> {
     critters: () => openCritters(sprites),
   });
 }
-
-void boot();

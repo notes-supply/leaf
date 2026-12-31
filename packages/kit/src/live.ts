@@ -3,7 +3,7 @@ import { type Balances, type Device, deviceForWidth, readBalances } from "@sequo
 import { dialog } from "./dialog.ts";
 import { el } from "./dom.ts";
 import { inCall } from "./launch.ts";
-import { ask, isRecord, listen, type Listening, outside } from "./net.ts";
+import { type Answer, ask, askAhead, isRecord, listen, type Listening, outside } from "./net.ts";
 import type { Trouble } from "./play.ts";
 import { asGuest, fromLeaf, leafSpending, onLeaf, said, watch } from "./purse.ts";
 import { scope, TAKEN, timedTask } from "./scope.ts";
@@ -58,9 +58,12 @@ export function readMember(v: unknown): Member | null {
   };
 }
 
-async function look(expectedDiscord?: string): Promise<Where> {
+async function look(expectedDiscord?: string, greeting?: Promise<Answer>): Promise<Where> {
   const mePath = expectedDiscord ? `/v1/game/me?discord_id=${encodeURIComponent(expectedDiscord)}` : "/v1/game/me";
-  const [hello, me] = await Promise.all([ask("/v1/game/hello"), ask(mePath)]);
+  const [hello, me] = await Promise.all([
+    greeting ?? ask("/v1/game/hello"),
+    expectedDiscord ? askAhead(mePath) : ask(mePath),
+  ]);
   const signIn = hello.status === 200 && isRecord(hello.body) ? str(hello.body.sign_in) : null;
   if (signIn === null) return { mode: "none" };
   if (me.status === 200) {
@@ -101,8 +104,8 @@ let finding: Promise<Where> | null = null;
 let found: Where | null = null;
 let signedInOn: Device | null = null;
 
-export function start(expectedDiscord?: string): Promise<Where> {
-  finding ??= look(expectedDiscord).then((w) => {
+export function start(expectedDiscord?: string, greeting?: Promise<Answer>): Promise<Where> {
+  finding ??= look(expectedDiscord, greeting).then((w) => {
     found = w;
     return w;
   });

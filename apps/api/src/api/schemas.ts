@@ -11,6 +11,10 @@ import {
   SLOTS,
 } from "@sequoia-leaf/core";
 import {
+  CALL_OUTCOMES,
+  CALL_SERVER_STEPS,
+  CALL_SESSIONS,
+  CALL_STEPS,
   FRAME_CHAR_LIMIT,
   FRAME_DPR_LIMIT,
   FRAME_ENTRY_LIMIT,
@@ -319,6 +323,19 @@ const PageReportFields = {
   browser: Schema.Literals(BROWSERS),
 };
 
+const Millis = Schema.optionalKey(Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 86_400_000 })));
+const CallBody = Schema.Struct({
+  kind: Schema.Literal("call_open"),
+  build: PageReportFields.build,
+  browser: PageReportFields.browser,
+  platform: Schema.Literals(["desktop", "mobile", "other"]),
+  session: Schema.Literals(CALL_SESSIONS),
+  reused: Schema.Boolean,
+  outcome: Schema.Literals(CALL_OUTCOMES),
+  ms: Schema.Record(Schema.Literals(CALL_STEPS), Millis),
+  server_ms: Schema.Record(Schema.Literals(CALL_SERVER_STEPS), Millis),
+});
+
 const Memory = Schema.Record(
   Schema.Literals(PAGE_MEMORY_KEYS),
   Schema.optionalKey(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }))),
@@ -472,7 +489,14 @@ const SlowFrameBody = Schema.Struct({
 const NowhereBody = Schema.Struct({ ...PageReportFields, kind: Schema.Literal("nowhere") });
 
 export type SlowFrame = typeof SlowFrameBody.Type;
-export const PageReportBody = Schema.Union([PageErrorBody, SlowFrameBody, NowhereBody, MemoryBody, FreezeBody]);
+export const PageReportBody = Schema.Union([
+  PageErrorBody,
+  SlowFrameBody,
+  NowhereBody,
+  MemoryBody,
+  FreezeBody,
+  CallBody,
+]);
 
 const Seen = Schema.Struct({
   id: Schema.String,

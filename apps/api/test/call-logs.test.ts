@@ -132,6 +132,51 @@ describe("a launch of Leaf in a Discord call, in Leaf's log", () => {
       expect(said).not.toContain(secret);
   });
 
+  it("reports only known times and outcomes even with a signed-in cookie", async () => {
+    const cookie = await signIn("ann");
+    const timing = {
+      kind: "call_open",
+      platform: "desktop",
+      browser: "chrome",
+      session: "matched",
+      reused: true,
+      outcome: "open",
+      ms: { sdk: 32, ready: 44, input: 190 },
+      server_ms: {},
+    };
+    const send = (body: object, origin = FRAME) =>
+      app.request("/v1/game/page-errors", {
+        method: "POST",
+        headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+    expect((await send(timing, "https://not-leaf.example")).status).toBe(403);
+    expect((await send({ ...timing, ms: { ready: "ann" } })).status).toBe(400);
+    expect((await send({ ...timing, player: "ann", ms: { ...timing.ms, access_token: "token-ann" } })).status).toBe(
+      204,
+    );
+    expect(steps().filter(([name]) => name === "call_open")).toEqual([["call_open", timing]]);
+  });
+
+  it("distinguishes no cookie from an invalid one, and times the server exchange on request", async () => {
+    const info = (cookie: string) => app.request("/v1/activity?opening", { headers: { Cookie: cookie } });
+    expect(await (await info("")).json()).toMatchObject({ cookie: false, discord_id: null });
+    expect(await (await info("__Host-leaf_session=gone")).json()).toMatchObject({ cookie: true, discord_id: null });
+    const signed = await app.request("/v1/activity/sign-in?opening", {
+      method: "POST",
+      headers: { Origin: FRAME, "Content-Type": "application/json" },
+      body: JSON.stringify({ code: "code-ann" }),
+    });
+    expect(await signed.json()).toMatchObject({
+      server_ms: {
+        token: expect.any(Number),
+        user: expect.any(Number),
+        identity: expect.any(Number),
+        session: expect.any(Number),
+      },
+    });
+  });
+
   it("says how greeting Discord went wrong on the page, signed in or not, as an info line", async () => {
     const trouble = {
       page: "town",

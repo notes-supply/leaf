@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, jest, test } from "bun:test";
 
-import { CATCHING_UP } from "@sequoia-leaf/core";
+import { CATCHING_UP, PURSE_HEADER } from "@sequoia-leaf/core";
 import { rulesVersions } from "@sequoia-leaf/core/build/rules.ts";
 
 import { gameContract } from "../../../contracts/game.ts";
@@ -125,6 +125,19 @@ describe("opening a game on Leaf", () => {
       expect(balance()).toEqual({ coins: 0, leaf: 0 });
     },
   );
+
+  test("a discarded Town read cannot put the wrong purse on screen, even from a header", async () => {
+    const purse = { coins: 5, leaf: 200, version: 123 };
+    world = standin({
+      "GET /v1/game/play/town": Response.json(
+        { player: "other", purse, state: { n: 7 } },
+        { headers: { [PURSE_HEADER]: JSON.stringify(purse) } },
+      ),
+    });
+    const ahead = readAhead("town", "200000000000000002");
+    expect(await openPlay("town", COUNTER, { player: "p", ahead })).toEqual({ trouble: "signedout" });
+    expect(balance()).toEqual({ coins: 0, leaf: 0 });
+  });
 
   test("uses the early read once and follows a catching yard until it opens", async () => {
     const replies = [

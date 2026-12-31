@@ -8,7 +8,7 @@ import { button, centre } from "../../../packages/kit/tools/journey.ts";
 const before = (line: string, name: string): [string, string] => [line, `performance.mark("${name}"); ${line}`];
 const after = (line: string, name: string): [string, string] => [line, `${line} performance.mark("${name}");`];
 
-export function markEntry(tree: string, rtt: number): void {
+export function markEntry(tree: string, rtt: number, discord = false): void {
   const probe = (file: string, edits: [string, string][]) => {
     const path = join(tree, "apps/works/src", file);
     let source = readFileSync(path, "utf8");
@@ -35,6 +35,38 @@ export function markEntry(tree: string, rtt: number): void {
   probe("../../town/src/main.ts", [
     ["showPicture(ctx, small);", "showPicture(ctx, small); window.townPicture ??= performance.now();"],
   ]);
+  if (discord) {
+    const client = join(tree, "packages/kit/src/call.ts");
+    const origin = "new URL(outside.href()).origin";
+    const source = readFileSync(client, "utf8");
+    if (source.includes(origin))
+      writeFileSync(client, source.replace(origin, '"https://1576204968619417712.discordsays.com"'));
+    const judging = "const judging: Fetcher = async (url, init) => {";
+    probe("../../api/test/play.ts", [
+      [
+        "    log: journal?.record ?? printLog,",
+        '    logLevel: "Info", log: line => { if (line.message === "call_open") console.error("call_open", JSON.stringify(line.annotations)); },',
+      ],
+      ["  fakeBackend,", "  discordOf, linkedAccountOf, fakeBackend,"],
+      [
+        "    publicDir,",
+        '    publicDir, activity: { clientId: "1576204968619417712", clientSecret: Redacted.make("test"), origin },',
+      ],
+      [
+        judging,
+        `
+        const id = discordOf(tester.id);
+        backend.discordAccounts[id] = () => Response.json(linkedAccountOf(tester.id, tester.name));
+        backend.members = () => Response.json({ guild_rank: tester.rank });
+        ${judging}
+        if (!seeding && (url.startsWith("https://discord.com/api/") || url.includes("/internal/leaf/"))) await Bun.sleep(${rtt});
+        if (url.endsWith("/oauth2/token")) return Response.json({access_token: "test"});
+        if (url.endsWith("/users/@me")) return Response.json({id, username: tester.name});
+      `,
+      ],
+    ]);
+    return;
+  }
   probe("main.ts", [
     after("async function boot(): Promise<Page | null> {", "boot"),
     before('const where = await openLeaf("works");', "sign"),
