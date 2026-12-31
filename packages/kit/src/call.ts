@@ -334,7 +334,6 @@ export async function signInToCall(
       load,
       opening,
       ...(options.messages === undefined ? {} : { messages: options.messages }),
-      waiting: typeof document === "undefined" ? undefined : waitingCard,
       onUser: (id) => {
         held.readyId = id;
       },
@@ -344,7 +343,9 @@ export async function signInToCall(
   if ("words" in info) return info;
   if (known && known !== info.clientId) return { words: CALL_WORDS.noLaunch, again: false };
   held.greeting ??= begin(info.clientId);
-  const sdk = await held.greeting;
+  const waiting = scope();
+  if (typeof document !== "undefined") waiting.after(WAITING_AFTER, () => waiting.hold(waitingCard()));
+  const sdk = await held.greeting.finally(() => waiting.close());
   if (typeof sdk === "string") return { words: sdk, again: false };
   const session = sessionOf(info, options.force);
   if (opening) opening.session = session;
