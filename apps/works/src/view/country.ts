@@ -2266,7 +2266,8 @@ class TileStore {
     gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
     const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
-    const complete = madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    const complete =
+      samplesComplete && madeComplete && gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, was);
     if (!complete) {
       this.#drop(k);
