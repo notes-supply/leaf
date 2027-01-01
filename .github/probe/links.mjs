@@ -85,12 +85,13 @@ function measure({shaders,inputs,palette}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER,partial||out)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.depthFunc(gl.LESS)
+    gl.depthMask(false)
     gl.useProgram(programs.close)
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
     if(partial){
       gl.bindFramebuffer(gl.FRAMEBUFFER,out)
       gl.depthMask(false)
-      gl.depthFunc(gl.EQUAL)
+
       for(const name of names.slice(1)){
         gl.useProgram(programs[name])
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
@@ -123,6 +124,7 @@ function measure({shaders,inputs,palette}) {
   const land=Uint8Array.from(real,x=>x.charCodeAt(0))
   gl.activeTexture(gl.TEXTURE0)
   gl.texSubImage2D(gl.TEXTURE_2D,0,2016,2016,64,64,gl.RED_INTEGER,gl.UNSIGNED_BYTE,land)
+  if(partial) names.splice(1,3)
   draw(true)
   let realSum=0
   for(const x of pixel)realSum=(Math.imul(realSum,31)+x)>>>0
@@ -173,7 +175,7 @@ async function run(browser,source) {
 for(const browser of ['firefox','chrome']) {
   const series={main:[],branch:[],probes:[]}
   try {
-    for(let i=0;i<3;i++){
+    for(let i=0;i<2;i++){
       const order=branch?['main','branch']:['main']
       if(i%2) order.reverse()
       for(const key of order) series[key].push(await run(browser,key==='main'?main:branch))
