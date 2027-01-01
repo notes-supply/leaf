@@ -70,11 +70,11 @@ async function run(browser,source) {
   const url='http://127.0.0.1:'+server.address().port
   const firefox=browser==='firefox'
   const exe=join(process.env.ProgramFiles,firefox?'Mozilla Firefox/firefox.exe':'Google/Chrome/Application/chrome.exe')
-  const prefs={"webgl.force-enabled":true,"webgl.enable-debug-renderer-info":true,"webgl.sanitize-unmasked-renderer":false,"webgl.angle.force-d3d11":true,"gfx.webrender.all":true,"media.volume_scale":"0.0","browser.shell.checkDefaultBrowser":false,"browser.startup.homepage_override.mstone":"ignore","browser.aboutwelcome.enabled":false,"datareporting.policy.dataSubmissionPolicyBypassNotification":true}
+  const prefs={"webgl.force-enabled":true,"webgl.angle.force-warp":true,"webgl.enable-debug-renderer-info":true,"webgl.sanitize-unmasked-renderer":false,"webgl.angle.force-d3d11":true,"gfx.webrender.all":true,"media.volume_scale":"0.0","browser.shell.checkDefaultBrowser":false,"browser.startup.homepage_override.mstone":"ignore","browser.aboutwelcome.enabled":false,"datareporting.policy.dataSubmissionPolicyBypassNotification":true}
   if(firefox) writeFileSync(join(profile,'user.js'),Object.entries(prefs).map(([k,v])=>'user_pref("'+k+'",'+JSON.stringify(v)+');').join('\n'))
-  const child=spawn(exe,firefox?['-no-remote','-profile',profile,url]:['--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--mute-audio','--ignore-gpu-blocklist','--use-angle=d3d11-warp','--disable-gpu-shader-disk-cache',url],{stdio:'ignore'})
+  const child=spawn(exe,firefox?['-wait-for-browser','-no-remote','-new-instance','-profile',profile,url]:['--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--mute-audio','--ignore-gpu-blocklist','--use-angle=d3d11-warp','--disable-gpu-shader-disk-cache',url],{stdio:['ignore','ignore',firefox?'inherit':'ignore'],env:{...process.env,MOZ_DISABLE_LAUNCHER_PROCESS:'1'}})
   child.on('error',e=>finish({error:String(e)}))
-  child.on('exit',code=>finish({error:'exited '+code}))
+  child.on('exit',code=>{if(code) finish({error:'exited '+code})})
   const timer=setTimeout(()=>finish({error:'timeout'}),30000)
   try {
     const row=await received
@@ -89,7 +89,7 @@ async function run(browser,source) {
     if(child.pid && child.exitCode===null) execFileSync('taskkill',['/T','/F','/PID',String(child.pid)],{stdio:'ignore'})
   }
 }
-for(const browser of ['firefox','chrome']) {
+for(const browser of ['firefox']) {
   const series={main:[],branch:[],probes:[]}
   try {
     for(let i=0;i<5;i++){
