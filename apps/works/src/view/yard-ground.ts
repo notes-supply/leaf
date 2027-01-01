@@ -99,8 +99,9 @@ for (const [name, hex] of Object.entries(INKS)) colours.set(name, hex);
 const ink = new Map([...colours.keys()].map((name, i) => [name, `C[${i}]`]));
 ink.set("GREEN", "C");
 export const palette = Float32Array.from([...colours.values()].flatMap(channels), Number);
-export const MAP_ART = `uniform vec3 C[${colours.size}];
-${MAP_NOISE}
+export const MAP_PALETTE = `uniform vec3 C[${colours.size}];
+${MAP_NOISE}`;
+export const MAP_ART = `${MAP_PALETTE}
 ${PATCH}`;
 
 export function withPalette(source: string): string {

@@ -565,23 +565,16 @@ async function startDrawing(params: URLSearchParams, held: Scope, signed: Return
     plainFallback: (name, renderer) => void signed.then(() => plainFallback(name, renderer)),
     indexBoxes: (renderer) => drawingFor(renderer).sprites,
   });
-  const links = p?.webgl && (!S.alone || worldOpen()) ? new MapLinks(held, MAP_SHADERS, p) : undefined;
-  held.on(document, "visibilitychange", () => {
-    if (document.hidden) {
-      links?.hidden();
-      if (stage.on) floorOn(stage.on.p).hidden();
-    }
-  });
   const me = await signed;
   if (!me) held.close();
-  return { p, links, me };
+  return { p, me };
 }
 
 /**
  * The 2D interface and art also need a canvas when the yard itself uses WebGL. The art is painted a
  * few milliseconds at a time, and the picture opened in a task of its own (`steps.ts`).
  */
-async function openDrawing(p: Painter, held: Scope, links?: MapLinks) {
+async function openDrawing(p: Painter, held: Scope) {
   const canvas = must(document.querySelector<HTMLCanvasElement>("#words"), "canvas");
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
@@ -607,33 +600,34 @@ async function openDrawing(p: Painter, held: Scope, links?: MapLinks) {
 
   // Asked again whenever the picture is opened again: the yard's ground, or with the country behind it (`country-behind.ts`) the
   // whole world round it. Known once the painter is: only one on the graphics card draws the country.
-  const country = {
-    on: countryFor({ open: worldOpen(), drawable: p.webgl, choosing: firstHome.on || homeless.on }),
-    get waiting() {
-      return this.on && links?.waiting === true && !S.world.inside && !S.inInterior;
-    },
-  };
+  let country = countryFor({ open: worldOpen(), drawable: p.webgl, choosing: firstHome.on || homeless.on });
+  const links = country && p.webgl ? new MapLinks(held, MAP_SHADERS) : undefined;
+  held.on(document, "visibilitychange", () => {
+    if (document.hidden) {
+      links?.hidden();
+      if (stage.on) floorOn(stage.on.p).hidden();
+    }
+  });
   // With the country, one view from your yard out to the whole of it; without, the yard's ground alone, as ever.
   const camera = (c: HTMLCanvasElement): void => {
     if (!art) return;
     if (S.world.inside) return setCamera(c, millBounds(S.world.land));
-    setCamera(c, country.on ? worldBox : art.ground.bounds, country.on);
+    setCamera(c, country ? worldBox : art.ground.bounds, country);
   };
-  if (!country.on) links?.failed();
   openPicture(held, p, camera, cannotDraw, wipe);
   const yard = !S.world.inside && !firstHome.on && !homeless.on;
-  floorOn(p, yard && !links?.pending ? S.world.land : undefined);
+  floorOn(p, yard ? S.world.land : undefined);
   // Send the floor's programs before painting the art. The driver can link while the
   // interface and the pieces are being made, instead of holding up the first view.
   await aTurn(held);
   art = await openArt(S.world.land, held);
   bindArt(art);
-  if (country.on) paintInDaylight();
+  if (country) paintInDaylight();
   camera(picture.canvas);
   activeYard.use(() => camera(picture.canvas));
 
   // The country failing to open leaves the yard as it is without it, and says so.
-  if (country.on) {
+  if (country) {
     askCountry(
       p,
       held,
@@ -641,13 +635,13 @@ async function openDrawing(p: Painter, held: Scope, links?: MapLinks) {
         camera(picture.canvas);
         // Put off ("Later"), a built yard on no site is played alone this open, as with no country.
         await openWorldUi(world, () => {
-          country.on = false;
+          country = false;
           camera(picture.canvas);
         });
       },
       (e: unknown) => {
         if (e !== null) report("error", `Works country did not open: ${e instanceof Error ? e.message : "unknown"}`);
-        country.on = false;
+        country = false;
         camera(picture.canvas);
       },
       waitingForLeaf,
@@ -658,7 +652,7 @@ async function openDrawing(p: Painter, held: Scope, links?: MapLinks) {
   // whatever the card is doing, as the floor's link while the page opens (`YardFloor.open`).
   picture.canvas.style.visibility = "hidden";
   document.body.prepend(picture.canvas);
-  return { art, canvas, ctx, country };
+  return { art, canvas, ctx, links };
 }
 
 /** Everything over the yard, put up in three tasks, the browser given a turn between (`steps.ts`). */
@@ -692,13 +686,13 @@ async function boot(): Promise<Page | null> {
   // review page handed one in.
   const signed = S.alone ? Promise.resolve({ id: "", name: "" }) : opened(params);
   const held = scope();
-  const { p: painter, links, me } = await startDrawing(params, held, signed);
+  const { p: painter, me } = await startDrawing(params, held, signed);
   if (!me) return null;
   await fonts;
   if (!painter) return cannotDraw();
-  const drawing = await openDrawing(painter, held, links);
+  const drawing = await openDrawing(painter, held);
   if (!drawing) return cannotDraw();
-  const { art, canvas, ctx, country } = drawing;
+  const { art, canvas, ctx, links } = drawing;
   canvas.addEventListener("contextrestored", wipe);
   let wordPx = 2;
 
@@ -819,7 +813,7 @@ async function boot(): Promise<Page | null> {
       // What reached the depot is counted from its books, a row each second of the yard's clock.
       noteArrivals(S.world);
       // Leaf worked the yard on while nobody watched: its letter says what it did, to its owner.
-      if (S.world.away && !letter.reading() && !S.visiting && !country.waiting) {
+      if (S.world.away && !letter.reading() && !S.visiting) {
         letter.show(S.world.away, refreshAll);
         lap("away");
       }
@@ -843,7 +837,7 @@ async function boot(): Promise<Page | null> {
     lap("figures");
     arrivals();
     lap("arrivals");
-    if (!country.waiting) nudges();
+    nudges();
     lap("lessons");
     tickNotes(dt);
     lap("purse");
@@ -854,7 +848,6 @@ async function boot(): Promise<Page | null> {
     slow -= dt;
     if (slow > 0) return;
     slow = 0.25;
-    if (country.waiting) return;
     if (!S.visiting) yardFirsts();
     lap("notices");
     atTheGate(letter.reading());
@@ -922,13 +915,6 @@ async function boot(): Promise<Page | null> {
   }
 
   let told = false;
-  function show(): void {
-    if (told) return;
-    told = true;
-    picture.canvas.style.visibility = "";
-    opening.firstFrame = performance.now();
-    tell({ town: "ready" });
-  }
   function frame(now: number, dt: number, hidden: boolean): void {
     count(now);
     lap();
@@ -941,12 +927,11 @@ async function boot(): Promise<Page | null> {
     if (hidden && told) return;
     const pictured = draw(now);
     if (told || !pictured) return;
-    opening.nearIn ??= performance.now();
-    if (!links || !country.waiting || hidden || !painter?.webgl || painter.lost) return show();
-    if (!links.doorHeld) {
-      links.openDoor(show);
-      tell({ town: "arriving" });
-    }
+    told = true;
+    opening.nearIn = performance.now();
+    picture.canvas.style.visibility = "";
+    opening.firstFrame = performance.now();
+    tell({ town: "ready" });
   }
 
   keepAsYouGo(held);

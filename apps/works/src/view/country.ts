@@ -44,7 +44,7 @@ import { INPUTS, program, uniforms } from "./program.ts";
 import { layRoads, MARK, Roads, roadShaders } from "./roads.ts";
 import { mipBytes, storage } from "./storage.ts";
 import { laidOver, Woods, woodShaders } from "./woods.ts";
-import { HASH, MAP_ART, MAP_NOISE, palette, ramps, withPalette } from "./yard-ground.ts";
+import { HASH, MAP_ART, MAP_NOISE, MAP_PALETTE, palette, ramps, withPalette } from "./yard-ground.ts";
 
 const rgb = (hex: string): number[] => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
 const mix = (a: string, b: string, t: number): string => {
@@ -141,11 +141,12 @@ const SEEN = `uint seen(uint b) {
 /** The light from the hills on the colour `c` at `w`, under its haze, as the frame's colour. */
 const LIGHT = `  colour = vec4(mix(c * lightAt(w), PAST, hazeAt(w)), 1.0);`;
 
-const QUAD = `#version 300 es
+const plane = (z: number) => `#version 300 es
 in vec2 corner;
-void main() { gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0); }`;
+void main() { gl_Position = vec4(corner * 2.0 - 1.0, ${z || "0.0"}, 1.0); }`;
+const QUAD = plane(0);
 /** What every look of the country's ground reads: the world's files, and the frame it draws into. */
-const GROUND = `#version 300 es
+const FRAME = `#version 300 es
 precision highp float;
 precision highp int;
 uniform highp usampler2D ground;
@@ -153,27 +154,57 @@ uniform sampler2D height;
 uniform vec2 centre;
 uniform float scale;
 uniform vec2 size;
-out vec4 colour;
 const float N = ${SIZE}.0;
 ${LIGHT_AT}`;
+const GROUND = `${FRAME}
+out vec4 colour;`;
 const HEAD = `${GROUND}
 uniform sampler2D tints;
 uniform sampler2D far;
 ${HELD}`;
 
-/** Only a fallback drawn straight into the frame needs the land past the window and
- * the timber of bridges. Kept tiles are wholly on a held square (each close zoom divides
- * the square into whole tiles), with the ways already laid by Roads. */
-const closeGround = (laid: boolean) =>
-  withPalette(`${laid ? `${GROUND}\n${TEXEL}\n${SEEN}` : HEAD}
-${MAP_ART}
-uint at(ivec2 t) { return texelFetch(ground, texel(t), 0).r; }
+const surfaces = ["banks", "forest", "rock", "grass", "crops"] as const;
+type Material = (typeof surfaces)[number];
+const banksId = surfaces.indexOf("banks");
+const forestId = surfaces.indexOf("forest");
+const rockId = surfaces.indexOf("rock");
+const grassId = surfaces.indexOf("grass");
+const cropsId = surfaces.indexOf("crops");
+const groundPass = Array.from({ length: 16 }, (_, k) => {
+  switch (groundOf(k).ground) {
+    case "water":
+    case "road":
+    case "shallows":
+      return banksId;
+    case "trees":
+    case "sand":
+    case "marsh":
+      return forestId;
+    case "clay":
+    case "rock":
+    case "face":
+    case "lying":
+      return rockId;
+    default:
+      return grassId;
+  }
+});
+const groundCodes = groundPass.reduce((bits, code, i) => bits | (code << (2 * i)), 0) >>> 0;
+const firstDepth = 9 / 16;
+const depthStep = 1 / 16;
+
+const ART_PIXEL = `  ivec2 a = ivec2(floor(w * 16.0 + 4.0 / scale));
+  vec2 mid = (vec2(a) + 0.5) / 16.0;`;
+
+const paths = (laid: boolean) => `uint at(ivec2 t) { return texelFetch(ground, texel(t), 0).r; }
 uint rawAt(float x, float y) { return at(ivec2(floor(vec2(x,y) / 16.0))); }
+bool road(float x, float y) { return ${laid ? "rawAt(x,y)" : "(rawAt(x,y) & 15u)"} == 5u; }`;
+
+const landAt = (laid: boolean) => `${paths(laid)}
 bool wet(uint b) {
   uint k = b & 15u;
   return k == 4u || k == 7u ${laid ? "|| b == 21u || b == 37u" : ""};
 }
-bool road(float x, float y) { return ${laid ? "rawAt(x,y)" : "(rawAt(x,y) & 15u)"} == 5u; }
 
 // Each of the two shoreline rings reaches at most half a tile. Along either axis
 // only the nearer edge can lead to different ground. Read that neighbour once.
@@ -188,31 +219,160 @@ bool crosses(vec2 j, ivec2 t, vec2 dir, float r) {
   return ivec2(floor((j + dir*r)/16.0)) != t;
 }
 
-// A little comb of grass. Pick one root per patch, clump it on the lit banks
-// and break up the grass line with the occasional bud or dry seed head.
-vec3 sprig(int x, int y, float bank, vec3 base) {
-  int i = x / 15, j = y / 11;
-  uint h = hashU(i, j, 31);
-  if (float(h & 15u) > 1.0 + bank * 9.0) return base;
-  int dx = x - (i * 15 + 3 + int((h >> 4u) % 9u));
-  int dy = y - (j * 11 + 5 + int((h >> 9u) % 5u));
-  if (abs(dx) > 3 || dy > 1 || dy < -4) return base;
+float fieldAt(ivec2 p) {
+  uint b = at(p);
+  return (b & 15u) == 11u ${laid ? `|| b == ${(ROAD_UNDER.indexOf(11) << 4) | 5}u` : ""} ? 1.0 : 0.0;
+}
+float coverAt(vec2 p) {
+  ivec2 a = ivec2(floor((p-8.0)/16.0));
+  vec2 t = (p - (vec2(a)*16.0+8.0))/16.0;
+  return mix(mix(fieldAt(a), fieldAt(a+ivec2(1,0)), t.x),
+             mix(fieldAt(a+ivec2(0,1)), fieldAt(a+1), t.x),t.y);
+}
+
+${laid ? "uniform bool dry;" : "const bool dry = false;"}
+uint landAt(int x, int y, out vec3 data) {
+  float fx = float(x), fy = float(y);
+  ivec2 tile = ivec2(x,y) >> 4;
+  uint plain = ${laid ? "seen(at(tile))" : "at(tile)"};
+  ${
+    laid
+      ? `if (dry && (plain & 15u) == 0u) {
+    ivec2 dir = ((ivec2(x,y) & 15) >> 3) * 2 - 1;
+    if (uvec3(at(tile + ivec2(dir.x,0)), at(tile + ivec2(0,dir.y)), at(tile + dir)) == uvec3(plain)) {
+      data = vec3(0.0);
+      return plain;
+    }
+  }`
+      : ""
+  }
+  float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
+  float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
+  vec2 j = vec2(jx,jy);
+  data = vec3(j,0.0);
+  if ((plain & 15u) == 5u) return plain;
+  ivec2 t = ivec2(floor(j/16.0));
+  uint raw = at(t);
+  uint b = ${laid ? "seen(raw)" : "raw"};
+  if ((b & 15u) == 5u) b = plain;
+  uint k = b & 15u, d = b >> 4;
+  bool water = k == 4u || k == 7u;
+  if (!dry && (water || k == 0u || k == 1u || k == 8u || k == 11u || k == 12u)) {
+    vec2 dir = shore(j,t,water);
+    if (wet(raw) != water || crosses(j,t,dir,3.0)) {
+      return water ? 256u : 257u;
+    }
+    if (water) {
+      if (k != 7u && crosses(j,t,dir,8.0)) return 258u;
+      return b;
+    }
+    if (crosses(j,t,dir,5.0)) return 259u;
+  }
+  if (k == 3u) return vnoise(fx/8.0,fy/8.0,93) <= 0.6 ? 9u : 32u;
+  if (k == 11u) {
+    float cover = coverAt(j);
+    float g2 = hash(x >> 1, y >> 1, 44);
+    bool north = (d & 1u) == 1u;
+    float along = north ? fy : fx;
+    float across = north ? fx : fy;
+    float bend = vnoise(along/65.0,across/42.0,75);
+    float leaf = vnoise(fx/8.0,fy/6.0,83);
+    float edge = cover < 1.0 ? cover + (leaf-0.5)*0.27 + (bend-0.5)*0.29 + (g2-0.5)*0.13 : 1.0;
+    data = vec3(leaf,bend,edge);
+  }
+  return b;
+}`;
+
+const banks = (laid: boolean) => `
+vec3 banks(int x, int y, uint b, vec3 data) {
+  float fx = float(x), fy = float(y);
+  float jx = data.x, jy = data.y;
+  uint k = b & 15u, d = b >> 4;
+  if (k == 5u) {
+    ${laid ? "" : "if (b == 21u || b == 37u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];"}
+    if (!road(jx - 2.5, jy) || !road(jx + 2.5, jy) || !road(jx, jy - 2.5) || !road(jx, jy + 2.5)) return EARTH[0];
+    if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
+    if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
+    return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
+  }
+  if (b == 256u) return WATER[2];
+  if (b == 257u) {
+    float peb = hash(x >> 1, y >> 1, 53);
+    return peb > 0.9 ? STONE[2] : peb > 0.8 ? STONE[1] : EARTH[2];
+  }
+  if (b == 258u) return WATER[1];
+  if (b == 259u) return EARTH[0];
+  if (k == 7u) return (y & 3) == 0 && hash(x >> 2, y, 67) > 0.8 ? WATER[3] : mix(WATER[2], PAPER[0], 0.22);
+  float depth = (d & 8u) != 0u ? 0.0 : float(d & 7u) / 7.0;
+  vec3 c = mix(WATER[0], vec3(0.09, 0.15, 0.3), depth);
+  return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 + depth * 0.1 ? WATER[1] : c;
+}`;
+
+const FOREST = `vec3 forest(int x, int y, uint b, vec3 data) {
+  float fx = float(x), fy = float(y);
+  uint k = b & 15u, d = b >> 4;
+  if (k == 1u) {
+    uint wood = d & 3u;
+    float n = vnoise(fx / 22.0, fy / 16.0, 7);
+    if (wood == 2u && vnoise(fx / 11.0, fy / 8.0, 77) > 0.72) return (y & 3) == 0 && hash(x >> 2, y, 78) > 0.8 ? WATER[1] : mix(WATER[0], DEEP[0], 0.35);
+    if (hash(x, y, 8) > 0.975) return wood == 1u ? BARK[1] : wood == 3u ? CLAY[0] : GREEN[1];
+    return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
+  }
+  if (k == 6u) {
+    if (hash(x, y, 64) > 0.985) return CREAM;
+    return fract((fy + vnoise(fx / 24.0, fy / 24.0, 63) * 8.0) / 6.0) < 0.18 ? PAPER[1] : PAPER[0];
+  }
+  float n = vnoise(fx / 26.0, fy / 18.0, 81);
+  if (n > 0.66) return n < 0.69 ? WATER[2] : WATER[1];
+  int cx = x / 5, cy = y / 7;
+  if (hash(cx, cy, 83) > 0.55 && x - cx * 5 == 2 && y - cy * 7 >= 1 && y - cy * 7 <= 4) return y - cy * 7 == 1 ? GOLD[0] : EARTH[1];
+  return vnoise(fx / 14.0, fy / 11.0, 82) > 0.5 ? GREEN[1] : DEEP[2];
+}`;
+
+const ROCK = `vec3 rock(int x, int y, uint b, vec3 data) {
+  float fx = float(x), fy = float(y);
+  uint k = b & 15u, d = b >> 4;
+  float jy = data.y;
+  float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
+  if (k == 2u || k == 13u) {
+    vec3 c = patchOf(k == 2u ? 4 : int(d) + 1, false, f, g2, x, y, jy);
+    return k == 2u ? mix(c, EARTH[1], 0.45) : c;
+  }
+  if (k == 9u) {
+    if (abs(vnoise(fx / 28.0, fy / 9.0, 72) - 0.5) < 0.018) return STONE[0];
+    float n = vnoise(fx / 24.0, fy / 18.0, 71);
+    return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
+  }
+  int band = (x + int(vnoise(fy / 5.0, fx / 40.0, 73) * 4.0)) % 6;
+  return band == 0 ? STONE[0] * 0.8 : band == 1 ? STONE[0] : vnoise(fx / 7.0, fy / 3.0, 75) > 0.55 ? STONE[1] : STONE[0];
+}`;
+
+const SPRIG = `vec4 sprig(int x, int y, uint h) {
+  if ((h & 15u) > 10u) return vec4(0.0);
+  int dx = x - (x / 15 * 15 + 3 + int((h >> 4u) % 9u));
+  int dy = y - (y / 11 * 11 + 5 + int((h >> 9u) % 5u));
+  if (abs(dx) > 3 || dy > 1 || dy < -4) return vec4(0.0);
   if ((h & 16384u) != 0u) dx = -dx;
   int width = 1 + int((h >> 20u) & 1u);
   int tip = (h & 32768u) == 0u ? -1 : -2 - int((h >> 18u) & 1u);
-  if (dy == 1 && abs(dx - 1) <= width) return mix(base, DEEP[1], 0.27);
-  if (dy == 0 && abs(dx) <= width) return mix(base, GREEN[0], 0.6);
-  if (dx == -2 && width == 1) return base;
-  if ((dx == 0 && dy < 0 && dy >= tip) || (dy == -1 && abs(dx) == 2) || (dy == -2 && dx == 3 && tip < -1))
-    return mix(base, GREEN[3], dx == 0 ? 0.7 : 0.52);
+  vec4 c = vec4(0.0);
+  if (dy == 1 && abs(dx - 1) <= width) c = vec4(DEEP[1], 0.27);
+  if (dy == 0 && abs(dx) <= width) c = vec4(GREEN[0], 0.6);
+  if (dx == 0 && dy < 0 && dy >= tip) c = vec4(GREEN[3], 0.7);
+  if ((dy == -1 && (dx == 2 || (dx == -2 && width == 2))) || (dy == -2 && dx == 3 && tip < -1))
+    c = vec4(GREEN[3], 0.52);
   if (dy == tip - 1 && dx >= -1 && dx <= 0) {
-    if ((h >> 28u) == 0u) return ((h >> 16u) & 1u) == 1u ? PAPER[1] : CLAY[2];
-    return dx == -1 ? mix(base, GREEN[4], 0.56) : base;
+    if ((h >> 28u) == 0u) c = vec4(((h >> 16u) & 1u) == 1u ? PAPER[1] : CLAY[2], 1.0);
+    else if (dx == -1) c = vec4(GREEN[4], 0.56);
   }
-  return base;
+  return c;
 }
+vec3 soilAt(float leaf, float g2) {
+  return mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
+}`;
 
-vec3 grassAt(int x, int y, uint d) {
+const MEADOW = `vec3 grass(int x, int y, uint b, vec3 data) {
+  uint k = b & 15u, d = k == 11u || k == 12u ? 0u : b >> 4;
   float bank = vnoise(float(x) / 80.0, float(y) / 36.0, 3);
   float blade = vnoise(float(x) / 12.0, float(y) / 6.0, 59);
   float n = bank * 0.62 + blade * 0.32 + hash(x >> 1, y, 60) * 0.06;
@@ -225,161 +385,134 @@ vec3 grassAt(int x, int y, uint d) {
   if (bankLight < .35) c = mix(c, (d & 3u) == 1u ? LILAC[3] : PAPER[0], bankLight < .24 ? .21 : .088);
   if ((d & 3u) == 1u && hash(x >> 1, y >> 1, 61) > 0.90) return mix(c, LILAC[2], 0.37);
   if ((d & 3u) == 3u && hash(x >> 1, y, 62) > 0.97) return STONE[1];
-  return sprig(x, y, n, c);
-}
+  uint h = hashU(x / 15, y / 11, 31);
+  vec4 bladeInk = sprig(x,y,h);
+  if (float(h & 15u) <= 1.0 + n * 9.0) c = mix(c,bladeInk.rgb,bladeInk.a);
+  if (k == 11u && data.z >= 0.57) {
+    c = mix(c,soilAt(data.x,hash(x >> 1,y >> 1,44)),smoothstep(0.57,0.88,data.z));
+    if ((h & 15u) <= 8u) c = mix(c,bladeInk.rgb,bladeInk.a);
+  }
+  return c;
+}`;
 
-float fieldAt(ivec2 p) {
-  uint b = at(p);
-  return (b & 15u) == 11u ${laid ? `|| b == ${(ROAD_UNDER.indexOf(11) << 4) | 5}u` : ""} ? 1.0 : 0.0;
-}
-float coverAt(vec2 p) {
-  ivec2 a = ivec2(floor((p-8.0)/16.0));
-  vec2 t = (p - (vec2(a)*16.0+8.0))/16.0;
-  return mix(mix(fieldAt(a), fieldAt(a+ivec2(1,0)), t.x),
-             mix(fieldAt(a+ivec2(0,1)), fieldAt(a+1), t.x),t.y);
-}
-vec3 countryAt(int x, int y) {
+const CROPS = `vec3 crops(int x, int y, uint b, vec3 data) {
+  uint d = b >> 4;
   float fx = float(x), fy = float(y);
-  float jx = fx + (vnoise(fx / 6.0, fy / 6.0, 21) - 0.5) * 7.0;
-  float jy = fy + (vnoise(fx / 6.0, fy / 6.0, 22) - 0.5) * 7.0;
-  uint plain = ${laid ? "seen(at(ivec2(x,y)>>4))" : "at(ivec2(x,y)>>4)"};
-  // Roads and bridges drawn as tiles keep to them; everything else meets its neighbours as the yard's patches do.
-  if ((plain & 15u) == 5u) {
-    ${laid ? "" : "if (plain == 21u || plain == 37u) return (y & 3) == 3 ? BARK[0] : hash(x >> 4, y >> 2, 91) > 0.5 ? BARK[2] : BARK[3];"}
-    if (!road(jx - 2.5, jy) || !road(jx + 2.5, jy) || !road(jx, jy - 2.5) || !road(jx, jy + 2.5)) return EARTH[0];
-    if (hash(x >> 1, y, 43) > 0.994) return STONE[1];
-    if (hash(x, y >> 1, 44) > 0.985) return EARTH[0];
-    return vnoise(fx / 15.0, fy / 8.0, 41) > 0.62 ? EARTH[2] : EARTH[1];
-  }
-  vec2 j = vec2(jx,jy);
-  ivec2 t = ivec2(floor(j/16.0));
-  uint raw = at(t);
-  uint b = ${laid ? "seen(raw)" : "raw"};
-  if ((b & 15u) == 5u) b = plain;
-  uint k = b & 15u, d = b >> 4;
-  bool water = k == 4u || k == 7u;
-  if (water || k == 0u || k == 1u || k == 8u || k == 11u || k == 12u) {
-    vec2 dir = shore(j,t,water);
-    if (wet(raw) != water || crosses(j,t,dir,3.0)) {
-      if (water) return WATER[2];
-      float peb = hash(x >> 1, y >> 1, 53);
-      return peb > 0.9 ? STONE[2] : peb > 0.8 ? STONE[1] : EARTH[2];
-    }
-    if (water) {
-      if (k == 7u) return (y & 3) == 0 && hash(x >> 2, y, 67) > 0.8 ? WATER[3] : mix(WATER[2], PAPER[0], 0.22);
-      if (crosses(j,t,dir,8.0)) return WATER[1];
-      float depth = (d & 8u) != 0u ? 0.0 : float(d & 7u) / 7.0;
-      vec3 c = mix(WATER[0], vec3(0.09, 0.15, 0.3), depth);
-      return (y & 3) == 0 && hash(x >> 2, y, 52) > 0.86 + depth * 0.1 ? WATER[1] : c;
-    }
-    if (crosses(j,t,dir,5.0)) return EARTH[0];
-  }
+  bool north = (d & 1u) == 1u;
+  float across = north ? fx : fy;
+  float leaf = data.x, bend = data.y;
   float f = hash(x, y, 34), g2 = hash(x >> 1, y >> 1, 44);
-  // The woods floor: standing water under alders, needles under pines.
-  if (k == 1u) {
-    uint wood = d & 3u;
-    float n = vnoise(fx / 22.0, fy / 16.0, 7);
-    if (wood == 2u && vnoise(fx / 11.0, fy / 8.0, 77) > 0.72) return (y & 3) == 0 && hash(x >> 2, y, 78) > 0.8 ? WATER[1] : mix(WATER[0], DEEP[0], 0.35);
-    if (hash(x, y, 8) > 0.975) return wood == 1u ? BARK[1] : wood == 3u ? CLAY[0] : GREEN[1];
-    return n > 0.62 ? GREEN[0] : n < 0.3 ? DEEP[1] : DEEP[2];
-  }
-  if (k == 2u || k == 13u) {
-    vec3 c = patchOf(k == 2u ? 4 : int(d) + 1, false, f, g2, x, y, jy);
-    return k == 2u ? mix(c, EARTH[1], 0.45) : c;
-  }
-  if (k == 3u) {
-    if (vnoise(fx/8.0,fy/8.0,93) <= 0.6) k = 9u;
-    d = 2u;
-  }
-  if (k == 6u) {
-    if (hash(x, y, 64) > 0.985) return CREAM;
-    return fract((fy + vnoise(fx / 24.0, fy / 24.0, 63) * 8.0) / 6.0) < 0.18 ? PAPER[1] : PAPER[0];
-  }
-  if (k == 8u) {
-    float n = vnoise(fx / 26.0, fy / 18.0, 81);
-    if (n > 0.66) return n < 0.69 ? WATER[2] : WATER[1];
-    int cx = x / 5, cy = y / 7;
-    if (hash(cx, cy, 83) > 0.55 && x - cx * 5 == 2 && y - cy * 7 >= 1 && y - cy * 7 <= 4) return y - cy * 7 == 1 ? GOLD[0] : EARTH[1];
-    return vnoise(fx / 14.0, fy / 11.0, 82) > 0.5 ? GREEN[1] : DEEP[2];
-  }
-  if (k == 9u) {
-    if (abs(vnoise(fx / 28.0, fy / 9.0, 72) - 0.5) < 0.018) return STONE[0];
-    float n = vnoise(fx / 24.0, fy / 18.0, 71);
-    return hash(x, y, 74) > 0.992 ? STONE[3] : n > 0.68 ? STONE[2] : n < 0.3 ? STONE[0] : STONE[1];
-  }
-  if (k == 10u) {
-    int band = (x + int(vnoise(fy / 5.0, fx / 40.0, 73) * 4.0)) % 6;
-    return band == 0 ? STONE[0] * 0.8 : band == 1 ? STONE[0] : vnoise(fx / 7.0, fy / 3.0, 75) > 0.55 ? STONE[1] : STONE[0];
-  }
-  float cover = k == 11u ? coverAt(j) : 0.0;
-  vec3 grass = vec3(0);
-  if (cover < 1.0) grass = grassAt(x,y,k == 11u || k == 12u ? 0u : d);
-  if (k == 11u) {
-    // The furrows bend with the land. Sow in tufts, leaving stubble and a
-    // little turned soil between heads rather than unbroken ruled lines.
-    bool north = (d & 1u) == 1u;
-    float along = north ? fy : fx;
-    float across = north ? fx : fy;
-    float bend = vnoise(along/65.0,across/42.0,75);
-    float leaf = vnoise(fx/8.0,fy/6.0,83);
-    vec3 soil = mix(EARTH[0],EARTH[2],0.27+0.30*leaf+0.13*g2);
-    float edge = cover < 1.0 ? cover + (leaf-0.5)*0.27 + (bend-0.5)*0.29 + (g2-0.5)*0.13 : 1.0;
-    if (edge < 0.57) return grass;
-    vec3 stubble;
-    if (edge < 0.82) stubble = mix(grass,soil,smoothstep(0.57,0.88,edge));
-    else {
-      uint crop = (d >> 1) & 3u;
-      vec2 shift = vec2((bend-0.5)*13.0,(leaf-0.5)*2.1);
-      ivec2 at = ivec2(floor(vec2(fx,fy) + (north ? shift : shift.yx)));
-      int row = int(floor(float(at.y) / 7.0));
-      at.x += int(hashU(row,0,85) & 7u);
-      int clump = int(floor(float(at.x)/6.0));
-      uint seed = hashU(clump,row,76);
-      int dx = at.x - clump*6 - 2 - int(seed&1u);
-      int dy = at.y - row*7 - 5 - int((seed>>1u)&1u);
-      if ((seed & 4u) == 0u) dx = -dx;
-      float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
-      if (crop == 3u) {
-        if ((seed & 384u) == 0u) {
-          if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.43);
-          if (dx == 2 && dy == -1) return EARTH[2];
-          if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
-        }
-        vec3 cut = f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
-        if (leaf <= 0.54) return cut;
-        stubble = mix(cut,GREEN[2],0.17);
-      } else {
-        vec3 straw = mix(GOLD[0],GOLD[1],light);
-        vec3 stalk = mix(GREEN[1],GREEN[4],light);
-        vec3 head = crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
-        float bed = across + shift.x;
-        float ridge = smoothstep(0.0,0.5,fract(bed/(north ? 6.0 : 7.0)));
-        vec3 base = mix(soil,head,0.12 + light*0.43 + ridge*0.22);
-        if (light<0.24 || dy>0) return base;
-        int height = 3 + int((seed>>7u)%3u);
-        if (dy == 0 && abs(dx)<=1) return mix(base,EARTH[0],0.65);
-        if ((dx == 0 && dy == -height) || (dx == 1 && dy == 1-height))
-          return crop == 2u ? GREEN[4] : mix(head,GOLD[2],0.67);
-        if ((dx==0 && dy>=-height) || (dx==1 && dy==-2) || (dx==-1 && dy==-3)) return head;
-        return base;
-      }
+  vec3 soil = soilAt(leaf,g2);
+  vec3 stubble;
+  uint crop = (d >> 1) & 3u;
+  vec2 shift = vec2((bend-0.5)*13.0,(leaf-0.5)*2.1);
+  ivec2 at = ivec2(floor(vec2(fx,fy) + (north ? shift : shift.yx)));
+  int row = int(floor(float(at.y) / 7.0));
+  at.x += int(hashU(row,0,85) & 7u);
+  int clump = int(floor(float(at.x)/6.0));
+  uint seed = hashU(clump,row,76);
+  int dx = at.x - clump*6 - 2 - int(seed&1u);
+  int dy = at.y - row*7 - 5 - int((seed>>1u)&1u);
+  if ((seed & 4u) == 0u) dx = -dx;
+  float light = leaf*0.52 + float((seed>>3u)&15u)*0.024 + g2*0.12;
+  if (crop == 3u) {
+    if ((seed & 384u) == 0u) {
+      if ((dx == 0 && dy == -1) || (dx == 2 && dy == -2)) return mix(GOLD[1],EARTH[2],0.43);
+      if (dx == 2 && dy == -1) return EARTH[2];
+      if (dy == 0 && abs(dx-1) <= 1) return EARTH[0];
     }
-    return sprig(x,y,edge < 0.82 ? 0.85 : 0.6,stubble);
+    vec3 cut = f>0.989 ? PAPER[0] : mix(soil, EARTH[2], light*0.72);
+    if (leaf <= 0.54) return cut;
+    stubble = mix(cut,GREEN[2],0.17);
+  } else {
+    vec3 straw = mix(GOLD[0],GOLD[1],light);
+    vec3 stalk = mix(GREEN[1],GREEN[4],light);
+    vec3 head = crop==0u ? straw : crop==1u ? mix(straw,stalk,0.38) : stalk;
+    float bed = across + shift.x;
+    float ridge = smoothstep(0.0,0.5,fract(bed/(north ? 6.0 : 7.0)));
+    vec3 base = mix(soil,head,0.12 + light*0.43 + ridge*0.22);
+    if (light<0.24 || dy>0) return base;
+    int height = 3 + int((seed>>7u)%3u);
+    if (dy == 0 && abs(dx)<=1) return mix(base,EARTH[0],0.65);
+    if ((dx == 0 && dy == -height) || (dx == 1 && dy == 1-height))
+      return crop == 2u ? GREEN[4] : mix(head,GOLD[2],0.67);
+    if ((dx==0 && dy>=-height) || (dx==1 && dy==-2) || (dx==-1 && dy==-3)) return head;
+    return base;
   }
-  return grass;
-}
+  uint h = hashU(x / 15, y / 11, 31);
+  vec4 bladeInk = sprig(x,y,h);
+  return (h & 15u) <= 6u ? mix(stubble,bladeInk.rgb,bladeInk.a) : stubble;
+}`;
 
+const MATERIAL = `uint material(uint b, vec3 data) {
+  if (b >= 256u) return ${banksId}u;
+  uint k = b & 15u;
+  if (k == 11u && data.z >= 0.82) return ${cropsId}u;
+  return (${groundCodes}u >> (k * 2u)) & 3u;
+}`;
 
+const CLOSE = withPalette(`${FRAME}
+out highp uvec4 sampleData;
+${TEXEL}
+${SEEN}
+${MAP_NOISE}
+${landAt(true)}
+${MATERIAL}
 void main() {
-${laid ? WORLD_POINT : WORLD_HERE}
-  // The art pixel this pixel shows, reached for a little past the pixel's middle: a frame a pixel to two art
-  // pixels (8 a tile) has its middles on the art pixels' edges. Lit, as all of it, at the art pixel's middle.
-  ivec2 a = ivec2(floor(w * 16.0 + 4.0 / scale));
-  vec2 mid = (vec2(a) + 0.5) / 16.0;
-  vec3 c = countryAt(a.x, a.y);
+${WORLD_POINT}
+${ART_PIXEL}
+  vec3 data;
+  uint b = landAt(a.x, a.y, data);
+  uint m = material(b,data);
+  if (m == ${grassId}u) data.y = data.z;
+  sampleData = uvec4(b | (m << 16),floatBitsToUint(data.xy),floatBitsToUint(lightAt(mid)));
+  gl_FragDepth = ${firstDepth} + float(m) * ${depthStep};
+}`);
+
+const paint = { banks: banks(true), forest: FOREST, rock: ROCK, grass: SPRIG + MEADOW, crops: SPRIG + CROPS };
+const surface = (name: Material) =>
+  [
+    plane(2 * (firstDepth + surfaces.indexOf(name) * depthStep) - 1),
+    withPalette(`${GROUND}
+${TEXEL}
+${name === "rock" ? MAP_ART : MAP_PALETTE}
+${name === "banks" ? paths(true) : ""}
+${paint[name]}
+uniform highp usampler2D samples;
+void main() {
+${WORLD_POINT}
+${ART_PIXEL}
+  uvec4 s = texelFetch(samples,ivec2(gl_FragCoord.xy),0);
+  if ((s.x >> 16) != ${surfaces.indexOf(name)}u) return;
+  vec3 c = ${name}(a.x,a.y,s.x & 65535u,uintBitsToFloat(s.yzz));
+  colour = vec4(c * uintBitsToFloat(s.w), 1.0);
+}`),
+  ] as const;
+
+const LIVE = withPalette(`${HEAD}
+${MAP_ART}
+${landAt(false)}
+${MATERIAL}
+${banks(false)}
+${FOREST}
+${ROCK}
+${SPRIG}
+${MEADOW}
+${CROPS}
+void main() {
+${WORLD_HERE}
+${ART_PIXEL}
+  vec3 data;
+  uint b = landAt(a.x,a.y,data);
+  uint m = material(b,data);
+  vec3 c;
+  if (m == ${banksId}u) c = banks(a.x,a.y,b,data);
+  else if (m == ${forestId}u) c = forest(a.x,a.y,b,data);
+  else if (m == ${rockId}u) c = rock(a.x,a.y,b,data);
+  else if (m == ${grassId}u) c = grass(a.x,a.y,b,data);
+  else c = crops(a.x,a.y,b,data);
   colour = vec4(c * lightAt(mid), 1.0);
 }`);
-const CLOSE = closeGround(true);
 const TINTED = `${HEAD}
 ${MAP_NOISE}
 void main() {
@@ -511,6 +644,8 @@ interface Kept {
   /** A tile made below 16 pixels a tile, before it is faded into its layer (`FADE`). */
   readonly made: WebGLTexture;
   readonly first: WebGLFramebuffer;
+  readonly samples: WebGLTexture;
+  readonly classify: WebGLFramebuffer;
   /** How near what is drawn into a tile lies: its ways nearest, so the card shades no ground under them. */
   readonly depth: WebGLRenderbuffer;
 }
@@ -702,6 +837,11 @@ function quad(gl: WebGL2RenderingContext) {
 
 export const MAP_SHADERS = {
   close: [QUAD, CLOSE],
+  banks: surface("banks"),
+  forest: surface("forest"),
+  rock: surface("rock"),
+  grass: surface("grass"),
+  crops: surface("crops"),
   roads: roadShaders(LIGHT_AT),
   woods: woodShaders(LIGHT_AT),
   tinted: [QUAD, TINTED],
@@ -711,8 +851,35 @@ export const MAP_SHADERS = {
   fade: [QUAD, FADE],
   haze: [QUAD, HAZE],
   hedges: hedgeShaders(LIGHT_AT, `${ramps("GREEN", "DEEP", "BARK")}\n${HASH}`, WORLD_POINT),
-  live: [QUAD, closeGround(false)],
+  live: [QUAD, LIVE],
 } as const;
+
+const allPasses = (1 << surfaces.length) - 1;
+const passes = Uint8Array.from({ length: 256 }, (_, byte) => {
+  const b = (byte & 15) === 5 ? (ROAD_UNDER[byte >> 4] ?? byte) : byte;
+  const k = b & 15;
+  const pass = 1 << (groundPass[k] ?? grassId);
+  if (groundOf(b).ground === "stone") return pass | (1 << rockId);
+  if (groundOf(b).ground === "field") return pass | (1 << cropsId);
+  return pass;
+});
+
+function surfacesIn(country: Country, box: Box): number {
+  const cell = cellOf(box.x, box.y);
+  const known = country.picturesOn(cell);
+  const tiles = known?.pictures.ground ?? country.wildOn(cell)?.ground;
+  const size = known?.region.size ?? REGION;
+  const x = box.x - (known?.region.at[0] ?? cell[0] * REGION);
+  const y = box.y - (known?.region.at[1] ?? cell[1] * REGION);
+  const x0 = Math.floor(x) - 2,
+    x1 = Math.ceil(x + box.w) + 2;
+  const y0 = Math.floor(y) - 2,
+    y1 = Math.ceil(y + box.h) + 2;
+  if (!tiles || x0 < 0 || y0 < 0 || x1 > size || y1 > size) return allPasses;
+  let mask = 0;
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) mask |= passes[tiles[j * size + i] ?? 0] ?? allPasses;
+  return mask;
+}
 
 const mapProgram = (gl: WebGL2RenderingContext, name: keyof typeof MAP_SHADERS) => {
   const [vs, fs] = MAP_SHADERS[name];
@@ -722,7 +889,6 @@ type Link = typeof mapProgram;
 
 const warmed = new WeakMap<Painter, ReturnType<typeof sent>>();
 
-/** The plain look is shared by every world. Start linking while the page paints the yard's art. */
 export function linkTerrain(p: Painter, link: Link = mapProgram): void {
   if (!p.webgl || BELOW === "instant" || drawingFor(p.renderer).renderer !== "hardware") return;
   p.custom((gl) => {
@@ -754,6 +920,8 @@ export function warmTerrain(p: Painter): void {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, paint);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1, 1);
+    const samples = sampleTexture(gl, 1);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, samples, 0);
     const land = gl.createTexture();
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, land);
@@ -762,19 +930,17 @@ export function warmTerrain(p: Painter): void {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.uniform1i(loc("ground"), 1);
     gl.uniform1f(loc("scale"), 1);
-    gl.uniform4f(loc("extent"), 0, 0, 1, 1);
     gl.uniform2f(loc("size"), 1, 1);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.depthFunc(gl.LESS);
-    gl.depthMask(false);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    gl.depthMask(true);
     gl.disable(gl.DEPTH_TEST);
     gl.deleteRenderbuffer(depth);
     gl.deleteTexture(land);
     gl.deleteTexture(paint);
+    gl.deleteTexture(samples);
     gl.deleteBuffer(buffer);
     gl.deleteVertexArray(vao);
     link.release();
@@ -786,10 +952,12 @@ export function warmTerrain(p: Painter): void {
 
 type Terrain = Record<"tinted" | "far" | "kept" | "tiles" | "fade" | "haze", WebGLProgram> & {
   live: WebGLProgram | null;
+  surfaces: WebGLProgram[];
 };
 
 function terrain(gl: WebGL2RenderingContext, link: Link, drawLive = false): Terrain {
   return {
+    surfaces: surfaces.map((name) => link(gl, name)),
     live: drawLive ? link(gl, "live") : null,
     tinted: link(gl, "tinted"),
     far: link(gl, "far"),
@@ -807,6 +975,18 @@ function tileTexture(gl: WebGL2RenderingContext, unit: number): WebGLTexture {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
   });
+}
+
+const sampleUnit = 12;
+function sampleTexture(gl: WebGL2RenderingContext, side: number): WebGLTexture {
+  const samples = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + sampleUnit);
+  gl.bindTexture(gl.TEXTURE_2D, samples);
+  gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, side, side);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.activeTexture(gl.TEXTURE0);
+  return samples;
 }
 
 interface First {
@@ -979,6 +1159,7 @@ export class CountryView {
   readonly #country: Country;
   /** The ground's looks, close in, drawing back and far out (`CLOSE`, `TINTED`, `FAR`). */
   readonly #close: WebGLProgram;
+  readonly #surfaces: WebGLProgram[];
   #live: WebGLProgram | null = null;
   readonly #tinted: WebGLProgram;
   readonly #far: WebGLProgram;
@@ -1059,6 +1240,7 @@ export class CountryView {
     const { world } = country;
     this.#close = looks.close ?? link(gl, "close");
     const ground = looks.terrain ?? terrain(gl, link);
+    this.#surfaces = ground.surfaces;
     this.#live = ground.live;
     this.#tinted = ground.tinted;
     this.#far = ground.far;
@@ -1412,7 +1594,9 @@ export class CountryView {
         ["ground", "tints", "height", "far"].forEach((name, unit) => gl.uniform1i(loc(name), unit));
         gl.uniform1i(loc("haze"), 9);
         gl.uniform1i(loc("wide"), 10);
-        if (p === this.#close || p === this.#live) gl.uniform3fv(loc("C"), palette);
+        const surface = this.#surfaces.includes(p);
+        if (surface) gl.uniform1i(loc("samples"), sampleUnit);
+        if (surface || p === this.#live) gl.uniform3fv(loc("C"), palette);
       }
       if (last !== this.#frame) {
         this.#bound.set(p, this.#frame);
@@ -1660,11 +1844,25 @@ export class CountryView {
     gl.disable(gl.BLEND);
     this.#roads.draw(c, KEPT_SIDE, KEPT_SIDE);
     gl.depthFunc(gl.LESS);
-    gl.depthMask(false);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.classify);
     const tile = keptBox(tx, ty, at);
+    const mask = surfacesIn(this.#country, tile);
     set(this.#close, c, KEPT_SIDE, KEPT_SIDE);
+    gl.uniform1i(uniforms(gl, this.#close)("dry"), Number(!(mask & (1 << banksId))));
     gl.bindVertexArray(this.#quad);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, detail < 1 ? k.first : k.into);
+    gl.activeTexture(gl.TEXTURE0 + sampleUnit);
+    gl.bindTexture(gl.TEXTURE_2D, k.samples);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.depthMask(false);
+    gl.depthFunc(gl.EQUAL);
+    for (const [i, program] of this.#surfaces.entries()) {
+      if (!(mask & (1 << i))) continue;
+      set(program, c, KEPT_SIDE, KEPT_SIDE);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    gl.depthFunc(gl.LESS);
     // The hedgerows on the ground, where no way lies.
     this.#hedges.draw(c, KEPT_SIDE, KEPT_SIDE);
     gl.bindVertexArray(this.#quad);
@@ -1904,6 +2102,7 @@ export class CountryView {
   #programs(): WebGLProgram[] {
     return [
       this.#close,
+      ...this.#surfaces,
       ...(this.#live ? [this.#live] : []),
       this.#tinted,
       this.#far,
@@ -1982,6 +2181,8 @@ class TileStore {
     gl.deleteFramebuffer(k.into);
     gl.deleteTexture(k.made);
     gl.deleteFramebuffer(k.first);
+    gl.deleteTexture(k.samples);
+    gl.deleteFramebuffer(k.classify);
     gl.deleteRenderbuffer(k.depth);
   }
 
@@ -2028,6 +2229,11 @@ class TileStore {
     gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, KEPT_SIDE, KEPT_SIDE);
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    const samples = sampleTexture(gl, KEPT_SIDE);
+    const classify = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, classify);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, samples, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
     gl.bindFramebuffer(gl.FRAMEBUFFER, first);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
@@ -2044,16 +2250,19 @@ class TileStore {
       map: emptyBook(free),
       index,
       into,
+      samples,
+      classify,
       made,
       first,
       depth,
     };
   }
 
-  /** Publish tiles only after both targets have passed. Keep drawing live on failure. */
   check(k: Kept): Kept | null {
     const gl = this.#gl;
     const was = drawingInto(gl);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, k.classify);
+    const samplesComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, k.first);
     const madeComplete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     gl.bindFramebuffer(gl.FRAMEBUFFER, k.into);
@@ -2067,7 +2276,7 @@ class TileStore {
     }
     const memory = storage(gl);
     memory.textures.tiles = k.layers * KEPT_SIDE * KEPT_SIDE * 4;
-    memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * 4;
+    memory.textures.scratch = KEPT_SIDE * KEPT_SIDE * (4 + 16);
     memory.depth = KEPT_SIDE * KEPT_SIDE * 2;
     this.tiles = k;
     return k;
