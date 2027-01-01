@@ -109,7 +109,7 @@ function measure({shaders,inputs,palette}) {
     if(i%4===3&&!pixel[i])clear++
   }
   const timings=[]
-  for(let i=0;i<2;i++){
+  for(let i=0;i<5;i++){
     const t=performance.now()
     for(let j=0;j<4;j++) draw(false)
     timings.push((performance.now()-t)/4)
