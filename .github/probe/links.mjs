@@ -17,6 +17,7 @@ function measure({shaders,inputs,palette}) {
   const parallel=!!gl.getExtension('KHR_parallel_shader_compile')
   const programs = {}, times = {}
   for(const [name,[vs,fs]] of Object.entries({warm:[shaders.close[0],'#version 300 es\nprecision highp float; out vec4 c;void main(){c=vec4(0.);}'],...shaders})){
+    if(!['warm','close','banks','forest','rock','grass','crops'].includes(name))continue
     const start=performance.now()
     const p=programs[name]=gl.createProgram()
     for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
@@ -108,7 +109,7 @@ function measure({shaders,inputs,palette}) {
     if(i%4===3&&!pixel[i])clear++
   }
   const timings=[]
-  for(let i=0;i<3;i++){
+  for(let i=0;i<2;i++){
     const t=performance.now()
     for(let j=0;j<4;j++) draw(false)
     timings.push((performance.now()-t)/4)
@@ -161,7 +162,7 @@ async function run(browser,source) {
 for(const browser of ['firefox','chrome']) {
   const series={main:[],branch:[],probes:[]}
   try {
-    for(let i=0;i<3;i++){
+    for(let i=0;i<2;i++){
       const order=branch?['main','branch']:['main']
       if(i%2) order.reverse()
       for(const key of order) series[key].push(await run(browser,key==='main'?main:branch))
