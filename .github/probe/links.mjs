@@ -6,7 +6,7 @@ import {tmpdir} from "node:os"
 const data = name => JSON.parse(readFileSync(join(import.meta.dirname, name+'.json')))
 const main = data('main')
 const branch = existsSync(join(import.meta.dirname, 'branch.json')) ? data('branch') : null
-function measure({shaders,inputs}) {
+function measure({shaders,inputs,palette}) {
   const canvas = document.createElement('canvas')
   let failure
   canvas.addEventListener("webglcontextcreationerror",e=>failure=e.statusMessage)
@@ -15,10 +15,10 @@ function measure({shaders,inputs}) {
   const info=gl.getExtension('WEBGL_debug_renderer_info')
   const gpu=gl.getParameter(info?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER)
   const parallel=!!gl.getExtension('KHR_parallel_shader_compile')
-  const times = {}
-  for(const [name,[vs,fs]] of Object.entries(shaders)){
+  const programs = {}, times = {}
+  for(const [name,[vs,fs]] of Object.entries({warm:[shaders.close[0],'#version 300 es\nprecision highp float; out vec4 c;void main(){c=vec4(0.);}'],...shaders})){
     const start=performance.now()
-    const p=gl.createProgram()
+    const p=programs[name]=gl.createProgram()
     for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
       const s=gl.createShader(type)
       gl.shaderSource(s,src)
@@ -31,10 +31,93 @@ function measure({shaders,inputs}) {
     times[name]=+(performance.now()-start).toFixed(1)
     if(!ok) throw Error(name+' '+gl.getProgramInfoLog(p)+' '+gl.getAttachedShaders(p).map(s=>gl.getShaderInfoLog(s)))
   }
-  return {gpu,parallel,ua:navigator.userAgent,times}
+  const n=256
+  const depth=gl.createRenderbuffer()
+  gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,n,n)
+  function texture(unit,internal,size,format,type,data) {
+    gl.activeTexture(gl.TEXTURE0+unit)
+    const t=gl.createTexture()
+    gl.bindTexture(gl.TEXTURE_2D,t)
+    gl.texImage2D(gl.TEXTURE_2D,0,internal,size,size,0,format,type,data)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST)
+    return t
+  }
+  function target(t) {
+    const f=gl.createFramebuffer()
+    gl.bindFramebuffer(gl.FRAMEBUFFER,f)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0)
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error('framebuffer')
+    return f
+  }
+  const bytes=new Uint8Array(4096*4096)
+  for(let y=0;y<16;y++)for(let x=0;x<16;x++)bytes[(y+2040)*4096+x+2040]=((x+3*y)%14)+16*y
+  texture(0,gl.R8UI,4096,gl.RED_INTEGER,gl.UNSIGNED_BYTE,bytes)
+  texture(2,gl.R8,1,gl.RED,gl.UNSIGNED_BYTE,new Uint8Array([0]))
+  const out=target(texture(1,gl.RGBA8,n,gl.RGBA,gl.UNSIGNED_BYTE,null))
+  const partial=programs.banks?target(texture(12,gl.RGBA32UI,n,gl.RGBA_INTEGER,gl.UNSIGNED_INT,null)):null
+  gl.viewport(0,0,n,n)
+  const buf=gl.createBuffer()
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf)
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,0,1,0,0,1,1,1]),gl.STATIC_DRAW)
+  gl.enableVertexAttribArray(0)
+  gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0)
+  const names=partial?['close','banks','forest','rock','grass','crops']:['close']
+  for(const name of names) {
+    const p=programs[name]
+    gl.useProgram(p)
+    const at=k=>gl.getUniformLocation(p,k)
+    gl.uniform1i(at('ground'),0)
+    gl.uniform1i(at('height'),2)
+    gl.uniform1i(at('samples'),12)
+    gl.uniform2f(at('centre'),2048,2048)
+    gl.uniform2f(at('size'),n,n)
+    gl.uniform1f(at('scale'),16)
+    gl.uniform3fv(at('C'),new Float32Array(palette))
+  }
+  gl.enable(gl.DEPTH_TEST)
+  const pixel=new Uint8Array(4*n*n)
+  function draw(full) {
+    gl.depthMask(true)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,partial||out)
+    gl.clear(gl.DEPTH_BUFFER_BIT)
+    gl.depthFunc(gl.LESS)
+    gl.useProgram(programs.close)
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+    if(partial){
+      gl.bindFramebuffer(gl.FRAMEBUFFER,out)
+      gl.depthMask(false)
+      gl.depthFunc(gl.EQUAL)
+      for(const name of names.slice(1)){
+        gl.useProgram(programs[name])
+        gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+      }
+    }
+    gl.readPixels(0,0,full?n:1,full?n:1,gl.RGBA,gl.UNSIGNED_BYTE,pixel)
+    const e=gl.getError()
+    if(e)throw Error('draw '+e)
+  }
+  const t0=performance.now()
+  draw(true)
+  const first=performance.now()-t0
+  let sum=0, clear=0
+  for(let i=0;i<pixel.length;i++){
+    sum=(Math.imul(sum,31)+pixel[i])>>>0
+    if(i%4===3&&!pixel[i])clear++
+  }
+  const timings=[]
+  for(let i=0;i<3;i++){
+    const t=performance.now()
+    for(let j=0;j<4;j++) draw(false)
+    timings.push((performance.now()-t)/4)
+  }
+  timings.sort((a,b)=>a-b)
+  return {gpu,parallel,ua:navigator.userAgent,times,first,clear,sum,draw:timings[2]}
+
 }
-import {variants} from './variants.mjs'
-const probes=variants(main)
+const probes=null
 if (process.platform !== "win32") process.exit(0)
 async function run(browser,source) {
   const profile=mkdtempSync(join(tmpdir(),'map-'))
@@ -65,6 +148,7 @@ async function run(browser,source) {
     const row=await received
     if(row.error) throw Error(browser+' '+row.error)
     console.log(browser,JSON.stringify(row))
+    console.log('RESULT draw',browser,source===main?'main':'branch',row.sum,row.clear,row.first,row.draw)
     if(!/Direct3D11|D3D11/i.test(row.gpu)) throw Error('Expected Direct3D 11, got '+row.gpu)
     return row.times
   } finally {
@@ -78,7 +162,10 @@ for(const browser of ['firefox','chrome']) {
   const series={main:[],branch:[],probes:[]}
   try {
     for(let i=0;i<3;i++){
-      series.probes.push(await run(browser,probes))
+      const order=branch?['main','branch']:['main']
+      if(i%2) order.reverse()
+      for(const key of order) series[key].push(await run(browser,key==='main'?main:branch))
+      if(probes && i<3) series.probes.push(await run(browser,probes))
     }
     for(const [key,rows] of Object.entries(series)){
       for(const name of Object.keys(rows[0]??{})){
