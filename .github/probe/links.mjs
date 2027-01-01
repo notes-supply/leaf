@@ -85,13 +85,12 @@ function measure({shaders,inputs,palette}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER,partial||out)
     gl.clear(gl.DEPTH_BUFFER_BIT)
     gl.depthFunc(gl.LESS)
-    gl.depthMask(false)
     gl.useProgram(programs.close)
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
     if(partial){
       gl.bindFramebuffer(gl.FRAMEBUFFER,out)
       gl.depthMask(false)
-
+      gl.depthFunc(gl.EQUAL)
       for(const name of names.slice(1)){
         gl.useProgram(programs[name])
         gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
