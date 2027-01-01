@@ -866,18 +866,23 @@ const passes = Uint8Array.from({ length: 256 }, (_, byte) => {
 
 function surfacesIn(country: Country, box: Box): number {
   const cell = cellOf(box.x, box.y);
+  const left = cell[0] * REGION;
+  const top = cell[1] * REGION;
+  const x0 = Math.floor(box.x) - 2;
+  const x1 = Math.ceil(box.x + box.w) + 2;
+  const y0 = Math.floor(box.y) - 2;
+  const y1 = Math.ceil(box.y + box.h) + 2;
+  if (x0 < left || y0 < top || x1 > left + REGION || y1 > top + REGION) return allPasses;
   const known = country.picturesOn(cell);
   const tiles = known?.pictures.ground ?? country.wildOn(cell)?.ground;
+  if (!tiles) return allPasses;
   const size = known?.region.size ?? REGION;
-  const x = box.x - (known?.region.at[0] ?? cell[0] * REGION);
-  const y = box.y - (known?.region.at[1] ?? cell[1] * REGION);
-  const x0 = Math.floor(x) - 2,
-    x1 = Math.ceil(x + box.w) + 2;
-  const y0 = Math.floor(y) - 2,
-    y1 = Math.ceil(y + box.h) + 2;
-  if (!tiles || x0 < 0 || y0 < 0 || x1 > size || y1 > size) return allPasses;
+  const [ox, oy] = known?.region.at ?? [left, top];
   let mask = 0;
-  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) mask |= passes[tiles[j * size + i] ?? 0] ?? allPasses;
+  for (let y = y0; y < y1; y++) {
+    const row = (y - oy) * size - ox;
+    for (let x = x0; x < x1; x++) mask |= passes[tiles[row + x] ?? 0] ?? allPasses;
+  }
   return mask;
 }
 
@@ -933,6 +938,7 @@ export function warmTerrain(p: Painter): void {
     gl.uniform2f(loc("size"), 1, 1);
     gl.disable(gl.BLEND);
     gl.enable(gl.DEPTH_TEST);
+    gl.depthMask(true);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.depthFunc(gl.LESS);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
