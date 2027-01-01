@@ -123,7 +123,7 @@ function measure({shaders,inputs,palette}) {
   const land=Uint8Array.from(real,x=>x.charCodeAt(0))
   gl.activeTexture(gl.TEXTURE0)
   gl.texSubImage2D(gl.TEXTURE_2D,0,2016,2016,64,64,gl.RED_INTEGER,gl.UNSIGNED_BYTE,land)
-  if(partial) names.splice(1,3)
+  if(partial) {names.splice(1,3);gl.useProgram(programs.close);gl.uniform1i(gl.getUniformLocation(programs.close,"dry"),1)}
   draw(true)
   let realSum=0
   for(const x of pixel)realSum=(Math.imul(realSum,31)+x)>>>0
