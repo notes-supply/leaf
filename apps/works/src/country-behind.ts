@@ -171,8 +171,9 @@ export function askCountry(
     return part.countryData();
   }
   async function open() {
+    const ready = links?.prepare(p);
     linkTerrain(p, links?.link);
-    const [country] = await Promise.all([download(), links?.ready]);
+    const [country] = await Promise.all([download(), ready]);
     if (!country) return;
     warmTerrain(p);
     const world = await openCountry(p, held, country, links);

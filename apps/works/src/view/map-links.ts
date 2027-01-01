@@ -1,10 +1,7 @@
-import { keepText, keptText } from "@sequoia-leaf/kit/keep.ts";
-import { isRecord } from "@sequoia-leaf/kit/net.ts";
 import type { Painter } from "@sequoia-leaf/kit/painter.ts";
 import type { Scope } from "@sequoia-leaf/kit/scope.ts";
 
 import { program } from "./program.ts";
-import { SLOW_LINK } from "./yard-ground.ts";
 
 /** Poll the work already sent to the card without holding up a frame. */
 export function queued(gl: WebGL2RenderingContext) {
@@ -31,86 +28,29 @@ export function sent(gl: WebGL2RenderingContext, look: WebGLProgram, rest: reado
 }
 
 type Sources = Readonly<Record<string, readonly [string, string]>>;
-const LINKED = "works.map-link.v1";
-
-export function shaderKey(sources: Sources): string {
-  let hash = 2166136261;
-  for (const pair of Object.values(sources)) {
-    for (const text of pair) {
-      hash = Math.imul(hash ^ text.length, 16777619);
-      for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
-    }
-  }
-  return (hash >>> 0).toString(36);
-}
-
-function fastHere(shaders: string): boolean {
-  try {
-    const last: unknown = JSON.parse(keptText(LINKED) ?? "null");
-    return (
-      isRecord(last) &&
-      last.shaders === shaders &&
-      typeof last.ms === "number" &&
-      last.ms >= 0 &&
-      last.ms <= SLOW_LINK.ms
-    );
-  } catch {
-    return false;
-  }
-}
 
 /** Link calls can return promptly even while the browser stops delivering frames. Time each one
  * through its completion query or fence, independently of the map download and of animation frames. */
 export class MapLinks {
   readonly #sources: Sources;
-  readonly #key: string;
   readonly #held: Scope;
   readonly #made = new Map<string, WebGLProgram>();
-  readonly ready: Promise<void>;
   #longest: { name: string; ms: number } | null = null;
   #current: { name: string; start: number } | null = null;
   #hidden = false;
   #failed = false;
-  waiting: boolean;
-  #open: (() => void) | undefined;
-  pending = true;
-  doorHeld = false;
 
-  constructor(held: Scope, sources: Sources, p: Painter) {
+  constructor(held: Scope, sources: Sources) {
     this.#held = held;
     this.#sources = sources;
-    this.#key = shaderKey(sources);
-    this.waiting = !fastHere(this.#key);
-    held.on(p.canvas, "webglcontextlost", () => this.failed());
-    this.ready = this.#prepare(p).finally(() => {
-      this.pending = false;
-      this.#release();
-    });
-    void this.ready.catch(() => this.failed());
-  }
-
-  openDoor(open: () => void): void {
-    if (!this.waiting) return open();
-    this.doorHeld = true;
-    const cancel = this.#held.after(500, () => this.#release());
-    this.#open = () => {
-      cancel();
-      open();
-    };
-  }
-
-  #release(): void {
-    this.waiting = false;
-    this.#open?.();
-    this.#open = undefined;
   }
 
   hidden(): void {
     this.#hidden = true;
-    this.#release();
   }
 
-  #prepare(p: Painter): Promise<void> {
+  prepare(p: Painter): Promise<void> {
+    this.#held.on(p.canvas, "webglcontextlost", () => this.failed());
     const names = Object.keys(this.#sources).filter((name) => name !== "live");
     const next = async (index: number): Promise<void> => {
       const name = names[index];
@@ -165,23 +105,19 @@ export class MapLinks {
 
   finish(): void {
     this.#made.clear();
-    if (this.#hidden || this.#failed || !this.#longest) return;
-    keepText(LINKED, JSON.stringify({ shaders: this.#key, ms: Math.round(this.#longest.ms) }));
   }
 
   failed(): void {
     this.#failed = true;
     this.#made.clear();
-    this.#release();
   }
 
   get report(): string {
     if (this.#hidden || this.#failed) return "";
-    const door = `; door held ${this.doorHeld ? "yes" : "no"}`;
     const current = this.#current;
     if (current && performance.now() - current.start > (this.#longest?.ms ?? 0))
-      return `; map link ${current.name} still pending at ${Math.round(performance.now() - current.start)} ms${door}`;
+      return `; map link ${current.name} still pending at ${Math.round(performance.now() - current.start)} ms`;
     const last = this.#longest;
-    return last ? `; slowest map link ${last.name} ${Math.round(last.ms)} ms${door}` : door;
+    return last ? `; slowest map link ${last.name} ${Math.round(last.ms)} ms` : "";
   }
 }
