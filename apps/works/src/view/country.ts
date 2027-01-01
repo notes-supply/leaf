@@ -185,7 +185,10 @@ const groundPass = Array.from({ length: 16 }, (_, k) => {
     case "face":
     case "lying":
       return rockId;
-    default:
+    case "field":
+    case "grass":
+    case "green":
+    case "stone":
       return grassId;
   }
 });
