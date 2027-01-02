@@ -35,6 +35,7 @@ export interface Outside {
   elapsed(): number;
   socket(url: string): LiveSocket;
   width(): number;
+  hidden(): boolean;
   wake(fn: () => void): () => void;
   leaving(fn: () => void): () => void;
   deadline: number;
@@ -111,6 +112,7 @@ export const outside: Outside = {
   elapsed: () => performance.now(),
   socket: (url) => new WebSocket(url),
   width: () => (typeof innerWidth === "number" ? innerWidth : 0),
+  hidden: () => typeof document !== "undefined" && document.visibilityState === "hidden",
   wake: onWake,
   leaving: onLeaving,
   deadline: 10_000,

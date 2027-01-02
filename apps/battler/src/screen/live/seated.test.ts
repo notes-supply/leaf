@@ -40,6 +40,7 @@ import {
   stepBack,
   takeFromRing,
   takeUp,
+  watchedFight,
 } from "./seated.ts";
 
 const ME = { id: "leaf-0", name: "Mossback" };
@@ -368,17 +369,61 @@ describe("scouting at the live seat", () => {
     expect([scouting(), shownRun(line.view)]).toEqual([null, line.view.run]);
   });
 
-  test("turns the member's own commands down until they are back, and sends nothing", async () => {
+  test("turns the run's own commands down until they are back, and sends nothing", async () => {
     const { t, now } = scouted();
     const leaf = answeringLeaf(now, { sitting: t, notes: [] });
     await seated(t, now, leaf.routes);
     scoutAt(3);
     expect(doNow({ do: "hold", on: true })).toEqual({ ok: false, why: BACK_FIRST });
     expect(await ask({ do: "rustle" })).toEqual({ ok: false, why: BACK_FIRST });
-    expect(readyUp(true)).toEqual({ ok: false, why: BACK_FIRST });
-    expect(takeFromRing(0)).toEqual({ ok: false, why: BACK_FIRST });
-    expect(refused).toEqual([BACK_FIRST, BACK_FIRST, BACK_FIRST, BACK_FIRST]);
+    expect(refused).toEqual([BACK_FIRST, BACK_FIRST]);
     expect(leaf.posted).toEqual([]);
+  });
+
+  test("Ready is taken all the same, and brings the member back to their own board", async () => {
+    const { t, now } = scouted();
+    const ready = command(t, { do: "ready", on: true, room: t.room }, call(now, 9));
+    if (!ready.ok) throw new Error(ready.why);
+    const leaf = answeringLeaf(now, { sitting: ready.sitting, notes: [] });
+    const line = await seated(t, now, leaf.routes);
+    scoutAt(3);
+    expect(readyUp(true)?.ok).toBe(true);
+    expect([scouting(), S.run?.board]).toEqual([null, line.view.run?.board]);
+    await until(() => leaf.posted.length > 0, "Ready to be sent");
+    expect(refused).toEqual([]);
+  });
+
+  test("a figure of the carousel is taken all the same, and brings the member back to their own board", async () => {
+    const opened = command(openSitting(call(0, 3)), { do: "start" }, call(1000, 4));
+    if (!opened.ok || opened.sitting.stage.at !== "carousel") throw new Error("no carousel");
+    const t = opened.sitting;
+    const picked = command(t, { do: "pick", offer: 0 }, call(1500, 9));
+    if (!picked.ok) throw new Error(picked.why);
+    const leaf = answeringLeaf(1500, { sitting: picked.sitting, notes: [] });
+    await seated(t, 1500, leaf.routes);
+    expect(scoutAt(3)).toBe(true);
+    expect(takeFromRing(0)?.ok).toBe(true);
+    expect(scouting()).toBeNull();
+    await until(() => leaf.posted.length > 0, "the pick to be sent");
+    expect(refused).toEqual([]);
+  });
+
+  test("their own fight played, others can be scouted, and back shows their own board without the fight again", async () => {
+    const { t } = scouted();
+    if (t.stage.at !== "plan") throw new Error("not planning");
+    const at = t.stage.until;
+    const fight = advance(t, at);
+    const line = await seated(fight, at + 50, answeringLeaf(at + 50, { sitting: fight, notes: [] }).routes);
+    expect(S.screen.at).toBe("fight");
+    expect(scoutAt(3)).toBe(false);
+    if (S.screen.at === "fight") go({ e: "played", key: S.screen.play.key });
+    expect(watchedFight()?.ok).toBe(true);
+    expect(scoutAt(3)).toBe(true);
+    go({ e: "sit", ...tableNow() });
+    expect([S.screen.at, S.run?.board]).toEqual(["plan", line.view.seats[3]?.table.board]);
+    expect(scoutAt(null)).toBe(true);
+    go({ e: "sit", ...tableNow() });
+    expect([S.screen.at, S.run?.board]).toEqual(["plan", line.view.run?.board]);
   });
 
   test("a fight's start brings the member back to their own board", async () => {

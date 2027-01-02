@@ -28,8 +28,10 @@ export function clockText(view: SittingView, now: number): string {
   return seconds === null ? label : `${label} · ${seconds} s`;
 }
 
-export const scoutable = (view: Pick<SittingView, "stage">): boolean =>
-  view.stage.at === "plan" || view.stage.at === "carousel";
+export function scoutable({ stage, you, seats }: Pick<SittingView, "stage" | "you" | "seats">): boolean {
+  if (stage.at === "plan" || stage.at === "carousel") return true;
+  return stage.at === "fight" && you !== null && (stage.done.includes(you) || seats[you]?.place !== null);
+}
 
 export function scoutedRun(view: SittingView, seat: number): RunView | null {
   const them = view.seats[seat];

@@ -95,6 +95,13 @@ async function stored(leaf: NonNullable<typeof services>, id: string): Promise<S
 }
 const mind = (leaf: NonNullable<typeof services>) => leaf.run(Sittings.use((sittings) => sittings.mind));
 const sweep = (leaf: NonNullable<typeof services>) => leaf.run(Sittings.use((sittings) => sittings.sweep));
+async function toPlan(leaf: NonNullable<typeof services>, id: string): Promise<Sitting> {
+  const t = await stored(leaf, id);
+  if (t.stage.at !== "carousel") return t;
+  clock.now = t.stage.until;
+  await sweep(leaf);
+  return toPlan(leaf, id);
+}
 const Refused = Schema.Struct({ results: Schema.Array(Schema.Struct({ id: Schema.String, refused: Schema.String })) });
 const refusalOf = (answer: unknown): string | undefined =>
   Schema.decodeUnknownSync(Refused)(answer).results[0]?.refused;
@@ -169,6 +176,45 @@ describe("A starter away from an open table", () => {
     await sweep(leaf);
     expect((await stored(leaf, id)).stage.at).toBe("open");
     expect(await listed(bob)).toMatchObject({ open: [{ id, starts: null }] });
+  });
+});
+
+describe("A member gone from a started table", () => {
+  it("is waited for 20 seconds, then no more: the others being ready is enough, until they are back", async () => {
+    const leaf = await start();
+    await atTable(leaf, alice);
+    const bobs = await atTable(leaf, bob);
+    const id = await opened(alice);
+    await sit(id, bob);
+    await act(id, alice, [{ id: "a-start", do: "start" }]);
+    const { room } = await toPlan(leaf, id);
+    await goes(leaf, bob, bobs);
+    await act(id, alice, [{ id: "a-ready", do: "ready", on: true, room }]);
+    clock.now += CLOCK.away - 1;
+    expect(await mind(leaf)).toBe(0);
+    expect((await stored(leaf, id)).stage.at).toBe("plan");
+    clock.now += 1;
+    expect(await mind(leaf)).toBe(1);
+    expect((await stored(leaf, id)).stage).toMatchObject({ at: "fight", done: [] });
+    await act(id, alice, [{ id: "a-watched", do: "watched", room }]);
+    const next = await stored(leaf, id);
+    expect([next.stage.at, next.room]).toEqual(["plan", room + 1]);
+    await atTable(leaf, bob);
+    await act(id, alice, [{ id: "a-ready-2", do: "ready", on: true, room: next.room }]);
+    expect((await stored(leaf, id)).stage.at).toBe("plan");
+  });
+
+  it("is there while their commands come, heard or not", async () => {
+    const leaf = await start();
+    await atTable(leaf, alice);
+    const id = await opened(alice);
+    await sit(id, bob);
+    await act(id, alice, [{ id: "a-start", do: "start" }]);
+    const { room } = await toPlan(leaf, id);
+    await act(id, bob, [{ id: "b-hold", do: "hold", on: true }]);
+    clock.now += CLOCK.away - 1;
+    await act(id, alice, [{ id: "a-ready", do: "ready", on: true, room }]);
+    expect((await stored(leaf, id)).stage).toMatchObject({ at: "plan", ready: [0] });
   });
 });
 

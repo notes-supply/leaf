@@ -42,7 +42,8 @@ body[data-live] #rack {
   right: calc(var(--edge) + var(--u) * 104);
 }
 /* Out, in a carousel, or while another's board is shown, the stall waits. */
-body:is([data-live="out"], [data-live="over"], [data-live="carousel"], [data-scouting]) #plan {
+body:is([data-live="out"], [data-live="over"], [data-live="carousel"], [data-live="fight"][data-mode="plan"]) #plan,
+body[data-live="plan"][data-scouting] #plan > :not(#live-ready) {
   opacity: 0.45;
   pointer-events: none;
 }

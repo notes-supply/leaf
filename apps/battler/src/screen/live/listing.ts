@@ -6,7 +6,7 @@ import { type Follower, follower, type Went } from "./follow.ts";
 import { hearing, hearLive, onHearing, onNudge, POLL_EVERY } from "./heard.ts";
 import { AFTER_DEADLINE, type Line, openLine } from "./line.ts";
 import { refusalWords } from "./reads.ts";
-import { doneWithTable, liveLine, onDone, takeUp } from "./seated.ts";
+import { atLiveTable, doneWithTable, liveLine, onDone, takeUp } from "./seated.ts";
 
 export interface Listed {
   readonly id: string;
@@ -224,6 +224,13 @@ function looking(): boolean {
   return !liveLine() && T.shown();
 }
 
+function listens(shown: boolean): boolean {
+  const line = liveLine();
+  if (!line) return shown;
+  const { at } = line.view.stage;
+  return at === "open" || at === "over" || (atLiveTable() && !outside.hidden());
+}
+
 export function followTables(
   scope: Scope,
   me: { id: string; name: string },
@@ -239,7 +246,7 @@ export function followTables(
   T.listAt = outside.now();
   list.want();
   scope.every(LOOK_EVERY, () => {
-    hearLive(liveLine() !== null || shown());
+    hearLive(listens(shown()));
     if (!looking()) return;
     const now = outside.now();
     if (!hearing() && now - T.listAt >= POLL_EVERY) {

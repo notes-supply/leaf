@@ -18,6 +18,7 @@ export class LivePlayers extends Context.Service<
     readonly told: () => number;
     readonly listening: (player: string) => void;
     readonly unheard: (player: string, now: number) => void;
+    readonly acted: (player: string, now: number) => void;
     readonly awaySince: (player: string) => number | null;
   }
 >()("leaf/LivePlayers") {
@@ -48,6 +49,11 @@ export class LivePlayers extends Context.Service<
         const h = heard.get(player);
         if (h) heard.set(player, { open: Math.max(0, h.open - 1), closed: now });
         forget(now);
+      },
+      acted: (player, now) => {
+        const h = heard.get(player);
+        if (h) h.closed = now;
+        else heard.set(player, { open: 0, closed: now });
       },
       awaySince: (player) => {
         const h = heard.get(player);

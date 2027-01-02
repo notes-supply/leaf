@@ -52,12 +52,17 @@ export function scoutAt(seat: number | null): boolean {
   return true;
 }
 
+const playedOut = (view: SittingView): boolean => view.stage.at === "fight" && L.wanted.watched === view.room;
+
+export const FIGHT_FIRST = "Your fight is still on. Look at other boards once it ends.";
 export const BACK_FIRST = "That is not your board. Back to yours first.";
 
 export function shownRun(view: SittingView): RunView | null {
   const run = view.run;
   if (!run) return null;
   if (L.scout !== null && scoutable(view)) return scoutedRun(view, L.scout);
+  if (S.screen.at === "plan" && playedOut(view))
+    return { ...run, stage: { phase: "plan", picks: [] }, foe: { ...run.foe, who: "", figures: [] }, last: null };
   if (mineOf(view)?.place != null || run.stage.phase === "over") return { ...run, stage: { phase: "plan", picks: [] } };
   if (view.stage.at === "carousel" && run.stage.phase === "plan")
     return { ...run, stage: { phase: "plan", picks: [] }, foe: { ...run.foe, who: "", figures: [] } };
@@ -103,6 +108,7 @@ function shownNow(line: Line, command: SittingCommand, quiet = false): Did | nul
     if (!quiet) refuse(why);
     return { ok: false, why };
   }
+  if (!quiet && !isPlanning(command)) L.scout = null;
   const was = line.view;
   void sent(line, command, quiet);
   if (ours(line)) {
@@ -147,14 +153,12 @@ const SEAT: Seated = {
 
 export function takeFromRing(offer: number): Did | null {
   const line = L.line;
-  return line && atLiveTable() ? (scoutingOff() ?? shownNow(line, { do: "pick", offer })) : null;
+  return line && atLiveTable() ? shownNow(line, { do: "pick", offer }) : null;
 }
 
 export function readyUp(on: boolean): Did | null {
   const line = L.line;
   if (!line || !atLiveTable()) return null;
-  const off = scoutingOff();
-  if (off) return off;
   L.wanted.ready = { room: line.view.room, on };
   return shownNow(line, { do: "ready", on, room: line.view.room });
 }
@@ -233,7 +237,7 @@ export function takeUp(line: Line): void {
     const was = seen.view;
     seen.view = view;
     if (!seatedAt(view, line.player)) return doneWithTable(closedUnstarted(view, was) ? CLOSED_UNSTARTED : NOT_SEATED);
-    if (!scoutable(view)) L.scout = null;
+    if (!scoutable(view) || (was.stage.at === "fight" && view.stage.at !== "fight")) L.scout = null;
     for (const fn of viewHearers) fn(view, was);
   });
   line.onRead(() => {

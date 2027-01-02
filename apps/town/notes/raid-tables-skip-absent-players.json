@@ -1,0 +1,10 @@
+{
+  "id": "raid-tables-skip-absent-players",
+  "at": "2027-01-02T11:58Z",
+  "title": "Live raid tables move on without players who left, and scouting works after your fight",
+  "lines": [
+    "If a player closes the page or goes to the front page, the table moves on once everyone else is done. That takes about 20 seconds.",
+    "The absent player keeps their seat and board, and gets a random figure from the carousel. They are waited for again once they are back.",
+    "Scouting other boards now works once your own fight ends, or when you are out. Before that, it tells you why not. Ready and taking a figure also work while scouting."
+  ]
+}

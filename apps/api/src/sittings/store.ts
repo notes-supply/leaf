@@ -47,11 +47,11 @@ function sittingsIn(sql: SqlClient.SqlClient) {
       ORDER BY opened_at, id LIMIT ${most}
     `,
   });
-  const lobbies = SqlSchema.findAll({
+  const going = SqlSchema.findAll({
     Request: Schema.Int,
     Result: Schema.Struct({ id: Schema.String, state: Schema.String }),
     execute: (most) =>
-      sql`SELECT id, state FROM raid_sittings WHERE stage = 'open' ORDER BY opened_at, id LIMIT ${most}`,
+      sql`SELECT id, state FROM raid_sittings WHERE due_at IS NOT NULL ORDER BY opened_at, id LIMIT ${most}`,
   });
   const due = SqlSchema.findAll({
     Request: Moments,
@@ -74,7 +74,7 @@ function sittingsIn(sql: SqlClient.SqlClient) {
     read: (id: string) => read(id).pipe(Effect.orDie),
     at: (id: string) => at(id).pipe(Effect.orDie),
     open: (now: number, most: number) => open({ now, most }).pipe(Effect.orDie),
-    lobbies: (most: number) => lobbies(most).pipe(Effect.orDie),
+    going: (most: number) => going(most).pipe(Effect.orDie),
     due: (now: number, most: number) =>
       due({ now, most }).pipe(
         Effect.map((rows) => rows.map((row) => row.id)),

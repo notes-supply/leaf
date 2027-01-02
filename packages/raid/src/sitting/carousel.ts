@@ -59,7 +59,7 @@ export function take(t: Sitting, stage: Carousel, seat: number, at: number): Not
   return join(run, offer.kind, offer.item);
 }
 
-function takeAny(t: Sitting, stage: Carousel, seat: number): void {
+export function takeAny(t: Sitting, stage: Carousel, seat: number): void {
   const free = left(stage.ring);
   if (free.length > 0) take(t, stage, seat, pick(t, free));
 }
