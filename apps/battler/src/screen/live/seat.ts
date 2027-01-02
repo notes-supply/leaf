@@ -152,9 +152,9 @@ function layAfresh(view: SittingView): void {
   const run = shownRun(view);
   if (!run) return;
   unpick();
+  forgetScout();
   if (S.screen.at === "after" && scouting() !== null) go({ e: "sit", run, runs: S.runs });
   S.run = run;
-  forgetScout();
   clearPawns();
   syncPawns(run, true);
   L.scouted = scouting() !== null;

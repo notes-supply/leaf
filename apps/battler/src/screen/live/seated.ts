@@ -62,7 +62,7 @@ export function shownRun(view: SittingView): RunView | null {
   if (!run) return null;
   if (L.scout !== null && scoutable(view)) return scoutedRun(view, L.scout);
   if (S.screen.at === "plan" && playedOut(view))
-    return { ...run, stage: { phase: "plan", picks: [] }, foe: { ...run.foe, who: "", figures: [] } };
+    return { ...run, stage: { phase: "plan", picks: [] }, foe: { ...run.foe, who: "", figures: [] }, last: null };
   if (mineOf(view)?.place != null || run.stage.phase === "over") return { ...run, stage: { phase: "plan", picks: [] } };
   if (view.stage.at === "carousel" && run.stage.phase === "plan")
     return { ...run, stage: { phase: "plan", picks: [] }, foe: { ...run.foe, who: "", figures: [] } };
