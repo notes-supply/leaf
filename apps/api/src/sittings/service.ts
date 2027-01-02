@@ -1,4 +1,5 @@
 import { type Balances, COMMAND_ID, DAY_MS, MOST_FLUSHED, type PlayerId } from "@sequoia-leaf/core";
+import { bringTo, passAway } from "@sequoia-leaf/raid/sitting/away.ts";
 import { advance } from "@sequoia-leaf/raid/sitting/clock.ts";
 import { command, openSitting, readCommand, type SittingCommand } from "@sequoia-leaf/raid/sitting/commands.ts";
 import { decodeSitting, sittingIsNewer } from "@sequoia-leaf/raid/sitting/keep.ts";
@@ -124,6 +125,12 @@ const hex = (n: number): string => n.toString(16).padStart(8, "0");
 const failed = (sitting: string, defect: unknown) =>
   Effect.annotateLogs(Effect.logError("Bringing a sitting to the clock failed", defect), { sitting });
 
+function isMinded(t: Sitting, away: Away, now: number): boolean {
+  if (t.stage.at !== "open") return passAway(t, away, now) !== t;
+  const brought = advance(t, now);
+  return brought.stage.at === "open" && mindAway(brought, away, now) !== brought;
+}
+
 const awayFrom =
   (players: LivePlayers["Service"], born: number): Away =>
   (member) => {
@@ -133,6 +140,7 @@ const awayFrom =
 
 const parts = Effect.gen(function* () {
   const writes = yield* sittingWrites;
+  const players = yield* LivePlayers;
   const random = yield* SecureRandom.SecureRandom;
   const lanes = yield* RcMap.make({ lookup: (_id: string) => Semaphore.make(1) });
   return {
@@ -143,7 +151,8 @@ const parts = Effect.gen(function* () {
     names: yield* PlayerNames,
     pace: yield* PlayPace,
     members: yield* CallMembers,
-    away: awayFrom(yield* LivePlayers, yield* Clock.currentTimeMillis),
+    players,
+    away: awayFrom(players, yield* Clock.currentTimeMillis),
     sql: yield* SqlClient.SqlClient,
     dice: random.intBetween(0, 0xffffffff),
     inLane: <A, E, R>(id: string, effect: Effect.Effect<A, E, R>) =>
@@ -178,7 +187,7 @@ function jobsOf({ writes, store, coins, names, away, inLane }: Parts) {
       Effect.gen(function* () {
         const from = yield* load(id, now);
         if (typeof from === "string") return from;
-        return { ...(yield* writes.keep(id, from, advance(from.sitting, now), now)), now };
+        return { ...(yield* writes.keep(id, from, bringTo(from.sitting, away, now), now)), now };
       }),
     );
   const mind = (id: string) =>
@@ -186,7 +195,7 @@ function jobsOf({ writes, store, coins, names, away, inLane }: Parts) {
       Effect.gen(function* () {
         const from = yield* load(id, now);
         if (typeof from === "string") return from;
-        return yield* writes.keep(id, from, mindAway(advance(from.sitting, now), away, now), now);
+        return yield* writes.keep(id, from, mindAway(bringTo(from.sitting, away, now), away, now), now);
       }),
     );
   const shown = (id: string, rev: number, now: number, t: Sitting, viewer: PlayerId) =>
@@ -221,9 +230,10 @@ function creatorOf({ writes, dice }: Parts, { shown }: Jobs) {
 }
 export type Create = ReturnType<typeof creatorOf>;
 
-function batchOf({ writes, store, playStore, dice }: Parts, { load, shown }: Jobs) {
+function batchOf({ writes, store, playStore, dice, players, away }: Parts, { load, shown }: Jobs) {
   return (id: string, caller: Caller, name: string, sent: readonly Sent[], now: number) =>
     Effect.gen(function* () {
+      players.acted(caller.playerId, now);
       const from = yield* load(id, now);
       if (typeof from === "string") return { status: from } satisfies Sending;
       const elsewhere = Option.getOrNull(yield* store.seatOf(caller.playerId));
@@ -246,7 +256,7 @@ function batchOf({ writes, store, playStore, dice }: Parts, { load, shown }: Job
         results.push({ id: one.id, ...answer });
         answers.push({ id: one.id, answer });
       }
-      const kept = yield* writes.keep(id, from, advance(t, now), now, { player: caller.playerId, answers });
+      const kept = yield* writes.keep(id, from, bringTo(t, away, now), now, { player: caller.playerId, answers });
       return {
         status: "done",
         results,
@@ -282,11 +292,10 @@ export class Sittings extends Context.Service<
       const mind = Effect.gen(function* () {
         const now = yield* Clock.currentTimeMillis;
         let changed = 0;
-        for (const { id, state } of yield* store.lobbies(MOST_NOT_OVER)) {
+        for (const { id, state } of yield* store.going(MOST_NOT_OVER)) {
           const t = decodeSitting(state);
           if (t === null) continue;
-          const brought = advance(t, now);
-          if (brought.stage.at !== "open" || mindAway(brought, made.away, now) === brought) continue;
+          if (!isMinded(t, made.away, now)) continue;
           yield* Effect.catchDefect(jobs.mind(id), (defect) => failed(id, defect));
           changed++;
         }

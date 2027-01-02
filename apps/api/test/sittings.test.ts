@@ -13,6 +13,7 @@ import type { SqlClient } from "effect/sql";
 
 import { SittingShown } from "../src/api/sittings.ts";
 import type { Settings } from "../src/config.ts";
+import { LivePlayers } from "../src/live/players.ts";
 import { Coins } from "../src/play/coins.ts";
 import { Sittings } from "../src/sittings/service.ts";
 import { LOGGED_SITTING, MOST_NOT_OVER } from "../src/sittings/writes.ts";
@@ -454,6 +455,14 @@ const due = async (id: string) =>
   (await rowsOf((sql) => sql`SELECT stage, due_at AS dueAt FROM raid_sittings WHERE id = ${id}`))[0];
 
 describe("Early ends, decided by Leaf at their moment", () => {
+  beforeEach(() =>
+    services.run(
+      LivePlayers.useSync((players) => {
+        for (const who of [alice, bob]) players.listening(who);
+      }),
+    ),
+  );
+
   it("ends the first carousel's members' turn when both have taken, and the carousel with the last regular", async () => {
     const id = await opened(alice);
     await act(id, bob, [{ id: "b-1", do: "sit" }]);

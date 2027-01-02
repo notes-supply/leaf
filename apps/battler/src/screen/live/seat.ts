@@ -16,7 +16,7 @@ import { arrive, arrived } from "../scene.ts";
 import { playbackKey, type Screen } from "../screen.ts";
 import { ownFirst } from "../sides.ts";
 import { snd } from "../sounds.ts";
-import { changed, go, onScreen, S } from "../state.ts";
+import { changed, go, onScreen, refuse, S } from "../state.ts";
 import { pic } from "../ui/cards.ts";
 import { forgetScout, toast } from "../ui/table.ts";
 import {
@@ -36,6 +36,7 @@ import { stageBegan } from "./rounds.ts";
 import {
   atLiveTable,
   doneWithTable,
+  FIGHT_FIRST,
   fightBegins,
   liveLine,
   liveView,
@@ -151,6 +152,7 @@ function layAfresh(view: SittingView): void {
   const run = shownRun(view);
   if (!run) return;
   unpick();
+  if (S.screen.at === "after" && scouting() !== null) go({ e: "sit", run, runs: S.runs });
   S.run = run;
   forgetScout();
   clearPawns();
@@ -164,6 +166,7 @@ function layAfresh(view: SittingView): void {
 function scoutTo(seat: number | null): void {
   const view = liveView();
   if (!view || !atLiveTable()) return;
+  if (seat !== null && seat !== view.you && view.stage.at === "fight" && !scoutable(view)) return refuse(FIGHT_FIRST);
   if (!scoutAt(seat === scouting() ? null : seat)) return;
   if (scouting() === null) snd.close();
   else snd.tap();
@@ -178,7 +181,7 @@ function scoutKey(e: KeyboardEvent): void {
   const view = liveView();
   const pressed = RAID_KEYS.of(e);
   if (!view || !pressed || pressed.again || !atLiveTable() || overTable(e)) return;
-  if (pressed.id === "scout" && scoutable(view)) {
+  if (pressed.id === "scout") {
     const row = playerRows(view)[pressed.nth];
     if (!row) return;
     e.preventDefault();
@@ -231,18 +234,16 @@ function stageTable(view: SittingView, was: SittingView): void {
   const mine = mineOf(view);
   const run = shownRun(view);
   if (!mine || !run) return;
-  const fought = view.stage.at === "fight" && mine.place === null && view.run ? foughtOf(view.run) : null;
-  if (view.run && fought) {
-    const key = playbackKey(view.run, fought, S.runs);
+  const fought = view.stage.at === "fight" && mine.place === null ? foughtOf(run) : null;
+  if (fought) {
+    const key = playbackKey(run, fought, S.runs);
     if (playingNow(S.screen, key)) return;
     startLiveFight(view, run, key, fought.setup);
     return;
   }
   cancelPendingFight();
-  if (S.screen.at === "fight" || S.screen.at === "after") {
-    sayPaid(view);
-    return go({ e: "sit", run, runs: S.runs });
-  }
+  if (view.stage.at !== "fight") sayPaid(view);
+  if (S.screen.at === "fight" || S.screen.at === "after") return go({ e: "sit", run, runs: S.runs });
   S.run = run;
   if (view.stage.at === "plan" && (was.stage.at !== "plan" || was.room !== view.room) && !arrived(run)) arrive(run);
   changed();
